@@ -2,7 +2,8 @@ import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
 import { getSavedNickname, setSavedNickname, getUserIdentity } from './authAdapter.js';
 
 // 部署 Render 后，把这里改成你的 wss://xxx.onrender.com
-const PROD_SERVER_URL = 'wss://your-render-service.onrender.com';
+const PROD_SERVER_URL = 'wss://metal-assault.onrender.com';
+
 
 function resolveServerUrl() {
   // 支持通过网址参数临时指定服务器：?server=wss://xxx
