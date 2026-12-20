@@ -101,12 +101,6 @@ export function render(ctx) {
   }
   for (const f of state.fighters) f.draw(ctx);
 
-  // for (const sw of state.soundWaves) {
-  //   ctx.save(); ctx.globalAlpha = Math.max(0, sw.alpha);
-  //   ctx.strokeStyle = sw.color; ctx.lineWidth = 2;
-  //   ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2); ctx.stroke();
-  //   ctx.restore();
-  // }
   for (const g of state.grenades) {
     ctx.fillStyle = '#22c55e';
     ctx.beginPath(); ctx.arc(g.x, g.y, 5, 0, Math.PI * 2); ctx.fill();
@@ -196,7 +190,6 @@ export function render(ctx) {
     ctx.beginPath(); ctx.arc(mx + f.cx * sx, my + f.cy * sy, f === player ? 3 : 2.2, 0, Math.PI * 2); ctx.fill();
   }
 
-  // 右上角击杀播报（自适应宽度 + 阵营双色 + 击杀方式徽章）
   const feedRightX = VIEW_W - 14;
   let feedY = my + mh + 10;
 
@@ -383,7 +376,7 @@ export function render(ctx) {
     ctx.restore();
   }
 
-if (state.matchState === 'playing' && !player.alive) {
+  if (state.matchState === 'playing' && !player.alive) {
     ctx.fillStyle = 'rgba(13, 17, 23, 0.78)';
     ctx.fillRect(VIEW_W / 2 - 210, 74, 420, 34);
     ctx.strokeStyle = '#ef4444';
@@ -449,11 +442,14 @@ if (state.matchState === 'playing' && !player.alive) {
 
     ctx.fillStyle = '#facc15';
     ctx.font = '15px sans-serif';
-    ctx.fillText('按 [Enter] 再来一局   |   按 [ESC] 返回大厅', VIEW_W / 2, VIEW_H / 2 + 158);
+    const endTip = state.isOnline
+      ? '按 [Enter] 或 [ESC] 返回大厅'
+      : '按 [Enter] 再来一局   |   按 [ESC] 返回大厅';
+    ctx.fillText(endTip, VIEW_W / 2, VIEW_H / 2 + 158);
     ctx.restore();
   }
 
- // ==================== 7.5 Tab 计分板（自适应 1v1 / 5v5） ====================
+  // ==================== 7.5 Tab 计分板（自适应 1v1 / 5v5） ====================
   if (state.keys['Tab']) {
     const blueList = state.fighters
       .filter(f => f.team === 'blue')

@@ -23,6 +23,8 @@ export function getBotInput(bot, dt) {
 
   if (bot.aiStrafeDir === undefined) bot.aiStrafeDir = Math.random() < 0.5 ? 1 : -1;
   if (bot.aiStuckTimer === undefined) bot.aiStuckTimer = 0;
+  if (bot.aiEscapeTimer === undefined) bot.aiEscapeTimer = 0;
+  if (bot.aiEscapeDir === undefined) bot.aiEscapeDir = 1;
   if (bot.aiLastX === undefined) bot.aiLastX = bot.x;
   if (bot.aiLastY === undefined) bot.aiLastY = bot.y;
   if (bot.aiBurstTimer === undefined) bot.aiBurstTimer = 0;
@@ -43,8 +45,8 @@ export function getBotInput(bot, dt) {
   if (!target) {
     if (bot.x < 160) bot.aiMoveDir = 1;
     else if (bot.x > map.width - 160) bot.aiMoveDir = -1;
-    input.moveX = bot.aiMoveDir;
-    input.aimAngle = bot.aiMoveDir > 0 ? 0 : Math.PI;
+    input.moveX = bot.aiMoveDir || 1;
+    input.aimAngle = input.moveX > 0 ? 0 : Math.PI;
     return input;
   }
 
@@ -73,8 +75,14 @@ export function getBotInput(bot, dt) {
     }
   }
 
-  // 4. 移动与跨楼层寻路
-  if (hasLOS) {
+  // 4. 移动与跨楼层寻路（优先执行脱困状态，避免在梯口反复横跳）
+  if (bot.aiEscapeTimer > 0) {
+    bot.aiEscapeTimer -= dt;
+    input.up = false;
+    input.down = false;
+    input.moveX = bot.aiEscapeDir;
+    if (bot.onGround && bot.aiEscapeTimer > 0.55) input.jump = true;
+  } else if (hasLOS) {
     const idealMin = bot.weapon.isMelee ? 25 : 150;
     const idealMax = bot.weapon.hasScope ? 420 : 280;
 
@@ -92,12 +100,12 @@ export function getBotInput(bot, dt) {
     }
   } else {
     if (dy < -65) {
-      // 目标在上方：只选择当前楼层真正能碰到的梯子
+      // 目标在上方：只选择顶端明显高于自己脚底的梯子，避免爬到顶后死磕梯口
       let bestLadder = null;
       let bestLDist = Infinity;
       for (const l of map.ladders) {
-        const verticallyReachable = (l.y + l.h >= bot.y - 20) && (l.y <= bot.y + bot.h + 20);
-        if (!verticallyReachable) continue;
+        const canClimbHigher = (l.y < bot.y + bot.h - 18) && (l.y + l.h >= bot.y - 12);
+        if (!canClimbHigher) continue;
         const lx = l.x + l.w / 2;
         const dL = Math.abs(lx - bot.cx);
         if (dL < bestLDist) {
@@ -134,21 +142,21 @@ export function getBotInput(bot, dt) {
     }
   }
 
-  // 5. 原地停滞 / 卡墙自动脱困（同时检测 X/Y，覆盖所有停顿情况）
+  // 5. 原地停滞 / 卡楼梯口自动脱困
   const moved = Math.hypot(bot.x - bot.aiLastX, bot.y - bot.aiLastY);
-  if (moved < 1.2) {
+  if (moved < 1.2 && bot.aiEscapeTimer <= 0) {
     bot.aiStuckTimer += dt;
-    if (bot.aiStuckTimer > 0.4) {
+    if (bot.aiStuckTimer > 0.55) {
+      bot.aiStrafeDir *= -1;
+      bot.aiEscapeDir = bot.aiStrafeDir;
+      bot.aiEscapeTimer = 0.75; // 强制松开梯子并水平脱离 0.75 秒
+      bot.aiStuckTimer = 0;
+      input.up = false;
       input.down = false;
+      input.moveX = bot.aiEscapeDir;
       if (bot.onGround) input.jump = true;
-      if (input.moveX === 0) input.moveX = bot.aiStrafeDir;
-      if (bot.aiStuckTimer > 0.85) {
-        bot.aiStrafeDir *= -1;
-        input.moveX = bot.aiStrafeDir;
-        bot.aiStuckTimer = 0;
-      }
     }
-  } else {
+  } else if (moved >= 1.2) {
     bot.aiStuckTimer = 0;
   }
   bot.aiLastX = bot.x;

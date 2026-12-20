@@ -1,0 +1,396 @@
+import { MAPS_DB } from '../config/maps.js';
+
+// ==================== 编辑器总开关与密码保险 ====================
+export const EDITOR_CONFIG = {
+  enabled: true,          // 总开关：false 则大厅直接隐藏入口
+  requirePassword: true,  // 密码锁：开放给玩家自定义地图时改为 false
+  password: 'iopzzz'    // 进入密码（可自行修改）
+};
+
+const CUSTOM_MAPS_KEY = 'ma_custom_maps_v1';
+const GRID = 10; // 10px 网格吸附
+
+// 启动时自动把本地保存的自定义地图注入 MAPS_DB
+export function loadSavedCustomMaps() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_MAPS_KEY);
+    if (!raw) return;
+    const list = JSON.parse(raw);
+    Object.values(list).forEach(m => {
+      if (m && m.id) MAPS_DB[m.id] = m;
+    });
+  } catch (e) {
+    console.warn('读取本地自定义地图失败', e);
+  }
+}
+
+function saveCustomMapToStorage(mapObj) {
+  MAPS_DB[mapObj.id] = mapObj;
+  try {
+    const raw = localStorage.getItem(CUSTOM_MAPS_KEY);
+    const list = raw ? JSON.parse(raw) : {};
+    list[mapObj.id] = mapObj;
+    localStorage.setItem(CUSTOM_MAPS_KEY, JSON.stringify(list));
+  } catch (e) {
+    console.warn('保存自定义地图失败', e);
+  }
+}
+
+function createBlankMap() {
+  const w = 2400, h = 640, groundY = 590;
+  return {
+    id: 'custom_' + Date.now().toString(36).slice(-4),
+    name: '自定义地图',
+    tag: '自定义 · UGC',
+    desc: '通过内置地图编辑器创建的地图。',
+    theme: 'indoor',
+    width: w,
+    height: h,
+    groundY,
+    navPoints: [400, 1200, 2000],
+    labels: [],
+    rooms: [{ x: 0, y: 36, w, h: groundY - 36, type: 'cargo1F' }],
+    platforms: [
+      { x: 0, y: 0, w, h: 36, type: 'solid' },
+      { x: 0, y: groundY, w, h: h - groundY, type: 'solid' },
+      { x: -40, y: 0, w: 40, h, type: 'solid' },
+      { x: w, y: 0, w: 40, h, type: 'solid' }
+    ],
+    doors: [],
+    ladders: [],
+    barrels: [],
+    supplyPoint: { x: Math.round(w / 2 - 18), y: groundY - 34, w: 36, h: 34 },
+    spawns: {
+      blue: [{ x: 80, y: groundY - 50 }],
+      red: [{ x: w - 100, y: groundY - 50 }]
+    }
+  };
+}
+
+let overlayEl = null;
+let editorCanvas = null;
+let ectx = null;
+let curMap = null;
+let curTool = 'solid'; // solid | oneWay | ladder | door | barrel | supply | spawnBlue | spawnRed | erase
+let camX = 0, camY = 0, zoom = 0.75;
+let isDragging = false, isPanning = false;
+let dragStart = null, dragCur = null, panStart = null;
+let playtestCb = null;
+
+const snap = v => Math.round(v / GRID) * GRID;
+
+function screenToWorld(sx, sy) {
+  return {
+    x: sx / zoom + camX,
+    y: sy / zoom + camY
+  };
+}
+
+function buildEditorDOM() {
+  if (overlayEl) return;
+  overlayEl = document.createElement('div');
+  overlayEl.id = 'map-editor-overlay';
+  overlayEl.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0b1120;color:#e2e8f0;display:none;flex-direction:column;font-family:sans-serif;user-select:none;';
+
+  overlayEl.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#1e293b;border-bottom:1px solid #334155;flex-wrap:wrap;font-size:12px;">
+      <b style="color:#facc15;font-size:14px;">🛠️ 地图编辑器</b>
+      <select id="ed-load-select" style="background:#0f172a;color:#fff;border:1px solid #475569;padding:4px 6px;border-radius:4px;"></select>
+      <button id="ed-btn-new" style="background:#334155;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;">📄 新建空白</button>
+      <input id="ed-map-name" placeholder="地图名称" style="background:#0f172a;color:#fff;border:1px solid #475569;padding:4px 8px;border-radius:4px;width:130px;">
+      <span style="color:#64748b;">|</span>
+      <div id="ed-tools" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+      <div style="margin-left:auto;display:flex;gap:6px;">
+        <button id="ed-btn-play" style="background:#16a34a;color:#fff;border:none;padding:5px 12px;border-radius:4px;cursor:pointer;font-weight:bold;">▶ 保存并试玩</button>
+        <button id="ed-btn-export" style="background:#2563eb;color:#fff;border:none;padding:5px 12px;border-radius:4px;cursor:pointer;">📋 导出代码</button>
+        <button id="ed-btn-close" style="background:#dc2626;color:#fff;border:none;padding:5px 12px;border-radius:4px;cursor:pointer;">✕ 退出</button>
+      </div>
+    </div>
+    <div style="flex:1;position:relative;overflow:hidden;">
+      <canvas id="ed-canvas" style="display:block;width:100%;height:100%;cursor:crosshair;"></canvas>
+      <div style="position:absolute;left:12px;bottom:10px;background:rgba(15,23,42,0.85);padding:6px 10px;border-radius:4px;font-size:12px;color:#94a3b8;pointer-events:none;">
+        左键拖拽/点击放置 &nbsp;|&nbsp; 右键点击删除元素 &nbsp;|&nbsp; 中键(或按住Space+左键)拖动画布 &nbsp;|&nbsp; 滚轮缩放
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlayEl);
+
+  const tools = [
+    { id: 'solid',     label: '🧱 实心墙',   col: '#475569' },
+    { id: 'oneWay',    label: '➖ 单向台',   col: '#d97706' },
+    { id: 'ladder',    label: '🪜 梯子',     col: '#64748b' },
+    { id: 'door',      label: '🚪 防爆门',   col: '#eab308' },
+    { id: 'barrel',    label: '🛢️ 油桶',    col: '#dc2626' },
+    { id: 'supply',    label: '📦 补给箱',   col: '#16a34a' },
+    { id: 'spawnBlue', label: '🔵 蓝出生点', col: '#2563eb' },
+    { id: 'spawnRed',  label: '🔴 红出生点', col: '#ef4444' },
+    { id: 'erase',     label: '🧹 橡皮擦',   col: '#7f1d1d' }
+  ];
+  const toolWrap = document.getElementById('ed-tools');
+  tools.forEach(t => {
+    const b = document.createElement('button');
+    b.dataset.tool = t.id;
+    b.textContent = t.label;
+    b.style.cssText = `background:#0f172a;color:#e2e8f0;border:1px solid #475569;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:12px;`;
+    b.onclick = () => { curTool = t.id; updateToolHighlight(); };
+    toolWrap.appendChild(b);
+  });
+
+  editorCanvas = document.getElementById('ed-canvas');
+  ectx = editorCanvas.getContext('2d');
+
+  // 按钮事件
+  document.getElementById('ed-load-select').onchange = (e) => {
+    const m = MAPS_DB[e.target.value];
+    if (m) loadIntoEditor(m);
+  };
+  document.getElementById('ed-btn-new').onclick = () => loadIntoEditor(createBlankMap());
+  document.getElementById('ed-map-name').oninput = (e) => { if (curMap) curMap.name = e.target.value; };
+  document.getElementById('ed-btn-close').onclick = closeMapEditor;
+
+  document.getElementById('ed-btn-export').onclick = () => {
+    if (!curMap) return;
+    const code = `  ${curMap.id}: ${JSON.stringify(curMap, null, 2)}`;
+    navigator.clipboard?.writeText(code).catch(() => {});
+    alert('已复制地图配置代码到剪贴板！\n可直接粘贴进 js/config/maps.js 的 MAPS_DB 中。');
+  };
+
+  document.getElementById('ed-btn-play').onclick = () => {
+    if (!curMap) return;
+    if (!curMap.spawns.blue.length || !curMap.spawns.red.length) {
+      return alert('请至少放置 1 个蓝队出生点和 1 个红队出生点！');
+    }
+    const clone = JSON.parse(JSON.stringify(curMap));
+    saveCustomMapToStorage(clone);
+    closeMapEditor();
+    if (playtestCb) playtestCb(clone.id);
+  };
+
+  // 画布交互
+  let spaceDown = false;
+  window.addEventListener('keydown', e => { if (e.code === 'Space') spaceDown = true; });
+  window.addEventListener('keyup', e => { if (e.code === 'Space') spaceDown = false; });
+
+  editorCanvas.addEventListener('contextmenu', e => e.preventDefault());
+  editorCanvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    zoom = Math.max(0.3, Math.min(2.0, zoom * factor));
+    drawEditor();
+  }, { passive: false });
+
+  editorCanvas.addEventListener('mousedown', e => {
+    const rect = editorCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    const wp = screenToWorld(sx, sy);
+
+    if (e.button === 1 || (e.button === 0 && spaceDown)) {
+      isPanning = true;
+      panStart = { sx, sy, camX, camY };
+      return;
+    }
+    if (e.button === 2 || curTool === 'erase') {
+      eraseAt(wp.x, wp.y);
+      drawEditor();
+      return;
+    }
+    if (e.button === 0) {
+      if (['door', 'barrel', 'supply', 'spawnBlue', 'spawnRed'].includes(curTool)) {
+        placePointItem(curTool, snap(wp.x), snap(wp.y));
+        drawEditor();
+      } else {
+        isDragging = true;
+        dragStart = { x: snap(wp.x), y: snap(wp.y) };
+        dragCur = { ...dragStart };
+      }
+    }
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (!overlayEl || overlayEl.style.display === 'none') return;
+    const rect = editorCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+
+    if (isPanning && panStart) {
+      camX = panStart.camX - (sx - panStart.sx) / zoom;
+      camY = panStart.camY - (sy - panStart.sy) / zoom;
+      drawEditor();
+    } else if (isDragging && dragStart) {
+      const wp = screenToWorld(sx, sy);
+      dragCur = { x: snap(wp.x), y: snap(wp.y) };
+      drawEditor();
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (isPanning) { isPanning = false; panStart = null; }
+    if (isDragging && dragStart && dragCur) {
+      const x = Math.min(dragStart.x, dragCur.x);
+      const y = Math.min(dragStart.y, dragCur.y);
+      const w = Math.max(GRID, Math.abs(dragCur.x - dragStart.x));
+      const h = Math.max(GRID, Math.abs(dragCur.y - dragStart.y));
+
+      if (curTool === 'solid' || curTool === 'oneWay') {
+        curMap.platforms.push({ x, y, w, h: curTool === 'oneWay' ? Math.min(h, 14) : h, type: curTool });
+      } else if (curTool === 'ladder') {
+        curMap.ladders.push({ x, y, w: 30, h: Math.max(40, h) });
+      }
+      isDragging = false;
+      dragStart = null;
+      dragCur = null;
+      drawEditor();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (overlayEl && overlayEl.style.display !== 'none') resizeCanvas();
+  });
+}
+
+function placePointItem(tool, x, y) {
+  if (tool === 'door') curMap.doors.push({ id: 'd_' + Date.now().toString(36).slice(-3), x, y, w: 18, h: 96 });
+  else if (tool === 'barrel') curMap.barrels.push({ x, y, w: 24, h: 44 });
+  else if (tool === 'supply') curMap.supplyPoint = { x, y, w: 36, h: 34 };
+  else if (tool === 'spawnBlue') curMap.spawns.blue.push({ x, y });
+  else if (tool === 'spawnRed') curMap.spawns.red.push({ x, y });
+}
+
+function eraseAt(wx, wy) {
+  const hitRect = r => wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h;
+  const hitPt = p => Math.hypot(wx - p.x, wy - p.y) <= 20;
+
+  curMap.spawns.blue = curMap.spawns.blue.filter(p => !hitPt(p));
+  curMap.spawns.red = curMap.spawns.red.filter(p => !hitPt(p));
+  curMap.barrels = curMap.barrels.filter(r => !hitRect(r));
+  curMap.doors = curMap.doors.filter(r => !hitRect(r));
+  curMap.ladders = curMap.ladders.filter(r => !hitRect(r));
+  // 保留前 4 块外边界墙，防止误删掉出世界
+  curMap.platforms = curMap.platforms.filter((r, idx) => idx < 4 || !hitRect(r));
+}
+
+function updateToolHighlight() {
+  document.querySelectorAll('#ed-tools button').forEach(b => {
+    const active = b.dataset.tool === curTool;
+    b.style.background = active ? '#2563eb' : '#0f172a';
+    b.style.borderColor = active ? '#60a5fa' : '#475569';
+  });
+}
+
+function refreshMapSelect() {
+  const sel = document.getElementById('ed-load-select');
+  sel.innerHTML = Object.values(MAPS_DB).map(m => `<option value="${m.id}">${m.name} (${m.id})</option>`).join('');
+  if (curMap && MAPS_DB[curMap.id]) sel.value = curMap.id;
+}
+
+function loadIntoEditor(mapObj) {
+  curMap = JSON.parse(JSON.stringify(mapObj));
+  document.getElementById('ed-map-name').value = curMap.name || '';
+  camX = -40; camY = -40; zoom = 0.65;
+  refreshMapSelect();
+  drawEditor();
+}
+
+function resizeCanvas() {
+  editorCanvas.width = editorCanvas.clientWidth;
+  editorCanvas.height = editorCanvas.clientHeight;
+  drawEditor();
+}
+
+function drawEditor() {
+  if (!ectx || !curMap) return;
+  const cw = editorCanvas.width, ch = editorCanvas.height;
+  ectx.fillStyle = '#090d16';
+  ectx.fillRect(0, 0, cw, ch);
+
+  ectx.save();
+  ectx.scale(zoom, zoom);
+  ectx.translate(-camX, -camY);
+
+  // 地图背景与网格
+  ectx.fillStyle = '#131b2b';
+  ectx.fillRect(0, 0, curMap.width, curMap.height);
+  ectx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ectx.lineWidth = 1;
+  for (let gx = 0; gx <= curMap.width; gx += 40) {
+    ectx.beginPath(); ectx.moveTo(gx, 0); ectx.lineTo(gx, curMap.height); ectx.stroke();
+  }
+  for (let gy = 0; gy <= curMap.height; gy += 40) {
+    ectx.beginPath(); ectx.moveTo(0, gy); ectx.lineTo(curMap.width, gy); ectx.stroke();
+  }
+
+  // 梯子
+  for (const l of curMap.ladders) {
+    ectx.fillStyle = 'rgba(148,163,184,0.25)';
+    ectx.fillRect(l.x, l.y, l.w, l.h);
+    ectx.strokeStyle = '#94a3b8'; ectx.lineWidth = 2;
+    ectx.strokeRect(l.x, l.y, l.w, l.h);
+  }
+  // 平台
+  for (const p of curMap.platforms) {
+    ectx.fillStyle = p.type === 'solid' ? '#334155' : '#f59e0b';
+    ectx.fillRect(p.x, p.y, p.w, p.h);
+    ectx.strokeStyle = '#94a3b8'; ectx.lineWidth = 1;
+    ectx.strokeRect(p.x, p.y, p.w, p.h);
+  }
+  // 防爆门
+  for (const d of curMap.doors) {
+    ectx.fillStyle = '#eab308';
+    ectx.fillRect(d.x, d.y, d.w, d.h);
+  }
+  // 油桶
+  for (const b of curMap.barrels) {
+    ectx.fillStyle = '#dc2626';
+    ectx.fillRect(b.x, b.y, b.w, b.h);
+  }
+  // 补给箱
+  if (curMap.supplyPoint) {
+    const s = curMap.supplyPoint;
+    ectx.fillStyle = '#16a34a';
+    ectx.fillRect(s.x, s.y, s.w, s.h);
+  }
+  // 出生点
+  const drawSpawn = (pt, col, txt) => {
+    ectx.fillStyle = col;
+    ectx.beginPath(); ectx.arc(pt.x, pt.y, 12, 0, Math.PI * 2); ectx.fill();
+    ectx.fillStyle = '#fff'; ectx.font = 'bold 11px sans-serif'; ectx.textAlign = 'center';
+    ectx.fillText(txt, pt.x, pt.y + 4);
+  };
+  curMap.spawns.blue.forEach(p => drawSpawn(p, '#2563eb', 'B'));
+  curMap.spawns.red.forEach(p => drawSpawn(p, '#ef4444', 'R'));
+
+  // 拖拽预览框
+  if (isDragging && dragStart && dragCur) {
+    const x = Math.min(dragStart.x, dragCur.x);
+    const y = Math.min(dragStart.y, dragCur.y);
+    const w = Math.max(GRID, Math.abs(dragCur.x - dragStart.x));
+    const h = Math.max(GRID, Math.abs(dragCur.y - dragStart.y));
+    ectx.strokeStyle = '#38bdf8'; ectx.lineWidth = 2;
+    ectx.setLineDash([6, 4]);
+    ectx.strokeRect(x, y, curTool === 'ladder' ? 30 : w, h);
+    ectx.setLineDash([]);
+  }
+
+  ectx.restore();
+}
+
+export function openMapEditor(onPlaytest) {
+  if (!EDITOR_CONFIG.enabled) return;
+  if (EDITOR_CONFIG.requirePassword) {
+    const pwd = window.prompt('请输入地图编辑器访问密码：');
+    if (pwd !== EDITOR_CONFIG.password) {
+      if (pwd !== null) alert('密码错误，拒绝访问。');
+      return;
+    }
+  }
+  playtestCb = onPlaytest;
+  buildEditorDOM();
+  overlayEl.style.display = 'flex';
+  updateToolHighlight();
+  if (!curMap) loadIntoEditor(MAPS_DB.port_s);
+  else refreshMapSelect();
+  resizeCanvas();
+}
+
+export function closeMapEditor() {
+  if (overlayEl) overlayEl.style.display = 'none';
+}

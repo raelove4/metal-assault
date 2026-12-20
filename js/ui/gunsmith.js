@@ -15,6 +15,7 @@ import {
   buyWeapon, sanitizePreset, claimMission,
   isCosmeticUnlocked, buyOrEquipCosmetic
 } from '../core/progression.js';
+import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
 
 
 const lobbyEl = document.getElementById('lobby-screen');
@@ -58,6 +59,11 @@ export function setScreen(scr) {
   waitEl.classList.toggle('active', scr === 'wait');
   canvas.classList.toggle('in-game', scr === 'game');
   backBtnEl.style.display = scr === 'game' ? 'block' : 'none';
+
+  // 联机模式下隐藏暂停菜单的「重新开始本局」按钮
+  const restartBtn = document.getElementById('btn-pause-restart');
+  if (restartBtn) restartBtn.style.display = state.isOnline ? 'none' : 'block';
+
   if (scr !== 'game') {
     respawnBarEl.classList.remove('active');
     deathReportEl.classList.remove('active');
@@ -569,6 +575,16 @@ export function initUI() {
     deathReportEl.classList.toggle('collapsed', state.deathReportCollapsed);
   };
 
+loadSavedCustomMaps();
+const editorBtn = document.getElementById('btn-open-editor');
+if (editorBtn && EDITOR_CONFIG.enabled) {
+  editorBtn.style.display = 'block';
+  editorBtn.onclick = () => openMapEditor((customMapId) => {
+    state.currentMapId = customMapId;
+    launchMatch(); // 保存后直接进入单机人机试玩
+  });
+}
+
   // ==================== 顶部分页切换 ====================
   document.querySelectorAll('#play-nav-tabs .preset-tab').forEach(btn => {
     btn.onclick = () => { playTab = btn.dataset.tab; renderModeSelection(); };
@@ -599,6 +615,8 @@ export function initUI() {
           : '等待至少 1 名对手加入对面队伍...';
       }
 
+      const copyIdBtn = document.getElementById('btn-wait-copy-id');
+      if (copyIdBtn) copyIdBtn.style.display = st.isPrivate ? 'block' : 'none';
       document.getElementById('btn-wait-copy').style.display = st.isPrivate ? 'block' : 'none';
       document.getElementById('btn-wait-invite').style.display = st.isPrivate ? 'block' : 'none';
       document.getElementById('btn-wait-pwd').style.display = (st.isPrivate && isHost) ? 'block' : 'none';
@@ -667,6 +685,14 @@ export function initUI() {
       setScreen('game');
       renderRespawnPresets();
     });
+
+    const copyIdBtn = document.getElementById('btn-wait-copy-id');
+    if (copyIdBtn) {
+      copyIdBtn.onclick = () => {
+        navigator.clipboard?.writeText(room.roomId).catch(() => {});
+        alert(`已复制房间号：${room.roomId}`);
+      };
+    }
 
     document.getElementById('btn-wait-copy').onclick = () => {
       const link = getRoomInviteLink(room.roomId);

@@ -166,8 +166,20 @@ export class MatchRoom extends Room {
       const victim = this.state.players.get(data.targetId);
       if (!attacker || !victim || !victim.alive || attacker.team === victim.team) return;
 
-      const dmg = Math.max(0, Math.min(150, Number(data.dmg) || 0));
-      victim.hp = Math.max(0, victim.hp - dmg);
+      const baseDmg = Math.max(0, Math.min(150, Number(data.dmg) || 0));
+      const isHeadshot = !!data.isHeadshot;
+      const apDmgMult = Number(data.apDmgMult) || 1.0;
+
+      // 爆头 1.5 倍伤害；非爆头且有护甲时，护甲吸收 40% 伤害
+      const rawDmg = isHeadshot ? baseDmg * 1.5 : baseDmg;
+      let hpLoss = rawDmg;
+      if (!isHeadshot && victim.ap > 0) {
+        const absorb = Math.min(victim.ap, rawDmg * 0.4);
+        victim.ap = Math.max(0, Number((victim.ap - absorb * apDmgMult).toFixed(1)));
+        hpLoss = rawDmg - absorb;
+      }
+
+      victim.hp = Math.max(0, Number((victim.hp - hpLoss).toFixed(1)));
 
       if (victim.hp <= 0) {
         victim.alive = false;
@@ -179,7 +191,7 @@ export class MatchRoom extends Room {
           killerId: attacker.id, killerName: attacker.name, killerTeam: attacker.team,
           victimId: victim.id, victimName: victim.name, victimTeam: victim.team,
           weapon: data.weapon || '步枪', isHeadshot: !!data.isHeadshot,
-          dmg: Math.round(dmg),
+          dmg: Math.round(hpLoss),
           killerHp: Math.max(0, Math.ceil(attacker.hp)),
           killerAp: Math.max(0, Math.ceil(attacker.ap))
         });

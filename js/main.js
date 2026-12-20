@@ -26,7 +26,9 @@ window.addEventListener('keydown', e => {
   state.keys[code] = true;
 
   if (state.matchState === 'ended' && code === 'Enter') {
-    initMatchState();
+    // 联机/自定义房结束后不触发单机重开，直接返回大厅
+    if (state.isOnline) setScreen('lobby');
+    else initMatchState();
     return;
   }
 
