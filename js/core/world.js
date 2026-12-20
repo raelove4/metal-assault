@@ -480,8 +480,16 @@ export function updateWorld(dt) {
 
   for (let i = state.bullets.length - 1; i >= 0; i--) {
     const b = state.bullets[i];
-    b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-    let remove = b.life <= 0 || b.x < 0 || b.x > map.width || b.y < 0 || b.y > map.height;
+    const stepX = b.vx * dt;
+    const stepY = b.vy * dt;
+    b.x += stepX;
+    b.y += stepY;
+    b.traveled = (b.traveled || 0) + Math.hypot(stepX, stepY);
+    b.life -= dt;
+
+    let remove = b.life <= 0 ||
+      (b.maxRange && b.traveled >= b.maxRange) ||
+      b.x < 0 || b.x > map.width || b.y < 0 || b.y > map.height;
 
     if (!remove) {
       for (const p of solids) {

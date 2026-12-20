@@ -33,51 +33,66 @@ export const ATTACHMENTS = {
 export const WEAPONS_DB = {
   m4a1: {
     id: 'm4a1', slot: 'primary', name: 'M4A1 步枪', short: '步枪',
-    dmg: 11, fireRate: 0.13, mag: 30, reload: 1.5, speed: 1150,
+    dmg: 11, fireRate: 0.13, mag: 30, maxReserve: 60, maxRange: 950, bulletLife: 1.1,
+    reload: 1.5, speed: 1150,
     baseSpread: 0.015, bloomPerShot: 0.02, maxSpread: 0.15,
     pellets: 1, auto: true, knockback: 45, shake: 2.0, color: '#ffd166', recoil: 3.5, len: 30, moveMult: 1.0
   },
   mp5: {
     id: 'mp5', slot: 'primary', name: 'MP5 冲锋枪', short: '冲锋枪',
-    dmg: 8.5, fireRate: 0.085, mag: 32, reload: 1.25, speed: 1020,
+    dmg: 8.5, fireRate: 0.085, mag: 32, maxReserve: 90, maxRange: 620, bulletLife: 0.75,
+    reload: 1.25, speed: 1020,
     baseSpread: 0.028, bloomPerShot: 0.018, maxSpread: 0.18,
     pellets: 1, auto: true, knockback: 30, shake: 1.5, color: '#a3e635', recoil: 2.5, len: 24, moveMult: 1.08
   },
   m870: {
     id: 'm870', slot: 'primary', name: 'M870 散弹', short: '散弹',
-    dmg: 10, fireRate: 0.78, mag: 6, reload: 1.85, speed: 920,
+    dmg: 10, fireRate: 0.78, mag: 6, maxReserve: 16, maxRange: 340, bulletLife: 0.38,
+    reload: 1.85, speed: 920,
     baseSpread: 0.14, bloomPerShot: 0.06, maxSpread: 0.28,
     pellets: 6, auto: false, knockback: 140, shake: 6.5, color: '#ff9f1c', recoil: 8, len: 28, moveMult: 0.98
   },
+  lmg: {
+    id: 'lmg', slot: 'primary', name: 'M249 轻机枪', short: '机枪',
+    dmg: 18, fireRate: 0.095, mag: 60, maxReserve: 120, maxRange: 1050, bulletLife: 1.2,
+    reload: 3.1, speed: 1120,
+    baseSpread: 0.045, bloomPerShot: 0.012, maxSpread: 0.16,
+    pellets: 1, auto: true, knockback: 45, shake: 2.8, color: '#f59e0b', recoil: 5, len: 28, moveMult: 0.82
+  },
   awp: {
     id: 'awp', slot: 'primary', name: 'AWP 狙击', short: '狙击',
-    dmg: 54, fireRate: 1.25, mag: 5, reload: 2.2, speed: 2050,
+    dmg: 54, fireRate: 1.25, mag: 5, maxReserve: 10, maxRange: 1850, bulletLife: 2.0,
+    reload: 2.2, speed: 2050,
     baseSpread: 0.025, bloomPerShot: 0.08, maxSpread: 0.16,
     pellets: 1, auto: false, knockback: 200, shake: 9, color: '#4cc9f0', recoil: 11, len: 38,
     pierce: true, hasScope: true, moveMult: 0.92
   },
   rpg: {
     id: 'rpg', slot: 'primary', name: 'RPG 火箭筒', short: '火箭筒',
-    dmg: 58, fireRate: 1.7, mag: 2, reload: 2.5, speed: 600,
+    dmg: 58, fireRate: 1.7, mag: 2, maxReserve: 4, maxRange: 1400, bulletLife: 2.4,
+    reload: 2.5, speed: 600,
     baseSpread: 0.01, bloomPerShot: 0.04, maxSpread: 0.08,
     pellets: 1, auto: false, knockback: 280, shake: 12, color: '#ff4d6d', recoil: 12, len: 34,
     explosive: true, splashRadius: 95, moveMult: 0.85
   },
   deagle: {
     id: 'deagle', slot: 'secondary', name: '沙漠之鹰', short: '沙鹰',
-    dmg: 22, fireRate: 0.36, mag: 7, reload: 1.2, speed: 1250,
+    dmg: 22, fireRate: 0.36, mag: 7, maxReserve: 20, maxRange: 680, bulletLife: 0.85,
+    reload: 1.2, speed: 1250,
     baseSpread: 0.014, bloomPerShot: 0.045, maxSpread: 0.14,
     pellets: 1, auto: false, knockback: 85, shake: 4.5, color: '#e2e8f0', recoil: 6, len: 18, moveMult: 1.05
   },
   g18: {
     id: 'g18', slot: 'secondary', name: 'G18 连发手枪', short: 'G18',
-    dmg: 7.5, fireRate: 0.095, mag: 18, reload: 1.15, speed: 980,
+    dmg: 7.5, fireRate: 0.095, mag: 18, maxReserve: 20, maxRange: 680, bulletLife: 0.85,
+    reload: 1.15, speed: 980,
     baseSpread: 0.035, bloomPerShot: 0.022, maxSpread: 0.2,
     pellets: 1, auto: true, knockback: 25, shake: 1.4, color: '#cbd5e1', recoil: 2.5, len: 16, moveMult: 1.07
   },
   knife: {
     id: 'knife', slot: 'melee', name: '战术匕首', short: '战术刀',
-    dmg: 45, fireRate: 0.42, mag: 0, reload: 0, speed: 0,
+    dmg: 45, fireRate: 0.42, mag: 0, maxReserve: 0, maxRange: 0, bulletLife: 0,
+    reload: 0, speed: 0,
     baseSpread: 0, bloomPerShot: 0, maxSpread: 0,
     pellets: 0, auto: false, knockback: 140, shake: 3, color: '#38bdf8', recoil: 0, len: 16,
     isMelee: true, meleeRange: 54, moveMult: 1.15
@@ -118,9 +133,12 @@ export const DEFAULT_PRESETS = [
   }
 ];
 
-export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp', pveData = null) {
+export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp', pveData = null, extraMods = null) {
   const base = WEAPONS_DB[weaponId];
   const res = { ...base, soundMult: 1.0, apDmgMult: 1.0, silentRadar: false };
+
+  let reserveMult = 1.0;
+  let reserveAdd = 0;
 
   for (const slot of ATTACHMENT_SLOTS) {
     if (!slot.active) continue;
@@ -139,10 +157,30 @@ export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp
     if (m.moveMult) res.moveMult *= m.moveMult;
     if (m.recoilMult) res.recoil *= m.recoilMult;
     if (m.silentRadar) res.silentRadar = true;
+    // 配件备弹/射程扩展接口
+    if (m.reserveMult) reserveMult *= m.reserveMult;
+    if (m.reserveAdd) reserveAdd += m.reserveAdd;
+    if (m.rangeMult && res.maxRange) res.maxRange = Math.round(res.maxRange * m.rangeMult);
+    if (m.bulletLifeMult && res.bulletLife) res.bulletLife *= m.bulletLifeMult;
   }
 
   if (gameMode === 'pve' && pveData) {
     res.dmg *= (1 + (pveData.enhanceLevel || 0) * 0.08);
+    if (pveData.reserveMult) reserveMult *= pveData.reserveMult;
+    if (pveData.reserveAdd) reserveAdd += pveData.reserveAdd;
   }
+
+  if (extraMods) {
+    if (extraMods.reserveMult) reserveMult *= extraMods.reserveMult;
+    if (extraMods.reserveAdd) reserveAdd += extraMods.reserveAdd;
+  }
+
+  // 最终备弹、射程与生命周期结算
+  res.maxReserve = res.isMelee
+    ? 0
+    : Math.max(0, Math.round((res.maxReserve ?? res.mag * 3) * reserveMult + reserveAdd));
+  res.maxRange = res.isMelee ? 0 : (res.maxRange ?? (res.hasScope ? 1850 : 950));
+  res.bulletLife = res.isMelee ? 0 : (res.bulletLife ?? (res.hasScope ? 2.0 : 1.1));
+
   return res;
 }

@@ -58,6 +58,13 @@ export class Fighter {
     this.gadget = GADGETS_DB[preset.gadgetId] || GADGETS_DB.stim;
 
     this.ammo = this.weapons.map(w => w.mag);
+    const rMult = this.perkMods.reserveMult || 1;
+    const rAdd = this.perkMods.reserveAdd || 0;
+    this.maxReserve = this.weapons.map(w =>
+      w.isMelee ? 0 : Math.max(0, Math.round((w.maxReserve ?? w.mag * 3) * rMult + rAdd))
+    );
+    this.reserveAmmo = [...this.maxReserve];
+
     this.maxAp = this.armor.ap + (this.perkMods.bonusAp || 0);
     this.ap = this.maxAp;
     this.grenades = 2 + (this.perkMods.bonusGrenade || 0);
@@ -70,6 +77,17 @@ export class Fighter {
     this.weaponIdx = 0;
     this.reloadTimer = 0;
     this.isScoped = false;
+  }
+
+  // 外部系统增加备弹接口（slotIdx 传 null 则给主副武器同时增加）
+  addReserveAmmo(amount, slotIdx = null, allowOverflow = false) {
+    const targets = slotIdx === null ? [0, 1] : [slotIdx];
+    for (const i of targets) {
+      const w = this.weapons[i];
+      if (!w || w.isMelee) continue;
+      const cap = allowOverflow ? Infinity : this.maxReserve[i];
+      this.reserveAmmo[i] = Math.min(cap, this.reserveAmmo[i] + amount);
+    }
   }
 
   respawn() {
@@ -152,6 +170,7 @@ export class Fighter {
   startReload() {
     if (!this.alive || this.reloadTimer > 0 || this.weapon.isMelee) return;
     if (this.ammo[this.weaponIdx] >= this.weapon.mag) return;
+    if (this.reserveAmmo[this.weaponIdx] <= 0) return;
     this.reloadTimer = this.weapon.reload * this.perkMods.reloadMult;
     this.isScoped = false;
     if (!this.isBot && !this.isRemote) playReload();
@@ -173,7 +192,6 @@ export class Fighter {
     const gvy = Math.sin(this.aimAngle) * 580 - 110;
     state.grenades.push({ owner: this, x: gx, y: gy, vx: gvx, vy: gvy, fuse: 1.45 });
 
-    // 联机模式下同步手雷投掷轨迹给其他玩家
     if (state.isOnline && !this.isRemote) {
       sendGrenadeEvent({
         x: Math.round(gx), y: Math.round(gy),
@@ -206,6 +224,7 @@ export class Fighter {
       state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '+35 AP 插板', color: '#60a5fa', life: 1.0 });
     } else if (g.id === 'ammo_pack') {
       this.ammo = this.weapons.map(w => w.mag);
+      this.reserveAmmo = [...this.maxReserve];
       this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
       this.reloadTimer = 0;
       state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '弹药与手雷已补充', color: '#fbbf24', life: 1.0 });
@@ -260,7 +279,10 @@ export class Fighter {
       return;
     }
 
-    if (this.ammo[this.weaponIdx] <= 0) { this.startReload(); return; }
+    if (this.ammo[this.weaponIdx] <= 0) {
+      if (this.reserveAmmo[this.weaponIdx] > 0) this.startReload();
+      return;
+    }
 
     this.ammo[this.weaponIdx]--;
     this.fireTimer = w.fireRate; this.recoilOffset = w.recoil;
@@ -281,7 +303,10 @@ export class Fighter {
         dmg: w.dmg, apDmgMult: w.apDmgMult || 1.0, knockback: w.knockback,
         color: customTracer || w.color, isCustomTracer: !!customTracer,
         explosive: !!w.explosive, splashRadius: w.splashRadius || 0,
-        pierce: !!w.pierce, hitIds: new Set(), life: w.hasScope ? 2.2 : 1.4
+        pierce: !!w.pierce, hitIds: new Set(),
+        life: w.bulletLife || (w.hasScope ? 2.0 : 1.1),
+        maxRange: w.maxRange || 950,
+        traveled: 0
       });
     }
 
@@ -305,7 +330,7 @@ export class Fighter {
     }
 
     if (!this.isBot && !this.isRemote) state.screenShake = Math.max(state.screenShake, w.shake);
-    if (this.ammo[this.weaponIdx] === 0) this.startReload();
+    if (this.ammo[this.weaponIdx] === 0 && this.reserveAmmo[this.weaponIdx] > 0) this.startReload();
   }
 
   takeDamage(dmg, knockX, knockY, attacker, isHeadshot = false, apDmgMult = 1.0, isBlast = false) {
@@ -547,7 +572,13 @@ export class Fighter {
 
     if (this.reloadTimer > 0) {
       this.reloadTimer -= dt;
-      if (this.reloadTimer <= 0) this.ammo[this.weaponIdx] = this.weapon.mag;
+      if (this.reloadTimer <= 0) {
+        const idx = this.weaponIdx;
+        const need = this.weapon.mag - this.ammo[idx];
+        const take = Math.min(need, this.reserveAmmo[idx]);
+        this.ammo[idx] += take;
+        this.reserveAmmo[idx] -= take;
+      }
     }
 
     this.isScoped = !!(input.scope && this.weapon.hasScope && this.reloadTimer <= 0 && this.rollTimer <= 0 && this.gadgetCastTimer <= 0);
@@ -647,6 +678,7 @@ export class Fighter {
     if (state.supply.active && rectOverlap(this.x, this.y, this.w, this.h, state.supply.x, state.supply.y, state.supply.w, state.supply.h)) {
       this.hp = Math.min(this.maxHp, this.hp + 55); this.ap = this.maxAp;
       this.ammo = this.weapons.map(w => w.mag);
+      this.reserveAmmo = [...this.maxReserve];
       this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
       this.gadgetCharges = Math.min(this.gadget.maxCharges, this.gadgetCharges + 1);
       state.supply.active = false; state.supply.respawnTimer = 14;

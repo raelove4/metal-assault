@@ -354,9 +354,13 @@ export function render(ctx) {
     ctx.fillStyle = active ? '#ffffff' : '#94a3b8';
     ctx.font = 'bold 12px sans-serif';
     ctx.fillText(`[${idx + 1}] ${w.short}`, swx + 8, VIEW_H - 44);
-    ctx.fillStyle = w.color;
+
+    const res = player.reserveAmmo ? player.reserveAmmo[idx] : w.mag;
+    ctx.fillStyle = (!w.isMelee && player.ammo[idx] === 0 && res === 0) ? '#ef4444' : w.color;
     ctx.font = 'bold 13px monospace';
-    const ammoText = w.isMelee ? '近战(+15%)' : ((active && player.reloadTimer > 0) ? '换弹中...' : `${player.ammo[idx]} / ${w.mag}`);
+    const ammoText = w.isMelee
+      ? '近战(+15%)'
+      : ((active && player.reloadTimer > 0) ? '换弹中...' : `${player.ammo[idx]} / ${res}`);
     ctx.fillText(ammoText, swx + 8, VIEW_H - 22);
   });
 
