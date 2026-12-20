@@ -184,8 +184,246 @@ export const MAPS_DB = {
       blue: [{ x: 80, y: 575 }, { x: 180, y: 575 }, { x: 120, y: 390 }, { x: 160, y: 205 }],
       red:  [{ x: 2680, y: 575 }, { x: 2580, y: 575 }, { x: 2640, y: 390 }, { x: 2600, y: 205 }]
     }
+  },
+
+  maginot_s: {
+    id: 'maginot_s',
+    name: '马奇诺防线 S / Maginot Line S',
+    tag: '原版复刻 · 地下走廊+高塔',
+    desc: '1F 混凝土地下掩体走廊，2F 沙袋铁丝网丘陵地表，双侧矗立带长竖梯的瞭望高塔。',
+    theme: 'outdoor',
+    width: 2400,
+    height: 680,
+    groundY: 630,
+    navPoints: [420, 820, 1200, 1580, 1980],
+    labels: [
+      { text: '1F 地下掩体走廊', x: 1200, y: 560 },
+      { text: '2F 丘陵沙袋阵地', x: 1200, y: 380 },
+      { text: '3F 瞭望塔狙击位', x: 1200, y: 155 }
+    ],
+    rooms: [
+      { x: 0, y: 36, w: 2400, h: 414, type: 'sky' },
+      { x: 0, y: 466, w: 360, h: 164, type: 'blueBase' },
+      { x: 2040, y: 466, w: 360, h: 164, type: 'redBase' },
+      { x: 360, y: 466, w: 1680, h: 164, type: 'cargo1F' },
+      { x: 420, y: 220, w: 160, h: 230, type: 'bunker3F' },
+      { x: 1820, y: 220, w: 160, h: 230, type: 'bunker3F' }
+    ],
+    platforms: [
+      // 边界与地下走廊地面
+      { x: 0, y: 0, w: 2400, h: 36, type: 'solid' },
+      { x: 0, y: 630, w: 2400, h: 50, type: 'solid' },
+      { x: -40, y: 0, w: 40, h: 680, type: 'solid' },
+      { x: 2400, y: 0, w: 40, h: 680, type: 'solid' },
+
+      // 2F 地表混凝土顶板（留出通往地下走廊的竖井口）
+      { x: 0, y: 450, w: 380, h: 16, type: 'solid' },
+      { x: 380, y: 450, w: 60, h: 10, type: 'oneWay' },
+      { x: 440, y: 450, w: 540, h: 16, type: 'solid' },
+      { x: 980, y: 450, w: 70, h: 10, type: 'oneWay' },
+      { x: 1050, y: 450, w: 300, h: 16, type: 'solid' },
+      { x: 1350, y: 450, w: 70, h: 10, type: 'oneWay' },
+      { x: 1420, y: 450, w: 540, h: 16, type: 'solid' },
+      { x: 1960, y: 450, w: 60, h: 10, type: 'oneWay' },
+      { x: 2020, y: 450, w: 380, h: 16, type: 'solid' },
+
+      // 2F 丘陵起伏坡地与沙袋掩体
+      { x: 760, y: 418, w: 180, h: 32, type: 'solid' },
+      { x: 1460, y: 418, w: 180, h: 32, type: 'solid' },
+      { x: 1120, y: 418, w: 34, h: 32, type: 'solid' },
+      { x: 1246, y: 418, w: 34, h: 32, type: 'solid' },
+
+      // 3F 混凝土瞭望塔（中层平台 + 塔顶狙击位 + 女墙沙袋）
+      { x: 420, y: 335, w: 160, h: 12, type: 'oneWay' },
+      { x: 420, y: 220, w: 160, h: 16, type: 'solid' },
+      { x: 556, y: 188, w: 24, h: 32, type: 'solid' },
+
+      { x: 1820, y: 335, w: 160, h: 12, type: 'oneWay' },
+      { x: 1820, y: 220, w: 160, h: 16, type: 'solid' },
+      { x: 1820, y: 188, w: 24, h: 32, type: 'solid' },
+
+      // 1F 地下走廊防爆门上梁与掩体柱
+      { x: 820, y: 466, w: 18, h: 68, type: 'solid' },
+      { x: 1562, y: 466, w: 18, h: 68, type: 'solid' },
+      { x: 640, y: 586, w: 42, h: 44, type: 'solid' },
+      { x: 1175, y: 584, w: 50, h: 46, type: 'solid' },
+      { x: 1718, y: 586, w: 42, h: 44, type: 'solid' }
+    ],
+    doors: [
+      { id: 'ms_d1', x: 820, y: 534, w: 18, h: 96 },
+      { id: 'ms_d2', x: 1562, y: 534, w: 18, h: 96 }
+    ],
+    ladders: [
+      // 地下 ↔ 地表竖梯
+      { x: 395, y: 450, w: 30, h: 180 },
+      { x: 1000, y: 450, w: 30, h: 180 },
+      { x: 1370, y: 450, w: 30, h: 180 },
+      { x: 1975, y: 450, w: 30, h: 180 },
+      // 地表 ↔ 瞭望塔顶长竖梯
+      { x: 485, y: 220, w: 30, h: 230 },
+      { x: 1885, y: 220, w: 30, h: 230 }
+    ],
+    barrels: [
+      { x: 920, y: 586, w: 24, h: 44 },
+      { x: 1456, y: 586, w: 24, h: 44 },
+      { x: 680, y: 406, w: 24, h: 44 },
+      { x: 1696, y: 406, w: 24, h: 44 }
+    ],
+    supplyPoint: { x: 1182, y: 416, w: 36, h: 34 },
+    spawns: {
+      blue: [{ x: 80, y: 575 }, { x: 180, y: 575 }, { x: 120, y: 395 }],
+      red:  [{ x: 2300, y: 575 }, { x: 2200, y: 575 }, { x: 2260, y: 395 }]
+    }
+  },
+
+  maginot_m: {
+    id: 'maginot_m',
+    name: '马奇诺防线 M / Maginot Line M',
+    tag: '原版复刻 · 雪山据点攻防',
+    desc: '雪山松林背景，中央为双层混凝土据点建筑，侧翼阶梯直通屋顶沙袋阵地。',
+    theme: 'outdoor',
+    width: 2800,
+    height: 680,
+    groundY: 630,
+    navPoints: [460, 820, 1400, 1980, 2340],
+    labels: [
+      { text: '1F 混凝土据点大厅', x: 1400, y: 555 },
+      { text: '2F 屋顶沙袋阵地', x: 1400, y: 360 },
+      { text: '3F 据点指挥顶台', x: 1400, y: 190 }
+    ],
+    rooms: [
+      { x: 0, y: 36, w: 2800, h: 594, type: 'sky' },
+      { x: 880, y: 446, w: 1040, h: 184, type: 'cargo1F' },
+      { x: 0, y: 446, w: 340, h: 184, type: 'blueBase' },
+      { x: 2460, y: 446, w: 340, h: 184, type: 'redBase' }
+    ],
+    platforms: [
+      // 边界与雪地地面
+      { x: 0, y: 0, w: 2800, h: 36, type: 'solid' },
+      { x: 0, y: 630, w: 2800, h: 50, type: 'solid' },
+      { x: -40, y: 0, w: 40, h: 680, type: 'solid' },
+      { x: 2800, y: 0, w: 40, h: 680, type: 'solid' },
+
+      // 中央混凝土据点 2F 屋顶 (y = 430)
+      { x: 880, y: 430, w: 340, h: 16, type: 'solid' },
+      { x: 1220, y: 430, w: 60, h: 10, type: 'oneWay' },
+      { x: 1280, y: 430, w: 240, h: 16, type: 'solid' },
+      { x: 1520, y: 430, w: 60, h: 10, type: 'oneWay' },
+      { x: 1580, y: 430, w: 340, h: 16, type: 'solid' },
+
+      // 据点左右两侧防爆门上梁
+      { x: 880, y: 446, w: 18, h: 88, type: 'solid' },
+      { x: 1902, y: 446, w: 18, h: 88, type: 'solid' },
+
+      // 左右外侧通往屋顶的阶梯跳台
+      { x: 640, y: 565, w: 90, h: 10, type: 'oneWay' },
+      { x: 750, y: 500, w: 90, h: 10, type: 'oneWay' },
+      { x: 2070, y: 565, w: 90, h: 10, type: 'oneWay' },
+      { x: 1960, y: 500, w: 90, h: 10, type: 'oneWay' },
+
+      // 3F 中央指挥高台 (y = 260)
+      { x: 1200, y: 260, w: 400, h: 14, type: 'oneWay' },
+      { x: 1200, y: 228, w: 26, h: 32, type: 'solid' },
+      { x: 1574, y: 228, w: 26, h: 32, type: 'solid' },
+
+      // 2F 屋顶沙袋掩体
+      { x: 900, y: 396, w: 32, h: 34, type: 'solid' },
+      { x: 1868, y: 396, w: 32, h: 34, type: 'solid' },
+
+      // 1F 据点内部木箱与雪地外场掩体
+      { x: 460, y: 586, w: 46, h: 44, type: 'solid' },
+      { x: 1120, y: 586, w: 48, h: 44, type: 'solid' },
+      { x: 1376, y: 586, w: 48, h: 44, type: 'solid' },
+      { x: 1632, y: 586, w: 48, h: 44, type: 'solid' },
+      { x: 2294, y: 586, w: 46, h: 44, type: 'solid' }
+    ],
+    doors: [
+      { id: 'mm_d1', x: 880, y: 534, w: 18, h: 96 },
+      { id: 'mm_d2', x: 1902, y: 534, w: 18, h: 96 }
+    ],
+    ladders: [
+      { x: 1235, y: 430, w: 30, h: 200 },
+      { x: 1535, y: 430, w: 30, h: 200 },
+      { x: 1215, y: 260, w: 30, h: 170 },
+      { x: 1555, y: 260, w: 30, h: 170 }
+    ],
+    barrels: [
+      { x: 1020, y: 586, w: 24, h: 44 },
+      { x: 1756, y: 586, w: 24, h: 44 },
+      { x: 1120, y: 386, w: 24, h: 44 },
+      { x: 1656, y: 386, w: 24, h: 44 }
+    ],
+    supplyPoint: { x: 1382, y: 396, w: 36, h: 34 },
+    spawns: {
+      blue: [{ x: 90, y: 575 }, { x: 190, y: 575 }, { x: 290, y: 575 }],
+      red:  [{ x: 2690, y: 575 }, { x: 2590, y: 575 }, { x: 2490, y: 575 }]
+    }
+  },
+
+  memory_forest: {
+    id: 'memory_forest',
+    name: '记忆森林 / Memory Forest',
+    tag: '原版复刻 · 野外坡地混战',
+    desc: '纯野外密林地形，无封闭房门，以起伏草坡、倒木掩体与树梢单向高台构成快节奏对枪场。',
+    theme: 'outdoor',
+    width: 2400,
+    height: 640,
+    groundY: 590,
+    navPoints: [420, 860, 1200, 1540, 1980],
+    labels: [
+      { text: '林间草坡高地', x: 1200, y: 465 },
+      { text: '树梢狙击枝干', x: 1200, y: 250 }
+    ],
+    rooms: [
+      { x: 0, y: 36, w: 2400, h: 554, type: 'sky' }
+    ],
+    platforms: [
+      // 边界与森林地面
+      { x: 0, y: 0, w: 2400, h: 36, type: 'solid' },
+      { x: 0, y: 590, w: 2400, h: 50, type: 'solid' },
+      { x: -40, y: 0, w: 40, h: 640, type: 'solid' },
+      { x: 2400, y: 0, w: 40, h: 640, type: 'solid' },
+
+      // 起伏草坡阶梯地形（单级高差 40px，可直接跳跃攀爬）
+      { x: 560, y: 550, w: 1280, h: 40, type: 'solid' },
+      { x: 860, y: 510, w: 680, h: 40, type: 'solid' },
+
+      // 倒木与岩石掩体
+      { x: 340, y: 552, w: 48, h: 38, type: 'solid' },
+      { x: 720, y: 514, w: 44, h: 36, type: 'solid' },
+      { x: 1040, y: 474, w: 42, h: 36, type: 'solid' },
+      { x: 1318, y: 474, w: 42, h: 36, type: 'solid' },
+      { x: 1636, y: 514, w: 44, h: 36, type: 'solid' },
+      { x: 2012, y: 552, w: 48, h: 38, type: 'solid' },
+
+      // 林间树梢单向平台（上下立体游击）
+      { x: 360, y: 410, w: 220, h: 12, type: 'oneWay' },
+      { x: 680, y: 340, w: 260, h: 12, type: 'oneWay' },
+      { x: 1050, y: 280, w: 300, h: 12, type: 'oneWay' },
+      { x: 1460, y: 340, w: 260, h: 12, type: 'oneWay' },
+      { x: 1820, y: 410, w: 220, h: 12, type: 'oneWay' }
+    ],
+    doors: [],
+    ladders: [
+      { x: 455, y: 410, w: 30, h: 180 },
+      { x: 795, y: 340, w: 30, h: 210 },
+      { x: 1575, y: 340, w: 30, h: 210 },
+      { x: 1915, y: 410, w: 30, h: 180 }
+    ],
+    barrels: [
+      { x: 620, y: 506, w: 24, h: 44 },
+      { x: 1756, y: 506, w: 24, h: 44 },
+      { x: 1188, y: 236, w: 24, h: 44 }
+    ],
+    supplyPoint: { x: 1182, y: 476, w: 36, h: 34 },
+    spawns: {
+      blue: [{ x: 80, y: 535 }, { x: 180, y: 535 }, { x: 260, y: 535 }],
+      red:  [{ x: 2300, y: 535 }, { x: 2200, y: 535 }, { x: 2120, y: 535 }]
+    }
   }
 };
+
+
 
 export const MAP_DATA = MAPS_DB.port_s;
 export function getMapData(mapId) {

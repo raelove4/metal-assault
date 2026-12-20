@@ -7,7 +7,7 @@ export const GAME_MODES = {
     isRoundBased: false,
     targetKills: 25,
     timeLimitSec: 300,
-    mapPool: ['port_s', 'twin_towers'],
+   mapPool: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'],
     checkVictory(state) {
       if (state.teamScore.blue >= this.targetKills) return { winner: 'blue', reason: `蓝队率先达成 ${this.targetKills} 次击杀` };
       if (state.teamScore.red >= this.targetKills) return { winner: 'red', reason: `红队率先达成 ${this.targetKills} 次击杀` };
@@ -29,7 +29,7 @@ export const GAME_MODES = {
     targetWins: 4,
     roundTimeSec: 90,
     timeLimitSec: 90,
-    mapPool: ['port_s', 'twin_towers'],
+    mapPool: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'],
     checkVictory(state) {
       if (state.teamScore.blue >= this.targetWins) return { winner: 'blue', reason: `蓝队率先赢得 ${this.targetWins} 个回合` };
       if (state.teamScore.red >= this.targetWins) return { winner: 'red', reason: `红队率先赢得 ${this.targetWins} 个回合` };
@@ -46,7 +46,7 @@ export const GAME_MODES = {
     targetWins: 5,
     roundTimeSec: 60,
     timeLimitSec: 60,
-    mapPool: ['twin_towers', 'port_s'],
+    mapPool: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'],
     checkVictory(state) {
       if (state.teamScore.blue >= this.targetWins) return { winner: 'blue', reason: `你在 1v1 决斗中率先赢得 ${this.targetWins} 个回合` };
       if (state.teamScore.red >= this.targetWins) return { winner: 'red', reason: `对手率先赢得 ${this.targetWins} 个回合` };
