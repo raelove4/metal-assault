@@ -17,6 +17,8 @@ import {
 } from '../core/progression.js';
 import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
 
+import { BOT_DEBUG_CONFIG } from '../core/fighter.js';
+
 
 const lobbyEl = document.getElementById('lobby-screen');
 const modeEl = document.getElementById('mode-screen');
@@ -568,6 +570,24 @@ export function initUI() {
     state.soundEnabled = !state.soundEnabled;
     soundBtn.textContent = state.soundEnabled ? '🔊 战斗音效：开启' : '🔇 战斗音效：关闭';
   };
+
+  // 暂停菜单中动态插入 Bot 风格标签开关按钮（无需修改 index.html）
+  if (soundBtn && !document.getElementById('btn-pause-bot-tag')) {
+    const botTagBtn = document.createElement('button');
+    botTagBtn.id = 'btn-pause-bot-tag';
+    botTagBtn.className = soundBtn.className;
+    const syncLabel = () => {
+      botTagBtn.textContent = BOT_DEBUG_CONFIG.showStyleTag
+        ? '🤖 Bot风格标签：开启'
+        : '🤖 Bot风格标签：关闭';
+    };
+    syncLabel();
+    botTagBtn.onclick = () => {
+      BOT_DEBUG_CONFIG.showStyleTag = !BOT_DEBUG_CONFIG.showStyleTag;
+      syncLabel();
+    };
+    soundBtn.insertAdjacentElement('afterend', botTagBtn);
+  }
 
   document.getElementById('dr-toggle-btn').onclick = () => {
     state.deathReportCollapsed = !state.deathReportCollapsed;

@@ -8,6 +8,18 @@ import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progre
 import { playShoot, playHit, playKill, playStreak, playRevenge, playReload, playGadget, calcDistVolume } from './audio.js';
 import { sendShootEvent, sendGrenadeEvent } from '../net/network.js';
 
+// 手动控制开关：是否在 Bot 头顶显示风格标签（true 开启 / false 关闭）
+export const BOT_DEBUG_CONFIG = {
+  showStyleTag: true
+};
+
+const BOT_STYLE_LABELS = {
+  aggressive: '好战',
+  steady: '稳健',
+  sneaky: '阴险',
+  skirmisher: '游击'
+};
+
 export class Fighter {
   constructor(id, name, team, isBot = false) {
     this.id = id;
@@ -734,9 +746,15 @@ export class Fighter {
     ctx.restore();
 
     const isNemesis = state.nemesisId === this.id;
+    let displayName = (isNemesis ? '🔥 ' : '') + this.name;
+    if (this.isBot && BOT_DEBUG_CONFIG.showStyleTag && this.aiStyle) {
+      const isVet = (this.difficulty || state.botDifficulty) === 'veteran';
+      const styleName = BOT_STYLE_LABELS[this.aiStyle] || this.aiStyle;
+      displayName += isVet ? ` [老兵·${styleName}]` : ` [${styleName}]`;
+    }
     ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
     ctx.fillStyle = this === state.player ? '#facc15' : (isNemesis ? '#fb923c' : (this.team === 'blue' ? '#93c5fd' : '#fca5a5'));
-    ctx.fillText((isNemesis ? '🔥 ' : '') + this.name, this.cx, this.y - 16);
+    ctx.fillText(displayName, this.cx, this.y - 16);
 
     const barW = 34, barH = 4;
     ctx.fillStyle = '#111827'; ctx.fillRect(this.cx - barW / 2, this.y - 12, barW, barH);
