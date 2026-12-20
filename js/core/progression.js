@@ -1,0 +1,285 @@
+import { WEAPONS_DB, ATTACHMENTS, ATTACHMENT_SLOTS } from '../config/weapons.js';
+
+const STORAGE_KEY = 'ma_h5_profile_v1';
+
+export const WEAPON_COSTS = {
+  m4a1: 0,
+  deagle: 0,
+  knife: 0,
+  g18: 200,
+  mp5: 250,
+  m870: 350,
+  awp: 500,
+  rpg: 650
+};
+
+export const ATTACHMENT_KILL_REQ = {
+  none: 0,
+  comp: 2,
+  laser: 2,
+  fast_mag: 3,
+  grip: 5,
+  suppressor: 6,
+  ext_mag: 6,
+  ap_rounds: 9
+};
+
+export const COSMETICS_DB = {
+  tracers: [
+    { id: 'default', name: '原厂弹道',   cost: 0,   color: null,      desc: '武器默认曳光颜色' },
+    { id: 'cyber',   name: '激光赛博蓝', cost: 180, color: '#38bdf8', desc: '高能亮蓝曳光弹道' },
+    { id: 'emerald', name: '翡翠脉冲绿', cost: 220, color: '#34d399', desc: '战术夜视荧光绿弹道' },
+    { id: 'neon',    name: '霓虹幻紫',   cost: 260, color: '#c084fc', desc: '紫色等离子曳光轨迹' },
+    { id: 'crimson', name: '烈焰猩红',   cost: 300, color: '#fb7185', desc: '炙热赤红高危曳光' },
+    { id: 'gold',    name: '黄金荣耀',   cost: 450, color: '#facc15', desc: '尊享鎏金曳光特效' }
+  ],
+  visors: [
+    { id: 'default', name: '标准护目镜', cost: 0,   color: null,      desc: '默认蓝队战术镜片' },
+    { id: 'cyan',    name: '赛博青光',   cost: 150, color: '#22d3ee', desc: '高亮发光赛博目镜' },
+    { id: 'crimson', name: '猩红扫描仪', cost: 200, color: '#f43f5e', desc: '红色热成像发光目镜' },
+    { id: 'violet',  name: '幻紫夜视仪', cost: 250, color: '#a855f7', desc: '紫色特战发光目镜' },
+    { id: 'gold',    name: '耀金指挥官', cost: 320, color: '#fbbf24', desc: '金色发光精英目镜' }
+  ]
+};
+
+const MISSION_POOL = [
+  { type: 'kills',     title: '火力压制', desc: '累计击杀 {target} 名敌人',       target: 6,  xp: 120, credits: 150 },
+  { type: 'headshots', title: '精准点射', desc: '累计爆头击杀 {target} 名敌人',   target: 2,  xp: 160, credits: 200 },
+  { type: 'wins',      title: '战术胜利', desc: '赢得 {target} 场对局胜利',       target: 1,  xp: 150, credits: 180 },
+  { type: 'blast',     title: '爆破专家', desc: '用手雷/油桶/RPG 击杀 {target} 人', target: 2, xp: 150, credits: 180 },
+  { type: 'melee',     title: '近身搏杀', desc: '用战术匕首击杀 {target} 名敌人', target: 1,  xp: 180, credits: 220 }
+];
+
+function createMission(excludeTypes = []) {
+  const candidates = MISSION_POOL.filter(m => !excludeTypes.includes(m.type));
+  const tpl = candidates[Math.floor(Math.random() * candidates.length)] || MISSION_POOL[0];
+  return {
+    id: `${tpl.type}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    type: tpl.type,
+    title: tpl.title,
+    desc: tpl.desc.replace('{target}', tpl.target),
+    target: tpl.target,
+    progress: 0,
+    xp: tpl.xp,
+    credits: tpl.credits
+  };
+}
+
+function createDefaultProfile() {
+  const m1 = createMission([]);
+  const m2 = createMission([m1.type]);
+  const m3 = createMission([m1.type, m2.type]);
+  return {
+    level: 1,
+    xp: 0,
+    credits: 150,
+    totalKills: 0,
+    totalWins: 0,
+    unlockedWeapons: ['m4a1', 'deagle', 'knife'],
+    weaponKills: {},
+    unlockedTracers: ['default'],
+    unlockedVisors: ['default'],
+    equippedTracer: 'default',
+    equippedVisor: 'default',
+    missions: [m1, m2, m3]
+  };
+}
+
+let profile = (() => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { ...createDefaultProfile(), ...parsed };
+    }
+  } catch (e) {}
+  return createDefaultProfile();
+})();
+
+export function getProfile() {
+  return profile;
+}
+
+export function saveProfile() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+  } catch (e) {}
+}
+
+export function getXpForNextLevel(lvl = profile.level) {
+  return 200 + (lvl - 1) * 120;
+}
+
+export function isWeaponUnlocked(weaponId) {
+  return (WEAPON_COSTS[weaponId] || 0) === 0 || profile.unlockedWeapons.includes(weaponId);
+}
+
+export function getWeaponKills(weaponId) {
+  return profile.weaponKills[weaponId] || 0;
+}
+
+export function isAttachmentUnlocked(weaponId, attId) {
+  const req = ATTACHMENT_KILL_REQ[attId] || 0;
+  return getWeaponKills(weaponId) >= req;
+}
+
+export function buyWeapon(weaponId) {
+  if (isWeaponUnlocked(weaponId)) return true;
+  const cost = WEAPON_COSTS[weaponId] || 0;
+  if (profile.credits < cost) return false;
+  profile.credits -= cost;
+  profile.unlockedWeapons.push(weaponId);
+  saveProfile();
+  return true;
+}
+
+export function sanitizePreset(preset) {
+  const safe = {
+    ...preset,
+    attachments: { ...(preset.attachments || {}) },
+    perks: { ...(preset.perks || {}) }
+  };
+  if (!isWeaponUnlocked(safe.primaryId)) safe.primaryId = 'm4a1';
+  if (!isWeaponUnlocked(safe.secondaryId)) safe.secondaryId = 'deagle';
+
+  for (const slot of ATTACHMENT_SLOTS) {
+    if (!slot.active) continue;
+    const attId = safe.attachments[slot.key] || 'none';
+    if (!isAttachmentUnlocked(safe.primaryId, attId)) {
+      safe.attachments[slot.key] = 'none';
+    }
+  }
+  return safe;
+}
+
+let matchStats = {
+  kills: 0,
+  headshots: 0,
+  blastKills: 0,
+  meleeKills: 0,
+  weaponKills: {}
+};
+
+export function resetMatchStats() {
+  matchStats = { kills: 0, headshots: 0, blastKills: 0, meleeKills: 0, weaponKills: {} };
+}
+
+export function recordPlayerKill(primaryWeaponId, usedWeaponId, isHeadshot, isBlast) {
+  matchStats.kills++;
+  if (isHeadshot) matchStats.headshots++;
+  if (isBlast) matchStats.blastKills++;
+  if (usedWeaponId === 'knife') matchStats.meleeKills++;
+
+  const trackId = WEAPONS_DB[usedWeaponId]?.slot === 'primary' ? usedWeaponId : primaryWeaponId;
+  if (trackId) {
+    matchStats.weaponKills[trackId] = (matchStats.weaponKills[trackId] || 0) + 1;
+  }
+}
+
+function addXp(amount) {
+  const startLevel = profile.level;
+  profile.xp += amount;
+  while (profile.xp >= getXpForNextLevel(profile.level)) {
+    profile.xp -= getXpForNextLevel(profile.level);
+    profile.level++;
+    profile.credits += 100;
+  }
+  return profile.level - startLevel;
+}
+
+export function settleMatch(result, player) {
+  const isWin = result && result.winner === player.team;
+  const isDraw = result && result.winner === 'draw';
+
+  const baseXp = isWin ? 120 : (isDraw ? 80 : 60);
+  const xpGained = baseXp + player.kills * 25 + player.assists * 10 + matchStats.headshots * 15;
+  const baseCredits = isWin ? 120 : (isDraw ? 80 : 50);
+  const creditsGained = baseCredits + player.kills * 20 + player.assists * 8;
+
+  const newlyUnlockedAtts = [];
+  for (const [wid, delta] of Object.entries(matchStats.weaponKills)) {
+    const prevKills = getWeaponKills(wid);
+    const nextKills = prevKills + delta;
+    profile.weaponKills[wid] = nextKills;
+
+    for (const slot of ATTACHMENT_SLOTS) {
+      if (!slot.active) continue;
+      for (const att of (ATTACHMENTS[slot.key] || [])) {
+        const req = ATTACHMENT_KILL_REQ[att.id] || 0;
+        if (req > 0 && prevKills < req && nextKills >= req) {
+          newlyUnlockedAtts.push(`${WEAPONS_DB[wid].short}·${att.name}`);
+        }
+      }
+    }
+  }
+
+  let missionsCompletedNow = 0;
+  for (const m of profile.missions) {
+    const before = m.progress;
+    if (m.type === 'kills') m.progress = Math.min(m.target, m.progress + matchStats.kills);
+    else if (m.type === 'headshots') m.progress = Math.min(m.target, m.progress + matchStats.headshots);
+    else if (m.type === 'blast') m.progress = Math.min(m.target, m.progress + matchStats.blastKills);
+    else if (m.type === 'melee') m.progress = Math.min(m.target, m.progress + matchStats.meleeKills);
+    else if (m.type === 'wins' && isWin) m.progress = Math.min(m.target, m.progress + 1);
+    if (before < m.target && m.progress >= m.target) missionsCompletedNow++;
+  }
+
+  profile.totalKills += player.kills;
+  if (isWin) profile.totalWins++;
+  profile.credits += creditsGained;
+  const levelsGained = addXp(xpGained);
+  saveProfile();
+
+  return {
+    xpGained,
+    creditsGained,
+    levelsGained,
+    newLevel: profile.level,
+    newlyUnlockedAtts,
+    missionsCompletedNow
+  };
+}
+
+export function claimMission(missionId) {
+  const idx = profile.missions.findIndex(m => m.id === missionId);
+  if (idx === -1) return false;
+  const m = profile.missions[idx];
+  if (m.progress < m.target) return false;
+
+  profile.credits += m.credits;
+  addXp(m.xp);
+
+  const otherTypes = profile.missions.filter((_, i) => i !== idx).map(x => x.type);
+  profile.missions[idx] = createMission(otherTypes);
+  saveProfile();
+  return true;
+}
+
+export function isCosmeticUnlocked(category, id) {
+  const key = category === 'tracers' ? 'unlockedTracers' : 'unlockedVisors';
+  const list = profile[key] || ['default'];
+  return id === 'default' || list.includes(id);
+}
+
+export function buyOrEquipCosmetic(category, id) {
+  const item = (COSMETICS_DB[category] || []).find(x => x.id === id);
+  if (!item) return false;
+  const listKey = category === 'tracers' ? 'unlockedTracers' : 'unlockedVisors';
+  const eqKey = category === 'tracers' ? 'equippedTracer' : 'equippedVisor';
+  if (!profile[listKey]) profile[listKey] = ['default'];
+
+  if (!isCosmeticUnlocked(category, id)) {
+    if (profile.credits < item.cost) return false;
+    profile.credits -= item.cost;
+    profile[listKey].push(id);
+  }
+  profile[eqKey] = id;
+  saveProfile();
+  return true;
+}
+
+export function getEquippedCosmetics() {
+  const t = COSMETICS_DB.tracers.find(x => x.id === profile.equippedTracer) || COSMETICS_DB.tracers[0];
+  const v = COSMETICS_DB.visors.find(x => x.id === profile.equippedVisor) || COSMETICS_DB.visors[0];
+  return { tracerColor: t.color, visorColor: v.color };
+}

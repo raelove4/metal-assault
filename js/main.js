@@ -1,0 +1,90 @@
+import { state, VIEW_W, VIEW_H } from './state.js';
+import { updateWorld, initMatchState } from './core/world.js';
+import { render } from './render/renderer.js';
+import { initUI, setScreen, selectInGamePreset, syncInGameUI, togglePause } from './ui/gunsmith.js';
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let lastTime = performance.now();
+
+window.addEventListener('keydown', e => {
+  if (state.currentScreen !== 'game') return;
+  const code = e.code;
+  if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1', 'F2', 'F3', 'F4', 'F5'].includes(code)) {
+    e.preventDefault();
+  }
+
+  if (code === 'Escape') {
+    if (state.matchState === 'ended') setScreen('lobby');
+    else togglePause();
+    return;
+  }
+
+  // 暂停期间屏蔽所有局内操作键
+  if (state.isPaused) return;
+
+  state.keys[code] = true;
+
+  if (state.matchState === 'ended' && code === 'Enter') {
+    initMatchState();
+    return;
+  }
+
+  if (code === 'Digit1') state.player.switchWeapon(0);
+  if (code === 'Digit2') state.player.switchWeapon(1);
+  if (code === 'Digit3') state.player.switchWeapon(2);
+  if (code === 'F1') selectInGamePreset(0);
+  if (code === 'F2') selectInGamePreset(1);
+  if (code === 'F3') selectInGamePreset(2);
+  if (code === 'F4') selectInGamePreset(3);
+  if (code === 'F5') selectInGamePreset(4);
+
+  if (state.matchState === 'playing') {
+    if (code === 'KeyR') state.player.startReload();
+    if (code === 'KeyC') state.player.toggleProne();
+    if (code === 'KeyG') state.player.throwGrenade();
+    if (code === 'KeyQ') state.player.useGadget();
+  }
+});
+
+window.addEventListener('keyup', e => { state.keys[e.code] = false; });
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  state.mouse.screenX = (e.clientX - rect.left) * (VIEW_W / rect.width);
+  state.mouse.screenY = (e.clientY - rect.top) * (VIEW_H / rect.height);
+});
+canvas.addEventListener('mousedown', e => {
+  if (state.currentScreen !== 'game' || state.isPaused) return;
+  if (e.button === 0) { state.mouse.down = true; state.mouse.justPressed = true; }
+  if (e.button === 2) { state.mouse.rightDown = true; }
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) state.mouse.down = false;
+  if (e.button === 2) state.mouse.rightDown = false;
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => {
+  if (state.currentScreen !== 'game' || state.isPaused) return;
+  e.preventDefault();
+  const dir = e.deltaY > 0 ? 1 : -1;
+  state.player.switchWeapon((state.player.weaponIdx + dir + 3) % 3);
+}, { passive: false });
+
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  if (state.currentScreen === 'game') {
+    const shouldFreeze = state.isPaused && state.isBotMatch;
+    if (!shouldFreeze) {
+      if (state.hitStopTimer > 0) state.hitStopTimer -= dt;
+      else updateWorld(dt);
+    }
+    syncInGameUI();
+    render(ctx);
+  }
+  requestAnimationFrame(loop);
+}
+
+initUI();
+requestAnimationFrame(loop);

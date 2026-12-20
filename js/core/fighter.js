@@ -1,0 +1,762 @@
+import { getMapData } from '../config/maps.js';
+import { GAME_MODES } from '../config/modes.js';
+import { ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../config/weapons.js';
+import { GADGETS_DB, computePerksModifiers } from '../config/perks.js';
+import { state, GRAVITY } from '../state.js';
+import { rectOverlap, raycastSolid } from './physics.js';
+import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progression.js';
+import { playShoot, playHit, playKill, playStreak, playRevenge, playReload, playGadget, calcDistVolume } from './audio.js';
+import { sendShootEvent, sendGrenadeEvent } from '../net/network.js';
+
+export class Fighter {
+  constructor(id, name, team, isBot = false) {
+    this.id = id;
+    this.name = name;
+    this.team = team;
+    this.color = team === 'blue' ? '#3b82f6' : '#ef4444';
+    this.isBot = isBot;
+    this.isRemote = false;
+    this.w = 26;
+    this.h = 46;
+    this.kills = 0;
+    this.deaths = 0;
+    this.assists = 0;
+    this.streak = 0;
+    this.multiKill = 0;
+    this.multiKillTimer = 0;
+    this.assistTimers = new Map();
+    this.weapons = [];
+    this.armor = ARMORS_DB.standard;
+    this.gadget = GADGETS_DB.stim;
+    this.perkMods = computePerksModifiers({});
+    this.disconnected = false;
+    this.walkCycle = 0;
+    this.respawn();
+  }
+
+  applyLoadout(preset) {
+    if (!this.isBot) preset = sanitizePreset(preset);
+    this.perkMods = computePerksModifiers(preset.perks || {});
+    this.weapons = [
+      computeWeaponStats(preset.primaryId, preset.attachments, 'pvp'),
+      computeWeaponStats(preset.secondaryId, {}, 'pvp'),
+      computeWeaponStats('knife', {}, 'pvp')
+    ];
+    this.armor = ARMORS_DB[preset.armorId] || ARMORS_DB.standard;
+    this.gadget = GADGETS_DB[preset.gadgetId] || GADGETS_DB.stim;
+
+    this.ammo = this.weapons.map(w => w.mag);
+    this.maxAp = this.armor.ap + (this.perkMods.bonusAp || 0);
+    this.ap = this.maxAp;
+    this.grenades = 2 + (this.perkMods.bonusGrenade || 0);
+    this.maxGrenades = 3 + (this.perkMods.bonusGrenade || 0);
+
+    this.gadgetCharges = this.gadget.maxCharges;
+    this.gadgetCd = 0;
+    this.gadgetCastTimer = 0;
+    this.gadgetCastTotal = 0;
+    this.weaponIdx = 0;
+    this.reloadTimer = 0;
+    this.isScoped = false;
+  }
+
+  respawn() {
+    const map = getMapData(state.currentMapId);
+    const pool = map.spawns[this.team];
+    const sp = pool[Math.floor(Math.random() * pool.length)];
+    this.x = sp.x + (Math.random() * 20 - 10);
+    this.y = sp.y;
+    this.vx = 0; this.vy = 0;
+    this.hp = 100; this.maxHp = 100; this.stamina = 100;
+    this.alive = true; this.respawnTimer = 0;
+    this.combatTimer = 0;
+    this.assistTimers.clear();
+
+    if (!this.isBot && !this.isRemote) {
+      state.activePresetIdx = state.pendingPresetIdx;
+      state.deathReport = null;
+      this.applyLoadout(state.presets[state.activePresetIdx]);
+    } else {
+      const botPreset = DEFAULT_PRESETS[Math.floor(Math.random() * DEFAULT_PRESETS.length)];
+      this.applyLoadout(botPreset);
+    }
+
+    this.onGround = false; this.onLadder = false;
+    this.facing = this.team === 'blue' ? 1 : -1;
+    this.aimAngle = this.facing > 0 ? 0 : Math.PI;
+    this.stance = 'stand'; this.h = 46; this.isScoped = false;
+
+    this.rollTimer = 0; this.rollDir = 1; this.dropThroughTimer = 0;
+    this.afterimages = []; this.meleeSlashTimer = 0;
+
+    this.grenadeCd = 0;
+    this.fireTimer = 0; this.reloadTimer = 0; this.recoilOffset = 0; this.bloom = 0;
+    this.hitFlash = 0; this.invulnTimer = 1.2; this.radarRevealTimer = 0;
+    this.visAlpha = 1;
+
+    this.aiThinkTimer = 0; this.aiMoveDir = this.team === 'blue' ? 1 : -1;
+    this.aiJumpWant = false; this.aiDropWant = false; this.aiClimbDir = 0;
+  }
+
+  get cx() { return this.x + this.w / 2; }
+  get cy() { return this.y + (this.stance === 'prone' ? 10 : this.h * 0.42); }
+  get weapon() { return this.weapons[this.weaponIdx]; }
+
+  getHeadBox() {
+    if (this.stance === 'prone') {
+      const hx = this.facing > 0 ? this.x + this.w - 14 : this.x;
+      return { x: hx, y: this.y, w: 14, h: 12 };
+    }
+    return { x: this.x + 3, y: this.y, w: this.w - 6, h: 14 };
+  }
+
+  setStance(newStance) {
+    if (this.stance === newStance) return;
+    const map = getMapData(state.currentMapId);
+    const targetH = newStance === 'stand' ? 46 : (newStance === 'crouch' ? 32 : 18);
+    const newY = this.y + this.h - targetH;
+    if (targetH > this.h) {
+      for (const p of map.platforms) {
+        if (p.type === 'solid' && rectOverlap(this.x, newY, this.w, targetH, p.x, p.y, p.w, p.h)) return;
+      }
+    }
+    this.h = targetH; this.y = newY; this.stance = newStance;
+  }
+
+  toggleProne() {
+    if (!this.alive || !this.onGround) return;
+    this.setStance(this.stance === 'prone' ? 'stand' : 'prone');
+  }
+
+  switchWeapon(idx) {
+    if (!this.alive || idx === this.weaponIdx || idx < 0 || idx >= this.weapons.length) return;
+    this.weaponIdx = idx; this.reloadTimer = 0;
+    const baseSwap = idx === 1 ? 0.12 : 0.18;
+    this.fireTimer = baseSwap * this.perkMods.swapMult;
+    this.bloom = 0; this.isScoped = false;
+    this.gadgetCastTimer = 0;
+  }
+
+  startReload() {
+    if (!this.alive || this.reloadTimer > 0 || this.weapon.isMelee) return;
+    if (this.ammo[this.weaponIdx] >= this.weapon.mag) return;
+    this.reloadTimer = this.weapon.reload * this.perkMods.reloadMult;
+    this.isScoped = false;
+    if (!this.isBot && !this.isRemote) playReload();
+  }
+
+  triggerRoll(dir) {
+    const cost = this.perkMods.rollCost;
+    if (!this.alive || this.rollTimer > 0 || this.stamina < cost || this.onLadder) return;
+    this.stamina -= cost; this.isScoped = false; this.gadgetCastTimer = 0; this.setStance('stand');
+    this.rollTimer = 0.25; this.rollDir = dir || this.facing;
+    this.vx = this.rollDir * 360; this.vy = Math.min(this.vy, 0);
+  }
+
+  throwGrenade() {
+    if (!this.alive || this.grenades <= 0 || this.grenadeCd > 0) return;
+    this.grenades--; this.grenadeCd = 0.8;
+    const gx = this.cx, gy = this.cy;
+    const gvx = Math.cos(this.aimAngle) * 580 + this.vx * 0.22;
+    const gvy = Math.sin(this.aimAngle) * 580 - 110;
+    state.grenades.push({ owner: this, x: gx, y: gy, vx: gvx, vy: gvy, fuse: 1.45 });
+
+    // 联机模式下同步手雷投掷轨迹给其他玩家
+    if (state.isOnline && !this.isRemote) {
+      sendGrenadeEvent({
+        x: Math.round(gx), y: Math.round(gy),
+        vx: Math.round(gvx), vy: Math.round(gvy),
+        botId: this.isBot ? this.id : null
+      });
+    }
+  }
+
+  useGadget() {
+    if (!this.alive || this.gadgetCharges <= 0 || this.gadgetCd > 0 || this.gadgetCastTimer > 0 || this.rollTimer > 0) return;
+    const g = this.gadget;
+    if (g.id === 'stim' && this.hp >= this.maxHp && this.stamina >= 99) return;
+    if (g.id === 'armor_plate' && this.ap >= this.maxAp) return;
+
+    this.isScoped = false;
+    this.reloadTimer = 0;
+    this.gadgetCastTotal = g.castTime || 0.4;
+    this.gadgetCastTimer = this.gadgetCastTotal;
+  }
+
+  finishGadgetCast() {
+    const g = this.gadget;
+    if (g.id === 'stim') {
+      this.hp = Math.min(this.maxHp, this.hp + 40);
+      this.stamina = 100;
+      state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '+40 HP 急救针', color: '#4ade80', life: 1.0 });
+    } else if (g.id === 'armor_plate') {
+      this.ap = Math.min(this.maxAp, this.ap + 35);
+      state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '+35 AP 插板', color: '#60a5fa', life: 1.0 });
+    } else if (g.id === 'ammo_pack') {
+      this.ammo = this.weapons.map(w => w.mag);
+      this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
+      this.reloadTimer = 0;
+      state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '弹药与手雷已补充', color: '#fbbf24', life: 1.0 });
+    } else if (g.id === 'sonar_pulse') {
+      let spotted = 0;
+      for (const f of state.fighters) {
+        if (f.team !== this.team && f.alive && Math.hypot(f.cx - this.cx, f.cy - this.cy) <= 650) {
+          f.radarRevealTimer = Math.max(f.radarRevealTimer, 4.5 * f.perkMods.radarRevealMult);
+          spotted++;
+        }
+      }
+      state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: `声呐发现 ${spotted} 名敌人`, color: '#38bdf8', life: 1.1 });
+    }
+
+    this.gadgetCharges--;
+    this.gadgetCd = g.cooldown * this.perkMods.gadgetCdMult;
+    if (!this.isBot && !this.isRemote) playGadget(g.id);
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 110;
+      state.particles.push({ x: this.cx, y: this.cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35, maxLife: 0.35, size: 3.5, color: g.color });
+    }
+  }
+
+  getCurrentSpread() {
+    const w = this.weapon;
+    if (w.isMelee) return 0;
+    if (this.isScoped && w.hasScope) return this.onGround ? 0.0005 : 0.08;
+    let mult = 1.0;
+    if (this.onLadder) mult = 2.8;
+    else if (!this.onGround) mult = 4.2;
+    else if (Math.abs(this.vx) > 40) mult = 2.0;
+    else if (this.stance === 'crouch') mult = 0.5;
+    else if (this.stance === 'prone') mult = 0.25;
+    return Math.min(w.maxSpread * 1.4, w.baseSpread * mult * this.perkMods.spreadMult + this.bloom);
+  }
+
+  shoot() {
+    if (!this.alive || this.fireTimer > 0 || this.reloadTimer > 0 || this.rollTimer > 0 || this.gadgetCastTimer > 0) return;
+    const w = this.weapon;
+
+    if (w.isMelee) {
+      this.fireTimer = w.fireRate; this.meleeSlashTimer = 0.14;
+      playShoot(w.id, false, this.isBot ? calcDistVolume(this.cx, this.cy) * 0.65 : 1.0);
+      const rx = this.cx + Math.cos(this.aimAngle) * 32;
+      const ry = this.cy + Math.sin(this.aimAngle) * 32;
+      for (const f of state.fighters) {
+        if (f === this || !f.alive || f.team === this.team) continue;
+        if (Math.hypot(f.cx - rx, f.cy - ry) <= w.meleeRange) {
+          f.takeDamage(w.dmg, Math.cos(this.aimAngle) * w.knockback, -80, this, false, 1.5, false);
+        }
+      }
+      return;
+    }
+
+    if (this.ammo[this.weaponIdx] <= 0) { this.startReload(); return; }
+
+    this.ammo[this.weaponIdx]--;
+    this.fireTimer = w.fireRate; this.recoilOffset = w.recoil;
+    if (!w.silentRadar) this.radarRevealTimer = 2.2 * this.perkMods.radarRevealMult;
+    playShoot(w.id, !!w.silentRadar, this.isBot ? calcDistVolume(this.cx, this.cy) * 0.65 : 1.0);
+
+    const spread = this.getCurrentSpread();
+    this.bloom = Math.min(w.maxSpread, this.bloom + w.bloomPerShot * this.perkMods.bloomMult);
+    const muzzleX = this.cx + Math.cos(this.aimAngle) * (w.len + 6);
+    const muzzleY = this.cy + Math.sin(this.aimAngle) * (w.len + 6);
+    const customTracer = (!this.isBot && !this.isRemote) ? getEquippedCosmetics().tracerColor : null;
+
+    for (let i = 0; i < w.pellets; i++) {
+      const angle = this.aimAngle + (Math.random() - 0.5) * spread * 2;
+      state.bullets.push({
+        owner: this, x: muzzleX, y: muzzleY,
+        vx: Math.cos(angle) * w.speed, vy: Math.sin(angle) * w.speed,
+        dmg: w.dmg, apDmgMult: w.apDmgMult || 1.0, knockback: w.knockback,
+        color: customTracer || w.color, isCustomTracer: !!customTracer,
+        explosive: !!w.explosive, splashRadius: w.splashRadius || 0,
+        pierce: !!w.pierce, hitIds: new Set(), life: w.hasScope ? 2.2 : 1.4
+      });
+    }
+
+    if (state.isOnline && (!this.isBot || state.isRoomHost)) {
+      sendShootEvent({
+        botId: this.isBot ? this.id : null,
+        x: muzzleX, y: muzzleY, angle: this.aimAngle, weaponId: w.id
+      });
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const a = this.aimAngle + (Math.random() - 0.5) * 0.6, sp = 120 + Math.random() * 150;
+      state.particles.push({ x: muzzleX, y: muzzleY, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.08, maxLife: 0.12, size: 3, color: '#fff3b0' });
+    }
+    if (!w.explosive) {
+      state.shells.push({
+        x: this.cx + Math.cos(this.aimAngle) * 8, y: this.cy + Math.sin(this.aimAngle) * 8,
+        vx: -Math.cos(this.aimAngle) * (70 + Math.random() * 50), vy: -130 - Math.random() * 70,
+        rot: Math.random() * Math.PI, vrot: (Math.random() - 0.5) * 18, life: 1.1
+      });
+    }
+
+    if (!this.isBot && !this.isRemote) state.screenShake = Math.max(state.screenShake, w.shake);
+    if (this.ammo[this.weaponIdx] === 0) this.startReload();
+  }
+
+  takeDamage(dmg, knockX, knockY, attacker, isHeadshot = false, apDmgMult = 1.0, isBlast = false) {
+    if (!this.alive || this.rollTimer > 0 || this.invulnTimer > 0) return;
+    if (attacker && attacker !== this && attacker.team === this.team) return;
+
+    this.combatTimer = 4.0;
+    let rawDmg = isHeadshot ? dmg * 1.5 : dmg;
+    if (isBlast) {
+      const totalResist = Math.min(0.65, (this.armor.blastResist || 0) + (this.perkMods.blastResistAdd || 0));
+      rawDmg *= (1 - totalResist);
+    }
+
+    let hpLoss = rawDmg;
+    if (!isHeadshot && this.ap > 0) {
+      const absorb = Math.min(this.ap, rawDmg * 0.4);
+      this.ap = Math.max(0, this.ap - absorb * apDmgMult);
+      hpLoss = rawDmg - absorb;
+    }
+
+    if (attacker && attacker !== this && attacker.team !== this.team) {
+      this.assistTimers.set(attacker.id, performance.now());
+    }
+
+    if (this === state.player && attacker && attacker !== this) {
+      state.damageIndicators.push({
+        angle: Math.atan2(attacker.cy - this.cy, attacker.cx - this.cx),
+        alpha: 1.0,
+        isHeadshot
+      });
+    }
+
+    this.hp -= hpLoss; this.hitFlash = 0.12;
+    this.vx += knockX; this.vy += knockY;
+
+    if (attacker === state.player && this !== state.player) {
+      state.hitmarker.timer = 0.16; state.hitmarker.isHeadshot = isHeadshot;
+      playHit(isHeadshot);
+    }
+
+    state.floatTexts.push({
+      x: this.cx + (Math.random() * 14 - 7), y: this.y - 8, vy: -55,
+      text: isHeadshot ? `爆头 -${Math.round(hpLoss)}!` : `-${Math.round(hpLoss)}`,
+      color: isHeadshot ? '#ff4d6d' : (this.ap > 0 ? '#93c5fd' : '#ffffff'), life: 0.75
+    });
+
+    for (let i = 0; i < (isHeadshot ? 10 : 5); i++) {
+      state.particles.push({
+        x: this.cx, y: isHeadshot ? this.y + 6 : this.cy,
+        vx: (Math.random() - 0.5) * 260, vy: (Math.random() - 0.5) * 260,
+        life: 0.25, maxLife: 0.25, size: isHeadshot ? 4 : 3, color: isHeadshot ? '#ff2a5f' : '#ff6b6b'
+      });
+    }
+
+    if (this.hp <= 0) this.die(attacker, isHeadshot, isBlast, hpLoss);
+  }
+
+  die(attacker, isHeadshot = false, isBlast = false, finalDmg = 0) {
+    this.alive = false; this.isScoped = false; this.onLadder = false;
+    this.gadgetCastTimer = 0;
+    this.streak = 0; this.multiKill = 0; this.multiKillTimer = 0;
+    this.hp = 0; this.deaths++; this.respawnTimer = 4.8;
+
+    const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
+
+    if (this === state.player) {
+      if (attacker && attacker !== this && attacker.team !== this.team) {
+        state.nemesisId = attacker.id;
+        const distM = Math.max(1, Math.round(Math.hypot(this.cx - attacker.cx, this.cy - attacker.cy) / 14));
+        state.deathReport = {
+          killerName: attacker.name,
+          killerTeam: attacker.team,
+          weaponName: isBlast && !attacker.weapon.explosive ? '爆炸伤害 (手雷/油桶)' : attacker.weapon.name,
+          isHeadshot,
+          isBlast,
+          damage: Math.round(finalDmg),
+          dist: distM,
+          killerHp: Math.max(0, Math.ceil(attacker.hp)),
+          killerAp: Math.max(0, Math.ceil(attacker.ap))
+        };
+      } else {
+        state.nemesisId = null;
+        state.deathReport = {
+          killerName: '意外阵亡',
+          killerTeam: 'neutral',
+          weaponName: '爆炸物 / 环境',
+          isHeadshot: false,
+          isBlast,
+          damage: Math.round(finalDmg),
+          dist: 0,
+          killerHp: 0,
+          killerAp: 0
+        };
+      }
+    }
+
+    if (attacker && attacker !== this && attacker.team !== this.team) {
+      attacker.kills++;
+      if (!mode.isRoundBased) state.teamScore[attacker.team]++;
+
+      let isRevenge = false;
+      if (attacker === state.player) {
+        recordPlayerKill(attacker.weapons[0].id, attacker.weapon.id, isHeadshot, isBlast);
+        playKill();
+
+        if (state.nemesisId === this.id) {
+          isRevenge = true;
+          state.nemesisId = null;
+          state.announcements.push({
+            title: '🔥 复仇成功 REVENGE!',
+            sub: `成功淘汰宿敌 ${this.name}`,
+            color: '#f97316',
+            life: 2.2, maxLife: 2.2
+          });
+          playRevenge();
+        }
+
+        attacker.streak++;
+        attacker.multiKill++;
+        attacker.multiKillTimer = 4.5;
+
+        if (attacker.multiKill === 2) {
+          state.announcements.push({ title: '双杀 DOUBLE KILL!', sub: '势不可挡', color: '#38bdf8', life: 1.9, maxLife: 1.9 });
+          playStreak();
+        } else if (attacker.multiKill === 3) {
+          state.announcements.push({ title: '三杀 TRIPLE KILL!', sub: '战场主宰', color: '#c084fc', life: 2.1, maxLife: 2.1 });
+          playStreak();
+        } else if (attacker.multiKill >= 4) {
+          state.announcements.push({ title: '超神连杀 ULTRA KILL!', sub: `${attacker.multiKill} 连瞬间淘汰`, color: '#facc15', life: 2.3, maxLife: 2.3 });
+          playStreak();
+        } else if (attacker.streak === 3) {
+          state.announcements.push({ title: '大杀特杀 (3连杀)', sub: '保持火力压制', color: '#4ade80', life: 1.8, maxLife: 1.8 });
+          playStreak();
+        } else if (attacker.streak === 5) {
+          state.announcements.push({ title: '无人能挡 (5连杀)', sub: '传奇战术兵', color: '#facc15', life: 2.0, maxLife: 2.0 });
+          playStreak();
+        }
+      }
+
+      const now = performance.now();
+      for (const [aid, ts] of this.assistTimers.entries()) {
+        if (aid !== attacker.id && now - ts <= 6000) {
+          const helper = state.fighters.find(f => f.id === aid);
+          if (helper && helper.team === attacker.team) helper.assists++;
+        }
+      }
+      this.assistTimers.clear();
+
+      if (attacker.alive) {
+        if (attacker.perkMods.ammoOnKill > 0) {
+          const primMag = attacker.weapons[0].mag;
+          const add = Math.max(1, Math.round(primMag * attacker.perkMods.ammoOnKill));
+          attacker.ammo[0] = Math.min(primMag, attacker.ammo[0] + add);
+        }
+        if (attacker.perkMods.quickFix) {
+          attacker.combatTimer = 0;
+        }
+      }
+
+      state.killFeed.unshift({
+        killer: attacker.name,
+        killerTeam: attacker.team,
+        weapon: isBlast && !attacker.weapon.explosive ? '爆炸' : attacker.weapon.short,
+        isHeadshot,
+        isRevenge,
+        victim: this.name,
+        victimTeam: this.team,
+        life: 5.5
+      });
+      if (state.killFeed.length > 5) state.killFeed.pop();
+    }
+
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 240;
+      state.particles.push({ x: this.cx, y: this.cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, life: 0.5, maxLife: 0.7, size: 4 + Math.random() * 4, color: this.color });
+    }
+    if (!this.isBot || attacker === state.player) state.screenShake = Math.max(state.screenShake, 7);
+  }
+
+  update(dt, input, solids) {
+    if (this.disconnected) return;
+
+    if (state.isOnline && this.isRemote) {
+      if (this.netX !== undefined) {
+        if (Math.hypot(this.netX - this.x, this.netY - this.y) > 180) {
+          this.x = this.netX;
+          this.y = this.netY;
+        } else {
+          this.x += (this.netX - this.x) * Math.min(1, dt * 16);
+          this.y += (this.netY - this.y) * Math.min(1, dt * 16);
+        }
+        this.aimAngle = this.netAimAngle ?? this.aimAngle;
+        this.facing = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
+      }
+      return;
+    }
+
+    const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
+    if (!this.alive) {
+      if (!mode.isRoundBased) {
+        this.respawnTimer = Math.max(0, this.respawnTimer - dt);
+        if (!state.isOnline && this.respawnTimer <= 0) this.respawn();
+      }
+      return;
+    }
+
+    const map = getMapData(state.currentMapId);
+
+    if (this.multiKillTimer > 0) {
+      this.multiKillTimer -= dt;
+      if (this.multiKillTimer <= 0) this.multiKill = 0;
+    }
+    if (this.fireTimer > 0) this.fireTimer -= dt;
+    if (this.meleeSlashTimer > 0) this.meleeSlashTimer -= dt;
+    if (this.grenadeCd > 0) this.grenadeCd -= dt;
+    if (this.gadgetCd > 0) this.gadgetCd = Math.max(0, this.gadgetCd - dt);
+    if (this.gadgetCastTimer > 0) {
+      this.gadgetCastTimer -= dt;
+      if (this.gadgetCastTimer <= 0) {
+        this.gadgetCastTimer = 0;
+        this.finishGadgetCast();
+      }
+    }
+    if (this.combatTimer > 0) this.combatTimer -= dt;
+    if (this.dropThroughTimer > 0) this.dropThroughTimer -= dt;
+    if (this.hitFlash > 0) this.hitFlash -= dt;
+    if (this.invulnTimer > 0 && state.matchState === 'playing') this.invulnTimer -= dt;
+    if (this.radarRevealTimer > 0) this.radarRevealTimer -= dt;
+    if (this.recoilOffset > 0) this.recoilOffset = Math.max(0, this.recoilOffset - dt * 45);
+    this.bloom = Math.max(0, this.bloom - dt * 0.22);
+
+    if (this.rollTimer <= 0) {
+      this.stamina = Math.min(100, this.stamina + dt * 15 * this.perkMods.staminaRegenMult);
+    }
+
+    if (this.perkMods.quickFix && this.combatTimer <= 0 && this.hp < this.maxHp) {
+      this.hp = Math.min(this.maxHp, this.hp + 6 * dt);
+    }
+
+    if (this.reloadTimer > 0) {
+      this.reloadTimer -= dt;
+      if (this.reloadTimer <= 0) this.ammo[this.weaponIdx] = this.weapon.mag;
+    }
+
+    this.isScoped = !!(input.scope && this.weapon.hasScope && this.reloadTimer <= 0 && this.rollTimer <= 0 && this.gadgetCastTimer <= 0);
+    this.aimAngle = input.aimAngle;
+    this.facing = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
+
+    let touchingLadder = null;
+    for (const l of map.ladders) {
+      if (rectOverlap(this.x, this.y, this.w, this.h + 4, l.x, l.y - 6, l.w, l.h + 6)) { touchingLadder = l; break; }
+    }
+    if (touchingLadder && (input.up || (input.down && !this.onGround) || (input.down && this.y + this.h <= touchingLadder.y + 12))) {
+      this.onLadder = true; this.setStance('stand'); this.rollTimer = 0;
+    } else if (!touchingLadder) this.onLadder = false;
+
+    if (this.onLadder) {
+      this.vx = input.moveX * 110;
+      this.vy = (input.down ? 1 : 0) * 150 - (input.up ? 1 : 0) * 150;
+      if (input.down) this.dropThroughTimer = 0.2;
+      if (input.jump && !input.up) { this.onLadder = false; this.vy = -480; }
+    } else {
+      if (this.rollTimer <= 0) {
+        if (input.down && this.onGround && this.stance !== 'prone') this.setStance('crouch');
+        else if (!input.down && this.stance === 'crouch') this.setStance('stand');
+      }
+      if (this.rollTimer > 0) {
+        this.rollTimer -= dt; this.vx = this.rollDir * 360;
+        if (Math.random() < 0.6) this.afterimages.push({ x: this.x, y: this.y, h: this.h, alpha: 0.4 });
+      } else {
+        const speedMap = { stand: 210, crouch: 115, prone: 55 };
+        const castMult = this.gadgetCastTimer > 0 ? 0.35 : 1.0;
+        const stealthMult = this.stance !== 'stand' ? this.perkMods.stealthMoveMult : 1.0;
+        const moveSpeed = speedMap[this.stance] * stealthMult * (this.isScoped ? 0.45 : 1.0) * castMult * (this.weapon.moveMult || 1.0) * (this.armor.moveMult || 1.0) * this.perkMods.moveMult;
+        const targetVx = input.moveX * moveSpeed;
+        const accel = this.onGround ? 1850 : 1050;
+        if (this.vx < targetVx) this.vx = Math.min(targetVx, this.vx + accel * dt);
+        else if (this.vx > targetVx) this.vx = Math.max(targetVx, this.vx - accel * dt);
+
+        if (input.roll) this.triggerRoll(input.moveX || this.facing);
+        if (input.jump && this.onGround) {
+          if (this.stance === 'prone') this.setStance('stand');
+          else if (input.down) {
+            const onOneWay = map.platforms.some(p =>
+              p.type === 'oneWay' &&
+              this.x + this.w > p.x && this.x < p.x + p.w &&
+              Math.abs((this.y + this.h) - p.y) <= 4
+            );
+            if (onOneWay) {
+              this.dropThroughTimer = 0.22;
+              this.onGround = false;
+            }
+          } else {
+            this.setStance('stand');
+            this.vy = -585;
+            this.onGround = false;
+          }
+        }
+      }
+      this.vy += GRAVITY * dt; this.vy = Math.min(this.vy, 920);
+    }
+
+    if (input.shoot) this.shoot();
+
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      this.afterimages[i].alpha -= dt * 2.2;
+      if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
+    }
+
+    this.x += this.vx * dt;
+    if (this.onGround && Math.abs(this.vx) > 20) this.walkCycle += dt * Math.abs(this.vx) * 0.085;
+
+    for (const p of solids) {
+      if (rectOverlap(this.x, this.y, this.w, this.h, p.x, p.y, p.w, p.h)) {
+        if (this.vx > 0) this.x = p.x - this.w; else if (this.vx < 0) this.x = p.x + p.w;
+        this.vx = 0;
+      }
+    }
+
+    const prevBottom = this.y + this.h;
+    this.y += this.vy * dt; this.onGround = false;
+    for (const p of solids) {
+      if (rectOverlap(this.x, this.y, this.w, this.h, p.x, p.y, p.w, p.h)) {
+        if (this.vy > 0) { this.y = p.y - this.h; this.vy = 0; this.onGround = true; this.onLadder = false; }
+        else if (this.vy < 0) { this.y = p.y + p.h; this.vy = 0; }
+      }
+    }
+    for (const p of map.platforms) {
+      if (p.type !== 'oneWay') continue;
+      if (!rectOverlap(this.x, this.y, this.w, this.h, p.x, p.y, p.w, p.h)) continue;
+      if (this.vy >= 0 && prevBottom <= p.y + 8 && this.dropThroughTimer <= 0 && !this.onLadder) {
+        this.y = p.y - this.h; this.vy = 0; this.onGround = true;
+      }
+    }
+
+    this.x = Math.max(0, Math.min(map.width - this.w, this.x));
+    this.y = Math.max(36, Math.min(map.groundY - this.h, this.y));
+
+    if (state.supply.active && rectOverlap(this.x, this.y, this.w, this.h, state.supply.x, state.supply.y, state.supply.w, state.supply.h)) {
+      this.hp = Math.min(this.maxHp, this.hp + 55); this.ap = this.maxAp;
+      this.ammo = this.weapons.map(w => w.mag);
+      this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
+      this.gadgetCharges = Math.min(this.gadget.maxCharges, this.gadgetCharges + 1);
+      state.supply.active = false; state.supply.respawnTimer = 14;
+      state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -45, text: '+补给 (血/甲/弹/道具)', color: '#4ade80', life: 1.1 });
+    }
+  }
+
+  draw(ctx) {
+    if (!this.alive || this.disconnected || this.visAlpha <= 0.02) return;
+    ctx.save(); ctx.globalAlpha = this.visAlpha;
+
+    if (this.isScoped) {
+      const mx = this.cx + Math.cos(this.aimAngle) * (this.weapon.len + 4);
+      const my = this.cy + Math.sin(this.aimAngle) * (this.weapon.len + 4);
+      const hit = raycastSolid(mx, my, this.aimAngle, 1800);
+      ctx.save();
+      ctx.strokeStyle = this.team === 'blue' ? 'rgba(56, 189, 248, 0.55)' : 'rgba(248, 113, 113, 0.65)';
+      ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(hit.x, hit.y); ctx.stroke();
+      ctx.fillStyle = '#ff2a5f'; ctx.beginPath(); ctx.arc(hit.x, hit.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    if (this.meleeSlashTimer > 0) {
+      ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(this.cx, this.cy, 38, this.aimAngle - 0.7, this.aimAngle + 0.7); ctx.stroke(); ctx.restore();
+    }
+
+    for (const img of this.afterimages) {
+      ctx.fillStyle = `rgba(120, 210, 255, ${img.alpha * this.visAlpha})`;
+      ctx.fillRect(img.x, img.y, this.w, this.h);
+    }
+
+    ctx.save();
+    if (this.invulnTimer > 0 && state.matchState === 'playing' && Math.floor(this.invulnTimer * 16) % 2 === 0) {
+      ctx.globalAlpha = this.visAlpha * 0.55;
+    }
+
+    const isRolling = this.rollTimer > 0;
+    const bodyH = isRolling ? 24 : this.h;
+    const bodyY = isRolling ? this.y + (this.h - 24) : this.y;
+
+    if (!isRolling && this.stance !== 'prone') {
+      const swing = this.onGround && Math.abs(this.vx) > 20 ? Math.sin(this.walkCycle) * 5 : 0;
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(this.x + 4 + swing, this.y + this.h - 9, 6, 9);
+      ctx.fillRect(this.x + this.w - 10 - swing, this.y + this.h - 9, 6, 9);
+    }
+
+    ctx.fillStyle = this.hitFlash > 0 ? '#ffffff' : this.color;
+    ctx.strokeStyle = '#0d1117'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(this.x, bodyY, this.w, bodyH - (isRolling || this.stance === 'prone' ? 0 : 6), isRolling ? 12 : 5);
+    ctx.fill(); ctx.stroke();
+
+    if (!isRolling) {
+      if (this.ap > 0 && this.stance !== 'prone') {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+        ctx.fillRect(this.x + 3, bodyY + 15, this.w - 6, 11);
+      }
+
+      const hb = this.getHeadBox();
+      const customVisor = this === state.player ? getEquippedCosmetics().visorColor : null;
+      const visorCol = customVisor || (this.team === 'blue' ? '#67e8f9' : '#fca5a5');
+      const eyeX = this.facing > 0 ? hb.x + hb.w - 10 : hb.x;
+      ctx.fillStyle = '#0d1117';
+      ctx.fillRect(eyeX, hb.y + 4, 10, 6);
+      ctx.save();
+      if (customVisor) { ctx.shadowColor = customVisor; ctx.shadowBlur = 8; }
+      ctx.fillStyle = visorCol;
+      ctx.fillRect(eyeX + (this.facing > 0 ? 2 : 0), hb.y + 5, 8, 4);
+      ctx.restore();
+
+      const w = this.weapon;
+      ctx.save(); ctx.translate(this.cx, this.cy); ctx.rotate(this.aimAngle);
+      const rx = -this.recoilOffset;
+      if (w.isMelee) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.moveTo(4, -2); ctx.lineTo(22, 0); ctx.lineTo(4, 3); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.fillStyle = '#2b2d42'; ctx.strokeStyle = '#0d1117'; ctx.lineWidth = 1.6;
+        ctx.fillRect(rx, -3.5, w.len, 7); ctx.strokeRect(rx, -3.5, w.len, 7);
+        ctx.fillStyle = w.color; ctx.fillRect(rx + w.len - 6, -2.5, 6, 5);
+        if (w.hasScope) {
+          ctx.fillStyle = '#0f172a'; ctx.fillRect(rx + 6, -7.5, 13, 3.5);
+          ctx.fillStyle = '#38bdf8'; ctx.fillRect(rx + 17, -7, 2.5, 2.5);
+        }
+        if (w.explosive) {
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath(); ctx.moveTo(rx + w.len, -4.5); ctx.lineTo(rx + w.len + 9, 0); ctx.lineTo(rx + w.len, 4.5); ctx.closePath(); ctx.fill();
+        }
+        if (w.silentRadar) {
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(rx + w.len, -2.5, 9, 5);
+        }
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+
+    const isNemesis = state.nemesisId === this.id;
+    ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = this === state.player ? '#facc15' : (isNemesis ? '#fb923c' : (this.team === 'blue' ? '#93c5fd' : '#fca5a5'));
+    ctx.fillText((isNemesis ? '🔥 ' : '') + this.name, this.cx, this.y - 16);
+
+    const barW = 34, barH = 4;
+    ctx.fillStyle = '#111827'; ctx.fillRect(this.cx - barW / 2, this.y - 12, barW, barH);
+    ctx.fillStyle = this.team === 'blue' ? '#38bdf8' : '#f87171';
+    ctx.fillRect(this.cx - barW / 2, this.y - 12, barW * (this.hp / this.maxHp), barH);
+
+    if (this.maxAp > 0 && this.ap > 0) {
+      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(this.cx - barW / 2, this.y - 7, barW * (this.ap / this.maxAp), 2);
+    }
+    if (this.reloadTimer > 0) {
+      const pct = 1 - this.reloadTimer / (this.weapon.reload * this.perkMods.reloadMult);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(this.cx - barW / 2, this.y - 4, barW * pct, 2.5);
+    }
+    if (this.gadgetCastTimer > 0 && this.gadgetCastTotal > 0) {
+      const pct = 1 - this.gadgetCastTimer / this.gadgetCastTotal;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(this.cx - 22, this.y - 28, 44, 5);
+      ctx.fillStyle = this.gadget.color;
+      ctx.fillRect(this.cx - 22, this.y - 28, 44 * pct, 5);
+    }
+    ctx.restore();
+  }
+}
