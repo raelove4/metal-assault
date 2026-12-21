@@ -3,7 +3,7 @@ import { GAME_MODES } from '../config/modes.js';
 import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H, GRAVITY } from '../state.js';
 import { AVATARS_DB } from '../core/progression.js';
 
-import { AVATARS_DB } from '../core/progression.js';
+
 
 const avatarImgCache = new Map();
 
