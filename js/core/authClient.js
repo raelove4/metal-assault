@@ -24,6 +24,43 @@ export function isGuestSession() {
   return isGuestMode || !getAuthToken();
 }
 
+export function compressAvatarFile(file, { size = 160, quality = 0.82 } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type?.startsWith('image/')) {
+      reject(new Error('请选择图片文件'));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      reject(new Error('图片不能超过 5MB'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+        let dataUrl = canvas.toDataURL('image/jpeg', quality);
+        if (dataUrl.length > 320000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.6);
+        }
+        resolve(dataUrl);
+      };
+      img.onerror = () => reject(new Error('图片解析失败'));
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = () => reject(new Error('读取文件失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
 function applyCloudProfileToState(profile) {
   if (!profile) return;
   const localProf = getProfile();
@@ -42,6 +79,8 @@ function applyCloudProfileToState(profile) {
     unlockedVisors: Array.isArray(profile.unlockedVisors) ? profile.unlockedVisors : localProf.unlockedVisors,
     equippedTracer: profile.equippedTracer ?? localProf.equippedTracer,
     equippedVisor: profile.equippedVisor ?? localProf.equippedVisor,
+    avatarId: profile.avatarId ?? localProf.avatarId ?? 'vanguard',
+    avatarUrl: profile.avatarUrl ?? localProf.avatarUrl ?? '',
     missions: Array.isArray(profile.missions) && profile.missions.length ? profile.missions : localProf.missions,
     matchHistory: Array.isArray(profile.matchHistory) ? profile.matchHistory : []
   });
@@ -163,6 +202,8 @@ export async function syncAccountProfileToCloud({ immediate = false } = {}) {
       unlockedVisors: prof.unlockedVisors,
       equippedTracer: prof.equippedTracer,
       equippedVisor: prof.equippedVisor,
+      avatarId: prof.avatarId || 'vanguard',
+      avatarUrl: prof.avatarUrl || '',
       missions: prof.missions,
       presets: state.presets
     };

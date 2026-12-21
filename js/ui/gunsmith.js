@@ -17,19 +17,21 @@ import {
   syncAccountProfileToCloud,
   recordMatchToCloud,
   openAuthModal,
-  closeAuthModal
+  closeAuthModal,
+  compressAvatarFile
 } from '../core/authClient.js';
 import { MAPS_DB } from '../config/maps.js';
 import { state, savePresets } from '../state.js';
 import { initMatchState, initOnlineMatchState } from '../core/world.js';
 import {
-  WEAPON_COSTS, ATTACHMENT_KILL_REQ, COSMETICS_DB, getProfile, getXpForNextLevel,
+  WEAPON_COSTS, ATTACHMENT_KILL_REQ, COSMETICS_DB, AVATARS_DB, getProfile, getXpForNextLevel,
   isWeaponUnlocked, isAttachmentUnlocked, getWeaponKills,
   buyWeapon, sanitizePreset, claimMission,
   isCosmeticUnlocked, buyOrEquipCosmetic
-} from '../core/progression.js';
+} from '../core/progression.js';;
 import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
 import { BOT_DEBUG_CONFIG } from '../core/fighter.js';
+
 
 const lobbyEl = document.getElementById('lobby-screen');
 const modeEl = document.getElementById('mode-screen');
@@ -133,17 +135,27 @@ function renderLobby() {
   const winRate = prof.totalMatches ? `${Math.round(((prof.totalWins || 0) / prof.totalMatches) * 100)}%` : '0%';
 
   const badgeEl = document.getElementById('lobby-profile-badge');
+  const curAvatar = AVATARS_DB.find(a => a.id === (prof.avatarId || 'vanguard')) || AVATARS_DB[0];
+  const avatarHtml = prof.avatarUrl
+    ? `<img src="${prof.avatarUrl}" alt="avatar">`
+    : `<span style="color:${curAvatar.color};">${curAvatar.name.slice(0, 2)}</span>`;
+
   badgeEl.innerHTML = `
-    <div class="profile-row">
-      <span style="color:#38bdf8;">${acc ? `${acc.nickname} (${acc.username})` : '游客试玩 (未入库)'}</span>
-      <span style="color:#facc15;">💰 ${prof.credits}</span>
-    </div>
-    <div class="stat-bar-bg" style="margin-bottom:4px;">
-      <div class="stat-bar-fill" style="width:${xpPct}%; background:#38bdf8;"></div>
-    </div>
-    <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between;">
-      <span>Lv.${prof.level} · XP ${prof.xp}/${nextXp}</span>
-      <span>KDA ${kda} · 胜率 ${winRate}</span>
+    <div class="profile-badge-inner">
+      <div class="avatar-box" style="border-color:${curAvatar.color};">${avatarHtml}</div>
+      <div class="profile-badge-meta">
+        <div class="profile-row">
+          <span style="color:#38bdf8;">${acc ? `${acc.nickname} (${acc.username})` : '游客试玩 (未入库)'}</span>
+          <span style="color:#facc15;">💰 ${prof.credits}</span>
+        </div>
+        <div class="stat-bar-bg" style="margin-bottom:4px;">
+          <div class="stat-bar-fill" style="width:${xpPct}%; background:#38bdf8;"></div>
+        </div>
+        <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between;">
+          <span>Lv.${prof.level} · XP ${prof.xp}/${nextXp}</span>
+          <span>KDA ${kda} · 胜率 ${winRate}</span>
+        </div>
+      </div>
     </div>
   `;
   badgeEl.onclick = () => window.openProfileDrawer?.('overview');
@@ -804,11 +816,44 @@ export function initUI() {
     const content = document.getElementById('drawer-tab-content');
     if (drawerTab === 'overview') {
       const boundBili = acc?.externalProviders?.bilibili?.openId;
+      const curAvatar = AVATARS_DB.find(a => a.id === (prof.avatarId || 'vanguard')) || AVATARS_DB[0];
+      const avatarPreview = prof.avatarUrl
+        ? `<img src="${prof.avatarUrl}" alt="avatar">`
+        : `<span style="color:${curAvatar.color};">${curAvatar.name.slice(0, 2)}</span>`;
+
       content.innerHTML = `
-        <div class="snapshot-card">
-          <div><b>登录账号：</b>${acc?.username || '未绑定'}</div>
-          <div><b>UID：</b>${acc?.uid || 'guest'}</div>
-          <div><b>外部平台预留：</b>B 站账号 ${boundBili ? `已绑定 (${boundBili})` : '未绑定 · 即将开放'}</div>
+        <div class="snapshot-card" style="display:flex; gap:12px; align-items:center;">
+          <div class="avatar-box lg" style="border-color:${curAvatar.color};">${avatarPreview}</div>
+          <div>
+            <div><b>登录账号：</b>${acc?.username || '未绑定'}</div>
+            <div><b>UID：</b>${acc?.uid || 'guest'}</div>
+            <div><b>外部平台预留：</b>B 站账号 ${boundBili ? `已绑定 (${boundBili})` : '未绑定 · 即将开放'}</div>
+          </div>
+        </div>
+        <div class="auth-field">
+          <span>自定义上传头像（自动居中裁剪并压缩至 ~160×160 入库）</span>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input id="drawer-avatar-file" type="file" accept="image/png,image/jpeg,image/webp" style="flex:1; font-size:12px; color:#cbd5e1;">
+            <button type="button" class="btn-secondary" id="btn-drawer-clear-avatar" style="padding:7px 12px; font-size:12px;">恢复内置头像</button>
+          </div>
+        </div>
+        <div class="auth-field">
+          <span>选择战术头像</span>
+          <div class="avatar-picker">
+            ${AVATARS_DB.map(a => `
+              <button type="button" class="avatar-opt ${(prof.avatarId || 'vanguard') === a.id && !prof.avatarUrl ? 'selected' : ''}" data-aid="${a.id}">
+                <span style="color:${a.color}; font-weight:bold;">[${a.name}]</span>
+                <span style="color:#94a3b8;">${a.tag}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="auth-field">
+          <span>外部头像链接（可选，支持 https://）</span>
+          <div style="display:flex; gap:8px;">
+            <input id="drawer-avatar-url" placeholder="https://..." value="${/^https:\/\//i.test(prof.avatarUrl || '') ? prof.avatarUrl : ''}" style="flex:1;">
+            <button type="button" class="btn-secondary" id="btn-drawer-save-avatar" style="padding:8px 14px; font-size:12px;">应用链接</button>
+          </div>
         </div>
         <div class="auth-field">
           <span>修改显示昵称</span>
@@ -818,11 +863,53 @@ export function initUI() {
           </div>
         </div>
       `;
+      document.getElementById('drawer-avatar-file').onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressAvatarFile(file, { size: 160, quality: 0.82 });
+          prof.avatarUrl = dataUrl;
+          await syncAccountProfileToCloud({ immediate: true });
+          renderLobby();
+          renderDrawer();
+        } catch (err) {
+          alert(err?.message || '头像处理失败');
+        }
+      };
+      document.getElementById('btn-drawer-clear-avatar').onclick = async () => {
+        prof.avatarUrl = '';
+        await syncAccountProfileToCloud({ immediate: true });
+        renderLobby();
+        renderDrawer();
+      };
+      content.querySelectorAll('.avatar-opt').forEach(btn => {
+        btn.onclick = async () => {
+          prof.avatarId = btn.dataset.aid;
+          prof.avatarUrl = '';
+          await syncAccountProfileToCloud({ immediate: true });
+          renderLobby();
+          renderDrawer();
+        };
+      });
+      document.getElementById('btn-drawer-save-avatar').onclick = async () => {
+        const rawUrl = document.getElementById('drawer-avatar-url').value.trim();
+        if (rawUrl && !/^https:\/\//i.test(rawUrl)) {
+          alert('仅支持 https:// 头像链接');
+          return;
+        }
+        prof.avatarUrl = rawUrl;
+        await syncAccountProfileToCloud({ immediate: true });
+        renderLobby();
+        renderDrawer();
+      };
       document.getElementById('btn-drawer-save-nick').onclick = async () => {
         const val = document.getElementById('drawer-nick-input').value;
         const r = await updateNicknameClient(val);
         if (!r?.ok) alert(r?.error || '保存失败');
-        else renderDrawer();
+        else {
+          renderLobby();
+          renderDrawer();
+        }
       };
     } else if (drawerTab === 'loadouts') {
       content.innerHTML = `<div class="snapshot-grid">${state.presets.map((pr, i) => {

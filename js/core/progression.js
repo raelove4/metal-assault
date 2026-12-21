@@ -50,6 +50,15 @@ const MISSION_POOL = [
   { type: 'melee',     title: '近身搏杀', desc: '用战术匕首击杀 {target} 名敌人', target: 1,  xp: 180, credits: 220 }
 ];
 
+export const AVATARS_DB = [
+  { id: 'vanguard', name: '先锋', tag: '蓝方突击', color: '#38bdf8' },
+  { id: 'reaper',   name: '收割', tag: '狙击代号', color: '#f87171' },
+  { id: 'ghost',    name: '幽灵', tag: '潜行侦察', color: '#a78bfa' },
+  { id: 'ironclad', name: '铁壁', tag: '重装防线', color: '#fbbf24' },
+  { id: 'medic',    name: '医护', tag: '战地支援', color: '#4ade80' },
+  { id: 'viper',    name: '蝰蛇', tag: '爆破专家', color: '#fb923c' }
+];
+
 function createMission(excludeTypes = []) {
   const candidates = MISSION_POOL.filter(m => !excludeTypes.includes(m.type));
   const tpl = candidates[Math.floor(Math.random() * candidates.length)] || MISSION_POOL[0];
@@ -74,14 +83,20 @@ function createDefaultProfile() {
     xp: 0,
     credits: 150,
     totalKills: 0,
+    totalDeaths: 0,
+    totalAssists: 0,
     totalWins: 0,
+    totalMatches: 0,
     unlockedWeapons: ['m4a1', 'deagle', 'knife'],
     weaponKills: {},
     unlockedTracers: ['default'],
     unlockedVisors: ['default'],
     equippedTracer: 'default',
     equippedVisor: 'default',
-    missions: [m1, m2, m3]
+    avatarId: 'vanguard',
+    avatarUrl: '',
+    missions: [m1, m2, m3],
+    matchHistory: []
   };
 }
 
@@ -312,7 +327,6 @@ export function settleMatch(result, player) {
 
   saveProfile();
 
-  // 防止重复上报同一场结算（若后端 appendMatchRecord 也做累加，可改为仅在未走后端时本地先累加）
   if (typeof window !== 'undefined' && typeof window.reportMatchSettlement === 'function') {
     window.reportMatchSettlement({
       ...entry,

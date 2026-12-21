@@ -1,6 +1,6 @@
 import crypto from 'crypto';
-import { loadProfile, saveProfile } from './db.js';
 import { MongoClient } from 'mongodb';
+import { loadProfile, saveProfile } from './db.js';
 
 const DB_PROVIDER = process.env.DB_PROVIDER || 'memory';
 const MONGODB_URI = process.env.MONGODB_URI || '';
@@ -64,6 +64,15 @@ function sanitizeAccount(acc) {
   };
 }
 
+function sanitizeAvatarUrl(rawUrl, fallback = '') {
+  if (typeof rawUrl !== 'string') return fallback;
+  const v = rawUrl.trim();
+  if (!v) return '';
+  if (/^https:\/\//i.test(v) && v.length <= 2048) return v;
+  if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(v) && v.length <= 350000) return v;
+  return fallback;
+}
+
 export async function registerAccount({ username, password, nickname }) {
   const cleanUser = String(username || '').trim().toLowerCase();
   const cleanNick = String(nickname || '').trim().slice(0, 12) || cleanUser;
@@ -71,14 +80,38 @@ export async function registerAccount({ username, password, nickname }) {
     return { ok: false, error: '账号至少 3 位，密码至少 6 位' };
   }
 
+  const uid = `acc_${crypto.randomBytes(8).toString('hex')}`;
+  const token = createToken();
+  const now = Date.now();
+
+  const defaultProfile = {
+    uid,
+    level: 1,
+    xp: 0,
+    credits: 150,
+    totalKills: 0,
+    totalDeaths: 0,
+    totalAssists: 0,
+    totalWins: 0,
+    totalMatches: 0,
+    unlockedWeapons: ['m4a1', 'deagle', 'knife'],
+    weaponKills: {},
+    unlockedTracers: ['default'],
+    unlockedVisors: ['default'],
+    equippedTracer: 'default',
+    equippedVisor: 'default',
+    missions: [],
+    presets: null,
+    matchHistory: [],
+    avatarId: 'vanguard',
+    avatarUrl: ''
+  };
+
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     const col = await getAccountsCollection();
     const exists = await col.findOne({ username: cleanUser });
     if (exists) return { ok: false, error: '该账号已被注册' };
 
-    const uid = `acc_${crypto.randomBytes(8).toString('hex')}`;
-    const token = createToken();
-    const now = Date.now();
     const accountDoc = {
       uid,
       username: cleanUser,
@@ -90,40 +123,25 @@ export async function registerAccount({ username, password, nickname }) {
       lastLoginAt: now
     };
     await col.insertOne(accountDoc);
-
-    const defaultProfile = {
-      uid,
-      level: 1, xp: 0, credits: 150,
-      totalKills: 0, totalDeaths: 0, totalAssists: 0, totalWins: 0, totalMatches: 0,
-      unlockedWeapons: ['m4a1', 'deagle', 'knife'],
-      weaponKills: {},
-      unlockedTracers: ['default'],
-      unlockedVisors: ['default'],
-      equippedTracer: 'default',
-      equippedVisor: 'default',
-      missions: [],
-      presets: null,
-      matchHistory: []
-    };
     await saveProfile(uid, defaultProfile);
     return { ok: true, token, account: sanitizeAccount(accountDoc), profile: defaultProfile };
   }
 
   if (memoryAccounts.has(cleanUser)) return { ok: false, error: '该账号已被注册' };
-  const uid = `acc_${crypto.randomBytes(8).toString('hex')}`;
-  const token = createToken();
   const accountDoc = {
     uid,
     username: cleanUser,
     passwordHash: hashPassword(password),
     nickname: cleanNick,
     token,
-    externalProviders: { bilibili: { openId: null, boundAt: null } }
+    externalProviders: { bilibili: { openId: null, boundAt: null } },
+    createdAt: now,
+    lastLoginAt: now
   };
   memoryAccounts.set(cleanUser, accountDoc);
   memoryTokens.set(token, uid);
-  const profile = (await loadProfile(uid)) || { uid, presets: null, matchHistory: [] };
-  return { ok: true, token, account: sanitizeAccount(accountDoc), profile };
+  await saveProfile(uid, defaultProfile);
+  return { ok: true, token, account: sanitizeAccount(accountDoc), profile: defaultProfile };
 }
 
 export async function loginAccount({ username, password }) {
@@ -195,12 +213,24 @@ export async function syncAccountProfile(uid, payload = {}) {
     totalAssists: payload.totalAssists ?? existing.totalAssists ?? 0,
     totalWins: payload.totalWins ?? existing.totalWins ?? 0,
     totalMatches: payload.totalMatches ?? existing.totalMatches ?? 0,
-    unlockedWeapons: Array.isArray(payload.unlockedWeapons) ? payload.unlockedWeapons : (existing.unlockedWeapons || ['m4a1', 'deagle', 'knife']),
-    weaponKills: payload.weaponKills && typeof payload.weaponKills === 'object' ? payload.weaponKills : (existing.weaponKills || {}),
-    unlockedTracers: Array.isArray(payload.unlockedTracers) ? payload.unlockedTracers : (existing.unlockedTracers || ['default']),
-    unlockedVisors: Array.isArray(payload.unlockedVisors) ? payload.unlockedVisors : (existing.unlockedVisors || ['default']),
+    unlockedWeapons: Array.isArray(payload.unlockedWeapons)
+      ? payload.unlockedWeapons
+      : (existing.unlockedWeapons || ['m4a1', 'deagle', 'knife']),
+    weaponKills: payload.weaponKills && typeof payload.weaponKills === 'object'
+      ? payload.weaponKills
+      : (existing.weaponKills || {}),
+    unlockedTracers: Array.isArray(payload.unlockedTracers)
+      ? payload.unlockedTracers
+      : (existing.unlockedTracers || ['default']),
+    unlockedVisors: Array.isArray(payload.unlockedVisors)
+      ? payload.unlockedVisors
+      : (existing.unlockedVisors || ['default']),
     equippedTracer: payload.equippedTracer ?? existing.equippedTracer ?? 'default',
     equippedVisor: payload.equippedVisor ?? existing.equippedVisor ?? 'default',
+    avatarId: typeof payload.avatarId === 'string' && payload.avatarId.trim()
+      ? payload.avatarId.trim()
+      : (existing.avatarId || 'vanguard'),
+    avatarUrl: sanitizeAvatarUrl(payload.avatarUrl, existing.avatarUrl || ''),
     missions: Array.isArray(payload.missions) ? payload.missions : (existing.missions || []),
     presets: Array.isArray(payload.presets) ? payload.presets : (existing.presets || null),
     matchHistory: Array.isArray(existing.matchHistory) ? existing.matchHistory : []
