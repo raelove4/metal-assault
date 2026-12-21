@@ -2,7 +2,7 @@
   "name": "metal-assault-server",
   "version": "1.0.0",
   "type": "module",
- "scripts": {
+  "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js"
   },
@@ -11,6 +11,7 @@
     "@colyseus/ws-transport": "^0.15.0",
     "colyseus": "^0.15.0",
     "cors": "^2.8.5",
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "mongodb": "^7.10.1"
   }
 }
