@@ -1,6 +1,7 @@
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
-import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
+import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H, GRAVITY } from '../state.js';
+
 
 export function render(ctx) {
   ctx.fillStyle = '#0f131a';
@@ -106,6 +107,56 @@ export function render(ctx) {
     ctx.beginPath(); ctx.arc(g.x, g.y, 5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.8; ctx.stroke();
   }
+
+  // 手雷预备投掷虚线抛物线（与真实物理完全一致）
+  if (player.alive && player.isAimingGrenade && state.matchState === 'playing') {
+    let px = player.cx;
+    let py = player.cy;
+    let pvx = Math.cos(player.aimAngle) * 580 + player.vx * 0.22;
+    let pvy = Math.sin(player.aimAngle) * 580 - 110;
+    const stepDt = 0.025;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+
+    for (let t = 0; t < 1.45; t += stepDt) {
+      pvy += GRAVITY * 0.85 * stepDt;
+      px += pvx * stepDt;
+      py += pvy * stepDt;
+      let bounced = false;
+      for (const p of map.platforms) {
+        if (p.type === 'solid' && px > p.x && px < p.x + p.w && py > p.y && py < p.y + p.h) {
+          if (py - pvy * stepDt <= p.y) { py = p.y; pvy *= -0.45; pvx *= 0.72; }
+          else if (py - pvy * stepDt >= p.y + p.h) { py = p.y + p.h; pvy *= -0.45; }
+          else pvx *= -0.55;
+          bounced = true;
+          break;
+        }
+        if (p.type === 'oneWay' && pvy > 0 && px > p.x && px < p.x + p.w && py > p.y && py - pvy * stepDt <= p.y + 4) {
+          py = p.y; pvy *= -0.45; pvx *= 0.72;
+          bounced = true;
+          break;
+        }
+      }
+      ctx.lineTo(px, py);
+      if (bounced && Math.hypot(pvx, pvy) < 40) break;
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 落点/引爆预览圈
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(px, py, 12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   for (const b of state.bullets) {
     ctx.save();
     if (b.isCustomTracer) { ctx.shadowColor = b.color; ctx.shadowBlur = 8; }
@@ -280,7 +331,9 @@ export function render(ctx) {
   }
 
   // ==================== 5 & 6. 弹头奇兵风格一体化底部 HUD ====================
-  const hudH = 68;
+
+  if(player.alive){
+    const hudH = 68;
   const hudY = VIEW_H - hudH - 6;
   const hudX = 10;
   const hudW = VIEW_W - 20;
@@ -469,6 +522,8 @@ export function render(ctx) {
     ctx.fillText(`/${String(curRes).padStart(2, '0')}`, rightX + rightW - 12, hudY + 50);
   }
 
+  }
+  
   // ==================== 7. 倒计时 / 回合结束 / 阵亡 / 结算遮罩 ====================
   if (state.matchState === 'countdown') {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';

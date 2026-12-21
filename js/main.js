@@ -1,7 +1,8 @@
 import { state, VIEW_W, VIEW_H } from './state.js';
-import { updateWorld, initMatchState } from './core/world.js';
+import { initMatchState, updateWorld, cycleSpectateTarget } from './core/world.js';
 import { render } from './render/renderer.js';
 import { initUI, setScreen, selectInGamePreset, syncInGameUI, togglePause } from './ui/gunsmith.js';
+
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -32,10 +33,6 @@ window.addEventListener('keydown', e => {
     return;
   }
 
-  if (e.code === 'Digit1') state.player.switchWeapon(0);
-  if (e.code === 'Digit2') state.player.switchWeapon(1);
-  if (e.code === 'Digit3') state.player.switchWeapon(2);
-  if (e.code === 'Digit4') state.player.switchWeapon(3);
   if (code === 'F1') selectInGamePreset(0);
   if (code === 'F2') selectInGamePreset(1);
   if (code === 'F3') selectInGamePreset(2);
@@ -43,9 +40,21 @@ window.addEventListener('keydown', e => {
   if (code === 'F5') selectInGamePreset(4);
 
   if (state.matchState === 'playing') {
+    // 阵亡观战期间：按 A / D 或左右方向键切换观战目标
+    if (state.player && !state.player.alive) {
+      if (!e.repeat) {
+        if (code === 'KeyA' || code === 'ArrowLeft') cycleSpectateTarget(-1);
+        if (code === 'KeyD' || code === 'ArrowRight') cycleSpectateTarget(1);
+      }
+      return;
+    }
+
+    if (code === 'Digit1') state.player.switchWeapon(0);
+    if (code === 'Digit2') state.player.switchWeapon(1);
+    if (code === 'Digit3') state.player.switchWeapon(2);
+    if (code === 'Digit4') state.player.switchWeapon(3);
     if (code === 'KeyR') state.player.startReload();
     if (code === 'KeyC') state.player.toggleProne();
-    if (code === 'KeyG') state.player.throwGrenade();
     if (code === 'KeyQ') state.player.useGadget();
   }
 });

@@ -134,6 +134,8 @@ export class Fighter {
     this.afterimages = []; this.meleeSlashTimer = 0;
 
     this.grenadeCd = 0;
+    this.isAimingGrenade = false;
+    this.grenadeInterrupted = false;
     this.fireTimer = 0; this.reloadTimer = 0; this.reloadTotal = 0; this.recoilOffset = 0; this.bloom = 0;
     this.hitFlash = 0; this.invulnTimer = 1.2; this.radarRevealTimer = 0;
     this.visAlpha = 1;
@@ -174,6 +176,9 @@ export class Fighter {
 
   switchWeapon(idx) {
     if (!this.alive || idx === this.weaponIdx || idx < 0 || idx >= this.weapons.length || !this.weapons[idx]) return;
+
+    this.cancelGrenadeAim();
+
     this.weaponIdx = idx;
     this.reloadTimer = 0;
     this.reloadTotal = 0;
@@ -193,6 +198,9 @@ export class Fighter {
   startReload() {
     if (!this.alive || this.reloadTimer > 0 || this.weapon.isMelee) return;
     if (this.ammo[this.weaponIdx] >= this.weapon.mag) return;
+
+    this.cancelGrenadeAim();
+
     if (this.reserveAmmo[this.weaponIdx] <= 0) {
       this.showToast('NO AMMO', '#ef4444', 0.8);
       return;
@@ -211,9 +219,17 @@ export class Fighter {
   triggerRoll(dir) {
     const cost = this.perkMods.rollCost;
     if (!this.alive || this.rollTimer > 0 || this.stamina < cost || this.onLadder) return;
+    this.cancelGrenadeAim();
     this.stamina -= cost; this.isScoped = false; this.gadgetCastTimer = 0; this.setStance('stand');
     this.rollTimer = 0.25; this.rollDir = dir || this.facing;
     this.vx = this.rollDir * 360; this.vy = Math.min(this.vy, 0);
+  }
+
+  cancelGrenadeAim() {
+    if (this.isAimingGrenade) {
+      this.isAimingGrenade = false;
+      this.grenadeInterrupted = true;
+    }
   }
 
   throwGrenade() {
@@ -238,6 +254,8 @@ export class Fighter {
     const g = this.gadget;
     if (g.id === 'stim' && this.hp >= this.maxHp && this.stamina >= 99) return;
     if (g.id === 'armor_plate' && this.ap >= this.maxAp) return;
+
+    this.cancelGrenadeAim();
 
     this.isScoped = false;
     this.reloadTimer = 0;
@@ -298,6 +316,8 @@ export class Fighter {
   shoot() {
     if (!this.alive || this.fireTimer > 0 || this.rollTimer > 0 || this.gadgetCastTimer > 0) return;
     const w = this.weapon;
+
+    this.cancelGrenadeAim();
 
     if (this.reloadTimer > 0) {
       if (w.reloadType === 'shell' && this.ammo[this.weaponIdx] > 0) {
@@ -433,7 +453,8 @@ export class Fighter {
   }
 
   die(attacker, isHeadshot = false, isBlast = false, finalDmg = 0) {
-    this.alive = false; this.isScoped = false; this.onLadder = false;
+    this.alive = false; this.isScoped = false; this.cancelGrenadeAim();
+    this.onLadder = false;
     this.gadgetCastTimer = 0;
     this.streak = 0; this.multiKill = 0; this.multiKillTimer = 0;
     this.hp = 0; this.deaths++; this.respawnTimer = 4.8;
@@ -704,6 +725,21 @@ export class Fighter {
     }
 
     if (input.shoot) this.shoot();
+    
+    if (input.scope) this.cancelGrenadeAim();
+
+    if (input.grenadeHold) {
+      if (!this.isAimingGrenade && !this.grenadeInterrupted && this.grenades > 0 && this.grenadeCd <= 0 && this.rollTimer <= 0 && this.gadgetCastTimer <= 0) {
+        this.isAimingGrenade = true;
+        this.isScoped = false;
+      }
+    } else {
+      if (this.isAimingGrenade) {
+        this.isAimingGrenade = false;
+        this.throwGrenade();
+      }
+      this.grenadeInterrupted = false;
+    }
 
     for (let i = this.afterimages.length - 1; i >= 0; i--) {
       this.afterimages[i].alpha -= dt * 2.2;

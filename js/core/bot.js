@@ -287,31 +287,19 @@ export function getBotInput(bot, dt) {
   if (hasLOS) bot.aiNoLosTimer = 0;
   else bot.aiNoLosTimer += dt;
 
-  // ==================== 5. 僵局破冰：长时间无视野强制主动搜敌 ====================
+ // ==================== 5. 僵局破冰 & 无真人存活时全员狂暴搜敌 ====================
+  const hasAliveHuman = state.fighters.some(f => !f.isBot && f.alive && !f.disconnected);
   const isElimination = state.gameMode === 'elimination' || state.mode === 'elimination';
-  const huntThreshold = isElimination ? 3.5 : 5.5;
+  const huntThreshold = !hasAliveHuman ? 0.6 : (isElimination ? 3.5 : 5.5);
   const isHunting = Boolean(target && !hasLOS && bot.aiNoLosTimer > huntThreshold);
 
-  // 老兵局势自适应变阵
-  if (isVeteran) {
-    bot.aiAdaptTimer -= dt;
-    if (bot.aiAdaptTimer <= 0) {
-      bot.aiAdaptTimer = 2.5 + Math.random() * 1.2;
-      const myScore = state.teamScore?.[bot.team] ?? 0;
-      const enemyTeam = bot.team === 'blue' ? 'red' : 'blue';
-      const enemyScore = state.teamScore?.[enemyTeam] ?? 0;
-      const prevStyle = bot.aiStyle;
-
-      if (bot.hp < 45) {
-        bot.aiStyle = Math.random() < 0.5 ? 'skirmisher' : 'steady';
-      } else if (myScore <= enemyScore - 3 || bot.aiNoLosTimer > huntThreshold) {
-        bot.aiStyle = 'aggressive';
-      } else if (myScore >= enemyScore + 3 && dist > 240) {
-        bot.aiStyle = Math.random() < 0.5 ? 'steady' : 'sneaky';
-      }
-
-      if (bot.aiStyle !== prevStyle) bot.aiGoalTimer = 0;
+  // 场上无存活玩家时：无视风格，强制拉高机动与战斗欲望，禁止蹲点拖时间
+  if (!hasAliveHuman) {
+    if (bot.aiStyle === 'sneaky' || bot.aiStyle === 'steady') {
+      bot.aiStyle = Math.random() < 0.5 ? 'aggressive' : 'skirmisher';
+      bot.aiGoalTimer = 0;
     }
+    if (bot.aiGoalTimer > 2.2) bot.aiGoalTimer = 2.2;
   }
 
   const style = BOT_STYLES[bot.aiStyle] || BOT_STYLES.steady;

@@ -11,6 +11,20 @@ import { currentRoom, sendPlayerSync, sendBotSync, sendHitEvent } from '../net/n
 
 let netSyncAccum = 0;
 
+export function cycleSpectateTarget(dir = 1) {
+  if (!state.player || state.player.alive) return;
+  const aliveList = state.fighters.filter(f => f.alive && !f.disconnected && f !== state.player);
+  if (aliveList.length === 0) {
+    state.spectateTargetId = null;
+    return;
+  }
+  const curIdx = aliveList.findIndex(f => f.id === state.spectateTargetId);
+  const nextIdx = curIdx === -1
+    ? 0
+    : (curIdx + dir + aliveList.length) % aliveList.length;
+  state.spectateTargetId = aliveList[nextIdx].id;
+}
+
 export function initMatchState() {
   const map = getMapData(state.currentMapId);
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
@@ -333,7 +347,7 @@ function getPlayerInput() {
   const { player, mouse, keys, matchState } = state;
   const aimAngle = Math.atan2(mouse.worldY - player.cy, mouse.worldX - player.cx);
   if (matchState !== 'playing') {
-    return { moveX: 0, up: false, jump: false, down: false, roll: false, aimAngle, shoot: false, scope: false };
+    return { moveX: 0, up: false, jump: false, down: false, roll: false, aimAngle, shoot: false, scope: false, grenadeHold: false };
   }
   const moveX = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
   const up = !!(keys['KeyW'] || keys['ArrowUp']);
@@ -341,7 +355,8 @@ function getPlayerInput() {
   const down = !!(keys['KeyS'] || keys['ArrowDown']);
   const roll = !!(keys['ShiftLeft'] || keys['ShiftRight']);
   const shoot = player.weapon.auto ? mouse.down : mouse.justPressed;
-  return { moveX, up, jump, down, roll, aimAngle, shoot, scope: mouse.rightDown };
+  const grenadeHold = !!keys['KeyG'];
+  return { moveX, up, jump, down, roll, aimAngle, shoot, scope: mouse.rightDown, grenadeHold };
 }
 
 export function triggerExplosion(x, y, radius, maxDmg, knockback, owner) {
@@ -435,9 +450,18 @@ export function updateWorld(dt) {
   const solids = getActiveSolidRects();
   let camTarget = player;
   if (!player.alive) {
-    const aliveMate = state.fighters.find(f => f.team === player.team && f.alive);
-    if (aliveMate) camTarget = aliveMate;
+    const aliveList = state.fighters.filter(f => f.alive && !f.disconnected && f !== player);
+    let spec = aliveList.find(f => f.id === state.spectateTargetId);
+    if (!spec && aliveList.length > 0) {
+      // 默认优先切到存活队友，没有队友则切到任意存活角色
+      spec = aliveList.find(f => f.team === player.team) || aliveList[0];
+      state.spectateTargetId = spec.id;
+    }
+    if (spec) camTarget = spec;
+  } else {
+    state.spectateTargetId = null;
   }
+  state.spectateTarget = camTarget;
   const leadX = (camTarget === player) ? (mouse.screenX - VIEW_W / 2) / ZOOM * (player.isScoped ? 1.45 : 0.34) : 0;
   const leadY = (camTarget === player) ? (mouse.screenY - VIEW_H / 2) / ZOOM * (player.isScoped ? 0.65 : 0.22) : 0;
   const targetCamX = Math.max(0, Math.min(map.width - WORLD_VIEW_W, camTarget.cx - WORLD_VIEW_W / 2 + leadX));
