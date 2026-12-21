@@ -142,7 +142,7 @@ export function render(ctx) {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
 
-// ==================== 3. 顶部比分 + 剩余时间 + 目标击杀 ====================
+  // ==================== 3. 顶部比分 + 剩余时间 + 目标 ====================
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
   const mins = String(Math.floor(state.matchTimeLeft / 60)).padStart(2, '0');
   const secs = String(Math.floor(state.matchTimeLeft % 60)).padStart(2, '0');
@@ -285,7 +285,6 @@ export function render(ctx) {
   const hudX = 10;
   const hudW = VIEW_W - 20;
 
-  // 金属质感暗色底框
   ctx.fillStyle = 'rgba(13, 18, 28, 0.92)';
   ctx.fillRect(hudX, hudY, hudW, hudH);
   ctx.strokeStyle = '#334155';
@@ -300,36 +299,33 @@ export function render(ctx) {
   const slotBaseX = hudX + 10;
   const slotBaseY = hudY + 8;
 
-  // [1][2][3][4] 武器槽
   const slotKeys = ['1', '2', '3', '4'];
   for (let i = 0; i < 4; i++) {
-    const sx = slotBaseX + i * (slotS + slotGap);
+    const sxSlot = slotBaseX + i * (slotS + slotGap);
     const w = player.weapons[i];
     const isActive = i === player.weaponIdx;
 
     ctx.fillStyle = isActive ? 'rgba(37, 99, 235, 0.38)' : 'rgba(15, 23, 42, 0.85)';
     ctx.strokeStyle = isActive ? '#38bdf8' : '#334155';
     ctx.lineWidth = isActive ? 2 : 1;
-    ctx.fillRect(sx, slotBaseY, slotS, slotS);
-    ctx.strokeRect(sx, slotBaseY, slotS, slotS);
+    ctx.fillRect(sxSlot, slotBaseY, slotS, slotS);
+    ctx.strokeRect(sxSlot, slotBaseY, slotS, slotS);
 
-    // 左上角快捷键标
     ctx.textAlign = 'left';
     ctx.fillStyle = isActive ? '#38bdf8' : '#64748b';
     ctx.font = 'bold 10px monospace';
-    ctx.fillText(slotKeys[i], sx + 4, slotBaseY + 11);
+    ctx.fillText(slotKeys[i], sxSlot + 4, slotBaseY + 11);
 
     if (!w) {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#475569';
       ctx.font = '11px sans-serif';
-      ctx.fillText('空槽', sx + slotS / 2, slotBaseY + 32);
+      ctx.fillText('空槽', sxSlot + slotS / 2, slotBaseY + 32);
       continue;
     }
 
-    // 迷你武器剪影图标
     ctx.save();
-    ctx.translate(sx + slotS / 2, slotBaseY + 25);
+    ctx.translate(sxSlot + slotS / 2, slotBaseY + 25);
     if (w.isMelee) {
       ctx.fillStyle = '#cbd5e1';
       ctx.beginPath(); ctx.moveTo(-12, 3); ctx.lineTo(12, -4); ctx.lineTo(10, 2); ctx.lineTo(-10, 6); ctx.closePath(); ctx.fill();
@@ -344,11 +340,10 @@ export function render(ctx) {
     }
     ctx.restore();
 
-    // 底部简名
     ctx.textAlign = 'center';
     ctx.fillStyle = isActive ? '#ffffff' : '#94a3b8';
     ctx.font = 'bold 10px sans-serif';
-    ctx.fillText(w.short, sx + slotS / 2, slotBaseY + 46);
+    ctx.fillText(w.short, sxSlot + slotS / 2, slotBaseY + 46);
   }
 
   // [G] 投掷物略缩槽
@@ -417,7 +412,7 @@ export function render(ctx) {
     perkX += 76;
   }
 
-  // ---------- 右侧：当前手持武器主 HUD（弹粒条 + 大号弹药 + 消耗品计数） ----------
+  // ---------- 右侧：当前手持武器主 HUD（弹粒条 + 大号弹药） ----------
   const rightX = midX + midW + 16;
   const rightW = hudX + hudW - rightX - 8;
   const curW = player.weapon;
@@ -431,7 +426,6 @@ export function render(ctx) {
   ctx.lineWidth = 1.5;
   ctx.strokeRect(rightX, hudY + 6, rightW, hudH - 12);
 
-  // 顶部子弹颗粒条（全武器适配：小弹匣画逐发弹粒，大弹匣画 20 格分段条）
   const pipAreaX = rightX + 10;
   const pipAreaY = hudY + 12;
   const pipAreaW = rightW - 20;
@@ -446,7 +440,6 @@ export function render(ctx) {
     }
   }
 
-  // 当前武器名 + 换弹状态
   ctx.textAlign = 'left';
   ctx.fillStyle = '#e2e8f0';
   ctx.font = 'bold 13px sans-serif';
@@ -459,7 +452,6 @@ export function render(ctx) {
     : (curW.reloadType === 'shell' ? '单发装填' : (curW.isMelee ? '近战机动 +15%' : '整匣换弹'));
   ctx.fillText(subStatus, rightX + 10, hudY + 54);
 
-  // 大号弹药读数（靠右）
   ctx.textAlign = 'right';
   if (curW.isMelee) {
     ctx.fillStyle = '#38bdf8';
@@ -528,6 +520,79 @@ export function render(ctx) {
     ctx.save(); ctx.globalAlpha = Math.min(1, state.goBannerTimer * 2);
     ctx.textAlign = 'center'; ctx.fillStyle = '#4ade80'; ctx.font = 'bold 64px sans-serif';
     ctx.fillText('FIGHT!', VIEW_W / 2, VIEW_H / 2);
+    ctx.restore();
+  }
+
+  if (state.matchState === 'playing' && !player.alive) {
+    ctx.fillStyle = 'rgba(13, 17, 23, 0.78)';
+    ctx.fillRect(VIEW_W / 2 - 210, 74, 420, 34);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(VIEW_W / 2 - 210, 74, 420, 34);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fca5a5';
+    ctx.font = 'bold 14px sans-serif';
+    const subTip = mode.isRoundBased
+      ? '☠ 你已阵亡 · 歼灭模式观战中（等待本回合结束）'
+      : `☠ 你已阵亡 · ${player.respawnTimer.toFixed(1)} 秒后以 [配置 ${state.pendingPresetIdx + 1}] 重生`;
+    ctx.fillText(subTip, VIEW_W / 2, 96);
+  }
+
+  if (state.matchState === 'ended' && state.matchResult) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 12, 16, 0.82)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.textAlign = 'center';
+
+    const { winner, reason } = state.matchResult;
+    const isWin = winner === state.player.team;
+    const title = winner === 'draw' ? '平 局' : (isWin ? '胜 利' : '失 败');
+    const titleColor = winner === 'draw' ? '#facc15' : (isWin ? '#4ade80' : '#ff4d6d');
+
+    ctx.fillStyle = titleColor;
+    ctx.font = 'bold 58px sans-serif';
+    ctx.fillText(title, VIEW_W / 2, VIEW_H / 2 - 68);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText(reason, VIEW_W / 2, VIEW_H / 2 - 24);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 22px monospace';
+    ctx.fillText(`最终比分  蓝队 ${state.teamScore.blue} : ${state.teamScore.red} 红队`, VIEW_W / 2, VIEW_H / 2 + 16);
+
+    if (state.matchSettlement) {
+      const s = state.matchSettlement;
+      const boxW = 540, boxH = 86;
+      const boxX = VIEW_W / 2 - boxW / 2;
+      const boxY = VIEW_H / 2 + 38;
+
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+      ctx.fillRect(boxX, boxY, boxW, boxH);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 16px monospace';
+      const rewardLine = `+${s.xpGained} XP   |   +💰 ${s.creditsGained} 金币` + (s.levelsGained > 0 ? `   🎉 升至 Lv.${s.newLevel}!` : '');
+      ctx.fillText(rewardLine, VIEW_W / 2, boxY + 32);
+
+      ctx.fillStyle = '#4ade80';
+      ctx.font = '13px sans-serif';
+      const unlockLine = s.newlyUnlockedAtts.length > 0
+        ? `新解锁配件：${s.newlyUnlockedAtts.join('、')}`
+        : (s.missionsCompletedNow > 0 ? `✨ 完成 ${s.missionsCompletedNow} 个悬赏任务（返回大厅领取）` : '武器熟练度与任务进度已保存');
+      ctx.fillText(unlockLine, VIEW_W / 2, boxY + 64);
+    }
+
+    ctx.fillStyle = '#facc15';
+    ctx.font = '15px sans-serif';
+    const endTip = state.isOnline
+      ? '按 [Enter] 或 [ESC] 返回大厅'
+      : '按 [Enter] 再来一局   |   按 [ESC] 返回大厅';
+    ctx.fillText(endTip, VIEW_W / 2, VIEW_H / 2 + 158);
     ctx.restore();
   }
 
@@ -617,7 +682,6 @@ export function render(ctx) {
       ctx.stroke();
     }
 
-    // 准星跟随式换弹进度环（全武器适配）
     if (player.reloadTimer > 0) {
       const curW = player.weapon;
       const total = player.reloadTotal || (curW.reload * player.perkMods.reloadMult);
@@ -631,7 +695,6 @@ export function render(ctx) {
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 进度弧（单发装填且≥1发时呈亮绿色提示可随时开火打断）
       const canInterrupt = curW.reloadType === 'shell' && player.ammo[player.weaponIdx] > 0;
       ctx.strokeStyle = canInterrupt ? '#4ade80' : '#facc15';
       ctx.lineWidth = 3;
@@ -639,7 +702,6 @@ export function render(ctx) {
       ctx.arc(cx, cy, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
       ctx.stroke();
 
-      // 单发装填武器在准星下方额外画迷你弹粒格子
       if (curW.reloadType === 'shell' && curW.mag > 0) {
         const bw = 36, bh = 4, bx = cx - bw / 2, by = cy + radius + 8;
         const gapP = 2;
@@ -653,7 +715,6 @@ export function render(ctx) {
       ctx.restore();
     }
 
-    // 切枪 / 换弹 / 缺弹 轻量浮窗提示
     if (player.swapToastTimer > 0 && player.swapToastText) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, player.swapToastTimer * 2.2);
