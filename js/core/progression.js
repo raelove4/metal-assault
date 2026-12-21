@@ -135,10 +135,12 @@ export function getProfile() {
   return profile;
 }
 
-export function saveProfile() {
+export function saveProfile({ skipCloudSync = false } = {}) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
   } catch (e) {}
+
+  if (skipCloudSync) return;
 
   fetch(`${API_BASE}/api/profile/${encodeURIComponent(playerUid)}`, {
     method: 'POST',

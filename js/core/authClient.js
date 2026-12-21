@@ -8,7 +8,8 @@ import {
   loginWithAccount as apiLogin,
   logoutAccount as apiLogout
 } from '../net/authAdapter.js';
-import { getProfile } from './progression.js';
+import { getProfile, saveProfile } from './progression.js';
+
 
 const API_BASE = 'https://api.metalassault.online';
 
@@ -80,10 +81,21 @@ function applyCloudProfileToState(profile) {
     equippedTracer: profile.equippedTracer ?? localProf.equippedTracer,
     equippedVisor: profile.equippedVisor ?? localProf.equippedVisor,
     avatarId: profile.avatarId ?? localProf.avatarId ?? 'vanguard',
-    avatarUrl: profile.avatarUrl ?? localProf.avatarUrl ?? '',
+    avatarUrl: typeof profile.avatarUrl === 'string' ? profile.avatarUrl : (localProf.avatarUrl ?? ''),
     missions: Array.isArray(profile.missions) && profile.missions.length ? profile.missions : localProf.missions,
     matchHistory: Array.isArray(profile.matchHistory) ? profile.matchHistory : []
   });
+
+  saveProfile({ skipCloudSync: true });
+
+  if (Array.isArray(profile.presets) && profile.presets.length === 5) {
+    state.presets = profile.presets;
+    savePresets({ skipCloudSync: true });
+  }
+  state.account = currentAccount;
+  state.profile = localProf;
+  window.dispatchEvent(new CustomEvent('ma:profile-synced', { detail: { account: currentAccount, profile: localProf } }));
+}
 
   if (Array.isArray(profile.presets) && profile.presets.length === 5) {
     state.presets = profile.presets;
@@ -128,8 +140,18 @@ export async function loginAccountClient(username, password) {
   if (!data?.ok) return data;
   isGuestMode = false;
   currentAccount = data.account;
-  applyCloudProfileToState(data.profile);
-  await syncAccountProfileToCloud({ immediate: true });
+  setSavedNickname(data.account.nickname);
+
+  if (data.profile) {
+    applyCloudProfileToState(data.profile);
+  } else {
+    const res = await fetch(`${API_BASE}/api/auth/me`, { headers: getAuthHeaders() });
+    const me = await res.json();
+    if (me?.ok && me.profile) {
+      applyCloudProfileToState(me.profile);
+    }
+  }
+
   closeAuthModal();
   return data;
 }
