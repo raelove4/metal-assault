@@ -388,3 +388,14 @@ export function getEquippedCosmetics() {
   const v = COSMETICS_DB.visors.find(x => x.id === profile.equippedVisor) || COSMETICS_DB.visors[0];
   return { tracerColor: t.color, visorColor: v.color };
 }
+
+export function updateProfileAvatar({ avatarId, avatarUrl } = {}) {
+  if (typeof avatarId === 'string' && avatarId.trim()) {
+    profile.avatarId = avatarId.trim();
+  }
+  if (typeof avatarUrl === 'string') {
+    profile.avatarUrl = avatarUrl.trim();
+  }
+  saveProfile();
+  return profile;
+}

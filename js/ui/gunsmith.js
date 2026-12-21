@@ -27,8 +27,8 @@ import {
   WEAPON_COSTS, ATTACHMENT_KILL_REQ, COSMETICS_DB, AVATARS_DB, getProfile, getXpForNextLevel,
   isWeaponUnlocked, isAttachmentUnlocked, getWeaponKills,
   buyWeapon, sanitizePreset, claimMission,
-  isCosmeticUnlocked, buyOrEquipCosmetic
-} from '../core/progression.js';;
+  isCosmeticUnlocked, buyOrEquipCosmetic, updateProfileAvatar
+} from '../core/progression.js';
 import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
 import { BOT_DEBUG_CONFIG } from '../core/fighter.js';
 
@@ -805,7 +805,7 @@ export function initUI() {
   let drawerTab = 'overview';
   const drawerEl = document.getElementById('profile-drawer');
 
-  const renderDrawer = () => {
+ const renderDrawer = () => {
     const acc = getCurrentAccount();
     const prof = getProfile();
     document.getElementById('drawer-account-title').textContent = acc ? `${acc.nickname} (${acc.username})` : '游客模式（本地未入库）';
@@ -863,12 +863,13 @@ export function initUI() {
           </div>
         </div>
       `;
+
       document.getElementById('drawer-avatar-file').onchange = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         try {
           const dataUrl = await compressAvatarFile(file, { size: 160, quality: 0.82 });
-          prof.avatarUrl = dataUrl;
+          updateProfileAvatar({ avatarUrl: dataUrl });
           await syncAccountProfileToCloud({ immediate: true });
           renderLobby();
           renderDrawer();
@@ -876,32 +877,35 @@ export function initUI() {
           alert(err?.message || '头像处理失败');
         }
       };
+
       document.getElementById('btn-drawer-clear-avatar').onclick = async () => {
-        prof.avatarUrl = '';
+        updateProfileAvatar({ avatarUrl: '' });
         await syncAccountProfileToCloud({ immediate: true });
         renderLobby();
         renderDrawer();
       };
+
       content.querySelectorAll('.avatar-opt').forEach(btn => {
         btn.onclick = async () => {
-          prof.avatarId = btn.dataset.aid;
-          prof.avatarUrl = '';
+          updateProfileAvatar({ avatarId: btn.dataset.aid, avatarUrl: '' });
           await syncAccountProfileToCloud({ immediate: true });
           renderLobby();
           renderDrawer();
         };
       });
+
       document.getElementById('btn-drawer-save-avatar').onclick = async () => {
         const rawUrl = document.getElementById('drawer-avatar-url').value.trim();
         if (rawUrl && !/^https:\/\//i.test(rawUrl)) {
           alert('仅支持 https:// 头像链接');
           return;
         }
-        prof.avatarUrl = rawUrl;
+        updateProfileAvatar({ avatarUrl: rawUrl });
         await syncAccountProfileToCloud({ immediate: true });
         renderLobby();
         renderDrawer();
       };
+
       document.getElementById('btn-drawer-save-nick').onclick = async () => {
         const val = document.getElementById('drawer-nick-input').value;
         const r = await updateNicknameClient(val);

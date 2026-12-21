@@ -1,9 +1,9 @@
 import { state, VIEW_W, VIEW_H } from './state.js';
 import { initMatchState, updateWorld, cycleSpectateTarget } from './core/world.js';
 import { render } from './render/renderer.js';
+import { drawTacticalMap } from './render/tacticalMap.js';
 import { initUI, setScreen, selectInGamePreset, syncInGameUI, togglePause } from './ui/gunsmith.js';
 import { bootstrapAuthSession } from './core/authClient.js';
-
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -17,18 +17,25 @@ window.addEventListener('keydown', e => {
   }
 
   if (code === 'Escape') {
+    if (state.showTacticalMap) {
+      state.showTacticalMap = false;
+      return;
+    }
     if (state.matchState === 'ended') setScreen('lobby');
     else togglePause();
     return;
   }
 
-  // 暂停期间屏蔽所有局内操作键
   if (state.isPaused) return;
+
+  if (code === 'KeyM' && !e.repeat && state.matchState !== 'ended') {
+    state.showTacticalMap = !state.showTacticalMap;
+    return;
+  }
 
   state.keys[code] = true;
 
   if (state.matchState === 'ended' && code === 'Enter') {
-    // 联机/自定义房结束后不触发单机重开，直接返回大厅
     if (state.isOnline) setScreen('lobby');
     else initMatchState();
     return;
@@ -41,7 +48,6 @@ window.addEventListener('keydown', e => {
   if (code === 'F5') selectInGamePreset(4);
 
   if (state.matchState === 'playing') {
-    // 阵亡观战期间：按 A / D 或左右方向键切换观战目标
     if (state.player && !state.player.alive) {
       if (!e.repeat) {
         if (code === 'KeyA' || code === 'ArrowLeft') cycleSpectateTarget(-1);
@@ -102,6 +108,11 @@ function loop(now) {
     }
     syncInGameUI();
     render(ctx);
+    if (state.showTacticalMap && !state.isPaused && state.matchState !== 'ended') {
+      drawTacticalMap(ctx);
+    }
+  } else if (state.showTacticalMap) {
+    state.showTacticalMap = false;
   }
   requestAnimationFrame(loop);
 }
