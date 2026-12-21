@@ -573,7 +573,7 @@ export function updateWorld(dt) {
   if (state.hitmarker.timer > 0) state.hitmarker.timer -= dt;
   if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 38);
 
-  if (state.matchState === 'playing' && !state.isOnline) {
+ if (state.matchState === 'playing' && !state.isOnline) {
     if (mode.isRoundBased) {
       const blueAlive = state.fighters.filter(f => f.team === 'blue' && f.alive && !f.disconnected).length;
       const redAlive = state.fighters.filter(f => f.team === 'red' && f.alive && !f.disconnected).length;
@@ -601,7 +601,16 @@ export function updateWorld(dt) {
         if (roundWinner !== 'draw') state.teamScore[roundWinner]++;
         playRoundEnd(roundWinner === player.team);
 
-        const matchRes = mode.checkVictory(state);
+        const targetWins = mode.targetWins || 4;
+        let matchRes = null;
+        if (state.teamScore.blue >= targetWins) {
+          matchRes = { winner: 'blue', reason: `蓝队率先赢得 ${targetWins} 个回合` };
+        } else if (state.teamScore.red >= targetWins) {
+          matchRes = { winner: 'red', reason: `红队率先赢得 ${targetWins} 个回合` };
+        } else if (typeof mode.checkVictory === 'function') {
+          matchRes = mode.checkVictory(state);
+        }
+
         if (matchRes) {
           state.matchState = 'ended';
           state.matchResult = matchRes;

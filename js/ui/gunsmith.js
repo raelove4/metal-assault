@@ -127,6 +127,7 @@ function renderLobby() {
 
   const p = sanitizePreset(state.presets[state.activePresetIdx]);
   const prim = WEAPONS_DB[p.primaryId];
+  const prim2 = p.primary2Id ? WEAPONS_DB[p.primary2Id] : null;
   const sec = WEAPONS_DB[p.secondaryId];
   const arm = ARMORS_DB[p.armorId];
   const gad = GADGETS_DB[p.gadgetId] || GADGETS_DB.stim;
@@ -137,8 +138,9 @@ function renderLobby() {
   }).filter(Boolean);
 
   document.getElementById('lobby-loadout-summary').innerHTML = `
-    <p><b>出击槽位：</b>${p.name} &nbsp;|&nbsp; <b>主武器：</b>${prim.name} ${attNames.length ? '(' + attNames.join('/') + ')' : '(原厂)'}</p>
-    <p><b>副武器：</b>${sec.name} &nbsp;|&nbsp; <b>道具 [Q]：</b>${gad.name} &nbsp;|&nbsp; <b>护甲：</b>${arm.name}</p>
+    <p><b>出击槽位：</b>${p.name} &nbsp;|&nbsp; <b>主1：</b>${prim.name} ${attNames.length ? '(' + attNames.join('/') + ')' : '(原厂)'}</p>
+    <p><b>主2：</b>${prim2 ? prim2.name : '未装备（需解锁第2把主武器）'} &nbsp;|&nbsp; <b>副武器：</b>${sec.name}</p>
+    <p><b>道具 [Q]：</b>${gad.name} &nbsp;|&nbsp; <b>护甲：</b>${arm.name}</p>
     <p><b>被动天赋：</b>${pMods.activeNames.map(x => `<span style="color:${x.color}">◆${x.name}</span>`).join(' ')}</p>
   `;
 
@@ -330,17 +332,41 @@ function renderGunsmith() {
     const unlocked = isWeaponUnlocked(w.id);
     const cost = WEAPON_COSTS[w.id] || 0;
     const kills = getWeaponKills(w.id);
+    const usedInP2 = p.primary2Id === w.id;
     const btn = document.createElement('button');
-    btn.className = 'opt-btn' + (unlocked ? (p.primaryId === w.id ? ' selected' : '') : (prof.credits >= cost ? ' buyable' : ' locked'));
+    btn.className = 'opt-btn' + (unlocked ? (p.primaryId === w.id ? ' selected' : (usedInP2 ? ' locked' : '')) : (prof.credits >= cost ? ' buyable' : ' locked'));
     btn.innerHTML = unlocked
-      ? `${w.name}<small>熟练度 ${kills} 杀 | 弹 ${w.mag}</small>`
+      ? `${w.name}<small>${usedInP2 ? '已装备在主2' : `熟练度 ${kills} 杀 | 弹 ${w.mag}`}</small>`
       : `🔒 ${w.name}<small style="color:#facc15;">💰 ${cost} 点击解锁</small>`;
     btn.onclick = () => {
+      if (usedInP2) return;
       if (unlocked) { p.primaryId = w.id; savePresets(); renderGunsmith(); }
       else if (buyWeapon(w.id)) { p.primaryId = w.id; savePresets(); renderGunsmith(); }
     };
     primEl.appendChild(btn);
   });
+
+  const prim2El = document.getElementById('primary2-options');
+  if (prim2El) {
+    prim2El.innerHTML = '';
+    Object.values(WEAPONS_DB).filter(w => w.slot === 'primary').forEach(w => {
+      const unlocked = isWeaponUnlocked(w.id);
+      const cost = WEAPON_COSTS[w.id] || 0;
+      const kills = getWeaponKills(w.id);
+      const usedInP1 = p.primaryId === w.id;
+      const btn = document.createElement('button');
+      btn.className = 'opt-btn' + (unlocked ? (p.primary2Id === w.id ? ' selected' : (usedInP1 ? ' locked' : '')) : (prof.credits >= cost ? ' buyable' : ' locked'));
+      btn.innerHTML = unlocked
+        ? `${w.name}<small>${usedInP1 ? '已装备在主1' : `熟练度 ${kills} 杀 | 弹 ${w.mag}`}</small>`
+        : `🔒 ${w.name}<small style="color:#facc15;">💰 ${cost} 点击解锁</small>`;
+      btn.onclick = () => {
+        if (usedInP1) return;
+        if (unlocked) { p.primary2Id = w.id; savePresets(); renderGunsmith(); }
+        else if (buyWeapon(w.id)) { p.primary2Id = w.id; savePresets(); renderGunsmith(); }
+      };
+      prim2El.appendChild(btn);
+    });
+  }
 
   const secEl = document.getElementById('secondary-options');
   secEl.innerHTML = '';

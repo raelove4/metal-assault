@@ -187,6 +187,14 @@ export function sanitizePreset(preset) {
   if (!isWeaponUnlocked(safe.primaryId)) safe.primaryId = 'm4a1';
   if (!isWeaponUnlocked(safe.secondaryId)) safe.secondaryId = 'deagle';
 
+  // 校验主武器 2：必须已解锁，且不能与主武器 1 相同
+  if (!safe.primary2Id || !isWeaponUnlocked(safe.primary2Id) || safe.primary2Id === safe.primaryId) {
+    const alt = Object.values(WEAPONS_DB).find(
+      w => w.slot === 'primary' && w.id !== safe.primaryId && isWeaponUnlocked(w.id)
+    );
+    safe.primary2Id = alt ? alt.id : null;
+  }
+
   for (const slot of ATTACHMENT_SLOTS) {
     if (!slot.active) continue;
     const attId = safe.attachments[slot.key] || 'none';

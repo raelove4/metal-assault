@@ -8,7 +8,6 @@ import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progre
 import { playShoot, playHit, playKill, playStreak, playRevenge, playReload, playGadget, calcDistVolume } from './audio.js';
 import { sendShootEvent, sendGrenadeEvent } from '../net/network.js';
 
-// 手动控制开关：是否在 Bot 头顶显示风格标签（true 开启 / false 关闭）
 export const BOT_DEBUG_CONFIG = {
   showStyleTag: true
 };
@@ -43,25 +42,33 @@ export class Fighter {
     this.perkMods = computePerksModifiers({});
     this.disconnected = false;
     this.walkCycle = 0;
+    this.swapToastTimer = 0;
+    this.swapToastText = '';
+    this.swapToastColor = '#facc15';
     this.respawn();
   }
 
   applyLoadout(preset) {
     if (!this.isBot) preset = sanitizePreset(preset);
     this.perkMods = computePerksModifiers(preset.perks || {});
-    this.weapons = [
-      computeWeaponStats(preset.primaryId, preset.attachments, 'pvp'),
-      computeWeaponStats(preset.secondaryId, {}, 'pvp'),
-      computeWeaponStats('knife', {}, 'pvp')
-    ];
+
+    const w1 = computeWeaponStats(preset.primaryId, preset.attachments, 'pvp');
+    const w2 = (preset.primary2Id && preset.primary2Id !== preset.primaryId)
+      ? computeWeaponStats(preset.primary2Id, {}, 'pvp')
+      : null;
+    const wSec = computeWeaponStats(preset.secondaryId, {}, 'pvp');
+    const wKnife = computeWeaponStats('knife', {}, 'pvp');
+
+    // 固定 4 槽：[0]主1, [1]主2(可为null), [2]副武器, [3]战术刀
+    this.weapons = [w1, w2, wSec, wKnife];
     this.armor = ARMORS_DB[preset.armorId] || ARMORS_DB.standard;
     this.gadget = GADGETS_DB[preset.gadgetId] || GADGETS_DB.stim;
 
-    this.ammo = this.weapons.map(w => w.mag);
+    this.ammo = this.weapons.map(w => w ? w.mag : 0);
     const rMult = this.perkMods.reserveMult || 1;
     const rAdd = this.perkMods.reserveAdd || 0;
     this.maxReserve = this.weapons.map(w =>
-      w.isMelee ? 0 : Math.max(0, Math.round((w.maxReserve ?? w.mag * 3) * rMult + rAdd))
+      (!w || w.isMelee) ? 0 : Math.max(0, Math.round((w.maxReserve ?? w.mag * 3) * rMult + rAdd))
     );
     this.reserveAmmo = [...this.maxReserve];
 
@@ -76,12 +83,19 @@ export class Fighter {
     this.gadgetCastTotal = 0;
     this.weaponIdx = 0;
     this.reloadTimer = 0;
+    this.reloadTotal = 0;
     this.isScoped = false;
   }
 
-  // 外部系统增加备弹接口（slotIdx 传 null 则给主副武器同时增加）
+  showToast(text, color = '#facc15', duration = 0.85) {
+    if (this.isBot || this.isRemote) return;
+    this.swapToastText = text;
+    this.swapToastColor = color;
+    this.swapToastTimer = duration;
+  }
+
   addReserveAmmo(amount, slotIdx = null, allowOverflow = false) {
-    const targets = slotIdx === null ? [0, 1] : [slotIdx];
+    const targets = slotIdx === null ? [0, 1, 2] : [slotIdx];
     for (const i of targets) {
       const w = this.weapons[i];
       if (!w || w.isMelee) continue;
@@ -120,7 +134,7 @@ export class Fighter {
     this.afterimages = []; this.meleeSlashTimer = 0;
 
     this.grenadeCd = 0;
-    this.fireTimer = 0; this.reloadTimer = 0; this.recoilOffset = 0; this.bloom = 0;
+    this.fireTimer = 0; this.reloadTimer = 0; this.reloadTotal = 0; this.recoilOffset = 0; this.bloom = 0;
     this.hitFlash = 0; this.invulnTimer = 1.2; this.radarRevealTimer = 0;
     this.visAlpha = 1;
 
@@ -130,7 +144,7 @@ export class Fighter {
 
   get cx() { return this.x + this.w / 2; }
   get cy() { return this.y + (this.stance === 'prone' ? 10 : this.h * 0.42); }
-  get weapon() { return this.weapons[this.weaponIdx]; }
+  get weapon() { return this.weapons[this.weaponIdx] || this.weapons[0]; }
 
   getHeadBox() {
     if (this.stance === 'prone') {
@@ -159,20 +173,38 @@ export class Fighter {
   }
 
   switchWeapon(idx) {
-    if (!this.alive || idx === this.weaponIdx || idx < 0 || idx >= this.weapons.length) return;
-    this.weaponIdx = idx; this.reloadTimer = 0;
-    const baseSwap = idx === 1 ? 0.12 : 0.18;
+    if (!this.alive || idx === this.weaponIdx || idx < 0 || idx >= this.weapons.length || !this.weapons[idx]) return;
+    this.weaponIdx = idx;
+    this.reloadTimer = 0;
+    this.reloadTotal = 0;
+    const baseSwap = idx === 2 ? 0.12 : 0.18;
     this.fireTimer = baseSwap * this.perkMods.swapMult;
     this.bloom = 0; this.isScoped = false;
     this.gadgetCastTimer = 0;
+
+    const w = this.weapons[idx];
+    if (!w.isMelee && this.ammo[idx] === 0 && this.reserveAmmo[idx] === 0) {
+      this.showToast(`${w.short} · NO AMMO`, '#ef4444', 0.9);
+    } else {
+      this.showToast(w.name, '#e2e8f0', 0.8);
+    }
   }
 
   startReload() {
     if (!this.alive || this.reloadTimer > 0 || this.weapon.isMelee) return;
     if (this.ammo[this.weaponIdx] >= this.weapon.mag) return;
-    if (this.reserveAmmo[this.weaponIdx] <= 0) return;
-    this.reloadTimer = this.weapon.reload * this.perkMods.reloadMult;
+    if (this.reserveAmmo[this.weaponIdx] <= 0) {
+      this.showToast('NO AMMO', '#ef4444', 0.8);
+      return;
+    }
+
+    const baseTime = this.weapon.reloadType === 'shell'
+      ? (this.weapon.shellReload || 0.42)
+      : this.weapon.reload;
+    this.reloadTotal = baseTime * this.perkMods.reloadMult;
+    this.reloadTimer = this.reloadTotal;
     this.isScoped = false;
+    this.showToast('RELOADING...', '#facc15', 0.8);
     if (!this.isBot && !this.isRemote) playReload();
   }
 
@@ -209,6 +241,7 @@ export class Fighter {
 
     this.isScoped = false;
     this.reloadTimer = 0;
+    this.reloadTotal = 0;
     this.gadgetCastTotal = g.castTime || 0.4;
     this.gadgetCastTimer = this.gadgetCastTotal;
   }
@@ -223,10 +256,11 @@ export class Fighter {
       this.ap = Math.min(this.maxAp, this.ap + 35);
       state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '+35 AP 插板', color: '#60a5fa', life: 1.0 });
     } else if (g.id === 'ammo_pack') {
-      this.ammo = this.weapons.map(w => w.mag);
+      this.ammo = this.weapons.map(w => w ? w.mag : 0);
       this.reserveAmmo = [...this.maxReserve];
       this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
       this.reloadTimer = 0;
+      this.reloadTotal = 0;
       state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '弹药与手雷已补充', color: '#fbbf24', life: 1.0 });
     } else if (g.id === 'sonar_pulse') {
       let spotted = 0;
@@ -262,8 +296,17 @@ export class Fighter {
   }
 
   shoot() {
-    if (!this.alive || this.fireTimer > 0 || this.reloadTimer > 0 || this.rollTimer > 0 || this.gadgetCastTimer > 0) return;
+    if (!this.alive || this.fireTimer > 0 || this.rollTimer > 0 || this.gadgetCastTimer > 0) return;
     const w = this.weapon;
+
+    if (this.reloadTimer > 0) {
+      if (w.reloadType === 'shell' && this.ammo[this.weaponIdx] > 0) {
+        this.reloadTimer = 0;
+        this.reloadTotal = 0;
+      } else {
+        return;
+      }
+    }
 
     if (w.isMelee) {
       this.fireTimer = w.fireRate; this.meleeSlashTimer = 0.14;
@@ -281,6 +324,7 @@ export class Fighter {
 
     if (this.ammo[this.weaponIdx] <= 0) {
       if (this.reserveAmmo[this.weaponIdx] > 0) this.startReload();
+      else this.showToast('NO AMMO', '#ef4444', 0.8);
       return;
     }
 
@@ -481,9 +525,10 @@ export class Fighter {
 
       if (attacker.alive) {
         if (attacker.perkMods.ammoOnKill > 0) {
-          const primMag = attacker.weapons[0].mag;
+          const slot = (attacker.weaponIdx <= 1 && attacker.weapons[attacker.weaponIdx]) ? attacker.weaponIdx : 0;
+          const primMag = attacker.weapons[slot].mag;
           const add = Math.max(1, Math.round(primMag * attacker.perkMods.ammoOnKill));
-          attacker.ammo[0] = Math.min(primMag, attacker.ammo[0] + add);
+          attacker.ammo[slot] = Math.min(primMag, attacker.ammo[slot] + add);
         }
         if (attacker.perkMods.quickFix) {
           attacker.combatTimer = 0;
@@ -539,6 +584,7 @@ export class Fighter {
 
     const map = getMapData(state.currentMapId);
 
+    if (this.swapToastTimer > 0) this.swapToastTimer = Math.max(0, this.swapToastTimer - dt);
     if (this.multiKillTimer > 0) {
       this.multiKillTimer -= dt;
       if (this.multiKillTimer <= 0) this.multiKill = 0;
@@ -574,10 +620,28 @@ export class Fighter {
       this.reloadTimer -= dt;
       if (this.reloadTimer <= 0) {
         const idx = this.weaponIdx;
-        const need = this.weapon.mag - this.ammo[idx];
-        const take = Math.min(need, this.reserveAmmo[idx]);
-        this.ammo[idx] += take;
-        this.reserveAmmo[idx] -= take;
+        if (this.weapon.reloadType === 'shell') {
+          if (this.ammo[idx] < this.weapon.mag && this.reserveAmmo[idx] > 0) {
+            this.ammo[idx]++;
+            this.reserveAmmo[idx]--;
+          }
+          if (this.ammo[idx] < this.weapon.mag && this.reserveAmmo[idx] > 0) {
+            const shellTime = (this.weapon.shellReload || 0.42) * this.perkMods.reloadMult;
+            this.reloadTotal = shellTime;
+            this.reloadTimer = shellTime;
+            if (!this.isBot && !this.isRemote) playReload();
+          } else {
+            this.reloadTimer = 0;
+            this.reloadTotal = 0;
+          }
+        } else {
+          const need = this.weapon.mag - this.ammo[idx];
+          const take = Math.min(need, this.reserveAmmo[idx]);
+          this.ammo[idx] += take;
+          this.reserveAmmo[idx] -= take;
+          this.reloadTimer = 0;
+          this.reloadTotal = 0;
+        }
       }
     }
 
@@ -677,7 +741,7 @@ export class Fighter {
 
     if (state.supply.active && rectOverlap(this.x, this.y, this.w, this.h, state.supply.x, state.supply.y, state.supply.w, state.supply.h)) {
       this.hp = Math.min(this.maxHp, this.hp + 55); this.ap = this.maxAp;
-      this.ammo = this.weapons.map(w => w.mag);
+      this.ammo = this.weapons.map(w => w ? w.mag : 0);
       this.reserveAmmo = [...this.maxReserve];
       this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
       this.gadgetCharges = Math.min(this.gadget.maxCharges, this.gadgetCharges + 1);
@@ -797,7 +861,8 @@ export class Fighter {
       ctx.fillStyle = '#cbd5e1'; ctx.fillRect(this.cx - barW / 2, this.y - 7, barW * (this.ap / this.maxAp), 2);
     }
     if (this.reloadTimer > 0) {
-      const pct = 1 - this.reloadTimer / (this.weapon.reload * this.perkMods.reloadMult);
+      const total = this.reloadTotal || (this.weapon.reload * this.perkMods.reloadMult);
+      const pct = Math.max(0, Math.min(1, 1 - this.reloadTimer / total));
       ctx.fillStyle = '#facc15'; ctx.fillRect(this.cx - barW / 2, this.y - 4, barW * pct, 2.5);
     }
     if (this.gadgetCastTimer > 0 && this.gadgetCastTotal > 0) {

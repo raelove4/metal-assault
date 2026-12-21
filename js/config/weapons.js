@@ -48,7 +48,7 @@ export const WEAPONS_DB = {
   m870: {
     id: 'm870', slot: 'primary', name: 'M870 散弹', short: '散弹',
     dmg: 10, fireRate: 0.78, mag: 6, maxReserve: 16, maxRange: 270, bulletLife: 0.38,
-    reload: 1.85, speed: 920,
+    reload: 1.85, reloadType: 'shell', shellReload: 0.42, speed: 920,
     baseSpread: 0.14, bloomPerShot: 0.06, maxSpread: 0.28,
     pellets: 6, auto: false, knockback: 140, shake: 6.5, color: '#ff9f1c', recoil: 8, len: 28, moveMult: 0.98
   },
@@ -107,27 +107,27 @@ export const ARMORS_DB = {
 
 export const DEFAULT_PRESETS = [
   {
-    name: '配置 1 (突击)', primaryId: 'm4a1', secondaryId: 'deagle', armorId: 'standard', gadgetId: 'stim',
+    name: '配置 1 (突击)', primaryId: 'm4a1', primary2Id: 'mp5', secondaryId: 'deagle', armorId: 'standard', gadgetId: 'stim',
     attachments: { muzzle: 'comp', underbarrel: 'grip', magazine: 'none', ammo: 'none' },
     perks: { slot1: 'marathon', slot2: 'sleight_of_hand', slot3: 'quick_fix' }
   },
   {
-    name: '配置 2 (潜行)', primaryId: 'mp5', secondaryId: 'g18', armorId: 'light', gadgetId: 'sonar_pulse',
+    name: '配置 2 (潜行)', primaryId: 'mp5', primary2Id: 'm870', secondaryId: 'g18', armorId: 'light', gadgetId: 'sonar_pulse',
     attachments: { muzzle: 'suppressor', underbarrel: 'laser', magazine: 'fast_mag', ammo: 'none' },
     perks: { slot1: 'dead_silence', slot2: 'steady_aim', slot3: 'hardline' }
   },
   {
-    name: '配置 3 (狙击)', primaryId: 'awp', secondaryId: 'g18', armorId: 'light', gadgetId: 'armor_plate',
+    name: '配置 3 (狙击)', primaryId: 'awp', primary2Id: 'mp5', secondaryId: 'g18', armorId: 'light', gadgetId: 'armor_plate',
     attachments: { muzzle: 'none', underbarrel: 'none', magazine: 'none', ammo: 'ap_rounds' },
     perks: { slot1: 'dead_silence', slot2: 'sleight_of_hand', slot3: 'quick_fix' }
   },
   {
-    name: '配置 4 (破点)', primaryId: 'm870', secondaryId: 'deagle', armorId: 'standard', gadgetId: 'stim',
+    name: '配置 4 (破点)', primaryId: 'm870', primary2Id: 'm4a1', secondaryId: 'deagle', armorId: 'standard', gadgetId: 'stim',
     attachments: { muzzle: 'none', underbarrel: 'laser', magazine: 'ext_mag', ammo: 'none' },
     perks: { slot1: 'parkour', slot2: 'scavenger', slot3: 'flak_jacket' }
   },
   {
-    name: '配置 5 (重装)', primaryId: 'rpg', secondaryId: 'deagle', armorId: 'heavy', gadgetId: 'ammo_pack',
+    name: '配置 5 (重装)', primaryId: 'rpg', primary2Id: 'm4a1', secondaryId: 'deagle', armorId: 'heavy', gadgetId: 'ammo_pack',
     attachments: { muzzle: 'none', underbarrel: 'none', magazine: 'none', ammo: 'none' },
     perks: { slot1: 'marathon', slot2: 'scavenger', slot3: 'flak_jacket' }
   }
@@ -135,7 +135,13 @@ export const DEFAULT_PRESETS = [
 
 export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp', pveData = null, extraMods = null) {
   const base = WEAPONS_DB[weaponId];
-  const res = { ...base, soundMult: 1.0, apDmgMult: 1.0, silentRadar: false };
+  const res = {
+    ...base,
+    reloadType: base.reloadType || 'mag',
+    soundMult: 1.0,
+    apDmgMult: 1.0,
+    silentRadar: false
+  };
 
   let reserveMult = 1.0;
   let reserveAdd = 0;
@@ -151,7 +157,10 @@ export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp
     if (m.spreadMult) res.baseSpread *= m.spreadMult;
     if (m.bloomMult) res.bloomPerShot *= m.bloomMult;
     if (m.magMult) res.mag = Math.max(1, Math.round(res.mag * m.magMult));
-    if (m.reloadMult) res.reload *= m.reloadMult;
+    if (m.reloadMult) {
+      res.reload *= m.reloadMult;
+      if (res.shellReload) res.shellReload *= m.reloadMult;
+    }
     if (m.soundMult) res.soundMult *= m.soundMult;
     if (m.apDmgMult) res.apDmgMult *= m.apDmgMult;
     if (m.moveMult) res.moveMult *= m.moveMult;

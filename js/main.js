@@ -32,9 +32,10 @@ window.addEventListener('keydown', e => {
     return;
   }
 
-  if (code === 'Digit1') state.player.switchWeapon(0);
-  if (code === 'Digit2') state.player.switchWeapon(1);
-  if (code === 'Digit3') state.player.switchWeapon(2);
+  if (e.code === 'Digit1') state.player.switchWeapon(0);
+  if (e.code === 'Digit2') state.player.switchWeapon(1);
+  if (e.code === 'Digit3') state.player.switchWeapon(2);
+  if (e.code === 'Digit4') state.player.switchWeapon(3);
   if (code === 'F1') selectInGamePreset(0);
   if (code === 'F2') selectInGamePreset(1);
   if (code === 'F3') selectInGamePreset(2);
