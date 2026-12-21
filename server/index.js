@@ -45,6 +45,22 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true, time: Date.now() });
 });
 
+// 必须放在 /api/profile/:uid 之前
+app.post('/api/profile/sync', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const session = await getSessionByToken(token);
+    if (!session) return res.status(401).json({ ok: false, error: '未登录或登录已过期' });
+
+    const profile = await syncAccountProfile(session.account.uid, req.body || {});
+    res.json({ ok: true, profile });
+  } catch (err) {
+    console.error('[Auth] 同步存档失败:', err);
+    res.status(500).json({ ok: false, error: '服务器同步存档失败' });
+  }
+});
+
 // [预留接口] 云端存档读写 HTTP 路由（后续接数据库直接启用）
 app.get('/api/profile/:uid', async (req, res) => {
   const data = await loadProfile(req.params.uid);

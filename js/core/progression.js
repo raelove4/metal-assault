@@ -139,14 +139,6 @@ export function saveProfile({ skipCloudSync = false } = {}) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
   } catch (e) {}
-
-  if (skipCloudSync) return;
-
-  fetch(`${API_BASE}/api/profile/${encodeURIComponent(playerUid)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(profile)
-  }).catch(err => console.warn('[CloudSave] 同步失败:', err.message));
 }
 
 // 页面启动时自动从云端拉取存档（云端无记录时自动上传本地存档）
