@@ -710,7 +710,7 @@ export function initUI() {
       startBtn.style.cursor = canStart ? 'pointer' : 'not-allowed';
       startBtn.textContent = canStart ? '▶ 开始游戏' : '请先添加人机或等待玩家';
 
-      const renderTeamSlots = (team, containerId) => {
+     const renderTeamSlots = (team, containerId) => {
         const list = [];
         st.players.forEach(p => { if (p.team === team) list.push(p); });
         const el = document.getElementById(containerId);
@@ -719,11 +719,19 @@ export function initUI() {
         for (let i = 0; i < st.teamSize; i++) {
           const p = list[i];
           const row = document.createElement('div');
-          row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:8px 10px; background:rgba(30,41,59,0.75); border:1px solid #334155; border-radius:4px; font-size:13px;';
+          row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:rgba(30,41,59,0.75); border:1px solid #334155; border-radius:4px; font-size:13px;';
 
           if (p) {
-            const label = `${p.isBot ? '🤖 ' : '👤 '}${p.name}${p.id === room.sessionId ? ' (你)' : ''}${p.id === st.hostId ? ' 👑' : ''}`;
-            row.innerHTML = `<span>${label}</span>`;
+            const av = AVATARS_DB.find(a => a.id === (p.avatarId || 'vanguard')) || AVATARS_DB[0];
+            const avatarInner = p.isBot
+              ? `<span style="font-size:13px;">🤖</span>`
+              : (p.avatarUrl
+                ? `<img src="${p.avatarUrl}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">`
+                : `<span style="color:${av.color}; font-size:10px; font-weight:bold;">${av.name.slice(0, 2)}</span>`);
+            const avatarBox = `<span style="width:24px; height:24px; border-radius:4px; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:#0f172a; border:1px solid ${p.isBot ? '#475569' : av.color}; flex-shrink:0;">${avatarInner}</span>`;
+            const label = `${p.name}${p.id === room.sessionId ? ' (你)' : ''}${p.id === st.hostId ? ' 👑' : ''}`;
+            row.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px;">${avatarBox}<span>${label}</span></span>`;
+
             if (p.isBot && st.isPrivate && isHost) {
               const ctrl = document.createElement('div');
               ctrl.style.cssText = 'display:flex; gap:6px; align-items:center;';

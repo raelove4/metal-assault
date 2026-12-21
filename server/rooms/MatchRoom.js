@@ -20,6 +20,8 @@ class PlayerState extends Schema {
     super();
     this.id = '';
     this.name = '战术兵';
+    this.avatarId = 'vanguard';
+    this.avatarUrl = '';
     this.team = 'blue';
     this.isBot = false;
     this.difficulty = 'normal';
@@ -31,7 +33,8 @@ class PlayerState extends Schema {
   }
 }
 defineTypes(PlayerState, {
-  id: 'string', name: 'string', team: 'string', isBot: 'boolean', difficulty: 'string',
+  id: 'string', name: 'string', avatarId: 'string', avatarUrl: 'string',
+  team: 'string', isBot: 'boolean', difficulty: 'string',
   x: 'number', y: 'number', vx: 'number', vy: 'number',
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string',
   hp: 'number', ap: 'number', alive: 'boolean', kills: 'number', deaths: 'number'
@@ -240,6 +243,12 @@ export class MatchRoom extends Room {
     const p = new PlayerState();
     p.id = client.sessionId;
     p.name = (options.name || '').trim() || `玩家_${client.sessionId.slice(0, 4)}`;
+    p.avatarId = typeof options.avatarId === 'string' && options.avatarId.trim()
+      ? options.avatarId.trim().slice(0, 32)
+      : 'vanguard';
+    p.avatarUrl = typeof options.avatarUrl === 'string' && options.avatarUrl.length <= 350000
+      ? options.avatarUrl.trim()
+      : '';
     p.team = team;
     p.isBot = false;
     p.x = team === 'blue' ? 120 : 2200;

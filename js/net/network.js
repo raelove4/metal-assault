@@ -1,12 +1,11 @@
 import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
 import { getSavedNickname, setSavedNickname, getUserIdentity } from './authAdapter.js';
+import { getCurrentAccount } from '../core/authClient.js';
+import { getProfile } from '../core/progression.js';
 
-// 部署 Render 后，把这里改成你的 wss://xxx.onrender.com
 const PROD_SERVER_URL = 'https://api.metalassault.online';
 
-
 function resolveServerUrl() {
-  // 支持通过网址参数临时指定服务器：?server=wss://xxx
   const paramUrl = new URLSearchParams(window.location.search).get('server');
   if (paramUrl) return paramUrl;
 
@@ -15,6 +14,15 @@ function resolveServerUrl() {
     return 'ws://localhost:2567';
   }
   return PROD_SERVER_URL;
+}
+
+function getActiveAvatarPayload() {
+  const acc = getCurrentAccount();
+  const prof = getProfile();
+  return {
+    avatarId: acc?.avatarId || prof?.avatarId || 'vanguard',
+    avatarUrl: acc ? (acc.avatarUrl || '') : (prof?.avatarUrl || '')
+  };
 }
 
 export { getSavedNickname, setSavedNickname };
@@ -30,9 +38,11 @@ function getClient() {
 export async function quickMatch(modeId, mapId, fillBots = true, fallbackName = '战术兵') {
   await leaveRoom();
   const user = await getUserIdentity(fallbackName);
+  const avatar = getActiveAvatarPayload();
   currentRoom = await getClient().joinOrCreate('match', {
     modeId, mapId, isPrivate: false, fillBots: !!fillBots,
-    uid: user.uid, provider: user.provider, name: user.name
+    uid: user.uid, provider: user.provider, name: user.name,
+    ...avatar
   });
   return currentRoom;
 }
@@ -40,9 +50,11 @@ export async function quickMatch(modeId, mapId, fillBots = true, fallbackName = 
 export async function createPrivateRoom(modeId, mapId, password = '', fallbackName = '房主') {
   await leaveRoom();
   const user = await getUserIdentity(fallbackName);
+  const avatar = getActiveAvatarPayload();
   currentRoom = await getClient().create('match', {
     modeId, mapId, isPrivate: true, password: password.trim(),
-    uid: user.uid, provider: user.provider, name: user.name
+    uid: user.uid, provider: user.provider, name: user.name,
+    ...avatar
   });
   return currentRoom;
 }
@@ -50,9 +62,11 @@ export async function createPrivateRoom(modeId, mapId, password = '', fallbackNa
 export async function joinRoomById(roomId, fallbackName = '挑战者', password = '') {
   await leaveRoom();
   const user = await getUserIdentity(fallbackName);
+  const avatar = getActiveAvatarPayload();
   try {
     currentRoom = await getClient().joinById(roomId.trim(), {
-      uid: user.uid, provider: user.provider, name: user.name, password
+      uid: user.uid, provider: user.provider, name: user.name, password,
+      ...avatar
     });
     return currentRoom;
   } catch (err) {

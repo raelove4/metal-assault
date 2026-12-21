@@ -1,7 +1,61 @@
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
 import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H, GRAVITY } from '../state.js';
+import { AVATARS_DB } from '../core/progression.js';
 
+import { AVATARS_DB } from '../core/progression.js';
+
+const avatarImgCache = new Map();
+
+function drawCanvasAvatar(ctx, f, x, y, size) {
+  ctx.save();
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(x, y, size, size);
+
+  if (f.isBot) {
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, size, size);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AI', x + size / 2, y + size / 2 + 0.5);
+    ctx.restore();
+    return;
+  }
+
+  const av = AVATARS_DB.find(a => a.id === (f.avatarId || 'vanguard')) || AVATARS_DB[0];
+  let drewImg = false;
+  if (f.avatarUrl) {
+    let img = avatarImgCache.get(f.avatarUrl);
+    if (!img) {
+      img = new Image();
+      img.src = f.avatarUrl;
+      avatarImgCache.set(f.avatarUrl, img);
+    }
+    if (img.complete && img.naturalWidth > 0) {
+      ctx.beginPath();
+      ctx.rect(x, y, size, size);
+      ctx.clip();
+      ctx.drawImage(img, x, y, size, size);
+      drewImg = true;
+    }
+  }
+
+  if (!drewImg) {
+    ctx.fillStyle = av.color;
+    ctx.font = 'bold 9px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(av.name.slice(0, 2), x + size / 2, y + size / 2 + 0.5);
+  }
+
+  ctx.strokeStyle = av.color;
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(x, y, size, size);
+  ctx.restore();
+}
 
 export function render(ctx) {
   ctx.fillStyle = '#0f131a';
@@ -10,6 +64,7 @@ export function render(ctx) {
   if (!player) return;
 
   const map = getMapData(state.currentMapId);
+  
 
   // ==================== 1. 世界空间渲染 ====================
   ctx.save();
@@ -728,17 +783,19 @@ export function render(ctx) {
       ctx.fillText('D', bx + bw - 90, startY + 18);
       ctx.fillText('A', bx + bw - 40, startY + 18);
 
-      list.forEach((f, idx) => {
+     list.forEach((f, idx) => {
         const ry = startY + 30 + idx * rowH;
         const isMe = f === state.player;
         ctx.fillStyle = isMe ? 'rgba(250, 204, 21, 0.14)' : 'rgba(15, 23, 42, 0.65)';
         ctx.fillRect(bx + 16, ry, bw - 32, 24);
 
+        drawCanvasAvatar(ctx, f, bx + 22, ry + 2, 20);
+
         ctx.textAlign = 'left';
         ctx.fillStyle = isMe ? '#facc15' : (f.alive ? '#e2e8f0' : '#64748b');
         ctx.font = isMe ? 'bold 13px sans-serif' : '13px sans-serif';
         const statusTag = f.disconnected ? ' [掉线]' : (!f.alive ? ' [阵亡]' : '');
-        ctx.fillText(f.name + statusTag, bx + 26, ry + 16);
+        ctx.fillText(f.name + statusTag, bx + 50, ry + 16);
 
         ctx.textAlign = 'center'; ctx.font = 'bold 13px monospace';
         ctx.fillStyle = '#e2e8f0'; ctx.fillText(`${f.kills}`, bx + bw - 140, ry + 16);

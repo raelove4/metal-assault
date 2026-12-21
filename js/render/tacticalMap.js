@@ -1,9 +1,9 @@
-import { state, VIEW_W, VIEW_H } from '../state.js';
-import { MAPS_DB } from '../config/maps.js';
+import { state, VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
+import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
 
 export function drawTacticalMap(ctx) {
-  const mapCfg = MAPS_DB[state.currentMapId] || state.map || {};
+  const mapCfg = getMapData(state.currentMapId) || state.map || {};
   const mapW = mapCfg.width || mapCfg.w || state.worldW || 2400;
   const mapH = mapCfg.height || mapCfg.h || state.worldH || 1000;
   const modeCfg = GAME_MODES[state.currentModeId] || {};
@@ -51,17 +51,19 @@ export function drawTacticalMap(ctx) {
   ctx.fillRect(ox, oy, drawW, drawH);
   ctx.strokeRect(ox, oy, drawW, drawH);
 
-  const solids = state.platforms || mapCfg.platforms || mapCfg.solids || [];
+  // 平台与掩体
+  const solids = mapCfg.platforms || mapCfg.solids || [];
   for (const p of solids) {
     const x = ox + (p.x || 0) * scale;
     const y = oy + (p.y || 0) * scale;
     const w = (p.w || 0) * scale;
     const h = Math.max(2, (p.h || 0) * scale);
-    ctx.fillStyle = p.oneWay ? 'rgba(148, 163, 184, 0.55)' : '#475569';
+    ctx.fillStyle = (p.type === 'oneWay' || p.oneWay) ? 'rgba(148, 163, 184, 0.55)' : '#475569';
     ctx.fillRect(x, y, w, h);
   }
 
-  const ladders = state.ladders || mapCfg.ladders || [];
+  // 梯子
+  const ladders = mapCfg.ladders || [];
   ctx.fillStyle = 'rgba(250, 204, 21, 0.55)';
   for (const l of ladders) {
     ctx.fillRect(
@@ -72,6 +74,36 @@ export function drawTacticalMap(ctx) {
     );
   }
 
+  // 互动门（绿=开，黄=关）
+  for (const d of (state.doors || [])) {
+    ctx.fillStyle = d.openAmount > 0.5 ? '#22c55e' : '#eab308';
+    ctx.fillRect(
+      ox + d.x * scale,
+      oy + d.y * scale,
+      Math.max(3, d.w * scale),
+      Math.max(4, d.h * scale)
+    );
+  }
+
+  // 补给点
+  if (state.supply && state.supply.active) {
+    const sx = ox + (state.supply.x + state.supply.w / 2) * scale;
+    const sy = oy + (state.supply.y + state.supply.h / 2) * scale;
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(sx - 4, sy - 4, 8, 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(sx - 1, sy - 3, 2, 6);
+    ctx.fillRect(sx - 3, sy - 1, 6, 2);
+  }
+
+  // 油桶
+  for (const br of (state.barrels || [])) {
+    if (!br.alive) continue;
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(ox + br.x * scale, oy + br.y * scale, Math.max(4, br.w * scale), Math.max(4, br.h * scale));
+  }
+
+  // 包点（预留）
   const sites = state.bombSites || mapCfg.bombSites || [];
   for (const s of sites) {
     const sx = ox + (s.x || 0) * scale;
@@ -87,46 +119,76 @@ export function drawTacticalMap(ctx) {
     ctx.fillText(s.label || s.id || 'B', sx + 4, sy + 12);
   }
 
-  const myTeam = state.player?.team;
+  // 当前镜头视野框
+  if (state.camera) {
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(
+      ox + state.camera.x * scale,
+      oy + state.camera.y * scale,
+      WORLD_VIEW_W * scale,
+      WORLD_VIEW_H * scale
+    );
+  }
+
+  // 玩家、队友与暴露的敌人
+  const me = state.player;
+  const myTeam = me?.team;
   const fighters = state.fighters || [];
   for (const f of fighters) {
-    if (!f || !f.alive) continue;
-    const isMe = f === state.player;
+    if (!f || !f.alive || f.disconnected) continue;
+    const isMe = f === me;
     const isAlly = f.team === myTeam;
-    if (!isMe && !isAlly) continue;
+    const isRevealedEnemy = !isAlly && (
+      (f.radarRevealTimer || 0) > 0 ||
+      (me && Math.hypot((f.cx || f.x) - (me.cx || me.x), (f.cy || f.y) - (me.cy || me.y)) <= 350)
+    );
+    if (!isMe && !isAlly && !isRevealedEnemy) continue;
 
     const fx = ox + (f.x + (f.w || 0) / 2) * scale;
     const fy = oy + (f.y + (f.h || 0) / 2) * scale;
 
+    // 瞄准朝向线（自己与队友）
+    if (isMe || isAlly) {
+      const ang = typeof f.aimAngle === 'number' ? f.aimAngle : (f.facing < 0 ? Math.PI : 0);
+      const len = isMe ? 15 : 10;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(fx + Math.cos(ang) * len, fy + Math.sin(ang) * len);
+      ctx.strokeStyle = isMe ? '#facc15' : 'rgba(56, 189, 248, 0.8)';
+      ctx.lineWidth = isMe ? 2 : 1.5;
+      ctx.stroke();
+    }
+
     ctx.beginPath();
-    ctx.arc(fx, fy, isMe ? 5.5 : 4, 0, Math.PI * 2);
-    ctx.fillStyle = isMe ? '#facc15' : '#38bdf8';
+    ctx.arc(fx, fy, isMe ? 5.5 : 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = isMe ? '#facc15' : (isAlly ? '#38bdf8' : '#ef4444');
     ctx.fill();
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    if (isMe) {
-      const dir = f.facing || 1;
-      ctx.beginPath();
-      ctx.moveTo(fx, fy);
-      ctx.lineTo(fx + dir * 12, fy);
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+    // 名字标签（自己与队友显示简称）
+    if (isMe || isAlly) {
+      const shortName = String(f.name || '').slice(0, 6);
+      ctx.font = isMe ? 'bold 10px "Segoe UI", sans-serif' : '10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isMe ? '#fef08a' : '#bae6fd';
+      ctx.fillText(shortName, fx, fy - 8);
+      ctx.textAlign = 'left';
     }
   }
 
+  // 底部图例
   const legendY = panelY + panelH - 14;
   ctx.font = '12px "Segoe UI", "PingFang SC", sans-serif';
-  ctx.fillStyle = '#facc15';
-  ctx.fillText('● 自己', panelX + 24, legendY);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillText('● 队友', panelX + 88, legendY);
-  ctx.fillStyle = '#facc15';
-  ctx.fillText('▮ 梯子', panelX + 152, legendY);
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillText('▬ 掩体/平台', panelX + 216, legendY);
+  ctx.fillStyle = '#facc15'; ctx.fillText('● 自己', panelX + 24, legendY);
+  ctx.fillStyle = '#38bdf8'; ctx.fillText('● 队友', panelX + 86, legendY);
+  ctx.fillStyle = '#ef4444'; ctx.fillText('● 暴露敌人', panelX + 148, legendY);
+  ctx.fillStyle = '#22c55e'; ctx.fillText('✚ 补给点', panelX + 236, legendY);
+  ctx.fillStyle = '#f97316'; ctx.fillText('■ 油桶', panelX + 312, legendY);
+  ctx.fillStyle = '#facc15'; ctx.fillText('▮ 梯子', panelX + 374, legendY);
+  ctx.fillStyle = '#94a3b8'; ctx.fillText('▬ 掩体/平台', panelX + 436, legendY);
 
   ctx.restore();
 }

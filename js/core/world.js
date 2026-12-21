@@ -5,9 +5,10 @@ import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H, GRAVITY } from
 import { Fighter } from './fighter.js';
 import { getBotInput } from './bot.js';
 import { getActiveSolidRects } from './physics.js';
-import { resetMatchStats, settleMatch, recordPlayerKill } from './progression.js';
+import { resetMatchStats, settleMatch, recordPlayerKill, getProfile } from './progression.js';
 import { playExplosion, playDoor, playRoundEnd, playShoot, playKill, playRevenge, calcDistVolume } from './audio.js';
 import { currentRoom, sendPlayerSync, sendBotSync, sendHitEvent } from '../net/network.js';
+import { getCurrentAccount } from './authClient.js';
 
 let netSyncAccum = 0;
 
@@ -57,6 +58,11 @@ export function initMatchState() {
   for (let i = 0; i < teamSize; i++) {
     state.fighters.push(new Fighter(`r${i + 1}`, redBotNames[i] || `红队-${i + 1}`, 'red', true));
   }
+
+  const acc = getCurrentAccount();
+  const prof = getProfile();
+  state.player.avatarId = acc?.avatarId || prof?.avatarId || 'vanguard';
+  state.player.avatarUrl = acc ? (acc.avatarUrl || '') : (prof?.avatarUrl || '');
 
   state.roundNumber = 1;
   state.roundEndTimer = 0;
@@ -110,6 +116,8 @@ export function initOnlineMatchState(room) {
         f = new Fighter(id, p.name, p.team, p.isBot);
         f.difficulty = p.difficulty || 'normal';
         f.isRemote = isRemote;
+        f.avatarId = p.avatarId || 'vanguard';
+        f.avatarUrl = p.avatarUrl || '';
         if (isRemote) {
           f.x = p.x;
           f.y = p.y;
@@ -195,6 +203,7 @@ export function initOnlineMatchState(room) {
 
     const w = data.weaponId ? computeWeaponStats(data.weaponId, {}, 'pvp') : shooter.weapon;
     shooter.recoilOffset = w.recoil || 4;
+    if (!w.silentRadar) shooter.radarRevealTimer = Math.max(shooter.radarRevealTimer || 0, 2.2);
     playShoot(w.id, !!w.silentRadar, calcDistVolume(shooter.cx, shooter.cy) * 0.7);
 
     const pellets = w.pellets || 1;
