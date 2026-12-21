@@ -611,14 +611,6 @@ function launchMatch() {
 }
 
 export function initUI() {
-  const nameInput = document.getElementById('input-player-name');
-  if (nameInput) {
-    nameInput.value = getSavedNickname();
-    nameInput.oninput = async () => {
-      await updateNicknameClient(nameInput.value);
-    };
-  }
-
   document.getElementById('btn-open-modes').onclick = () => setScreen('mode');
   document.getElementById('btn-mode-back').onclick = () => setScreen('lobby');
   document.getElementById('btn-open-loadout').onclick = () => setScreen('loadout');
@@ -810,7 +802,7 @@ export function initUI() {
   let drawerTab = 'overview';
   const drawerEl = document.getElementById('profile-drawer');
 
- const renderDrawer = () => {
+  const renderDrawer = () => {
     const acc = getCurrentAccount();
     const prof = getProfile();
     document.getElementById('drawer-account-title').textContent = acc ? `${acc.nickname} (${acc.username})` : '游客模式（本地未入库）';
@@ -991,7 +983,7 @@ export function initUI() {
     await recordMatchToCloud(payload);
   };
 
- window.addEventListener('ma:profile-synced', () => {
+  window.addEventListener('ma:profile-synced', () => {
     renderLobby();
     const drawer = document.getElementById('profile-drawer');
     if (drawer && drawer.classList.contains('active')) {
