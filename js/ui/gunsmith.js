@@ -135,31 +135,34 @@ function renderLobby() {
   const kda = (((prof.totalKills || 0) + (prof.totalAssists || 0)) / deaths).toFixed(2);
   const winRate = prof.totalMatches ? `${Math.round(((prof.totalWins || 0) / prof.totalMatches) * 100)}%` : '0%';
 
-  const activeAvatarId = acc?.avatarId || prof.avatarId || 'vanguard';
-  const activeAvatarUrl = acc ? (acc.avatarUrl || '') : (prof.avatarUrl || '');
-  const curAvatar = AVATARS_DB.find(a => a.id === activeAvatarId) || AVATARS_DB[0];
-  const avatarHtml = activeAvatarUrl
-    ? `<img src="${activeAvatarUrl}" alt="avatar">`
-    : `<span style="color:${curAvatar.color};">${curAvatar.name.slice(0, 2)}</span>`;
+  const badgeEl = document.getElementById('lobby-profile-badge');
+  if (badgeEl) {
+    const activeAvatarId = acc?.avatarId || prof.avatarId || 'vanguard';
+    const activeAvatarUrl = acc ? (acc.avatarUrl || '') : (prof.avatarUrl || '');
+    const curAvatar = AVATARS_DB.find(a => a.id === activeAvatarId) || AVATARS_DB[0];
+    const avatarHtml = activeAvatarUrl
+      ? `<img src="${activeAvatarUrl}" alt="avatar">`
+      : `<span style="color:${curAvatar.color};">${curAvatar.name.slice(0, 2)}</span>`;
 
-  badgeEl.innerHTML = `
-    <div class="profile-badge-inner">
-      <div class="avatar-box" style="border-color:${curAvatar.color};">${avatarHtml}</div>
-      <div class="profile-badge-meta">
-        <div class="profile-row">
-          <span style="color:#38bdf8;">${acc ? `${acc.nickname} (${acc.username})` : '游客试玩 (未入库)'}</span>
-          <span style="color:#facc15;">💰 ${prof.credits}</span>
-        </div>
-        <div class="stat-bar-bg" style="margin-bottom:4px;">
-          <div class="stat-bar-fill" style="width:${xpPct}%; background:#38bdf8;"></div>
-        </div>
-        <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between;">
-          <span>Lv.${prof.level} · XP ${prof.xp}/${nextXp}</span>
-          <span>KDA ${kda} · 胜率 ${winRate}</span>
+    badgeEl.innerHTML = `
+      <div class="profile-badge-inner">
+        <div class="avatar-box" style="border-color:${curAvatar.color};">${avatarHtml}</div>
+        <div class="profile-badge-meta">
+          <div class="profile-row">
+            <span style="color:#38bdf8;">${acc ? `${acc.nickname} (${acc.username})` : '游客试玩 (未入库)'}</span>
+            <span style="color:#facc15;">💰 ${prof.credits}</span>
+          </div>
+          <div class="stat-bar-bg" style="margin-bottom:4px;">
+            <div class="stat-bar-fill" style="width:${xpPct}%; background:#38bdf8;"></div>
+          </div>
+          <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between;">
+            <span>Lv.${prof.level} · XP ${prof.xp}/${nextXp}</span>
+            <span>KDA ${kda} · 胜率 ${winRate}</span>
+          </div>
         </div>
       </div>
-    </div>
-  `;
+    `;
+  }
   badgeEl.onclick = () => window.openProfileDrawer?.('overview');
 
   const p = sanitizePreset(state.presets[state.activePresetIdx]);
