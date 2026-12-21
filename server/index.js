@@ -9,16 +9,6 @@ import {
   loginAccount,
   getSessionByToken,
   updateAccountNickname,
-  syncAccountProfile,
-  appendMatchRecord
-} from './services/auth.js';
-
-import {
-  ensureAuthIndexes,
-  registerAccount,
-  loginAccount,
-  getSessionByToken,
-  updateAccountNickname,
   updateAccountAvatar,
   syncAccountProfile,
   appendMatchRecord
