@@ -737,5 +737,11 @@ if (editorBtn && EDITOR_CONFIG.enabled) {
       .catch(e => alert('通过链接加入房间失败：' + (e.message || e)));
   }
 
+  window.addEventListener('ma:profile-synced', () => {
+    if (state.currentScreen === 'lobby') renderLobby();
+    else if (state.currentScreen === 'loadout') renderGunsmith();
+  });
+
+
   renderLobby();
 }
