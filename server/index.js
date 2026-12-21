@@ -3,6 +3,15 @@ import express from 'express';
 import colyseus from 'colyseus';
 import { MatchRoom } from './rooms/MatchRoom.js';
 import { loadProfile, saveProfile } from './services/db.js';
+import {
+  ensureAuthIndexes,
+  registerAccount,
+  loginAccount,
+  getSessionByToken,
+  updateAccountNickname,
+  syncAccountProfile,
+  appendMatchRecord
+} from './services/auth.js';
 
 const { Server } = colyseus;
 const PORT = Number(process.env.PORT || 2567);
@@ -51,6 +60,51 @@ const gameServer = new Server({ server: httpServer });
 
 gameServer.define('match', MatchRoom);
 
+ensureAuthIndexes().catch(err => console.error('[Auth] 索引初始化失败:', err.message));
+
 httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`Colyseus 联机服务器已启动: ws://0.0.0.0:${PORT}`);
+});
+
+function requireAuth(req, res, next) {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token) return res.status(401).json({ ok: false, error: '未登录' });
+  getSessionByToken(token)
+    .then(session => {
+      if (!session) return res.status(401).json({ ok: false, error: '登录已过期' });
+      req.session = session;
+      next();
+    })
+    .catch(next);
+}
+
+app.post('/api/auth/register', async (req, res) => {
+  const out = await registerAccount(req.body || {});
+  res.status(out.ok ? 200 : 400).json(out);
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const out = await loginAccount(req.body || {});
+  res.status(out.ok ? 200 : 401).json(out);
+});
+
+app.get('/api/auth/me', requireAuth, (req, res) => {
+  res.json({ ok: true, account: req.session.account, profile: req.session.profile });
+});
+
+app.post('/api/account/nickname', requireAuth, async (req, res) => {
+  const nickname = await updateAccountNickname(req.session.account.uid, req.body?.nickname);
+  if (!nickname) return res.status(400).json({ ok: false, error: '昵称不能为空' });
+  res.json({ ok: true, nickname });
+});
+
+app.post('/api/profile/sync', requireAuth, async (req, res) => {
+  const profile = await syncAccountProfile(req.session.account.uid, req.body || {});
+  res.json({ ok: true, profile });
+});
+
+app.post('/api/matches/record', requireAuth, async (req, res) => {
+  const out = await appendMatchRecord(req.session.account.uid, req.body || {});
+  res.json({ ok: true, ...out });
 });

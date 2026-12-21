@@ -243,11 +243,16 @@ function addXp(amount) {
 export function settleMatch(result, player) {
   const isWin = result && result.winner === player.team;
   const isDraw = result && result.winner === 'draw';
+  const matchResult = isWin ? 'win' : (isDraw ? 'draw' : 'loss');
+
+  const kills = Number(player?.kills || 0);
+  const deaths = Number(player?.deaths || 0);
+  const assists = Number(player?.assists || 0);
 
   const baseXp = isWin ? 120 : (isDraw ? 80 : 60);
-  const xpGained = baseXp + player.kills * 25 + player.assists * 10 + matchStats.headshots * 15;
+  const xpGained = baseXp + kills * 25 + assists * 10 + matchStats.headshots * 15;
   const baseCredits = isWin ? 120 : (isDraw ? 80 : 50);
-  const creditsGained = baseCredits + player.kills * 20 + player.assists * 8;
+  const creditsGained = baseCredits + kills * 20 + assists * 8;
 
   const newlyUnlockedAtts = [];
   for (const [wid, delta] of Object.entries(matchStats.weaponKills)) {
@@ -277,11 +282,43 @@ export function settleMatch(result, player) {
     if (before < m.target && m.progress >= m.target) missionsCompletedNow++;
   }
 
-  profile.totalKills += player.kills;
-  if (isWin) profile.totalWins++;
-  profile.credits += creditsGained;
+  profile.totalKills = (profile.totalKills || 0) + kills;
+  profile.totalDeaths = (profile.totalDeaths || 0) + deaths;
+  profile.totalAssists = (profile.totalAssists || 0) + assists;
+  profile.totalMatches = (profile.totalMatches || 0) + 1;
+  if (isWin) profile.totalWins = (profile.totalWins || 0) + 1;
+  profile.credits = (profile.credits || 0) + creditsGained;
+
   const levelsGained = addXp(xpGained);
+
+  const entry = {
+    id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    mode: state.currentModeId || 'tdm',
+    mapId: state.currentMapId || 'unknown',
+    result: matchResult,
+    kills,
+    deaths,
+    assists,
+    scoreBlue: Number(state.teamScore?.blue || 0),
+    scoreRed: Number(state.teamScore?.red || 0),
+    xpGained,
+    creditsGained,
+    playedAt: Date.now()
+  };
+
+  if (!Array.isArray(profile.matchHistory)) profile.matchHistory = [];
+  profile.matchHistory.unshift(entry);
+  if (profile.matchHistory.length > 25) profile.matchHistory.length = 25;
+
   saveProfile();
+
+  // 防止重复上报同一场结算（若后端 appendMatchRecord 也做累加，可改为仅在未走后端时本地先累加）
+  if (typeof window !== 'undefined' && typeof window.reportMatchSettlement === 'function') {
+    window.reportMatchSettlement({
+      ...entry,
+      _skipLocalDoubleCount: true
+    }).catch(() => {});
+  }
 
   return {
     xpGained,

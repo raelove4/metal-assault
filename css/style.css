@@ -336,3 +336,44 @@ canvas.in-game { cursor: none; }
   color: #fb923c;
   font-size: 11px;
 }
+
+
+/* ==================== 登录相关 ==================== */
+.profile-badge { cursor: pointer; transition: border-color 0.15s; }
+.profile-badge:hover { border-color: #38bdf8; }
+
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(5, 8, 14, 0.78);
+  display: none; align-items: center; justify-content: center; z-index: 60;
+}
+.modal-backdrop.active { display: flex; }
+.modal-card, .drawer-card {
+  background: #0f172a; border: 1px solid #334155; border-radius: 8px;
+  padding: 20px 22px; display: flex; flex-direction: column; gap: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
+}
+.drawer-card { width: 700px; max-width: 92vw; max-height: 82vh; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.modal-body { display: flex; flex-direction: column; }
+.auth-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #cbd5e1; }
+.auth-field input {
+  background: #090d16; border: 1px solid #475569; color: #f8fafc;
+  padding: 9px 11px; border-radius: 4px; font-size: 13px;
+}
+.auth-error { min-height: 18px; font-size: 12px; color: #f87171; }
+.drawer-scroll { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; max-height: 58vh; }
+
+.history-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.history-table th, .history-table td {
+  border-bottom: 1px solid #1e293b; padding: 8px 6px; text-align: left;
+}
+.history-table th { color: #94a3b8; font-weight: bold; }
+.res-win { color: #4ade80; font-weight: bold; }
+.res-loss { color: #f87171; font-weight: bold; }
+.res-draw { color: #facc15; font-weight: bold; }
+
+.snapshot-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.snapshot-card {
+  background: rgba(30, 41, 59, 0.65); border: 1px solid #334155;
+  border-radius: 5px; padding: 10px 12px; font-size: 12px; line-height: 1.55;
+}

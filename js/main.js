@@ -2,6 +2,7 @@ import { state, VIEW_W, VIEW_H } from './state.js';
 import { initMatchState, updateWorld, cycleSpectateTarget } from './core/world.js';
 import { render } from './render/renderer.js';
 import { initUI, setScreen, selectInGamePreset, syncInGameUI, togglePause } from './ui/gunsmith.js';
+import { bootstrapAuthSession } from './core/authClient.js';
 
 
 const canvas = document.getElementById('gameCanvas');
@@ -77,10 +78,17 @@ window.addEventListener('mouseup', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => {
-  if (state.currentScreen !== 'game' || state.isPaused) return;
+  if (state.currentScreen !== 'game' || state.isPaused || !state.player?.alive) return;
   e.preventDefault();
   const dir = e.deltaY > 0 ? 1 : -1;
-  state.player.switchWeapon((state.player.weaponIdx + dir + 3) % 3);
+  const total = state.player.weapons.length || 4;
+  for (let step = 1; step <= total; step++) {
+    const next = (state.player.weaponIdx + dir * step + total * 4) % total;
+    if (state.player.weapons[next]) {
+      state.player.switchWeapon(next);
+      break;
+    }
+  }
 }, { passive: false });
 
 function loop(now) {
@@ -99,4 +107,5 @@ function loop(now) {
 }
 
 initUI();
+bootstrapAuthSession();
 requestAnimationFrame(loop);

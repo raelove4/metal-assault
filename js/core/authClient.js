@@ -1,0 +1,227 @@
+import { state, savePresets } from '../state.js';
+import {
+  getAuthToken,
+  getAuthHeaders,
+  getSavedAccount,
+  setSavedNickname,
+  registerAccount as apiRegister,
+  loginWithAccount as apiLogin,
+  logoutAccount as apiLogout
+} from '../net/authAdapter.js';
+import { getProfile } from './progression.js';
+
+const API_BASE = 'https://api.metalassault.online';
+
+let syncTimer = null;
+let currentAccount = getSavedAccount();
+let isGuestMode = false;
+
+export function getCurrentAccount() {
+  return currentAccount;
+}
+
+export function isGuestSession() {
+  return isGuestMode || !getAuthToken();
+}
+
+function applyCloudProfileToState(profile) {
+  if (!profile) return;
+  const localProf = getProfile();
+  Object.assign(localProf, {
+    level: profile.level ?? localProf.level,
+    xp: profile.xp ?? localProf.xp,
+    credits: profile.credits ?? localProf.credits,
+    totalKills: profile.totalKills ?? localProf.totalKills,
+    totalDeaths: profile.totalDeaths ?? 0,
+    totalAssists: profile.totalAssists ?? 0,
+    totalWins: profile.totalWins ?? localProf.totalWins,
+    totalMatches: profile.totalMatches ?? 0,
+    unlockedWeapons: Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : localProf.unlockedWeapons,
+    weaponKills: profile.weaponKills && typeof profile.weaponKills === 'object' ? profile.weaponKills : localProf.weaponKills,
+    unlockedTracers: Array.isArray(profile.unlockedTracers) ? profile.unlockedTracers : localProf.unlockedTracers,
+    unlockedVisors: Array.isArray(profile.unlockedVisors) ? profile.unlockedVisors : localProf.unlockedVisors,
+    equippedTracer: profile.equippedTracer ?? localProf.equippedTracer,
+    equippedVisor: profile.equippedVisor ?? localProf.equippedVisor,
+    missions: Array.isArray(profile.missions) && profile.missions.length ? profile.missions : localProf.missions,
+    matchHistory: Array.isArray(profile.matchHistory) ? profile.matchHistory : []
+  });
+
+  if (Array.isArray(profile.presets) && profile.presets.length === 5) {
+    state.presets = profile.presets;
+    savePresets({ skipCloudSync: true });
+  }
+  state.account = currentAccount;
+  state.profile = localProf;
+  window.dispatchEvent(new CustomEvent('ma:profile-synced', { detail: { account: currentAccount, profile: localProf } }));
+}
+
+export async function bootstrapAuthSession() {
+  const token = getAuthToken();
+  if (!token) {
+    isGuestMode = true;
+    openAuthModal('login');
+    return { authenticated: false };
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/me`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('unauthorized');
+    const data = await res.json();
+    if (data?.ok) {
+      isGuestMode = false;
+      currentAccount = data.account;
+      setSavedNickname(data.account.nickname);
+      applyCloudProfileToState(data.profile);
+      closeAuthModal();
+      return { authenticated: true, account: currentAccount };
+    }
+  } catch {
+    apiLogout();
+    currentAccount = null;
+    isGuestMode = true;
+    openAuthModal('login');
+  }
+  return { authenticated: false };
+}
+
+export async function loginAccountClient(username, password) {
+  const data = await apiLogin(username, password);
+  if (!data?.ok) return data;
+  isGuestMode = false;
+  currentAccount = data.account;
+  applyCloudProfileToState(data.profile);
+  await syncAccountProfileToCloud({ immediate: true });
+  closeAuthModal();
+  return data;
+}
+
+export async function registerAccountClient(username, password, nickname) {
+  const data = await apiRegister(username, password, nickname);
+  if (!data?.ok) return data;
+  isGuestMode = false;
+  currentAccount = data.account;
+  applyCloudProfileToState(data.profile);
+  await syncAccountProfileToCloud({ immediate: true });
+  closeAuthModal();
+  return data;
+}
+
+export function logoutAccountClient() {
+  apiLogout();
+  currentAccount = null;
+  isGuestMode = true;
+  state.account = null;
+  window.dispatchEvent(new CustomEvent('ma:profile-synced'));
+  openAuthModal('login');
+}
+
+export function continueAsGuest() {
+  isGuestMode = true;
+  closeAuthModal();
+  window.dispatchEvent(new CustomEvent('ma:profile-synced'));
+}
+
+export async function updateNicknameClient(nickname) {
+  const clean = String(nickname || '').trim().slice(0, 12);
+  if (!clean) return { ok: false, error: '昵称不能为空' };
+  setSavedNickname(clean);
+  if (currentAccount) currentAccount.nickname = clean;
+
+  if (!getAuthToken()) {
+    window.dispatchEvent(new CustomEvent('ma:profile-synced'));
+    return { ok: true, nickname: clean };
+  }
+
+  const res = await fetch(`${API_BASE}/api/account/nickname`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ nickname: clean })
+  });
+  const data = await res.json();
+  if (data?.ok) {
+    window.dispatchEvent(new CustomEvent('ma:profile-synced'));
+  }
+  return data;
+}
+
+export async function syncAccountProfileToCloud({ immediate = false } = {}) {
+  if (!getAuthToken()) return false;
+  const run = async () => {
+    const prof = getProfile();
+    const payload = {
+      level: prof.level,
+      xp: prof.xp,
+      credits: prof.credits,
+      totalKills: prof.totalKills,
+      totalDeaths: prof.totalDeaths || 0,
+      totalAssists: prof.totalAssists || 0,
+      totalWins: prof.totalWins,
+      totalMatches: prof.totalMatches || 0,
+      unlockedWeapons: prof.unlockedWeapons,
+      weaponKills: prof.weaponKills,
+      unlockedTracers: prof.unlockedTracers,
+      unlockedVisors: prof.unlockedVisors,
+      equippedTracer: prof.equippedTracer,
+      equippedVisor: prof.equippedVisor,
+      missions: prof.missions,
+      presets: state.presets
+    };
+    const res = await fetch(`${API_BASE}/api/profile/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data?.ok && data.profile) {
+      applyCloudProfileToState(data.profile);
+    }
+    return !!data?.ok;
+  };
+
+  if (immediate) return run();
+  clearTimeout(syncTimer);
+  return new Promise(resolve => {
+    syncTimer = setTimeout(async () => resolve(await run()), 350);
+  });
+}
+
+export async function recordMatchToCloud(summary) {
+  if (!getAuthToken()) return null;
+  const payload = { ...summary };
+  delete payload._skipLocalDoubleCount;
+  const res = await fetch(`${API_BASE}/api/matches/record`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (data?.ok && data.profile) {
+    applyCloudProfileToState(data.profile);
+  }
+  return data?.entry || null;
+}
+
+export function openAuthModal(mode = 'login') {
+  const modal = document.getElementById('auth-modal');
+  if (!modal) return;
+  modal.classList.add('active');
+  modal.dataset.mode = mode;
+  const nickRow = document.getElementById('auth-nickname-row');
+  const title = document.getElementById('auth-modal-title');
+  const submit = document.getElementById('btn-auth-submit');
+  const tabLogin = document.getElementById('auth-tab-login');
+  const tabReg = document.getElementById('auth-tab-register');
+  const err = document.getElementById('auth-error');
+  if (err) err.textContent = '';
+
+  const isReg = mode === 'register';
+  if (nickRow) nickRow.style.display = isReg ? 'flex' : 'none';
+  if (title) title.textContent = isReg ? '注册战术账户' : '登录战术账户';
+  if (submit) submit.textContent = isReg ? '注册并同步存档' : '登录并同步存档';
+  tabLogin?.classList.toggle('active', !isReg);
+  tabReg?.classList.toggle('active', isReg);
+}
+
+export function closeAuthModal() {
+  document.getElementById('auth-modal')?.classList.remove('active');
+}

@@ -6,6 +6,19 @@ import {
   inviteFriendStub, sendUpdatePassword, sendAddBot, sendRemoveBot,
   sendSetBotDiff, sendStartPrivate, sendSwitchTeam, getSavedNickname, setSavedNickname
 } from '../net/network.js';
+import {
+  getCurrentAccount,
+  isGuestSession,
+  loginAccountClient,
+  registerAccountClient,
+  logoutAccountClient,
+  continueAsGuest,
+  updateNicknameClient,
+  syncAccountProfileToCloud,
+  recordMatchToCloud,
+  openAuthModal,
+  closeAuthModal
+} from '../core/authClient.js';
 import { MAPS_DB } from '../config/maps.js';
 import { state, savePresets } from '../state.js';
 import { initMatchState, initOnlineMatchState } from '../core/world.js';
@@ -16,9 +29,7 @@ import {
   isCosmeticUnlocked, buyOrEquipCosmetic
 } from '../core/progression.js';
 import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
-
 import { BOT_DEBUG_CONFIG } from '../core/fighter.js';
-
 
 const lobbyEl = document.getElementById('lobby-screen');
 const modeEl = document.getElementById('mode-screen');
@@ -36,6 +47,12 @@ let lastRenderedDR = null;
 let playTab = 'pvp_match'; // 'pvp_match' | 'bot_practice' | 'custom_room' | 'pve'
 let selectedMapChoice = 'random'; // 'random' | mapId
 let matchFillBots = true;
+
+function commitPresetChanges() {
+  savePresets();
+  syncAccountProfileToCloud();
+  renderGunsmith();
+}
 
 export function setPaused(paused) {
   state.isPaused = paused;
@@ -110,20 +127,26 @@ function renderLobby() {
   const prof = getProfile();
   const nextXp = getXpForNextLevel(prof.level);
   const xpPct = Math.min(100, (prof.xp / nextXp) * 100);
+  const acc = getCurrentAccount();
+  const deaths = Math.max(1, prof.totalDeaths || 0);
+  const kda = (((prof.totalKills || 0) + (prof.totalAssists || 0)) / deaths).toFixed(2);
+  const winRate = prof.totalMatches ? `${Math.round(((prof.totalWins || 0) / prof.totalMatches) * 100)}%` : '0%';
 
-  document.getElementById('lobby-profile-badge').innerHTML = `
+  const badgeEl = document.getElementById('lobby-profile-badge');
+  badgeEl.innerHTML = `
     <div class="profile-row">
-      <span style="color:#38bdf8;">Lv.${prof.level} 战术兵</span>
+      <span style="color:#38bdf8;">${acc ? `${acc.nickname} (${acc.username})` : '游客试玩 (未入库)'}</span>
       <span style="color:#facc15;">💰 ${prof.credits}</span>
     </div>
     <div class="stat-bar-bg" style="margin-bottom:4px;">
       <div class="stat-bar-fill" style="width:${xpPct}%; background:#38bdf8;"></div>
     </div>
     <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between;">
-      <span>XP ${prof.xp} / ${nextXp}</span>
-      <span>总击杀 ${prof.totalKills} · 胜场 ${prof.totalWins}</span>
+      <span>Lv.${prof.level} · XP ${prof.xp}/${nextXp}</span>
+      <span>KDA ${kda} · 胜率 ${winRate}</span>
     </div>
   `;
+  badgeEl.onclick = () => window.openProfileDrawer?.('overview');
 
   const p = sanitizePreset(state.presets[state.activePresetIdx]);
   const prim = WEAPONS_DB[p.primaryId];
@@ -162,6 +185,7 @@ function renderLobby() {
     if (done) {
       item.querySelector('.mission-btn').onclick = () => {
         claimMission(m.id);
+        syncAccountProfileToCloud();
         renderLobby();
       };
     }
@@ -340,8 +364,8 @@ function renderGunsmith() {
       : `🔒 ${w.name}<small style="color:#facc15;">💰 ${cost} 点击解锁</small>`;
     btn.onclick = () => {
       if (usedInP2) return;
-      if (unlocked) { p.primaryId = w.id; savePresets(); renderGunsmith(); }
-      else if (buyWeapon(w.id)) { p.primaryId = w.id; savePresets(); renderGunsmith(); }
+      if (unlocked) { p.primaryId = w.id; commitPresetChanges(); }
+      else if (buyWeapon(w.id)) { p.primaryId = w.id; commitPresetChanges(); }
     };
     primEl.appendChild(btn);
   });
@@ -361,8 +385,8 @@ function renderGunsmith() {
         : `🔒 ${w.name}<small style="color:#facc15;">💰 ${cost} 点击解锁</small>`;
       btn.onclick = () => {
         if (usedInP1) return;
-        if (unlocked) { p.primary2Id = w.id; savePresets(); renderGunsmith(); }
-        else if (buyWeapon(w.id)) { p.primary2Id = w.id; savePresets(); renderGunsmith(); }
+        if (unlocked) { p.primary2Id = w.id; commitPresetChanges(); }
+        else if (buyWeapon(w.id)) { p.primary2Id = w.id; commitPresetChanges(); }
       };
       prim2El.appendChild(btn);
     });
@@ -379,8 +403,8 @@ function renderGunsmith() {
       ? `${w.name}<small>伤 ${w.dmg} | 弹 ${w.mag}</small>`
       : `🔒 ${w.name}<small style="color:#facc15;">💰 ${cost} 点击解锁</small>`;
     btn.onclick = () => {
-      if (unlocked) { p.secondaryId = w.id; savePresets(); renderGunsmith(); }
-      else if (buyWeapon(w.id)) { p.secondaryId = w.id; savePresets(); renderGunsmith(); }
+      if (unlocked) { p.secondaryId = w.id; commitPresetChanges(); }
+      else if (buyWeapon(w.id)) { p.secondaryId = w.id; commitPresetChanges(); }
     };
     secEl.appendChild(btn);
   });
@@ -391,7 +415,7 @@ function renderGunsmith() {
     const btn = document.createElement('button');
     btn.className = 'opt-btn' + (p.armorId === a.id ? ' selected' : '');
     btn.innerHTML = `${a.name}<small>${a.desc}</small>`;
-    btn.onclick = () => { p.armorId = a.id; savePresets(); renderGunsmith(); };
+    btn.onclick = () => { p.armorId = a.id; commitPresetChanges(); };
     armEl.appendChild(btn);
   });
 
@@ -401,7 +425,7 @@ function renderGunsmith() {
     const btn = document.createElement('button');
     btn.className = 'opt-btn' + (p.gadgetId === g.id ? ' selected' : '');
     btn.innerHTML = `${g.name}<small>${g.desc}</small>`;
-    btn.onclick = () => { p.gadgetId = g.id; savePresets(); renderGunsmith(); };
+    btn.onclick = () => { p.gadgetId = g.id; commitPresetChanges(); };
     gadEl.appendChild(btn);
   });
 
@@ -439,7 +463,7 @@ function renderGunsmith() {
           ? `${att.name}<small>${att.desc}</small>`
           : `🔒 ${att.name}<small style="color:#facc15;">需该枪击杀 ${primKills}/${req}</small>`;
         if (unlocked) {
-          btn.onclick = () => { p.attachments[slot.key] = att.id; savePresets(); renderGunsmith(); };
+          btn.onclick = () => { p.attachments[slot.key] = att.id; commitPresetChanges(); };
         }
         grid.appendChild(btn);
       });
@@ -466,7 +490,7 @@ function renderGunsmith() {
         const cur = p.perks[slot.key];
         btn.className = 'opt-btn' + (cur === pk.id ? ' selected' : '');
         btn.innerHTML = `${pk.name}<small>${pk.desc}</small>`;
-        btn.onclick = () => { p.perks[slot.key] = pk.id; savePresets(); renderGunsmith(); };
+        btn.onclick = () => { p.perks[slot.key] = pk.id; commitPresetChanges(); };
         grid.appendChild(btn);
       });
     }
@@ -494,7 +518,10 @@ function renderGunsmith() {
         ? `${dot}${item.name}<small>${equipped ? '已装备' : item.desc}</small>`
         : `🔒 ${dot}${item.name}<small style="color:#facc15;">💰 ${item.cost} 点击购买</small>`;
       btn.onclick = () => {
-        if (buyOrEquipCosmetic(cat.key, item.id)) renderGunsmith();
+        if (buyOrEquipCosmetic(cat.key, item.id)) {
+          syncAccountProfileToCloud();
+          renderGunsmith();
+        }
       };
       grid.appendChild(btn);
     });
@@ -570,7 +597,9 @@ export function initUI() {
   const nameInput = document.getElementById('input-player-name');
   if (nameInput) {
     nameInput.value = getSavedNickname();
-    nameInput.oninput = () => setSavedNickname(nameInput.value);
+    nameInput.oninput = async () => {
+      await updateNicknameClient(nameInput.value);
+    };
   }
 
   document.getElementById('btn-open-modes').onclick = () => setScreen('mode');
@@ -597,7 +626,6 @@ export function initUI() {
     soundBtn.textContent = state.soundEnabled ? '🔊 战斗音效：开启' : '🔇 战斗音效：关闭';
   };
 
-  // 暂停菜单中动态插入 Bot 风格标签开关按钮（无需修改 index.html）
   if (soundBtn && !document.getElementById('btn-pause-bot-tag')) {
     const botTagBtn = document.createElement('button');
     botTagBtn.id = 'btn-pause-bot-tag';
@@ -621,22 +649,20 @@ export function initUI() {
     deathReportEl.classList.toggle('collapsed', state.deathReportCollapsed);
   };
 
-loadSavedCustomMaps();
-const editorBtn = document.getElementById('btn-open-editor');
-if (editorBtn && EDITOR_CONFIG.enabled) {
-  editorBtn.style.display = 'block';
-  editorBtn.onclick = () => openMapEditor((customMapId) => {
-    state.currentMapId = customMapId;
-    launchMatch(); // 保存后直接进入单机人机试玩
-  });
-}
+  loadSavedCustomMaps();
+  const editorBtn = document.getElementById('btn-open-editor');
+  if (editorBtn && EDITOR_CONFIG.enabled) {
+    editorBtn.style.display = 'block';
+    editorBtn.onclick = () => openMapEditor((customMapId) => {
+      state.currentMapId = customMapId;
+      launchMatch();
+    });
+  }
 
-  // ==================== 顶部分页切换 ====================
   document.querySelectorAll('#play-nav-tabs .preset-tab').forEach(btn => {
     btn.onclick = () => { playTab = btn.dataset.tab; renderModeSelection(); };
   });
 
-  // ==================== 在线联机房间与匹配 ====================
   window.enterWaitRoom = enterWaitRoom;
   function enterWaitRoom(room) {
     setScreen('wait');
@@ -763,11 +789,110 @@ if (editorBtn && EDITOR_CONFIG.enabled) {
       .catch(e => alert('通过链接加入房间失败：' + (e.message || e)));
   }
 
-  window.addEventListener('ma:profile-synced', () => {
-    if (state.currentScreen === 'lobby') renderLobby();
-    else if (state.currentScreen === 'loadout') renderGunsmith();
+  // ==================== 账户弹窗 & 个人档案抽屉 ====================
+  let drawerTab = 'overview';
+  const drawerEl = document.getElementById('profile-drawer');
+
+  const renderDrawer = () => {
+    const acc = getCurrentAccount();
+    const prof = getProfile();
+    document.getElementById('drawer-account-title').textContent = acc ? `${acc.nickname} (${acc.username})` : '游客模式（本地未入库）';
+    document.getElementById('drawer-account-sub').textContent = `UID: ${acc?.uid || 'guest'} · 总场次 ${prof.totalMatches || 0} · 总击杀 ${prof.totalKills || 0}`;
+    document.getElementById('btn-drawer-auth-action').textContent = acc ? '退出登录' : '登录 / 注册';
+    document.querySelectorAll('#profile-drawer .mid-tab').forEach(b => b.classList.toggle('active', b.dataset.dtab === drawerTab));
+
+    const content = document.getElementById('drawer-tab-content');
+    if (drawerTab === 'overview') {
+      const boundBili = acc?.externalProviders?.bilibili?.openId;
+      content.innerHTML = `
+        <div class="snapshot-card">
+          <div><b>登录账号：</b>${acc?.username || '未绑定'}</div>
+          <div><b>UID：</b>${acc?.uid || 'guest'}</div>
+          <div><b>外部平台预留：</b>B 站账号 ${boundBili ? `已绑定 (${boundBili})` : '未绑定 · 即将开放'}</div>
+        </div>
+        <div class="auth-field">
+          <span>修改显示昵称</span>
+          <div style="display:flex; gap:8px;">
+            <input id="drawer-nick-input" maxlength="12" value="${acc?.nickname || getSavedNickname() || ''}" style="flex:1;">
+            <button type="button" class="btn-primary" id="btn-drawer-save-nick" style="padding:8px 14px; font-size:12px;">保存</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('btn-drawer-save-nick').onclick = async () => {
+        const val = document.getElementById('drawer-nick-input').value;
+        const r = await updateNicknameClient(val);
+        if (!r?.ok) alert(r?.error || '保存失败');
+        else renderDrawer();
+      };
+    } else if (drawerTab === 'loadouts') {
+      content.innerHTML = `<div class="snapshot-grid">${state.presets.map((pr, i) => {
+        const sp = sanitizePreset(pr);
+        return `<div class="snapshot-card">
+          <b>配置 ${i + 1}</b>：${WEAPONS_DB[sp.primaryId]?.name || '-'} / ${sp.primary2Id ? WEAPONS_DB[sp.primary2Id]?.name : '空'} / ${WEAPONS_DB[sp.secondaryId]?.name || '-'}<br>
+          <span style="color:#94a3b8;">护甲：${ARMORS_DB[sp.armorId]?.name || '-'} · 道具：${GADGETS_DB[sp.gadgetId]?.name || '-'}</span>
+        </div>`;
+      }).join('')}</div>`;
+    } else {
+      const list = prof.matchHistory || [];
+      if (!list.length) {
+        content.innerHTML = `<div style="color:#94a3b8; font-size:13px;">暂无已入库的比赛记录。</div>`;
+      } else {
+        content.innerHTML = `<table class="history-table"><thead><tr><th>时间</th><th>模式</th><th>结果</th><th>K/D/A</th><th>比分</th><th>奖励</th></tr></thead><tbody>${
+          list.map(m => {
+            const cls = m.result === 'win' ? 'res-win' : (m.result === 'loss' ? 'res-loss' : 'res-draw');
+            const label = m.result === 'win' ? '胜利' : (m.result === 'loss' ? '失败' : '平局');
+            const t = new Date(m.playedAt).toLocaleString();
+            return `<tr><td>${t}</td><td>${m.mode}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
+          }).join('')
+        }</tbody></table>`;
+      }
+    }
+  };
+
+  window.openProfileDrawer = (tab = 'overview') => {
+    drawerTab = tab;
+    drawerEl?.classList.add('active');
+    renderDrawer();
+  };
+  document.getElementById('btn-drawer-close')?.addEventListener('click', () => drawerEl?.classList.remove('active'));
+  document.querySelectorAll('#profile-drawer .mid-tab').forEach(b => {
+    b.onclick = () => { drawerTab = b.dataset.dtab; renderDrawer(); };
+  });
+  document.getElementById('btn-drawer-auth-action')?.addEventListener('click', () => {
+    drawerEl?.classList.remove('active');
+    if (getCurrentAccount()) logoutAccountClient();
+    else openAuthModal('login');
   });
 
+  document.getElementById('auth-tab-login')?.addEventListener('click', () => openAuthModal('login'));
+  document.getElementById('auth-tab-register')?.addEventListener('click', () => openAuthModal('register'));
+  document.getElementById('btn-auth-guest')?.addEventListener('click', () => continueAsGuest());
+  document.getElementById('btn-auth-submit')?.addEventListener('click', async () => {
+    const mode = document.getElementById('auth-modal')?.dataset.mode || 'login';
+    const u = document.getElementById('auth-username').value;
+    const pw = document.getElementById('auth-password').value;
+    const nick = document.getElementById('auth-nickname').value;
+    const errEl = document.getElementById('auth-error');
+    errEl.textContent = '';
+    const r = mode === 'register'
+      ? await registerAccountClient(u, pw, nick)
+      : await loginAccountClient(u, pw);
+    if (!r?.ok) errEl.textContent = r?.error || '操作失败';
+  });
+
+  window.reportMatchSettlement = async (payload) => {
+    if (isGuestSession()) return;
+    await recordMatchToCloud(payload);
+  };
+
+  window.addEventListener('ma:profile-synced', () => {
+    const ni = document.getElementById('input-player-name');
+    if (ni) ni.value = getSavedNickname();
+    if (state.currentScreen === 'lobby') renderLobby();
+    else if (state.currentScreen === 'loadout') renderGunsmith();
+    if (drawerEl?.classList.contains('active')) renderDrawer();
+  });
 
   renderLobby();
 }
+```[cite: 11, 12, 14]
