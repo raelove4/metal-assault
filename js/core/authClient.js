@@ -97,15 +97,6 @@ function applyCloudProfileToState(profile) {
   window.dispatchEvent(new CustomEvent('ma:profile-synced', { detail: { account: currentAccount, profile: localProf } }));
 }
 
-  if (Array.isArray(profile.presets) && profile.presets.length === 5) {
-    state.presets = profile.presets;
-    savePresets({ skipCloudSync: true });
-  }
-  state.account = currentAccount;
-  state.profile = localProf;
-  window.dispatchEvent(new CustomEvent('ma:profile-synced', { detail: { account: currentAccount, profile: localProf } }));
-}
-
 export async function bootstrapAuthSession() {
   const token = getAuthToken();
   if (!token) {
