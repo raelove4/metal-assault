@@ -976,12 +976,12 @@ export function initUI() {
     await recordMatchToCloud(payload);
   };
 
-  window.addEventListener('ma:profile-synced', () => {
-    const ni = document.getElementById('input-player-name');
-    if (ni) ni.value = getSavedNickname();
-    if (state.currentScreen === 'lobby') renderLobby();
-    else if (state.currentScreen === 'loadout') renderGunsmith();
-    if (drawerEl?.classList.contains('active')) renderDrawer();
+ window.addEventListener('ma:profile-synced', () => {
+    renderLobby();
+    const drawer = document.getElementById('profile-drawer');
+    if (drawer && drawer.classList.contains('active')) {
+      renderDrawer();
+    }
   });
 
   renderLobby();

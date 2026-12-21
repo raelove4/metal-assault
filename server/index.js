@@ -17,7 +17,7 @@ const { Server } = colyseus;
 const PORT = Number(process.env.PORT || 2567);
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
 // CORS 白名单（上线后如需严格限制可使用）
 const ALLOWED_ORIGINS = [

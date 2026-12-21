@@ -197,7 +197,10 @@ export async function updateNicknameClient(nickname) {
 }
 
 export async function syncAccountProfileToCloud({ immediate = false } = {}) {
-  if (!getAuthToken()) return false;
+  if (!getAuthToken()) {
+    console.warn('[AuthSync] 当前未登录（无 token），仅保存在本地，未同步到账号数据库');
+    return false;
+  }
   const run = async () => {
     const prof = getProfile();
     const payload = {
@@ -225,6 +228,10 @@ export async function syncAccountProfileToCloud({ immediate = false } = {}) {
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(payload)
     });
+    if (!res.ok) {
+      console.error('[AuthSync] 同步失败:', res.status, await res.text());
+      return false;
+    }
     const data = await res.json();
     if (data?.ok && data.profile) {
       applyCloudProfileToState(data.profile);
