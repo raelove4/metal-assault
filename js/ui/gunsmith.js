@@ -895,4 +895,3 @@ export function initUI() {
 
   renderLobby();
 }
-```[cite: 11, 12, 14]
