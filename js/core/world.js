@@ -13,16 +13,18 @@ let netSyncAccum = 0;
 
 export function cycleSpectateTarget(dir = 1) {
   if (!state.player || state.player.alive) return;
-  const aliveList = state.fighters.filter(f => f.alive && !f.disconnected && f !== state.player);
-  if (aliveList.length === 0) {
+  const aliveMates = state.fighters.filter(
+    f => f.alive && !f.disconnected && f !== state.player && f.team === state.player.team
+  );
+  if (aliveMates.length === 0) {
     state.spectateTargetId = null;
     return;
   }
-  const curIdx = aliveList.findIndex(f => f.id === state.spectateTargetId);
+  const curIdx = aliveMates.findIndex(f => f.id === state.spectateTargetId);
   const nextIdx = curIdx === -1
     ? 0
-    : (curIdx + dir + aliveList.length) % aliveList.length;
-  state.spectateTargetId = aliveList[nextIdx].id;
+    : (curIdx + dir + aliveMates.length) % aliveMates.length;
+  state.spectateTargetId = aliveMates[nextIdx].id;
 }
 
 export function initMatchState() {
@@ -450,14 +452,16 @@ export function updateWorld(dt) {
   const solids = getActiveSolidRects();
   let camTarget = player;
   if (!player.alive) {
-    const aliveList = state.fighters.filter(f => f.alive && !f.disconnected && f !== player);
-    let spec = aliveList.find(f => f.id === state.spectateTargetId);
-    if (!spec && aliveList.length > 0) {
-      // 默认优先切到存活队友，没有队友则切到任意存活角色
-      spec = aliveList.find(f => f.team === player.team) || aliveList[0];
+    const aliveMates = state.fighters.filter(
+      f => f.alive && !f.disconnected && f !== player && f.team === player.team
+    );
+    let spec = aliveMates.find(f => f.id === state.spectateTargetId);
+    if (!spec && aliveMates.length > 0) {
+      spec = aliveMates[0];
       state.spectateTargetId = spec.id;
     }
     if (spec) camTarget = spec;
+    else state.spectateTargetId = null;
   } else {
     state.spectateTargetId = null;
   }

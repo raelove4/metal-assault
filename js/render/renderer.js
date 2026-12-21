@@ -579,19 +579,58 @@ export function render(ctx) {
   }
 
   if (state.matchState === 'playing' && !player.alive) {
-    ctx.fillStyle = 'rgba(13, 17, 23, 0.78)';
-    ctx.fillRect(VIEW_W / 2 - 210, 74, 420, 34);
+    const spec = (state.spectateTarget && state.spectateTarget !== player && state.spectateTarget.team === player.team)
+      ? state.spectateTarget
+      : null;
+
+    const boxW = 500;
+    const boxH = spec ? 78 : 34;
+    const bx = VIEW_W / 2 - boxW / 2;
+    const by = 74;
+
+    ctx.fillStyle = 'rgba(13, 17, 23, 0.88)';
+    ctx.fillRect(bx, by, boxW, boxH);
     ctx.strokeStyle = '#ef4444';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(VIEW_W / 2 - 210, 74, 420, 34);
+    ctx.strokeRect(bx, by, boxW, boxH);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fca5a5';
-    ctx.font = 'bold 14px sans-serif';
-    const subTip = mode.isRoundBased
+    ctx.font = 'bold 13px sans-serif';
+    const topTip = mode.isRoundBased
       ? '☠ 你已阵亡 · 歼灭模式观战中（等待本回合结束）'
       : `☠ 你已阵亡 · ${player.respawnTimer.toFixed(1)} 秒后以 [配置 ${state.pendingPresetIdx + 1}] 重生`;
-    ctx.fillText(subTip, VIEW_W / 2, 96);
+    ctx.fillText(topTip, VIEW_W / 2, by + 21);
+
+    if (spec) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(
+        `👁 正在观战: ${spec.name}  (HP ${Math.ceil(spec.hp)} / AP ${Math.ceil(spec.ap)})`,
+        VIEW_W / 2,
+        by + 43
+      );
+
+      // 独立按键提示：A 上一个 / D 下一个
+      const drawKeyHint = (x, keyLabel, desc) => {
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1;
+        ctx.fillRect(x, by + 52, 86, 20);
+        ctx.strokeRect(x, by + 52, 86, 20);
+
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 11.5px monospace';
+        ctx.fillStyle = '#facc15';
+        ctx.fillText(`[${keyLabel}]`, x + 20, by + 66);
+        ctx.font = 'bold 11.5px sans-serif';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(desc, x + 58, by + 66);
+      };
+
+      drawKeyHint(VIEW_W / 2 - 96, 'A', '上一个');
+      drawKeyHint(VIEW_W / 2 + 10, 'D', '下一个');
+    }
   }
 
   if (state.matchState === 'ended' && state.matchResult) {
