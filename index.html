@@ -99,7 +99,9 @@
     </div>
 
     <div class="gunsmith-body">
-      <div class="slot-row">
+      <div class="gs-panel" style="overflow-y:auto;">
+        <div class="gs-title">基础装备与战术道具</div>
+        <div class="slot-row">
           <div class="slot-label">主武器 1 [1]（未解锁武器可用金币购买）</div>
           <div class="option-grid" id="primary-options"></div>
         </div>
@@ -121,7 +123,7 @@
         </div>
       </div>
 
-      <div class="gs-panel">
+      <div class="gs-panel" style="overflow-y:auto;">
         <div class="mid-tabs" style="grid-template-columns: repeat(3, 1fr);">
           <button class="mid-tab active" id="tab-attachments">🔧 配件改装</button>
           <button class="mid-tab" id="tab-perks">⚡ 天赋 (3槽)</button>
@@ -132,7 +134,7 @@
         <div id="cosmetic-slots-container" style="display:none; flex-direction:column; gap:12px;"></div>
       </div>
 
-      <div class="gs-panel">
+      <div class="gs-panel" style="overflow-y:auto;">
         <div class="gs-title">最终战斗数值（PvP 公平模式）</div>
         <div id="gunsmith-stats" style="display:flex; flex-direction:column; gap:9px;"></div>
         <div class="gs-title" style="margin-top:6px;">已装备天赋与道具</div>
