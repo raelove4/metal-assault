@@ -1,4 +1,5 @@
 import { WEAPONS_DB, ATTACHMENTS, ATTACHMENT_SLOTS } from '../config/weapons.js';
+import { state } from '../state.js';
 
 const STORAGE_KEY = 'ma_h5_profile_v1';
 
