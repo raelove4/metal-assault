@@ -4,9 +4,9 @@ import { Schema, MapSchema, defineTypes } from '@colyseus/schema';
 const { Room } = colyseus;
 
 const MODE_MAP_POOLS = {
-  tdm: ['port_s', 'twin_towers'],
-  elimination: ['port_s', 'twin_towers'],
-  solo: ['twin_towers', 'port_s']
+  tdm: ['port_s', 'twin_towers','maginot_s','maginot_m','memory_forest'],
+  elimination: ['port_s', 'twin_towers','maginot_s','maginot_m','memory_forest'],
+  solo: ['port_s', 'twin_towers','maginot_s','maginot_m','memory_forest']
 };
 
 const MODE_RULES = {

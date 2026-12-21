@@ -9,8 +9,8 @@ const BOT_STYLES = {
     idealMin: 75,
     idealMax: 185,
     healHp: 35,
-    crouchShoot: false,      // 站立移动强攻
-    highGroundBias: 0.25,    // 偶尔走高台，主要正面压迫
+    crouchShoot: false,
+    highGroundBias: 0.25,
     repositionInterval: 6.5,
     dodgeChance: 0.14,
     rollChance: 0.30,
@@ -24,8 +24,8 @@ const BOT_STYLES = {
     idealMin: 240,
     idealMax: 440,
     healHp: 75,
-    crouchShoot: true,       // 到位后主动下蹲架枪（散布减半）
-    highGroundBias: 0.72,    // 强偏好占领高台架枪
+    crouchShoot: true,
+    highGroundBias: 0.72,
     repositionInterval: 8.5,
     dodgeChance: 0.06,
     rollChance: 0.18,
@@ -39,8 +39,8 @@ const BOT_STYLES = {
     idealMin: 180,
     idealMax: 380,
     healHp: 62,
-    crouchShoot: true,       // 高台蹲伏阴人
-    highGroundBias: 0.90,    // 极高概率优先爬上最高平台/树梢
+    crouchShoot: true,
+    highGroundBias: 0.90,
     repositionInterval: 7.0,
     dodgeChance: 0.05,
     rollChance: 0.22,
@@ -55,8 +55,8 @@ const BOT_STYLES = {
     idealMax: 290,
     healHp: 58,
     crouchShoot: false,
-    highGroundBias: 0.60,    // 上下楼层频繁切换
-    repositionInterval: 3.6, // 每 3.6 秒强制换点打游击
+    highGroundBias: 0.60,
+    repositionInterval: 3.6,
     dodgeChance: 0.32,
     rollChance: 0.48,
     grenadeChance: 0.018,
@@ -74,26 +74,40 @@ function pickRandomStyle(excludeKey = null) {
 }
 
 // 判断某坐标是否正好压在梯子口上
-function isNearLadderMouth(x, y, map, padX = 46) {
+function isNearLadderMouth(x, y, map, padX = 48) {
   for (const l of map.ladders) {
     const lx = l.x + l.w / 2;
-    if (Math.abs(x - lx) < l.w / 2 + padX && Math.abs(y - l.y) < 36) {
+    if (Math.abs(x - lx) < l.w / 2 + padX && Math.abs(y - l.y) < 38) {
       return true;
     }
   }
   return false;
 }
 
-// 判断 Bot 双脚当前是否踩在梯子口区域
+// 判断 Bot 双脚当前是否踩在梯子口禁区内
 function getStandingLadderMouth(bot, map) {
   const footY = bot.y + bot.h;
   for (const l of map.ladders) {
     const lx = l.x + l.w / 2;
-    if (Math.abs(bot.cx - lx) < l.w / 2 + 26 && Math.abs(footY - l.y) < 18) {
+    if (Math.abs(bot.cx - lx) < l.w / 2 + 32 && Math.abs(footY - l.y) < 22) {
       return l;
     }
   }
   return null;
+}
+
+// 用射线探测左右哪一侧更开阔，避免脱离梯口时一头撞进死胡同
+function pickClearExitDir(bot, preferredDir) {
+  const hitR = raycastSolid(bot.cx, bot.cy, 0, 120);
+  const hitL = raycastSolid(bot.cx, bot.cy, Math.PI, 120);
+  const distR = Math.hypot(hitR.x - bot.cx, hitR.y - bot.cy);
+  const distL = Math.hypot(hitL.x - bot.cx, hitL.y - bot.cy);
+
+  if (preferredDir >= 0) {
+    return (distR < 68 && distL > distR + 20) ? -1 : 1;
+  } else {
+    return (distL < 68 && distR > distL + 20) ? 1 : -1;
+  }
 }
 
 // ==================== 2. 动态地图战术点位缓存（避开梯子口） ====================
@@ -112,20 +126,18 @@ function getMapTacticalNodes(map) {
     for (let i = 0; i < count; i++) {
       const nx = p.x + (p.w / (count + 1)) * (i + 1);
       const ny = p.y - 24;
-      // 过滤掉正压在梯子口上的点位，防止 AI 把梯口当成架枪终点
-      if (isNearLadderMouth(nx, p.y, map, 42)) continue;
+      if (isNearLadderMouth(nx, p.y, map, 46)) continue;
       const node = { x: nx, y: ny, isHigh: !isGround, minX: p.x + 28, maxX: p.x + p.w - 28 };
       if (isGround) groundNodes.push(node);
       else highNodes.push(node);
     }
   }
 
-  // 如果某个高台全被过滤掉了，则在梯子口两侧 75px 处生成安全的侧翼落脚点
   if (highNodes.length === 0) {
     for (const l of map.ladders) {
       const lx = l.x + l.w / 2;
-      const leftX = Math.max(40, lx - 75);
-      const rightX = Math.min(map.width - 40, lx + 75);
+      const leftX = Math.max(40, lx - 80);
+      const rightX = Math.min(map.width - 40, lx + 80);
       highNodes.push({ x: leftX, y: l.y - 24, isHigh: true, minX: 40, maxX: map.width - 40 });
       highNodes.push({ x: rightX, y: l.y - 24, isHigh: true, minX: 40, maxX: map.width - 40 });
     }
@@ -136,7 +148,6 @@ function getMapTacticalNodes(map) {
   return result;
 }
 
-// 计算某点位附近的队友拥挤度（用于打散同队目标）
 function countTeammatesNear(bot, x, y, radius = 120) {
   let count = 0;
   for (const mate of state.fighters) {
@@ -147,31 +158,26 @@ function countTeammatesNear(bot, x, y, radius = 120) {
   return count;
 }
 
-// 给目标点叠加个体偏移，避免同队踩到完全相同的 X 坐标
 function applyPersonalOffset(node, bot, map) {
   const offset = bot.aiPersonalOffset || 0;
   const minX = node.minX ?? 40;
   const maxX = node.maxX ?? (map.width - 40);
   let targetX = Math.max(minX, Math.min(maxX, node.x + offset));
-  // 偏移后若刚好落进梯口，反方向推开
-  if (isNearLadderMouth(targetX, node.y + 24, map, 40)) {
+  if (isNearLadderMouth(targetX, node.y + 24, map, 44)) {
     targetX = Math.max(minX, Math.min(maxX, node.x - offset));
   }
   return { x: targetX, y: node.y };
 }
 
-// 根据风格为 Bot 挑选下一个战术目标点（加入队友拥挤惩罚）
 function pickTacticalGoal(bot, map, style, target) {
   const { highNodes, groundNodes } = getMapTacticalNodes(map);
 
-  // 1. 补给箱刷新且距离合理时，好战/游击/残血单位优先去抢
   if (state.supply?.active && (bot.hp < 75 || bot.aiStyle === 'aggressive' || bot.aiStyle === 'skirmisher')) {
     if (Math.random() < 0.55) {
       return { x: state.supply.x + state.supply.w / 2, y: state.supply.y, type: 'supply' };
     }
   }
 
-  // 2. 按风格高台偏好选择高平台制高点（优先选队友少的高台）
   if (highNodes.length > 0 && Math.random() < style.highGroundBias) {
     const candidates = highNodes.filter(n => Math.hypot(n.x - bot.cx, n.y - bot.cy) > 150);
     const pool = (candidates.length > 0 ? candidates : highNodes).map(n => {
@@ -188,13 +194,11 @@ function pickTacticalGoal(bot, map, style, target) {
     return { x: pos.x, y: pos.y, type: 'high' };
   }
 
-  // 3. 好战风格：压向敌人所在区域，但带侧翼偏移
   if (bot.aiStyle === 'aggressive' && target) {
     const flankX = Math.max(40, Math.min(map.width - 40, target.cx + (bot.aiPersonalOffset || 0)));
     return { x: flankX, y: target.cy, type: 'push' };
   }
 
-  // 4. 其余情况：在地面点位中挑队友最少的区域机动
   if (groundNodes.length > 0) {
     const pool = groundNodes.map(n => ({
       node: n,
@@ -233,11 +237,12 @@ export function getBotInput(bot, dt) {
     bot.aiWasAlive = true;
     bot.aiStyle = pickRandomStyle();
     bot.aiStrafeDir = Math.random() < 0.5 ? 1 : -1;
-    bot.aiPersonalOffset = (Math.random() - 0.5) * 140; // 个体站位偏移 (-70 ~ +70px)
+    bot.aiPersonalOffset = (Math.random() - 0.5) * 140;
     bot.aiStuckTimer = 0;
     bot.aiEscapeTimer = 0;
     bot.aiEscapeDir = bot.aiStrafeDir;
     bot.aiLadderLockTimer = 0;
+    bot.aiLadderCd = 0;
     bot.aiTargetLadder = null;
     bot.aiDodgeCd = 0;
     bot.aiAdaptTimer = 2.0 + Math.random() * 1.5;
@@ -251,6 +256,7 @@ export function getBotInput(bot, dt) {
   }
 
   if (bot.aiDodgeCd > 0) bot.aiDodgeCd -= dt;
+  if (bot.aiLadderCd > 0) bot.aiLadderCd -= dt;
 
   // ==================== 4. 索敌（带分散权重） ====================
   let target = null;
@@ -281,7 +287,12 @@ export function getBotInput(bot, dt) {
   if (hasLOS) bot.aiNoLosTimer = 0;
   else bot.aiNoLosTimer += dt;
 
-  // ==================== 5. 老兵局势自适应变阵 ====================
+  // ==================== 5. 僵局破冰：长时间无视野强制主动搜敌 ====================
+  const isElimination = state.gameMode === 'elimination' || state.mode === 'elimination';
+  const huntThreshold = isElimination ? 3.5 : 5.5;
+  const isHunting = Boolean(target && !hasLOS && bot.aiNoLosTimer > huntThreshold);
+
+  // 老兵局势自适应变阵
   if (isVeteran) {
     bot.aiAdaptTimer -= dt;
     if (bot.aiAdaptTimer <= 0) {
@@ -293,12 +304,10 @@ export function getBotInput(bot, dt) {
 
       if (bot.hp < 45) {
         bot.aiStyle = Math.random() < 0.5 ? 'skirmisher' : 'steady';
-      } else if (myScore <= enemyScore - 3) {
+      } else if (myScore <= enemyScore - 3 || bot.aiNoLosTimer > huntThreshold) {
         bot.aiStyle = 'aggressive';
       } else if (myScore >= enemyScore + 3 && dist > 240) {
         bot.aiStyle = Math.random() < 0.5 ? 'steady' : 'sneaky';
-      } else if (bot.aiNoLosTimer > 4.5) {
-        bot.aiStyle = Math.random() < 0.55 ? 'skirmisher' : 'sneaky';
       }
 
       if (bot.aiStyle !== prevStyle) bot.aiGoalTimer = 0;
@@ -310,12 +319,15 @@ export function getBotInput(bot, dt) {
   // ==================== 6. 定时刷新战术目标点 ====================
   bot.aiGoalTimer -= dt;
   const reachedGoal = bot.aiGoal && Math.hypot(bot.aiGoal.x - bot.cx, bot.aiGoal.y - bot.cy) < 42;
-  if (!bot.aiGoal || bot.aiGoalTimer <= 0 || (reachedGoal && bot.aiStyle === 'skirmisher')) {
+  if (isHunting) {
+    // 猎杀模式：直接锁定存活敌人坐标，打破僵局
+    bot.aiGoal = { x: target.cx, y: target.cy, type: 'hunt' };
+  } else if (!bot.aiGoal || bot.aiGoal.type === 'hunt' || bot.aiGoalTimer <= 0 || (reachedGoal && bot.aiStyle === 'skirmisher')) {
     bot.aiGoal = pickTacticalGoal(bot, map, style, target);
     bot.aiGoalTimer = style.repositionInterval * (0.8 + Math.random() * 0.4);
   }
 
-  // 定时战术思考（吃药、换弹、走位方向）
+  // 定时战术思考
   bot.aiThinkTimer -= dt;
   if (bot.aiThinkTimer <= 0) {
     bot.aiThinkTimer = isVeteran ? (0.3 + Math.random() * 0.25) : (0.55 + Math.random() * 0.45);
@@ -330,44 +342,34 @@ export function getBotInput(bot, dt) {
     }
   }
 
-  // ==================== 7. 下半身移动与立体寻路（与上半身开火完全解耦） ====================
-  const prioritizeGoal = bot.aiGoal && !reachedGoal && (
+  // ==================== 7. 下半身移动与立体寻路 ====================
+  const standingLadder = getStandingLadderMouth(bot, map);
+  const wantsDown = Boolean(bot.aiGoal && (bot.aiGoal.y - bot.cy > 65));
+
+  const prioritizeGoal = isHunting || (bot.aiGoal && !reachedGoal && (
     !hasLOS ||
     (bot.aiGoal.type === 'high' && (bot.aiStyle === 'sneaky' || bot.aiStyle === 'steady') && dist > 230) ||
     (bot.aiStyle === 'skirmisher' && dist > 180)
-  );
-
-  // 检查是否踩在梯子口：若不是正在主动爬梯，强制触发脱离梯口（战斗照常进行，不打断脱离）
-  const standingLadder = getStandingLadderMouth(bot, map);
-  if (standingLadder && bot.aiLadderLockTimer <= 0 && bot.aiEscapeTimer <= 0) {
-    const wantsDown = bot.aiGoal && (bot.aiGoal.y - bot.cy > 65);
-    if (!wantsDown) {
-      const prefDir = bot.aiGoal && Math.abs(bot.aiGoal.x - bot.cx) > 20
-        ? (bot.aiGoal.x > bot.cx ? 1 : -1)
-        : bot.aiStrafeDir;
-      bot.aiEscapeDir = prefDir;
-      bot.aiEscapeTimer = 0.45;
-    }
-  }
+  ));
 
   if (bot.aiEscapeTimer > 0) {
-    // 脱离锁定：下半身强制走出梯口/脱困，上半身在下方第10节照常索敌开火
     bot.aiEscapeTimer -= dt;
     input.up = false;
     input.down = false;
     input.moveX = bot.aiEscapeDir;
   } else if (bot.aiLadderLockTimer > 0 && bot.aiTargetLadder) {
-    // 爬梯锁定：爬到顶端后立刻切入横向脱离
     bot.aiLadderLockTimer -= dt;
     const l = bot.aiTargetLadder;
     const lx = l.x + l.w / 2;
     if (bot.y + bot.h <= l.y + 12) {
       bot.aiLadderLockTimer = 0;
       bot.aiTargetLadder = null;
-      bot.aiEscapeDir = (bot.aiGoal && Math.abs(bot.aiGoal.x - bot.cx) > 15)
+      bot.aiLadderCd = 1.5; // 刚出梯口，1.5 秒内禁止再次吸回梯子
+      const prefDir = (bot.aiGoal && Math.abs(bot.aiGoal.x - bot.cx) > 15)
         ? (bot.aiGoal.x > bot.cx ? 1 : -1)
         : (dx !== 0 ? (dx > 0 ? 1 : -1) : bot.aiStrafeDir);
-      bot.aiEscapeTimer = 0.5;
+      bot.aiEscapeDir = pickClearExitDir(bot, prefDir);
+      bot.aiEscapeTimer = 0.55;
       input.moveX = bot.aiEscapeDir;
     } else if (Math.abs(lx - bot.cx) > 12) {
       input.moveX = lx > bot.cx ? 1 : -1;
@@ -379,16 +381,15 @@ export function getBotInput(bot, dt) {
     const gx = bot.aiGoal.x - bot.cx;
     const gy = bot.aiGoal.y - bot.cy;
 
-    if (gy < -55) {
-      // 目标在高处：选梯子时加入“队友拥堵惩罚”，自动分流
+    if (gy < -55 && bot.aiLadderCd <= 0) {
       let bestLadder = null;
       let bestLScore = Infinity;
       for (const l of map.ladders) {
         const canClimbHigher = (l.y < bot.y + bot.h - 22) && (l.y + l.h >= bot.y - 16);
         if (!canClimbHigher) continue;
         const lx = l.x + l.w / 2;
-        const crowd = countTeammatesNear(bot, lx, l.y, 75) + countTeammatesNear(bot, lx, l.y + l.h / 2, 65);
-        const score = Math.abs(lx - bot.cx) + Math.abs(lx - bot.aiGoal.x) * 0.4 + crowd * 260;
+        const crowd = countTeammatesNear(bot, lx, l.y, 85) + countTeammatesNear(bot, lx, l.y + l.h / 2, 70);
+        const score = Math.abs(lx - bot.cx) + Math.abs(lx - bot.aiGoal.x) * 0.4 + crowd * 280;
         if (score < bestLScore) {
           bestLScore = score;
           bestLadder = l;
@@ -452,14 +453,13 @@ export function getBotInput(bot, dt) {
     }
   }
 
-  // ==================== 8. 队友防重叠散开（蹲姿也强制错开，避免合体） ====================
-  if (!input.up && bot.aiLadderLockTimer <= 0) {
+  // ==================== 8. 队友防重叠散开 ====================
+  if (!input.up && bot.aiLadderLockTimer <= 0 && bot.aiEscapeTimer <= 0) {
     for (const mate of state.fighters) {
       if (mate === bot || !mate.alive || mate.disconnected || mate.team !== bot.team) continue;
       const mdx = bot.cx - mate.cx;
       const mdy = Math.abs(bot.cy - mate.cy);
       if (mdy < 38 && Math.abs(mdx) < 38) {
-        // 即使正在蹲下架枪，只要和队友重叠就起身错开一步
         input.down = false;
         const pushDir = Math.abs(mdx) > 1 ? (mdx > 0 ? 1 : -1) : (String(bot.id) > String(mate.id) ? 1 : -1);
         input.moveX = pushDir;
@@ -468,7 +468,20 @@ export function getBotInput(bot, dt) {
     }
   }
 
-  // ==================== 9. 越障跳跃与卡死脱困 ====================
+  // ==================== 9. 梯口禁区最高优先级强制排斥（根治梯口堆叠） ====================
+  if (standingLadder && !input.up && bot.aiLadderLockTimer <= 0 && !wantsDown) {
+    if (bot.aiEscapeTimer <= 0) {
+      const prefDir = (bot.aiGoal && Math.abs(bot.aiGoal.x - bot.cx) > 20)
+        ? (bot.aiGoal.x > bot.cx ? 1 : -1)
+        : bot.aiStrafeDir;
+      bot.aiEscapeDir = pickClearExitDir(bot, prefDir);
+      bot.aiEscapeTimer = 0.5;
+    }
+    input.down = false;
+    input.moveX = bot.aiEscapeDir;
+  }
+
+  // ==================== 10. 越障跳跃与卡死脱困 ====================
   const moved = Math.hypot(bot.x - bot.aiLastX, bot.y - bot.aiLastY);
   if (moved < 1.0 && (input.moveX !== 0 || input.up) && bot.aiEscapeTimer <= 0) {
     bot.aiStuckTimer += dt;
@@ -478,9 +491,10 @@ export function getBotInput(bot, dt) {
     if (bot.aiStuckTimer > 0.7) {
       bot.aiLadderLockTimer = 0;
       bot.aiTargetLadder = null;
+      bot.aiLadderCd = 1.2;
       bot.aiGoalTimer = 0;
       bot.aiStrafeDir *= -1;
-      bot.aiEscapeDir = bot.aiStrafeDir;
+      bot.aiEscapeDir = pickClearExitDir(bot, bot.aiStrafeDir);
       bot.aiEscapeTimer = 0.65;
       bot.aiStuckTimer = 0;
       input.up = false;
@@ -493,7 +507,7 @@ export function getBotInput(bot, dt) {
   bot.aiLastX = bot.x;
   bot.aiLastY = bot.y;
 
-  // ==================== 10. 上半身：瞄准、开火与受击身法（与脱离梯口并行） ====================
+  // ==================== 11. 上半身：瞄准、开火与受击身法（与脱离梯口并行） ====================
   const aimJitter = isVeteran ? 0.045 : 0.14;
   if (hasLOS && target) {
     input.aimAngle = rawAngle + (Math.random() - 0.5) * aimJitter;

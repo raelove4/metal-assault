@@ -45,6 +45,7 @@ export function initMatchState() {
   state.roundNumber = 1;
   state.roundEndTimer = 0;
   state.roundEndText = '';
+  state.roundResult = null;
   state.matchState = 'countdown';
   state.countdownTimer = 3.0;
   state.goBannerTimer = 0;
@@ -150,12 +151,18 @@ export function initOnlineMatchState(room) {
   syncPlayersFromState(room.state);
   room.onStateChange(syncPlayersFromState);
 
-  room.onMessage('player_left', ({ name }) => {
+  room.onMessage('round_end', ({ winner, reason }) => {
+    state.matchState = 'round_end';
+    state.roundEndTimer = 2.5;
+    state.roundResult = { winner, reason: reason || '本回合已结束' };
+    state.roundEndText = winner === 'blue' ? '蓝队赢得本回合' : (winner === 'red' ? '红队赢得本回合' : '本回合平局');
+    state.roundEndColor = winner === 'blue' ? '#60a5fa' : (winner === 'red' ? '#f87171' : '#facc15');
+    if (state.player) playRoundEnd(winner === state.player.team);
     state.announcements.push({
-      title: `${name} 已退出房间`,
-      sub: '已从战局移除',
-      color: '#94a3b8',
-      life: 2.2, maxLife: 2.2
+      title: state.roundEndText,
+      sub: reason,
+      color: state.roundEndColor,
+      life: 2.3, maxLife: 2.3
     });
   });
 
@@ -370,7 +377,13 @@ export function triggerExplosion(x, y, radius, maxDmg, knockback, owner) {
 
 export function updateWorld(dt) {
   const { player, camera, mouse } = state;
-  if (state.matchState === 'ended') return;
+  if (state.matchState === 'round_end') {
+    state.roundEndTimer = Math.max(0, (state.roundEndTimer || 0) - dt);
+    if (!state.isOnline && state.roundEndTimer <= 0) {
+      resetEliminationRound();
+    }
+    return;
+  }
 
   const map = getMapData(state.currentMapId);
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
@@ -566,10 +579,24 @@ export function updateWorld(dt) {
       const redAlive = state.fighters.filter(f => f.team === 'red' && f.alive && !f.disconnected).length;
       if (blueAlive === 0 || redAlive === 0 || state.matchTimeLeft <= 0) {
         let roundWinner = 'draw';
-        if (redAlive === 0 && blueAlive > 0) roundWinner = 'blue';
-        else if (blueAlive === 0 && redAlive > 0) roundWinner = 'red';
-        else if (blueAlive > redAlive) roundWinner = 'blue';
-        else if (redAlive > blueAlive) roundWinner = 'red';
+        let roundReason = `第 ${state.roundNumber} 回合时间结束，双方平局`;
+
+        if (redAlive === 0 && blueAlive > 0) {
+          roundWinner = 'blue';
+          roundReason = `第 ${state.roundNumber} 回合 · 蓝队全歼对手`;
+        } else if (blueAlive === 0 && redAlive > 0) {
+          roundWinner = 'red';
+          roundReason = `第 ${state.roundNumber} 回合 · 红队全歼对手`;
+        } else if (blueAlive === 0 && redAlive === 0) {
+          roundWinner = 'draw';
+          roundReason = `第 ${state.roundNumber} 回合 · 双方同归于尽`;
+        } else if (blueAlive > redAlive) {
+          roundWinner = 'blue';
+          roundReason = `第 ${state.roundNumber} 回合时间结束 · 蓝队存活人数占优`;
+        } else if (redAlive > blueAlive) {
+          roundWinner = 'red';
+          roundReason = `第 ${state.roundNumber} 回合时间结束 · 红队存活人数占优`;
+        }
 
         if (roundWinner !== 'draw') state.teamScore[roundWinner]++;
         playRoundEnd(roundWinner === player.team);
@@ -582,7 +609,8 @@ export function updateWorld(dt) {
         } else {
           state.matchState = 'round_end';
           state.roundEndTimer = 2.8;
-          state.roundEndText = roundWinner === 'draw' ? `第 ${state.roundNumber} 回合 · 平局` : `第 ${state.roundNumber} 回合 · ${roundWinner === 'blue' ? '蓝队全歼获胜' : '红队全歼获胜'}`;
+          state.roundResult = { winner: roundWinner, reason: roundReason };
+          state.roundEndText = roundReason;
           state.roundEndColor = roundWinner === 'blue' ? '#60a5fa' : (roundWinner === 'red' ? '#f87171' : '#facc15');
         }
       }

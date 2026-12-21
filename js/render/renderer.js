@@ -142,7 +142,7 @@ export function render(ctx) {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
 
-  // ==================== 3. 顶部比分 + 剩余时间 + 目标击杀 ====================
+// ==================== 3. 顶部比分 + 剩余时间 + 目标击杀 ====================
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
   const mins = String(Math.floor(state.matchTimeLeft / 60)).padStart(2, '0');
   const secs = String(Math.floor(state.matchTimeLeft % 60)).padStart(2, '0');
@@ -161,7 +161,8 @@ export function render(ctx) {
   ctx.fillText(`${state.teamScore.red} 红队`, VIEW_W / 2 + 78, 34);
   ctx.fillStyle = '#94a3b8';
   ctx.font = '11px sans-serif';
-  ctx.fillText(`${mode.short} · 目标 ${mode.targetKills} 杀 · 配置 ${state.activePresetIdx + 1}`, VIEW_W / 2, 54);
+  const goalText = mode.isRoundBased ? `先胜 ${mode.targetWins} 回合` : `目标 ${mode.targetKills} 杀`;
+  ctx.fillText(`${mode.short} · ${goalText} · 配置 ${state.activePresetIdx + 1}`, VIEW_W / 2, 54);
 
   // ==================== 4. 右上角雷达小地图 & 击杀播报 ====================
   const mw = 240, mh = 64, mx = VIEW_W - mw - 14, my = 12;
@@ -364,7 +365,7 @@ export function render(ctx) {
     ctx.fillText(ammoText, swx + 8, VIEW_H - 22);
   });
 
-  // ==================== 7. 倒计时 / 阵亡 / 结算遮罩 ====================
+  // ==================== 7. 倒计时 / 回合结束 / 阵亡 / 结算遮罩 ====================
   if (state.matchState === 'countdown') {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -373,83 +374,48 @@ export function render(ctx) {
     ctx.fillText(`${map.name} — 准备出击`, VIEW_W / 2, VIEW_H / 2 - 70);
     ctx.fillStyle = '#facc15'; ctx.font = 'bold 90px monospace';
     ctx.fillText(`${Math.ceil(state.countdownTimer)}`, VIEW_W / 2, VIEW_H / 2 + 15);
+  } else if (state.matchState === 'round_end') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 12, 16, 0.56)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    const rr = state.roundResult || {};
+    const winner = rr.winner || 'draw';
+    const isWin = winner === player.team;
+    const title = winner === 'draw' ? '本 回 合 平 局' : (isWin ? '回 合 胜 利' : '回 合 失 败');
+    const titleColor = winner === 'draw' ? '#facc15' : (isWin ? '#4ade80' : '#ff4d6d');
+
+    const bannerW = 480, bannerH = 152;
+    const bx = VIEW_W / 2 - bannerW / 2;
+    const by = VIEW_H / 2 - bannerH / 2;
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(bx, by, bannerW, bannerH);
+    ctx.strokeStyle = titleColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, bannerW, bannerH);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = titleColor;
+    ctx.font = 'bold 40px sans-serif';
+    ctx.fillText(title, VIEW_W / 2, by + 54);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(rr.reason || '本回合已结束', VIEW_W / 2, by + 90);
+
+    const leftSec = Math.max(0, state.roundEndTimer ?? 0);
+    const cdText = leftSec > 0
+      ? `${leftSec.toFixed(1)} 秒后开始下一回合...`
+      : '即将开始下一回合...';
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText(cdText, VIEW_W / 2, by + 126);
+    ctx.restore();
   } else if (state.goBannerTimer > 0) {
     ctx.save(); ctx.globalAlpha = Math.min(1, state.goBannerTimer * 2);
     ctx.textAlign = 'center'; ctx.fillStyle = '#4ade80'; ctx.font = 'bold 64px sans-serif';
     ctx.fillText('FIGHT!', VIEW_W / 2, VIEW_H / 2);
-    ctx.restore();
-  }
-
-  if (state.matchState === 'playing' && !player.alive) {
-    ctx.fillStyle = 'rgba(13, 17, 23, 0.78)';
-    ctx.fillRect(VIEW_W / 2 - 210, 74, 420, 34);
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(VIEW_W / 2 - 210, 74, 420, 34);
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fca5a5';
-    ctx.font = 'bold 14px sans-serif';
-    const subTip = mode.isRoundBased
-      ? '☠ 你已阵亡 · 歼灭模式观战中（等待本回合结束）'
-      : `☠ 你已阵亡 · ${player.respawnTimer.toFixed(1)} 秒后以 [配置 ${state.pendingPresetIdx + 1}] 重生`;
-    ctx.fillText(subTip, VIEW_W / 2, 96);
-  }
-
-  if (state.matchState === 'ended' && state.matchResult) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(9, 12, 16, 0.82)';
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    ctx.textAlign = 'center';
-
-    const { winner, reason } = state.matchResult;
-    const isWin = winner === state.player.team;
-    const title = winner === 'draw' ? '平 局' : (isWin ? '胜 利' : '失 败');
-    const titleColor = winner === 'draw' ? '#facc15' : (isWin ? '#4ade80' : '#ff4d6d');
-
-    ctx.fillStyle = titleColor;
-    ctx.font = 'bold 58px sans-serif';
-    ctx.fillText(title, VIEW_W / 2, VIEW_H / 2 - 68);
-
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillText(reason, VIEW_W / 2, VIEW_H / 2 - 24);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 22px monospace';
-    ctx.fillText(`最终比分  蓝队 ${state.teamScore.blue} : ${state.teamScore.red} 红队`, VIEW_W / 2, VIEW_H / 2 + 16);
-
-    if (state.matchSettlement) {
-      const s = state.matchSettlement;
-      const boxW = 540, boxH = 86;
-      const boxX = VIEW_W / 2 - boxW / 2;
-      const boxY = VIEW_H / 2 + 38;
-
-      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-      ctx.fillRect(boxX, boxY, boxW, boxH);
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(boxX, boxY, boxW, boxH);
-
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = 'bold 16px monospace';
-      const rewardLine = `+${s.xpGained} XP   |   +💰 ${s.creditsGained} 金币` + (s.levelsGained > 0 ? `   🎉 升至 Lv.${s.newLevel}!` : '');
-      ctx.fillText(rewardLine, VIEW_W / 2, boxY + 32);
-
-      ctx.fillStyle = '#4ade80';
-      ctx.font = '13px sans-serif';
-      const unlockLine = s.newlyUnlockedAtts.length > 0
-        ? `新解锁配件：${s.newlyUnlockedAtts.join('、')}`
-        : (s.missionsCompletedNow > 0 ? `✨ 完成 ${s.missionsCompletedNow} 个悬赏任务（返回大厅领取）` : '武器熟练度与任务进度已保存');
-      ctx.fillText(unlockLine, VIEW_W / 2, boxY + 64);
-    }
-
-    ctx.fillStyle = '#facc15';
-    ctx.font = '15px sans-serif';
-    const endTip = state.isOnline
-      ? '按 [Enter] 或 [ESC] 返回大厅'
-      : '按 [Enter] 再来一局   |   按 [ESC] 返回大厅';
-    ctx.fillText(endTip, VIEW_W / 2, VIEW_H / 2 + 158);
     ctx.restore();
   }
 
