@@ -10,9 +10,20 @@ const PORT = Number(process.env.PORT || 2567);
 const app = express();
 app.use(express.json());
 
-// 允许 Vercel / B站 Toy / 本地前端跨域访问
+// CORS 白名单（上线后如需严格限制可使用）
+const ALLOWED_ORIGINS = [
+  'https://www.metalassault.online',
+  'https://metalassault.online',
+  'https://metal-assault-server.vercel.app',
+  'http://localhost:5173',
+  'http://127.0.0.1:5500'
+];
+
 app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.header('Access-Control-Allow-Origin', origin);
+  }
   res.header('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.sendStatus(204);

@@ -2,7 +2,7 @@ import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
 import { getSavedNickname, setSavedNickname, getUserIdentity } from './authAdapter.js';
 
 // 部署 Render 后，把这里改成你的 wss://xxx.onrender.com
-const PROD_SERVER_URL = 'wss://metal-assault.onrender.com';
+const PROD_SERVER_URL = 'https://api.metalassault.online';
 
 
 function resolveServerUrl() {
