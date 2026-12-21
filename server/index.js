@@ -122,6 +122,23 @@ app.post('/api/account/nickname', requireAuth, async (req, res) => {
   res.json({ ok: true, nickname });
 });
 
+app.post('/api/account/avatar', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const session = await getSessionByToken(token);
+    if (!session) return res.status(401).json({ ok: false, error: '未登录或登录已过期' });
+
+    const { avatarId, avatarUrl } = req.body || {};
+    const result = await updateAccountAvatar(session.account.uid, { avatarId, avatarUrl });
+    if (!result.ok) return res.status(400).json(result);
+    res.json(result);
+  } catch (err) {
+    console.error('[Auth] 更新头像失败:', err);
+    res.status(500).json({ ok: false, error: '服务器更新头像失败' });
+  }
+});
+
 app.post('/api/profile/sync', requireAuth, async (req, res) => {
   const profile = await syncAccountProfile(req.session.account.uid, req.body || {});
   res.json({ ok: true, profile });
