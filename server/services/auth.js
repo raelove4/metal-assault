@@ -6,8 +6,8 @@ const DB_PROVIDER = process.env.DB_PROVIDER || 'memory';
 const MONGODB_URI = process.env.MONGODB_URI || '';
 const MONGODB_DB = process.env.MONGODB_DB || 'metal_assault';
 
-const memoryAccounts = new Map(); // username -> accountDoc
-const memoryTokens = new Map();   // token -> uid
+const memoryAccounts = new Map();
+const memoryTokens = new Map();
 
 let clientPromise = null;
 let accountsCol = null;
@@ -55,15 +55,6 @@ export async function ensureAuthIndexes() {
   }
 }
 
-function sanitizeAccount(acc) {
-  return {
-    uid: acc.uid,
-    username: acc.username,
-    nickname: acc.nickname,
-    externalProviders: acc.externalProviders || { bilibili: { openId: null, boundAt: null } }
-  };
-}
-
 function sanitizeAvatarUrl(rawUrl, fallback = '') {
   if (typeof rawUrl !== 'string') return fallback;
   const v = rawUrl.trim();
@@ -71,6 +62,17 @@ function sanitizeAvatarUrl(rawUrl, fallback = '') {
   if (/^https:\/\//i.test(v) && v.length <= 2048) return v;
   if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(v) && v.length <= 350000) return v;
   return fallback;
+}
+
+function sanitizeAccount(acc) {
+  return {
+    uid: acc.uid,
+    username: acc.username,
+    nickname: acc.nickname,
+    avatarId: acc.avatarId || 'vanguard',
+    avatarUrl: acc.avatarUrl || '',
+    externalProviders: acc.externalProviders || { bilibili: { openId: null, boundAt: null } }
+  };
 }
 
 export async function registerAccount({ username, password, nickname }) {
@@ -102,9 +104,7 @@ export async function registerAccount({ username, password, nickname }) {
     equippedVisor: 'default',
     missions: [],
     presets: null,
-    matchHistory: [],
-    avatarId: 'vanguard',
-    avatarUrl: ''
+    matchHistory: []
   };
 
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
@@ -117,6 +117,8 @@ export async function registerAccount({ username, password, nickname }) {
       username: cleanUser,
       passwordHash: hashPassword(password),
       nickname: cleanNick,
+      avatarId: 'vanguard',
+      avatarUrl: '',
       token,
       externalProviders: { bilibili: { openId: null, boundAt: null } },
       createdAt: now,
@@ -133,6 +135,8 @@ export async function registerAccount({ username, password, nickname }) {
     username: cleanUser,
     passwordHash: hashPassword(password),
     nickname: cleanNick,
+    avatarId: 'vanguard',
+    avatarUrl: '',
     token,
     externalProviders: { bilibili: { openId: null, boundAt: null } },
     createdAt: now,
@@ -201,6 +205,30 @@ export async function updateAccountNickname(uid, nickname) {
   return cleanNick;
 }
 
+export async function updateAccountAvatar(uid, { avatarId, avatarUrl } = {}) {
+  const update = {};
+  if (typeof avatarId === 'string' && avatarId.trim()) {
+    update.avatarId = avatarId.trim().slice(0, 32);
+  }
+  if (typeof avatarUrl === 'string') {
+    const cleaned = sanitizeAvatarUrl(avatarUrl, null);
+    if (cleaned === null) return { ok: false, error: '头像格式或大小不符合要求' };
+    update.avatarUrl = cleaned;
+  }
+
+  if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
+    const col = await getAccountsCollection();
+    await col.updateOne({ uid }, { $set: update });
+    const acc = await col.findOne({ uid }, { projection: { passwordHash: 0 } });
+    return acc ? { ok: true, account: sanitizeAccount(acc) } : { ok: false, error: '账号不存在' };
+  }
+
+  const acc = [...memoryAccounts.values()].find(a => a.uid === uid);
+  if (!acc) return { ok: false, error: '账号不存在' };
+  Object.assign(acc, update);
+  return { ok: true, account: sanitizeAccount(acc) };
+}
+
 export async function syncAccountProfile(uid, payload = {}) {
   const existing = (await loadProfile(uid)) || {};
   const merged = {
@@ -227,10 +255,6 @@ export async function syncAccountProfile(uid, payload = {}) {
       : (existing.unlockedVisors || ['default']),
     equippedTracer: payload.equippedTracer ?? existing.equippedTracer ?? 'default',
     equippedVisor: payload.equippedVisor ?? existing.equippedVisor ?? 'default',
-    avatarId: typeof payload.avatarId === 'string' && payload.avatarId.trim()
-      ? payload.avatarId.trim()
-      : (existing.avatarId || 'vanguard'),
-    avatarUrl: sanitizeAvatarUrl(payload.avatarUrl, existing.avatarUrl || ''),
     missions: Array.isArray(payload.missions) ? payload.missions : (existing.missions || []),
     presets: Array.isArray(payload.presets) ? payload.presets : (existing.presets || null),
     matchHistory: Array.isArray(existing.matchHistory) ? existing.matchHistory : []

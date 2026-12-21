@@ -13,6 +13,17 @@ import {
   appendMatchRecord
 } from './services/auth.js';
 
+import {
+  ensureAuthIndexes,
+  registerAccount,
+  loginAccount,
+  getSessionByToken,
+  updateAccountNickname,
+  updateAccountAvatar,
+  syncAccountProfile,
+  appendMatchRecord
+} from './services/auth.js';
+
 const { Server } = colyseus;
 const PORT = Number(process.env.PORT || 2567);
 
@@ -50,9 +61,21 @@ app.get('/api/profile/:uid', async (req, res) => {
   res.json({ ok: true, data });
 });
 
-app.post('/api/profile/:uid', async (req, res) => {
-  const ok = await saveProfile(req.params.uid, req.body);
-  res.json({ ok });
+app.post('/api/account/avatar', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const session = await getSessionByToken(token);
+    if (!session) return res.status(401).json({ ok: false, error: '未登录或登录已过期' });
+
+    const { avatarId, avatarUrl } = req.body || {};
+    const result = await updateAccountAvatar(session.account.uid, { avatarId, avatarUrl });
+    if (!result.ok) return res.status(400).json(result);
+    res.json(result);
+  } catch (err) {
+    console.error('[Auth] 更新头像失败:', err);
+    res.status(500).json({ ok: false, error: '服务器更新头像失败' });
+  }
 });
 
 const httpServer = http.createServer(app);

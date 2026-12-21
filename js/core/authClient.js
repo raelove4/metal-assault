@@ -184,6 +184,35 @@ export async function updateNicknameClient(nickname) {
     return { ok: true, nickname: clean };
   }
 
+  export async function updateAvatarClient({ avatarId, avatarUrl } = {}) {
+  if (!getAuthToken()) {
+    const prof = getProfile();
+    if (typeof avatarId === 'string' && avatarId.trim()) prof.avatarId = avatarId.trim();
+    if (typeof avatarUrl === 'string') prof.avatarUrl = avatarUrl.trim();
+    saveProfile({ skipCloudSync: true });
+    window.dispatchEvent(new CustomEvent('ma:profile-synced'));
+    return { ok: true, localOnly: true };
+  }
+
+  const res = await fetch(`${API_BASE}/api/account/avatar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ avatarId, avatarUrl })
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    console.error('[Auth] 更新头像失败:', res.status, errText);
+    return { ok: false, error: `保存失败 (${res.status})` };
+  }
+  const data = await res.json();
+  if (data?.ok && data.account) {
+    currentAccount = data.account;
+    state.account = currentAccount;
+    window.dispatchEvent(new CustomEvent('ma:profile-synced', { detail: { account: currentAccount } }));
+  }
+  return data;
+}
+
   const res = await fetch(`${API_BASE}/api/account/nickname`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },

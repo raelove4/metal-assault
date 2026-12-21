@@ -14,6 +14,7 @@ import {
   logoutAccountClient,
   continueAsGuest,
   updateNicknameClient,
+  updateAvatarClient,
   syncAccountProfileToCloud,
   recordMatchToCloud,
   openAuthModal,
@@ -134,10 +135,11 @@ function renderLobby() {
   const kda = (((prof.totalKills || 0) + (prof.totalAssists || 0)) / deaths).toFixed(2);
   const winRate = prof.totalMatches ? `${Math.round(((prof.totalWins || 0) / prof.totalMatches) * 100)}%` : '0%';
 
-  const badgeEl = document.getElementById('lobby-profile-badge');
-  const curAvatar = AVATARS_DB.find(a => a.id === (prof.avatarId || 'vanguard')) || AVATARS_DB[0];
-  const avatarHtml = prof.avatarUrl
-    ? `<img src="${prof.avatarUrl}" alt="avatar">`
+  const activeAvatarId = acc?.avatarId || prof.avatarId || 'vanguard';
+  const activeAvatarUrl = acc ? (acc.avatarUrl || '') : (prof.avatarUrl || '');
+  const curAvatar = AVATARS_DB.find(a => a.id === activeAvatarId) || AVATARS_DB[0];
+  const avatarHtml = activeAvatarUrl
+    ? `<img src="${activeAvatarUrl}" alt="avatar">`
     : `<span style="color:${curAvatar.color};">${curAvatar.name.slice(0, 2)}</span>`;
 
   badgeEl.innerHTML = `
@@ -816,9 +818,11 @@ export function initUI() {
     const content = document.getElementById('drawer-tab-content');
     if (drawerTab === 'overview') {
       const boundBili = acc?.externalProviders?.bilibili?.openId;
-      const curAvatar = AVATARS_DB.find(a => a.id === (prof.avatarId || 'vanguard')) || AVATARS_DB[0];
-      const avatarPreview = prof.avatarUrl
-        ? `<img src="${prof.avatarUrl}" alt="avatar">`
+      const activeAvatarId = acc?.avatarId || prof.avatarId || 'vanguard';
+      const activeAvatarUrl = acc ? (acc.avatarUrl || '') : (prof.avatarUrl || '');
+      const curAvatar = AVATARS_DB.find(a => a.id === activeAvatarId) || AVATARS_DB[0];
+      const avatarPreview = activeAvatarUrl
+        ? `<img src="${activeAvatarUrl}" alt="avatar">`
         : `<span style="color:${curAvatar.color};">${curAvatar.name.slice(0, 2)}</span>`;
 
       content.innerHTML = `
@@ -841,7 +845,7 @@ export function initUI() {
           <span>选择战术头像</span>
           <div class="avatar-picker">
             ${AVATARS_DB.map(a => `
-              <button type="button" class="avatar-opt ${(prof.avatarId || 'vanguard') === a.id && !prof.avatarUrl ? 'selected' : ''}" data-aid="${a.id}">
+              <button type="button" class="avatar-opt ${activeAvatarId === a.id && !activeAvatarUrl ? 'selected' : ''}" data-aid="${a.id}">
                 <span style="color:${a.color}; font-weight:bold;">[${a.name}]</span>
                 <span style="color:#94a3b8;">${a.tag}</span>
               </button>
@@ -851,7 +855,7 @@ export function initUI() {
         <div class="auth-field">
           <span>外部头像链接（可选，支持 https://）</span>
           <div style="display:flex; gap:8px;">
-            <input id="drawer-avatar-url" placeholder="https://..." value="${/^https:\/\//i.test(prof.avatarUrl || '') ? prof.avatarUrl : ''}" style="flex:1;">
+            <input id="drawer-avatar-url" placeholder="https://..." value="${/^https:\/\//i.test(activeAvatarUrl) ? activeAvatarUrl : ''}" style="flex:1;">
             <button type="button" class="btn-secondary" id="btn-drawer-save-avatar" style="padding:8px 14px; font-size:12px;">应用链接</button>
           </div>
         </div>
@@ -869,28 +873,34 @@ export function initUI() {
         if (!file) return;
         try {
           const dataUrl = await compressAvatarFile(file, { size: 160, quality: 0.82 });
-          updateProfileAvatar({ avatarUrl: dataUrl });
-          await syncAccountProfileToCloud({ immediate: true });
-          renderLobby();
-          renderDrawer();
+          const r = await updateAvatarClient({ avatarUrl: dataUrl });
+          if (!r?.ok) alert(r?.error || '头像保存失败');
+          else {
+            renderLobby();
+            renderDrawer();
+          }
         } catch (err) {
           alert(err?.message || '头像处理失败');
         }
       };
 
       document.getElementById('btn-drawer-clear-avatar').onclick = async () => {
-        updateProfileAvatar({ avatarUrl: '' });
-        await syncAccountProfileToCloud({ immediate: true });
-        renderLobby();
-        renderDrawer();
+        const r = await updateAvatarClient({ avatarUrl: '' });
+        if (!r?.ok) alert(r?.error || '重置失败');
+        else {
+          renderLobby();
+          renderDrawer();
+        }
       };
 
       content.querySelectorAll('.avatar-opt').forEach(btn => {
         btn.onclick = async () => {
-          updateProfileAvatar({ avatarId: btn.dataset.aid, avatarUrl: '' });
-          await syncAccountProfileToCloud({ immediate: true });
-          renderLobby();
-          renderDrawer();
+          const r = await updateAvatarClient({ avatarId: btn.dataset.aid, avatarUrl: '' });
+          if (!r?.ok) alert(r?.error || '切换失败');
+          else {
+            renderLobby();
+            renderDrawer();
+          }
         };
       });
 
@@ -900,10 +910,12 @@ export function initUI() {
           alert('仅支持 https:// 头像链接');
           return;
         }
-        updateProfileAvatar({ avatarUrl: rawUrl });
-        await syncAccountProfileToCloud({ immediate: true });
-        renderLobby();
-        renderDrawer();
+        const r = await updateAvatarClient({ avatarUrl: rawUrl });
+        if (!r?.ok) alert(r?.error || '保存失败');
+        else {
+          renderLobby();
+          renderDrawer();
+        }
       };
 
       document.getElementById('btn-drawer-save-nick').onclick = async () => {
