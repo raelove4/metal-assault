@@ -101,6 +101,43 @@ export function initOnlineMatchState(room) {
     room.send('set_loadout', { maxAp: f.maxAp, blastResist });
   };
 
+  const handleRemoteShoot = (data) => {
+    const shooter = state.fighters.find(f => f.id === data.senderId);
+    if (!shooter || !shooter.alive) return;
+
+    const w = data.weaponId ? computeWeaponStats(data.weaponId, {}, 'pvp') : shooter.weapon;
+    shooter.recoilOffset = w.recoil || 4;
+    if (!w.silentRadar) shooter.radarRevealTimer = Math.max(shooter.radarRevealTimer || 0, 2.2);
+    playShoot(w.id, !!w.silentRadar, calcDistVolume(shooter.cx, shooter.cy) * 0.7);
+
+    const pellets = w.pellets || 1;
+    const spread = pellets > 1 ? (w.baseSpread || 0.08) : 0;
+    const speed = w.speed || 1100;
+
+    for (let i = 0; i < pellets; i++) {
+      const angle = data.angle + (pellets > 1 ? (Math.random() - 0.5) * spread * 2 : 0);
+      state.bullets.push({
+        owner: shooter, x: data.x, y: data.y,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        dmg: 0, apDmgMult: 1, knockback: 0,
+        color: w.color || '#facc15',
+        explosive: !!w.explosive, splashRadius: w.splashRadius || 0,
+        pierce: !!w.pierce, hitIds: new Set(),
+        life: w.bulletLife || (w.hasScope ? 2.0 : 1.1),
+        maxRange: w.maxRange || 950,
+        traveled: 0
+      });
+    }
+
+    for (let i = 0; i < 3; i++) {
+      const a = data.angle + (Math.random() - 0.5) * 0.6, sp = 100 + Math.random() * 140;
+      state.particles.push({
+        x: data.x, y: data.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 0.08, maxLife: 0.12, size: 3, color: '#fff3b0'
+      });
+    }
+  };
+
   const syncPlayersFromState = (st) => {
     if (st.resolvedMapId && st.resolvedMapId !== state.currentMapId) {
       state.currentMapId = st.resolvedMapId;
@@ -132,6 +169,8 @@ export function initOnlineMatchState(room) {
       }
     }
 
+    const nowMs = performance.now();
+
     st.players.forEach((p, id) => {
       let f = state.fighters.find(x => x.id === id);
       const isMe = id === room.sessionId;
@@ -145,6 +184,7 @@ export function initOnlineMatchState(room) {
         if (isRemote) {
           f.x = p.x;
           f.y = p.y;
+          f.lastNetTime = nowMs;
         } else if (isMe) {
           state.player = f;
           sendLoadoutMeta(f);
@@ -180,10 +220,15 @@ export function initOnlineMatchState(room) {
       }
 
       if (f.isRemote) {
+        const nextVx = p.vx || 0;
+        const nextVy = p.vy || 0;
+        if (f.netX !== p.x || f.netY !== p.y || f.netVx !== nextVx || f.netVy !== nextVy) {
+          f.lastNetTime = nowMs;
+        }
         f.netX = p.x;
         f.netY = p.y;
-        f.netVx = p.vx || 0;
-        f.netVy = p.vy || 0;
+        f.netVx = nextVx;
+        f.netVy = nextVy;
         f.netAimAngle = p.aimAngle;
 
         if (typeof p.weaponIdx === 'number') f.weaponIdx = p.weaponIdx;
@@ -198,6 +243,7 @@ export function initOnlineMatchState(room) {
         if (!wasAlive && f.alive) {
           f.x = p.x;
           f.y = p.y;
+          f.lastNetTime = nowMs;
         }
         f.setStance(p.stance);
       }
@@ -265,41 +311,10 @@ export function initOnlineMatchState(room) {
     state.matchSettlement = settleMatch(res, state.player);
   });
 
-  room.onMessage('shoot', data => {
-    const shooter = state.fighters.find(f => f.id === data.senderId);
-    if (!shooter || !shooter.alive) return;
-
-    const w = data.weaponId ? computeWeaponStats(data.weaponId, {}, 'pvp') : shooter.weapon;
-    shooter.recoilOffset = w.recoil || 4;
-    if (!w.silentRadar) shooter.radarRevealTimer = Math.max(shooter.radarRevealTimer || 0, 2.2);
-    playShoot(w.id, !!w.silentRadar, calcDistVolume(shooter.cx, shooter.cy) * 0.7);
-
-    const pellets = w.pellets || 1;
-    const spread = pellets > 1 ? (w.baseSpread || 0.08) : 0;
-    const speed = w.speed || 1100;
-
-    for (let i = 0; i < pellets; i++) {
-      const angle = data.angle + (pellets > 1 ? (Math.random() - 0.5) * spread * 2 : 0);
-      state.bullets.push({
-        owner: shooter, x: data.x, y: data.y,
-        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-        dmg: 0, apDmgMult: 1, knockback: 0,
-        color: w.color || '#facc15',
-        explosive: !!w.explosive, splashRadius: w.splashRadius || 0,
-        pierce: !!w.pierce, hitIds: new Set(),
-        life: w.bulletLife || (w.hasScope ? 2.0 : 1.1),
-        maxRange: w.maxRange || 950,
-        traveled: 0
-      });
-    }
-
-    for (let i = 0; i < 3; i++) {
-      const a = data.angle + (Math.random() - 0.5) * 0.6, sp = 100 + Math.random() * 140;
-      state.particles.push({
-        x: data.x, y: data.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-        life: 0.08, maxLife: 0.12, size: 3, color: '#fff3b0'
-      });
-    }
+  room.onMessage('shoot', handleRemoteShoot);
+  room.onMessage('shoots_batch', list => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) handleRemoteShoot(item);
   });
 
   room.onMessage('grenade', data => {

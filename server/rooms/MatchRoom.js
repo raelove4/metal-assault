@@ -76,11 +76,13 @@ defineTypes(MatchState, {
 export class MatchRoom extends Room {
   onCreate(options) {
     this.setState(new MatchState());
-    this.setPatchRate(50);
+    this.setPatchRate(66);
     this.uidToSession = new Map();
     this.playerMeta = new Map();
     this.barrelCooldowns = new Map();
     this.supplyReadyAt = 0;
+    this.pendingShoots = [];
+    this.lastShootFlush = 0;
     this.botSim = new BotSimulation();
 
     this.state.modeId = options.modeId || 'tdm';
@@ -101,12 +103,27 @@ export class MatchRoom extends Room {
       const dt = Math.min(0.1, deltaTime / 1000);
       this.botSim.step(dt, this.state.matchState, this.state.players, this.state.modeId, {
         onShoot: (botId, x, y, angle, weaponId) => {
-          this.broadcast('shoot', { senderId: botId, x, y, angle, weaponId });
+          this.pendingShoots.push({
+            senderId: botId,
+            x: Math.round(x),
+            y: Math.round(y),
+            angle: Number(angle.toFixed(3)),
+            weaponId
+          });
         },
         onHit: (attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult, isBlast) => {
           this.applyDamage(attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult, !!isBlast);
         }
       });
+
+      if (this.pendingShoots.length > 0) {
+        const now = Date.now();
+        if (now - this.lastShootFlush >= 50 || this.pendingShoots.length >= 8) {
+          this.broadcast('shoots_batch', this.pendingShoots);
+          this.pendingShoots.length = 0;
+          this.lastShootFlush = now;
+        }
+      }
     }, 33);
 
     this.onMessage('update_password', (client, data) => {
@@ -559,7 +576,7 @@ export class MatchRoom extends Room {
     else if (rAlive === 0) this.finishRound('blue', '蓝队全歼对手，赢得本回合');
   }
 
-  finishRound(winner, reason) {
+ finishRound(winner, reason) {
     if (this.state.matchState !== 'playing') return;
     this.state.matchState = 'round_end';
 

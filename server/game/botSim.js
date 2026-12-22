@@ -211,16 +211,23 @@ export class BotSimulation {
     });
   }
 
-  syncToSchema(bot, p) {
-    p.x = Math.round(bot.x);
-    p.y = Math.round(bot.y);
-    p.vx = Math.round(bot.vx);
-    p.vy = Math.round(bot.vy);
-    p.aimAngle = Number(bot.aimAngle.toFixed(3));
-    p.stance = bot.stance;
-    p.weaponIdx = bot.weaponIdx;
-    p.primaryId = bot.primaryId;
-    p.activeWeaponId = bot.weapon?.id || bot.primaryId || 'm4a1';
+ syncToSchema(bot, p) {
+    const nx = Math.round(bot.x);
+    const ny = Math.round(bot.y);
+    const nvx = Math.round(bot.vx / 5) * 5;
+    const nvy = Math.round(bot.vy / 5) * 5;
+    const na = Number(bot.aimAngle.toFixed(2));
+    const wid = bot.weapon?.id || bot.primaryId || 'm4a1';
+
+    if (p.x !== nx) p.x = nx;
+    if (p.y !== ny) p.y = ny;
+    if (p.vx !== nvx) p.vx = nvx;
+    if (p.vy !== nvy) p.vy = nvy;
+    if (p.aimAngle !== na) p.aimAngle = na;
+    if (p.stance !== bot.stance) p.stance = bot.stance;
+    if (p.weaponIdx !== bot.weaponIdx) p.weaponIdx = bot.weaponIdx;
+    if (p.primaryId !== bot.primaryId) p.primaryId = bot.primaryId;
+    if (p.activeWeaponId !== wid) p.activeWeaponId = wid;
   }
 
   pickClearExitDir(bot, preferredDir) {

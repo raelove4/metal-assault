@@ -622,22 +622,27 @@ export class Fighter {
       if (this.meleeSlashTimer > 0) this.meleeSlashTimer = Math.max(0, this.meleeSlashTimer - dt);
 
       if (this.netX !== undefined) {
+        const prevX = this.x;
         const dist = Math.hypot(this.netX - this.x, this.netY - this.y);
-        if (dist > 180) {
+        if (dist > 420) {
           this.x = this.netX;
           this.y = this.netY;
         } else {
-          const predX = this.x + (this.netVx || 0) * dt;
-          const predY = this.y + (this.netVy || 0) * dt;
-          const blend = Math.min(1, dt * 12);
+          const age = this.lastNetTime ? (performance.now() - this.lastNetTime) : 0;
+          const extrapFactor = age < 120 ? 1 : (age < 260 ? (260 - age) / 140 : 0);
+          const predX = this.x + (this.netVx || 0) * dt * extrapFactor;
+          const predY = this.y + (this.netVy || 0) * dt * extrapFactor;
+          const rate = dist > 90 ? 18 : 11;
+          const blend = Math.min(1, dt * rate);
           this.x = predX + (this.netX - predX) * blend;
           this.y = predY + (this.netY - predY) * blend;
         }
+        const visualVx = dt > 0 ? (this.x - prevX) / dt : 0;
         this.vx = this.netVx || 0;
         this.vy = this.netVy || 0;
-        this.onGround = Math.abs(this.vy) < 15;
-        if (this.onGround && Math.abs(this.vx) > 20) {
-          this.walkCycle += dt * Math.abs(this.vx) * 0.085;
+        this.onGround = Math.abs(this.vy) < 25;
+        if (this.onGround && Math.abs(visualVx) > 20) {
+          this.walkCycle += dt * Math.min(360, Math.abs(visualVx)) * 0.085;
         }
         this.aimAngle = this.netAimAngle ?? this.aimAngle;
         this.facing = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
