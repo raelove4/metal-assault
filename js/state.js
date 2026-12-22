@@ -1,4 +1,4 @@
-import { DEFAULT_PRESETS } from '../server/config/weapons.js';
+import { DEFAULT_PRESETS } from './config/weapons.js';
 
 export const VIEW_W = 1180;
 export const VIEW_H = 664;
