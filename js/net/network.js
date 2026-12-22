@@ -100,40 +100,6 @@ export async function joinRoomById(roomId, fallbackName = '挑战者', password 
   });
 }
 
-export async function createPrivateRoom(modeId, mapId, password = '', fallbackName = '房主') {
-  await leaveRoom();
-  const user = await getUserIdentity(fallbackName);
-  const avatar = getActiveAvatarPayload();
-  currentRoom = await getClient().create('match', {
-    modeId, mapId, isPrivate: true, password: password.trim(),
-    uid: user.uid, provider: user.provider, name: user.name,
-    ...avatar
-  });
-  return currentRoom;
-}
-
-export async function joinRoomById(roomId, fallbackName = '挑战者', password = '') {
-  await leaveRoom();
-  const user = await getUserIdentity(fallbackName);
-  const avatar = getActiveAvatarPayload();
-  try {
-    currentRoom = await getClient().joinById(roomId.trim(), {
-      uid: user.uid, provider: user.provider, name: user.name, password,
-      ...avatar
-    });
-    return currentRoom;
-  } catch (err) {
-    const msg = String(err?.message || err);
-    if (msg.includes('PASSWORD_REQUIRED') || msg.includes('WRONG_PASSWORD')) {
-      const tip = msg.includes('WRONG_PASSWORD') ? '密码错误，请重新输入房间密码：' : '该房间已设密码，请输入密码：';
-      const inputPwd = window.prompt(tip);
-      if (inputPwd === null) throw new Error('已取消加入');
-      return joinRoomById(roomId, fallbackName, inputPwd);
-    }
-    throw err;
-  }
-}
-
 export async function leaveRoom() {
   if (currentRoom) {
     await currentRoom.leave();
