@@ -6,7 +6,7 @@ import { state, GRAVITY } from '../state.js';
 import { rectOverlap, raycastSolid } from './physics.js';
 import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progression.js';
 import { playShoot, playHit, playKill, playStreak, playRevenge, playReload, playGadget, calcDistVolume } from './audio.js';
-import { sendShootEvent, sendGrenadeEvent } from '../net/network.js';
+import { sendShootEvent, sendGrenadeEvent ,sendHealEvent} from '../net/network.js';
 
 export const BOT_DEBUG_CONFIG = {
   showStyleTag: true
@@ -267,11 +267,19 @@ export class Fighter {
   finishGadgetCast() {
     const g = this.gadget;
     if (g.id === 'stim') {
-      this.hp = Math.min(this.maxHp, this.hp + 40);
+      if (state.isOnline) {
+        if (this === state.player) sendHealEvent(40, 0, this.maxHp, this.maxAp);
+      } else {
+        this.hp = Math.min(this.maxHp, this.hp + 40);
+      }
       this.stamina = 100;
       state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '+40 HP 急救针', color: '#4ade80', life: 1.0 });
     } else if (g.id === 'armor_plate') {
-      this.ap = Math.min(this.maxAp, this.ap + 35);
+      if (state.isOnline) {
+        if (this === state.player) sendHealEvent(0, 35, this.maxHp, this.maxAp);
+      } else {
+        this.ap = Math.min(this.maxAp, this.ap + 35);
+      }
       state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '+35 AP 插板', color: '#60a5fa', life: 1.0 });
     } else if (g.id === 'ammo_pack') {
       this.ammo = this.weapons.map(w => w ? w.mag : 0);
@@ -579,7 +587,7 @@ export class Fighter {
   update(dt, input, solids) {
     if (this.disconnected) return;
 
-   if (state.isOnline && this.isRemote) {
+    if (state.isOnline && this.isRemote) {
       if (this.netX !== undefined) {
         const dist = Math.hypot(this.netX - this.x, this.netY - this.y);
         if (dist > 180) {
@@ -645,7 +653,20 @@ export class Fighter {
     }
 
     if (this.perkMods.quickFix && this.combatTimer <= 0 && this.hp < this.maxHp) {
-      this.hp = Math.min(this.maxHp, this.hp + 6 * dt);
+      if (state.isOnline) {
+        if (this === state.player) {
+          this._onlineRegenAccum = (this._onlineRegenAccum || 0) + 6 * dt;
+          if (this._onlineRegenAccum >= 2) {
+            const val = Math.floor(this._onlineRegenAccum);
+            this._onlineRegenAccum -= val;
+            sendHealEvent(val, 0, this.maxHp, this.maxAp);
+          }
+        }
+      } else {
+        this.hp = Math.min(this.maxHp, this.hp + 6 * dt);
+      }
+    } else {
+      this._onlineRegenAccum = 0;
     }
 
     if (this.reloadTimer > 0) {
@@ -736,7 +757,7 @@ export class Fighter {
     }
 
     if (input.shoot) this.shoot();
-    
+
     if (input.scope) this.cancelGrenadeAim();
 
     if (input.grenadeHold) {
@@ -787,7 +808,14 @@ export class Fighter {
     this.y = Math.max(36, Math.min(map.groundY - this.h, this.y));
 
     if (state.supply.active && rectOverlap(this.x, this.y, this.w, this.h, state.supply.x, state.supply.y, state.supply.w, state.supply.h)) {
-      this.hp = Math.min(this.maxHp, this.hp + 55); this.ap = this.maxAp;
+      if (state.isOnline) {
+        if (this === state.player) {
+          sendHealEvent(55, Math.max(0, this.maxAp - this.ap), this.maxHp, this.maxAp);
+        }
+      } else {
+        this.hp = Math.min(this.maxHp, this.hp + 55);
+        this.ap = this.maxAp;
+      }
       this.ammo = this.weapons.map(w => w ? w.mag : 0);
       this.reserveAmmo = [...this.maxReserve];
       this.grenades = Math.min(this.maxGrenades, this.grenades + 1);

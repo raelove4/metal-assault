@@ -151,6 +151,12 @@ export function sendPing(t, lastPing = 0) {
   if (currentRoom) currentRoom.send('ping', { t, lastPing });
 }
 
+export function sendHealEvent(hpAdd = 0, apAdd = 0, maxHp = 100, maxAp = 50) {
+  if (currentRoom) {
+    currentRoom.send('heal', { hpAdd, apAdd, maxHp, maxAp });
+  }
+}
+
 export function sendShootEvent(payload) { if (currentRoom) currentRoom.send('shoot', payload); }
 export function sendGrenadeEvent(payload) { if (currentRoom) currentRoom.send('grenade', payload); }
 export function sendDoorToggle(doorIdx, isOpen) { if (currentRoom) currentRoom.send('door_toggle', { doorIdx, isOpen }); }

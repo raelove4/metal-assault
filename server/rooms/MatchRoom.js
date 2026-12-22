@@ -148,10 +148,30 @@ export class MatchRoom extends Room {
       this.startMatch(false);
     });
 
-    this.onMessage('sync', (client, data) => {
+   this.onMessage('sync', (client, data) => {
       const p = this.state.players.get(client.sessionId);
-      if (!p || !p.alive) return;
-      Object.assign(p, data);
+      if (!p || !p.alive || !data) return;
+      if (typeof data.x === 'number') p.x = data.x;
+      if (typeof data.y === 'number') p.y = data.y;
+      if (typeof data.vx === 'number') p.vx = data.vx;
+      if (typeof data.vy === 'number') p.vy = data.vy;
+      if (typeof data.aimAngle === 'number') p.aimAngle = data.aimAngle;
+      if (typeof data.stance === 'string') p.stance = data.stance;
+      if (typeof data.weaponIdx === 'number') p.weaponIdx = data.weaponIdx;
+      if (typeof data.primaryId === 'string') p.primaryId = data.primaryId;
+    });
+
+    // 新增：服务端权威回血 / 补甲（消耗品、补给箱、被动回血统一走这里）
+    this.onMessage('heal', (client, data) => {
+      if (this.state.matchState !== 'playing') return;
+      const p = this.state.players.get(client.sessionId);
+      if (!p || !p.alive || !data) return;
+      const hpAdd = Math.max(0, Math.min(100, Number(data.hpAdd) || 0));
+      const apAdd = Math.max(0, Math.min(80, Number(data.apAdd) || 0));
+      const maxHp = Math.max(100, Math.min(150, Number(data.maxHp) || 100));
+      const maxAp = Math.max(25, Math.min(80, Number(data.maxAp) || 50));
+      if (hpAdd > 0) p.hp = Math.min(maxHp, Number((p.hp + hpAdd).toFixed(1)));
+      if (apAdd > 0) p.ap = Math.min(maxAp, Number((p.ap + apAdd).toFixed(1)));
     });
 
     this.onMessage('ping', (client, data) => {
@@ -238,6 +258,7 @@ export class MatchRoom extends Room {
           if (victim.isBot) {
             this.botSim.respawnBot(victim.id, this.state.players);
           } else {
+            this.broadcastPatch();
             this.broadcast('respawn', { id: victim.id });
           }
         }, 4500);
@@ -432,6 +453,7 @@ export class MatchRoom extends Room {
       this.state.matchState = 'countdown';
       this.state.countdownTimer = 3.0;
       this.state.matchTimeLeft = rule.timeSec;
+      this.broadcastPatch();
       this.broadcast('round_start', { blueScore: this.state.blueScore, redScore: this.state.redScore });
     }, 2500);
   }
