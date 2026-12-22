@@ -28,7 +28,7 @@ import {
   WEAPON_COSTS, ATTACHMENT_KILL_REQ, COSMETICS_DB, AVATARS_DB, getProfile, getXpForNextLevel,
   isWeaponUnlocked, isAttachmentUnlocked, getWeaponKills,
   buyWeapon, sanitizePreset, claimMission,
-  isCosmeticUnlocked, buyOrEquipCosmetic, updateProfileAvatar
+  isCosmeticUnlocked, buyOrEquipCosmetic, updateProfileAvatar, getModeStats
 } from '../core/progression.js';
 import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
 import { BOT_DEBUG_CONFIG } from '../core/fighter.js';
@@ -45,7 +45,6 @@ const deathReportEl = document.getElementById('death-report-panel');
 const drBodyEl = document.getElementById('dr-body');
 const drToggleIconEl = document.getElementById('dr-toggle-icon');
 const canvas = document.getElementById('gameCanvas');
-const matchStats = getModeStats('match');
 
 let lastRenderedDR = null;
 let playTab = 'pvp_match'; // 'pvp_match' | 'bot_practice' | 'custom_room' | 'pve'
@@ -133,6 +132,7 @@ function renderLobby() {
   const nextXp = getXpForNextLevel(prof.level);
   const xpPct = Math.min(100, (prof.xp / nextXp) * 100);
   const acc = getCurrentAccount();
+  const matchStats = getModeStats('match');
   const deaths = Math.max(1, prof.totalDeaths || 0);
   const kda = (((prof.totalKills || 0) + (prof.totalAssists || 0)) / deaths).toFixed(2);
   const winRate = prof.totalMatches ? `${Math.round(((prof.totalWins || 0) / prof.totalMatches) * 100)}%` : '0%';
