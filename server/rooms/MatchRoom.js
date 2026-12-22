@@ -311,8 +311,8 @@ export class MatchRoom extends Room {
   startMatch(autoFillRemainingBots = false) {
     this.cancelMatchTimer();
     if (autoFillRemainingBots) {
-      while (this.getTeamCount('blue') < this.state.teamSize) this.spawnBot('blue', 'normal');
-      while (this.getTeamCount('red') < this.state.teamSize) this.spawnBot('red', 'normal');
+      while (this.getTeamCount('blue') < this.state.teamSize) this.spawnBot('blue', 'veteran');
+      while (this.getTeamCount('red') < this.state.teamSize) this.spawnBot('red', 'veteran');
     }
 
     const pool = MODE_MAP_POOLS[this.state.modeId] || ['port_s'];

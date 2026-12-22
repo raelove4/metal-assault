@@ -96,6 +96,21 @@ function getStandingLadderMouth(bot, map) {
   return null;
 }
 
+// 判断 Bot 当前是否处于任意梯子区域内（爬梯中、梯口或贴着梯身）
+function getOccupyingLadder(bot, map) {
+  for (const l of map.ladders) {
+    const lx = l.x + l.w / 2;
+    if (
+      Math.abs(bot.cx - lx) < l.w / 2 + 36 &&
+      bot.y + bot.h >= l.y - 26 &&
+      bot.y <= l.y + l.h + 16
+    ) {
+      return l;
+    }
+  }
+  return null;
+}
+
 // 判断某根梯子是否正被同队其他 Bot 占用
 function countTeammatesOnLadder(bot, ladder) {
   const lx = ladder.x + ladder.w / 2;
@@ -280,6 +295,7 @@ export function getBotInput(bot, dt) {
     bot.aiAnchorX = bot.x;
     bot.aiAnchorY = bot.y;
     bot.aiAnchorTimer = 0;
+    bot.aiLadderStayTimer = 0;
     bot.aiTargetSeed = Math.random() * 120;
   }
 
@@ -588,6 +604,36 @@ export function getBotInput(bot, dt) {
     bot.aiAnchorX = bot.x;
     bot.aiAnchorY = bot.y;
     bot.aiAnchorTimer = 0;
+  }
+
+  // ==================== 10.5 终极兜底：楼梯滞留超 5 秒强制切换下一个行为 ====================
+  const occupyingLadder = bot.onLadder
+    ? (bot.aiTargetLadder || getOccupyingLadder(bot, map))
+    : getOccupyingLadder(bot, map);
+
+  if (occupyingLadder) {
+    bot.aiLadderStayTimer = (bot.aiLadderStayTimer || 0) + dt;
+    if (bot.aiLadderStayTimer >= 5.0) {
+      bot.aiLadderStayTimer = 0;
+      bot.aiBlacklistedLadder = occupyingLadder;
+      bot.aiBlacklistTimer = 6.0; // 6 秒内禁止再选这根梯子
+      bot.aiLadderLockTimer = 0;
+      bot.aiTargetLadder = null;
+      bot.aiLadderCd = 4.0;       // 4 秒内禁止再爬任何梯子
+      bot.aiStuckTimer = 0;
+      bot.aiStrafeDir *= -1;
+      bot.aiGoal = pickTacticalGoal(bot, map, style, target, true); // 强制换下一个远点目标
+      bot.aiGoalTimer = style.repositionInterval;
+      bot.aiEscapeDir = pickClearExitDir(bot, bot.aiStrafeDir);
+      bot.aiEscapeTimer = 1.0;    // 强制水平脱离 1 秒
+
+      input.up = false;
+      input.down = false;
+      input.moveX = bot.aiEscapeDir;
+      if (bot.onLadder) input.jump = true; // 触发 fighter.js 脱离梯子并跳开
+    }
+  } else {
+    bot.aiLadderStayTimer = 0;
   }
 
   // ==================== 11. 上半身：瞄准、开火与受击身法 ====================
