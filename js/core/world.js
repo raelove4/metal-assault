@@ -7,10 +7,11 @@ import { getBotInput } from './bot.js';
 import { getActiveSolidRects } from './physics.js';
 import { resetMatchStats, settleMatch, recordPlayerKill, getProfile } from './progression.js';
 import { playExplosion, playDoor, playRoundEnd, playShoot, playKill, playRevenge, calcDistVolume } from './audio.js';
-import { currentRoom, sendPlayerSync, sendBotSync, sendHitEvent } from '../net/network.js';
+import { currentRoom, sendPlayerSync, sendBotSync, sendHitEvent, sendPing } from '../net/network.js';
 import { getCurrentAccount } from './authClient.js';
 
 let netSyncAccum = 0;
+let pingAccum = 0;
 
 export function cycleSpectateTarget(dir = 1) {
   if (!state.player || state.player.alive) return;
@@ -146,6 +147,7 @@ export function initOnlineMatchState(room) {
       f.alive = p.alive;
       f.kills = p.kills; f.deaths = p.deaths;
       f.isRemote = isRemote;
+      if (!isMe) f.ping = p.isBot ? -1 : (p.ping ?? 0); 
 
       if (wasAlive && !f.alive) {
         f.respawnTimer = 4.5;
@@ -177,6 +179,14 @@ export function initOnlineMatchState(room) {
 
   syncPlayersFromState(room.state);
   room.onStateChange(syncPlayersFromState);
+
+  pingAccum = 0;
+  room.onMessage('pong', ({ t }) => {
+  if (state.player && t) {
+    state.player.ping = Math.max(1, Math.min(999, Math.round(Date.now() - t)));
+  }
+  });
+  sendPing(Date.now(), 0);
 
   room.onMessage('round_end', ({ winner, reason }) => {
     state.matchState = 'round_end';
@@ -510,6 +520,15 @@ export function updateWorld(dt) {
           if (f.isBot && f.alive) sendBotSync(f);
         }
       }
+    }
+  }
+
+  // 联机每 2 秒测一次延迟（倒计时与对局中均生效）
+  if (state.isOnline && currentRoom) {
+    pingAccum += dt;
+    if (pingAccum >= 2.0) {
+      pingAccum = 0;
+      sendPing(Date.now(), state.player?.ping || 0);
     }
   }
 

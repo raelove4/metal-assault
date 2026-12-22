@@ -782,9 +782,10 @@ export function render(ctx) {
       ctx.fillText(title, bx + 26, startY + 18);
 
       ctx.textAlign = 'center'; ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 12px monospace';
-      ctx.fillText('K', bx + bw - 140, startY + 18);
-      ctx.fillText('D', bx + bw - 90, startY + 18);
-      ctx.fillText('A', bx + bw - 40, startY + 18);
+      ctx.fillText('K', bx + bw - 200, startY + 18);
+      ctx.fillText('D', bx + bw - 155, startY + 18);
+      ctx.fillText('A', bx + bw - 110, startY + 18);
+      ctx.fillText('PING', bx + bw - 48, startY + 18);
 
       list.forEach((f, idx) => {
         const ry = startY + 30 + idx * rowH;
@@ -801,9 +802,18 @@ export function render(ctx) {
         ctx.fillText(f.name + statusTag, bx + 50, ry + 16);
 
         ctx.textAlign = 'center'; ctx.font = 'bold 13px monospace';
-        ctx.fillStyle = '#e2e8f0'; ctx.fillText(`${f.kills}`, bx + bw - 140, ry + 16);
-        ctx.fillStyle = '#94a3b8'; ctx.fillText(`${f.deaths}`, bx + bw - 90, ry + 16);
-        ctx.fillStyle = '#38bdf8'; ctx.fillText(`${f.assists}`, bx + bw - 40, ry + 16);
+        ctx.fillStyle = '#e2e8f0'; ctx.fillText(`${f.kills}`, bx + bw - 200, ry + 16);
+        ctx.fillStyle = '#94a3b8'; ctx.fillText(`${f.deaths}`, bx + bw - 155, ry + 16);
+        ctx.fillStyle = '#38bdf8'; ctx.fillText(`${f.assists}`, bx + bw - 110, ry + 16);
+
+        if (!state.isOnline || f.isBot) {
+          ctx.fillStyle = '#64748b';
+          ctx.fillText(f.isBot ? 'BOT' : '-', bx + bw - 48, ry + 16);
+        } else {
+          const ms = Math.max(0, Math.round(f.ping || 0));
+          ctx.fillStyle = ms < 80 ? '#4ade80' : (ms < 150 ? '#facc15' : '#f87171');
+          ctx.fillText(`${ms}ms`, bx + bw - 48, ry + 16);
+        }
       });
     };
 

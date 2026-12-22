@@ -25,6 +25,7 @@ class PlayerState extends Schema {
     this.team = 'blue';
     this.isBot = false;
     this.difficulty = 'normal';
+    this.ping = 0;
     this.x = 100; this.y = 500; this.vx = 0; this.vy = 0;
     this.aimAngle = 0; this.stance = 'stand';
     this.weaponIdx = 0; this.primaryId = 'm4a1';
@@ -37,7 +38,7 @@ defineTypes(PlayerState, {
   team: 'string', isBot: 'boolean', difficulty: 'string',
   x: 'number', y: 'number', vx: 'number', vy: 'number',
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string',
-  hp: 'number', ap: 'number', alive: 'boolean', kills: 'number', deaths: 'number'
+  hp: 'number', ap: 'number', alive: 'boolean', kills: 'number', deaths: 'number', ping: 'number'
 });
 
 class MatchState extends Schema {
@@ -135,6 +136,14 @@ export class MatchRoom extends Room {
       const p = this.state.players.get(client.sessionId);
       if (!p || !p.alive) return;
       Object.assign(p, data);
+    });
+
+    this.onMessage('ping', (client, data) => {
+      const p = this.state.players.get(client.sessionId);
+      if (p && typeof data?.lastPing === 'number') {
+        p.ping = Math.max(0, Math.min(999, Math.round(data.lastPing)));
+      }
+      client.send('pong', { t: data?.t || 0 });
     });
 
     this.onMessage('bot_sync', (client, data) => {
