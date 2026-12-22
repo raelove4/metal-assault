@@ -220,6 +220,7 @@ export class BotSimulation {
     p.stance = bot.stance;
     p.weaponIdx = bot.weaponIdx;
     p.primaryId = bot.primaryId;
+    p.activeWeaponId = bot.weapon?.id || bot.primaryId || 'm4a1';
   }
 
   pickClearExitDir(bot, preferredDir) {
@@ -566,8 +567,21 @@ export class BotSimulation {
         if (bodyT >= 0 && bodyT < bestT) { bestT = bodyT; bestTarget = f; bestHead = false; }
       }
 
-      if (bestTarget) {
-        callbacks.onHit(pSchema, bestTarget, w.dmg, w.short, bestHead, w.apDmgMult || 1.0);
+      if (w.explosive) {
+        const impactX = mx + dx * bestT;
+        const impactY = my + dy * bestT;
+        const radius = w.splashRadius || 95;
+        for (const f of allPlayers) {
+          if (!f.alive || f.team === bot.team || f.id === bot.id) continue;
+          const fh = f.stance === 'crouch' ? 32 : (f.stance === 'prone' ? 18 : 46);
+          const d = Math.hypot((f.x + 13) - impactX, (f.y + fh * 0.42) - impactY);
+          if (d <= radius) {
+            const factor = 1 - (d / radius) * 0.5;
+            callbacks.onHit(pSchema, f, w.dmg * factor, w.short, false, 1.0, true);
+          }
+        }
+      } else if (bestTarget) {
+        callbacks.onHit(pSchema, bestTarget, w.dmg, w.short, bestHead, w.apDmgMult || 1.0, false);
       }
     }
   }

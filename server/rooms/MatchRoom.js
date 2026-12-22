@@ -30,17 +30,17 @@ class PlayerState extends Schema {
     this.ping = 0;
     this.x = 100; this.y = 500; this.vx = 0; this.vy = 0;
     this.aimAngle = 0; this.stance = 'stand';
-    this.weaponIdx = 0; this.primaryId = 'm4a1';
+    this.weaponIdx = 0; this.primaryId = 'm4a1'; this.activeWeaponId = 'm4a1';
     this.hp = 100; this.ap = 50; this.alive = true;
-    this.kills = 0; this.deaths = 0;
+    this.kills = 0; this.deaths = 0; this.assists = 0;
   }
 }
 defineTypes(PlayerState, {
   id: 'string', name: 'string', avatarId: 'string', avatarUrl: 'string',
   team: 'string', isBot: 'boolean', difficulty: 'string',
   x: 'number', y: 'number', vx: 'number', vy: 'number',
-  aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string',
-  hp: 'number', ap: 'number', alive: 'boolean', kills: 'number', deaths: 'number', ping: 'number'
+  aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
+  hp: 'number', ap: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number'
 });
 
 class MatchState extends Schema {
@@ -79,6 +79,8 @@ export class MatchRoom extends Room {
     this.setPatchRate(50);
     this.uidToSession = new Map();
     this.playerMeta = new Map();
+    this.barrelCooldowns = new Map();
+    this.supplyReadyAt = 0;
     this.botSim = new BotSimulation();
 
     this.state.modeId = options.modeId || 'tdm';
@@ -101,8 +103,8 @@ export class MatchRoom extends Room {
         onShoot: (botId, x, y, angle, weaponId) => {
           this.broadcast('shoot', { senderId: botId, x, y, angle, weaponId });
         },
-        onHit: (attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult) => {
-          this.applyDamage(attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult);
+        onHit: (attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult, isBlast) => {
+          this.applyDamage(attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult, !!isBlast);
         }
       });
     }, 33);
@@ -153,12 +155,39 @@ export class MatchRoom extends Room {
       const p = this.state.players.get(client.sessionId);
       if (!p || !data) return;
       const maxAp = Math.max(25, Math.min(100, Math.round(Number(data.maxAp) || 50)));
+      const blastResist = Math.max(0, Math.min(0.65, Number(data.blastResist) || 0));
       const meta = this.getMeta(client.sessionId);
       meta.maxAp = maxAp;
-      // 仅在开局倒计时或刚复活无敌期内同步满护甲，避免切配装刷护甲
+      meta.blastResist = blastResist;
       if (this.state.matchState === 'countdown' || Date.now() < meta.invulnUntil) {
         p.ap = maxAp;
       }
+    });
+
+    this.onMessage('roll', (client) => {
+      if (this.state.matchState !== 'playing') return;
+      const p = this.state.players.get(client.sessionId);
+      if (!p || !p.alive) return;
+      const meta = this.getMeta(client.sessionId);
+      meta.rollUntil = Date.now() + 260;
+    });
+
+    this.onMessage('barrel_boom', (client, data) => {
+      if (this.state.matchState !== 'playing' || !data) return;
+      const idx = Number(data.idx);
+      if (!Number.isInteger(idx) || idx < 0 || idx > 32) return;
+      const now = Date.now();
+      if ((this.barrelCooldowns.get(idx) || 0) > now) return;
+      this.barrelCooldowns.set(idx, now + 15000);
+      this.broadcast('barrel_boom', { idx, x: Number(data.x) || 0, y: Number(data.y) || 0 }, { except: client });
+    });
+
+    this.onMessage('supply_taken', (client) => {
+      if (this.state.matchState !== 'playing') return;
+      const now = Date.now();
+      if (now < this.supplyReadyAt) return;
+      this.supplyReadyAt = now + 13500;
+      this.broadcast('supply_taken', {}, { except: client });
     });
 
     this.onMessage('sync', (client, data) => {
@@ -172,6 +201,7 @@ export class MatchRoom extends Room {
       if (typeof data.stance === 'string') p.stance = data.stance;
       if (typeof data.weaponIdx === 'number') p.weaponIdx = data.weaponIdx;
       if (typeof data.primaryId === 'string') p.primaryId = data.primaryId;
+      if (typeof data.activeWeaponId === 'string') p.activeWeaponId = data.activeWeaponId;
     });
 
     this.onMessage('heal', (client, data) => {
@@ -184,14 +214,12 @@ export class MatchRoom extends Room {
       const maxHp = Math.max(100, Math.min(150, Number(data.maxHp) || 100));
       const maxAp = Math.max(25, Math.min(100, Number(data.maxAp) || meta.maxAp || 50));
 
-      // 拦截战斗中在途的被动自愈小额回血包，防止与受击扣血交错抖动
       const isPassiveRegen = hpAdd > 0 && hpAdd <= 5 && apAdd === 0;
       if (isPassiveRegen && Date.now() - meta.lastDamageAt < 3800) return;
 
       if (hpAdd > 0) p.hp = Math.min(maxHp, Number((p.hp + hpAdd).toFixed(1)));
       if (apAdd > 0) p.ap = Math.min(maxAp, Number((p.ap + apAdd).toFixed(1)));
 
-      // 急救针 / 护甲板 / 补给箱立即下发状态，降低高延迟下的血条反馈延迟
       if (hpAdd >= 10 || apAdd >= 10) {
         this.broadcastPatch();
       }
@@ -228,7 +256,8 @@ export class MatchRoom extends Room {
         Math.max(0, Math.min(150, Number(data.dmg) || 0)),
         data.weapon || '步枪',
         !!data.isHeadshot,
-        Number(data.apDmgMult) || 1.0
+        Math.max(0.5, Math.min(3.0, Number(data.apDmgMult) || 1.0)),
+        !!data.isBlast
       );
     });
   }
@@ -236,7 +265,7 @@ export class MatchRoom extends Room {
   getMeta(id) {
     let meta = this.playerMeta.get(id);
     if (!meta) {
-      meta = { invulnUntil: 0, lastDamageAt: 0, maxAp: 50 };
+      meta = { invulnUntil: 0, lastDamageAt: 0, maxAp: 50, blastResist: 0, rollUntil: 0, assistTimers: new Map() };
       this.playerMeta.set(id, meta);
     }
     return meta;
@@ -252,20 +281,40 @@ export class MatchRoom extends Room {
     };
   }
 
-  applyDamage(attacker, victim, baseDmg, weaponShort, isHeadshot, apDmgMult = 1.0) {
+  applyDamage(attacker, victim, baseDmg, weaponShort, isHeadshot, apDmgMult = 1.0, isBlast = false) {
     if (this.state.matchState !== 'playing') return;
     if (!attacker || !victim || !victim.alive || attacker.team === victim.team) return;
 
+    const now = Date.now();
     const victimMeta = this.getMeta(victim.id);
-    if (Date.now() < victimMeta.invulnUntil) return;
-    victimMeta.lastDamageAt = Date.now();
+    if (now < victimMeta.invulnUntil || now < victimMeta.rollUntil) return;
+    victimMeta.lastDamageAt = now;
 
-    const rawDmg = isHeadshot ? baseDmg * 1.5 : baseDmg;
+    let rawDmg = isHeadshot ? baseDmg * 1.5 : baseDmg;
+    if (isBlast && victimMeta.blastResist > 0) {
+      rawDmg *= (1 - Math.min(0.65, victimMeta.blastResist));
+    }
+
     let hpLoss = rawDmg;
     if (!isHeadshot && victim.ap > 0) {
       const absorb = Math.min(victim.ap, rawDmg * 0.4);
       victim.ap = Math.max(0, Number((victim.ap - absorb * apDmgMult).toFixed(1)));
       hpLoss = rawDmg - absorb;
+    }
+
+    if (attacker.id !== victim.id && attacker.team !== victim.team) {
+      victimMeta.assistTimers.set(attacker.id, now);
+    }
+
+    if (!victim.isBot) {
+      const victimClient = this.clients.find(c => c.sessionId === victim.id);
+      if (victimClient) {
+        victimClient.send('damaged', {
+          attackerX: attacker.x + 13,
+          attackerY: attacker.y + 20,
+          isHeadshot: !!isHeadshot
+        });
+      }
     }
 
     victim.hp = Math.max(0, Number((victim.hp - hpLoss).toFixed(1)));
@@ -274,6 +323,14 @@ export class MatchRoom extends Room {
       victim.alive = false;
       victim.deaths++;
       attacker.kills++;
+
+      for (const [aid, ts] of victimMeta.assistTimers.entries()) {
+        if (aid !== attacker.id && now - ts <= 6000) {
+          const helper = this.state.players.get(aid);
+          if (helper && helper.team === attacker.team) helper.assists++;
+        }
+      }
+      victimMeta.assistTimers.clear();
 
       const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
       this.broadcast('kill', {
@@ -306,6 +363,8 @@ export class MatchRoom extends Room {
           victim.alive = true;
           meta.invulnUntil = Date.now() + 1500;
           meta.lastDamageAt = 0;
+          meta.rollUntil = 0;
+          meta.assistTimers.clear();
 
           if (victim.isBot) {
             this.botSim.respawnBot(victim.id, this.state.players);
@@ -424,6 +483,9 @@ export class MatchRoom extends Room {
 
   startMatch(autoFillRemainingBots = false) {
     this.cancelMatchTimer();
+    this.barrelCooldowns.clear();
+    this.supplyReadyAt = 0;
+
     if (autoFillRemainingBots) {
       while (this.getTeamCount('blue') < this.state.teamSize) this.spawnBot('blue', 'veteran');
       while (this.getTeamCount('red') < this.state.teamSize) this.spawnBot('red', 'veteran');
@@ -437,8 +499,12 @@ export class MatchRoom extends Room {
     this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
 
     this.state.players.forEach(p => {
-      if (p.isBot) return;
       const meta = this.getMeta(p.id);
+      meta.invulnUntil = Date.now() + 4500;
+      meta.lastDamageAt = 0;
+      meta.rollUntil = 0;
+      meta.assistTimers.clear();
+      if (p.isBot) return;
       const sp = this.getSpawnPos(p.team);
       p.x = sp.x;
       p.y = sp.y;
@@ -447,8 +513,6 @@ export class MatchRoom extends Room {
       p.hp = 100;
       p.ap = meta.maxAp || 50;
       p.alive = true;
-      meta.invulnUntil = Date.now() + 4500;
-      meta.lastDamageAt = 0;
     });
 
     const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
@@ -471,7 +535,6 @@ export class MatchRoom extends Room {
       }
     }, 100);
   }
-
   handleTimeUp() {
     const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
     if (!rule.isRoundBased) {
@@ -517,6 +580,8 @@ export class MatchRoom extends Room {
 
     this.clock.setTimeout(() => {
       if (this.state.matchState === 'ended') return;
+      this.barrelCooldowns.clear();
+      this.supplyReadyAt = 0;
       this.state.players.forEach(p => {
         const meta = this.getMeta(p.id);
         p.hp = 100;
@@ -524,6 +589,8 @@ export class MatchRoom extends Room {
         p.alive = true;
         meta.invulnUntil = Date.now() + 4500;
         meta.lastDamageAt = 0;
+        meta.rollUntil = 0;
+        meta.assistTimers.clear();
         if (!p.isBot) {
           const sp = this.getSpawnPos(p.team);
           p.x = sp.x;

@@ -124,14 +124,18 @@ export function sendSwitchTeam() { if (currentRoom) currentRoom.send('switch_tea
 export function sendStartPrivate() { if (currentRoom) currentRoom.send('start_private'); }
 
 // 战斗与高频互动同步指令
-export function sendPlayerSync(player) {
-  if (!currentRoom || !player) return;
+export function sendPlayerSync(p) {
+  if (!currentRoom || !p) return;
   currentRoom.send('sync', {
-    x: Math.round(player.x), y: Math.round(player.y),
-    vx: Math.round(player.vx), vy: Math.round(player.vy),
-    aimAngle: Number(player.aimAngle.toFixed(3)),
-    stance: player.stance, weaponIdx: player.weaponIdx,
-    primaryId: player.weapons[0]?.id || 'm4a1'
+    x: Math.round(p.x),
+    y: Math.round(p.y),
+    vx: Math.round(p.vx),
+    vy: Math.round(p.vy),
+    aimAngle: Number(p.aimAngle.toFixed(3)),
+    stance: p.stance,
+    weaponIdx: p.weaponIdx,
+    primaryId: p.weapons[0]?.id || 'm4a1',
+    activeWeaponId: p.weapon?.id || p.weapons[0]?.id || 'm4a1'
   });
 }
 
@@ -157,9 +161,28 @@ export function sendHealEvent(hpAdd = 0, apAdd = 0, maxHp = 100, maxAp = 50) {
   }
 }
 
+export function sendHitEvent(targetId, dmg, weapon, isHeadshot = false, attackerId = null, apDmgMult = 1.0, isBlast = false) {
+  if (!currentRoom) return;
+  currentRoom.send('hit', {
+    targetId,
+    dmg,
+    weapon,
+    isHeadshot: !!isHeadshot,
+    attackerId,
+    apDmgMult,
+    isBlast: !!isBlast
+  });
+}
+
 export function sendShootEvent(payload) { if (currentRoom) currentRoom.send('shoot', payload); }
 export function sendGrenadeEvent(payload) { if (currentRoom) currentRoom.send('grenade', payload); }
 export function sendDoorToggle(doorIdx, isOpen) { if (currentRoom) currentRoom.send('door_toggle', { doorIdx, isOpen }); }
-export function sendHitEvent(targetId, dmg, weapon, isHeadshot, attackerId = null) {
-  if (currentRoom) currentRoom.send('hit', { targetId, dmg, weapon, isHeadshot, attackerId });
+export function sendRollEvent() {
+  if (currentRoom) currentRoom.send('roll');
+}
+export function sendBarrelBoomEvent(idx, x, y) {
+  if (currentRoom) currentRoom.send('barrel_boom', { idx, x: Math.round(x), y: Math.round(y) });
+}
+export function sendSupplyTakenEvent() {
+  if (currentRoom) currentRoom.send('supply_taken');
 }

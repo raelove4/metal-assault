@@ -6,7 +6,7 @@ import { state, GRAVITY } from '../state.js';
 import { rectOverlap, raycastSolid } from './physics.js';
 import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progression.js';
 import { playShoot, playHit, playKill, playStreak, playRevenge, playReload, playGadget, calcDistVolume } from './audio.js';
-import { sendShootEvent, sendGrenadeEvent, sendHealEvent, sendHitEvent } from '../net/network.js';
+import { sendShootEvent, sendGrenadeEvent, sendHealEvent, sendHitEvent, sendRollEvent, sendSupplyTakenEvent } from '../net/network.js';
 
 export const BOT_DEBUG_CONFIG = {
   showStyleTag: true
@@ -223,6 +223,9 @@ export class Fighter {
     this.stamina -= cost; this.isScoped = false; this.gadgetCastTimer = 0; this.setStance('stand');
     this.rollTimer = 0.25; this.rollDir = dir || this.facing;
     this.vx = this.rollDir * 360; this.vy = Math.min(this.vy, 0);
+    if (state.isOnline && !this.isRemote) {
+      sendRollEvent();
+    }
   }
 
   cancelGrenadeAim() {
@@ -345,7 +348,28 @@ export class Fighter {
         if (f === this || !f.alive || f.team === this.team) continue;
         if (Math.hypot(f.cx - rx, f.cy - ry) <= w.meleeRange) {
           if (state.isOnline) {
-            if (!this.isRemote) sendHitEvent(f.id, w.dmg, w.short, false, null);
+            if (!this.isRemote) {
+              sendHitEvent(f.id, w.dmg, w.short, false, null, 1.5, false);
+              if (this === state.player) {
+                const estLoss = f.ap > 0 ? w.dmg - Math.min(f.ap, w.dmg * 0.4) : w.dmg;
+                state.hitmarker.timer = 0.16;
+                state.hitmarker.isHeadshot = false;
+                playHit(false);
+                f.hitFlash = 0.12;
+                state.floatTexts.push({
+                  x: f.cx + (Math.random() * 14 - 7), y: f.y - 8, vy: -55,
+                  text: `-${Math.round(estLoss)}`,
+                  color: f.ap > 0 ? '#93c5fd' : '#ffffff', life: 0.75
+                });
+                for (let i = 0; i < 5; i++) {
+                  state.particles.push({
+                    x: f.cx, y: f.cy,
+                    vx: (Math.random() - 0.5) * 260, vy: (Math.random() - 0.5) * 260,
+                    life: 0.25, maxLife: 0.25, size: 3, color: '#ff6b6b'
+                  });
+                }
+              }
+            }
           } else {
             f.takeDamage(w.dmg, Math.cos(this.aimAngle) * w.knockback, -80, this, false, 1.5, false);
           }
@@ -592,13 +616,17 @@ export class Fighter {
     if (this.disconnected) return;
 
     if (state.isOnline && this.isRemote) {
+      if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+      if (this.recoilOffset > 0) this.recoilOffset = Math.max(0, this.recoilOffset - dt * 45);
+      if (this.radarRevealTimer > 0) this.radarRevealTimer = Math.max(0, this.radarRevealTimer - dt);
+      if (this.meleeSlashTimer > 0) this.meleeSlashTimer = Math.max(0, this.meleeSlashTimer - dt);
+
       if (this.netX !== undefined) {
         const dist = Math.hypot(this.netX - this.x, this.netY - this.y);
         if (dist > 180) {
           this.x = this.netX;
           this.y = this.netY;
         } else {
-          // 速度外推 + 平滑纠偏，消除包间隔带来的短距离瞬移
           const predX = this.x + (this.netVx || 0) * dt;
           const predY = this.y + (this.netVy || 0) * dt;
           const blend = Math.min(1, dt * 12);
@@ -814,6 +842,7 @@ export class Fighter {
     if (state.supply.active && rectOverlap(this.x, this.y, this.w, this.h, state.supply.x, state.supply.y, state.supply.w, state.supply.h)) {
       if (state.isOnline) {
         if (this === state.player) {
+          sendSupplyTakenEvent();
           sendHealEvent(55, Math.max(0, this.maxAp - this.ap), this.maxHp, this.maxAp);
         }
       } else {
