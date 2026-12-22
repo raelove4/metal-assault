@@ -45,6 +45,7 @@ const deathReportEl = document.getElementById('death-report-panel');
 const drBodyEl = document.getElementById('dr-body');
 const drToggleIconEl = document.getElementById('dr-toggle-icon');
 const canvas = document.getElementById('gameCanvas');
+const matchStats = getModeStats('match');
 
 let lastRenderedDR = null;
 let playTab = 'pvp_match'; // 'pvp_match' | 'bot_practice' | 'custom_room' | 'pve'
@@ -156,9 +157,9 @@ function renderLobby() {
           <div class="stat-bar-bg" style="margin-bottom:4px;">
             <div class="stat-bar-fill" style="width:${xpPct}%; background:#38bdf8;"></div>
           </div>
-          <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between;">
+          <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between; gap:10px;">
             <span>Lv.${prof.level} · XP ${prof.xp}/${nextXp}</span>
-            <span>KDA ${kda} · 胜率 ${winRate}</span>
+            <span>匹配 KDA ${matchStats.kda} · 胜率 ${matchStats.winRate}</span>
           </div>
         </div>
       </div>
@@ -848,6 +849,7 @@ export function initUI() {
   // ==================== 账户弹窗 & 个人档案抽屉 ====================
   let drawerTab = 'overview';
   const drawerEl = document.getElementById('profile-drawer');
+  let statsSubTab = 'match'; // 'match' | 'bot' | 'pve'
 
   const renderDrawer = () => {
     const acc = getCurrentAccount();
@@ -959,7 +961,6 @@ export function initUI() {
           renderDrawer();
         }
       };
-
       document.getElementById('btn-drawer-save-nick').onclick = async () => {
         const val = document.getElementById('drawer-nick-input').value;
         const r = await updateNicknameClient(val);
@@ -969,6 +970,42 @@ export function initUI() {
           renderDrawer();
         }
       };
+    } else if (drawerTab === 'stats') {
+      const renderStatCards = (s, label) => `
+        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:10px;">
+          <div class="snapshot-card"><b>总场次</b><div style="font-size:20px; color:#f8fafc; margin-top:4px;">${s.matches}</div></div>
+          <div class="snapshot-card"><b>胜率</b><div style="font-size:20px; color:#4ade80; margin-top:4px;">${s.winRate}</div></div>
+          <div class="snapshot-card"><b>KDA</b><div style="font-size:20px; color:#38bdf8; margin-top:4px;">${s.kda}</div></div>
+          <div class="snapshot-card"><b>胜 / 负 / 平</b><div style="font-size:16px; color:#facc15; margin-top:6px;">${s.wins} / ${s.losses} / ${s.draws}</div></div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-top:10px;">
+          <div class="snapshot-card"><b>总击杀</b><div style="font-size:18px; color:#e2e8f0; margin-top:4px;">${s.kills}</div></div>
+          <div class="snapshot-card"><b>总阵亡</b><div style="font-size:18px; color:#94a3b8; margin-top:4px;">${s.deaths}</div></div>
+          <div class="snapshot-card"><b>总助攻</b><div style="font-size:18px; color:#93c5fd; margin-top:4px;">${s.assists}</div></div>
+          <div class="snapshot-card"><b>总爆头</b><div style="font-size:18px; color:#fb923c; margin-top:4px;">${s.headshots}</div></div>
+        </div>
+        <div style="font-size:12px; color:#64748b; margin-top:10px;">* 仅统计「${label}」对局数据；自定义房间不计入战绩与奖励。</div>
+      `;
+
+      const bodyHtml = statsSubTab === 'pve'
+        ? `<div class="snapshot-card" style="min-height:180px;"></div>`
+        : renderStatCards(getModeStats(statsSubTab), statsSubTab === 'match' ? '在线匹配' : '人机练习');
+
+      content.innerHTML = `
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+          <button type="button" class="opt-btn ${statsSubTab === 'match' ? 'selected' : ''}" data-stab="match" style="flex:1;">🌐 在线匹配</button>
+          <button type="button" class="opt-btn ${statsSubTab === 'bot' ? 'selected' : ''}" data-stab="bot" style="flex:1;">🤖 人机练习</button>
+          <button type="button" class="opt-btn ${statsSubTab === 'pve' ? 'selected' : ''}" data-stab="pve" style="flex:1;">☣ PvE 模式</button>
+        </div>
+        ${bodyHtml}
+      `;
+
+      content.querySelectorAll('[data-stab]').forEach(btn => {
+        btn.onclick = () => {
+          statsSubTab = btn.dataset.stab;
+          renderDrawer();
+        };
+      });  
     } else if (drawerTab === 'loadouts') {
       content.innerHTML = `<div class="snapshot-grid">${state.presets.map((pr, i) => {
         const sp = sanitizePreset(pr);

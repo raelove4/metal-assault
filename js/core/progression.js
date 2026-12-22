@@ -97,7 +97,12 @@ function createDefaultProfile() {
     avatarId: 'vanguard',
     avatarUrl: '',
     missions: [m1, m2, m3],
-    matchHistory: []
+    matchHistory: [],
+    statsByMode: {
+      match: { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, assists: 0, headshots: 0 },
+      bot:   { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, assists: 0, headshots: 0 },
+      pve:   { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, assists: 0, headshots: 0 }
+    },
   };
 }
 
@@ -133,6 +138,36 @@ let profile = (() => {
 
 export function getProfile() {
   return profile;
+}
+
+function createEmptyBucket() {
+  return { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, assists: 0, headshots: 0 };
+}
+
+export function ensureStatsByMode(p = profile) {
+  if (!p.statsByMode || typeof p.statsByMode !== 'object') {
+    p.statsByMode = { match: createEmptyBucket(), bot: createEmptyBucket(), pve: createEmptyBucket() };
+  }
+  for (const key of ['match', 'bot', 'pve']) {
+    p.statsByMode[key] = { ...createEmptyBucket(), ...(p.statsByMode[key] || {}) };
+  }
+  return p.statsByMode;
+}
+
+export function getModeStats(bucket = 'match') {
+  const all = ensureStatsByMode(profile);
+  const s = all[bucket] || createEmptyBucket();
+  const matches = Math.max(0, Number(s.matches || 0));
+  const wins = Math.min(matches, Math.max(0, Number(s.wins || 0)));
+  const losses = Math.max(0, Number(s.losses || 0));
+  const draws = Math.max(0, Number(s.draws || 0));
+  const kills = Math.max(0, Number(s.kills || 0));
+  const deaths = Math.max(0, Number(s.deaths || 0));
+  const assists = Math.max(0, Number(s.assists || 0));
+  const headshots = Math.max(0, Number(s.headshots || 0));
+  const kda = ((kills + assists) / Math.max(1, deaths)).toFixed(2);
+  const winRate = matches > 0 ? `${Math.min(100, Math.round((wins / matches) * 100))}%` : '0%';
+  return { matches, wins, losses, draws, kills, deaths, assists, headshots, kda, winRate };
 }
 
 export function saveProfile({ skipCloudSync = false } = {}) {
@@ -235,6 +270,7 @@ export function resetMatchStats() {
 }
 
 export function recordPlayerKill(primaryWeaponId, usedWeaponId, isHeadshot, isBlast) {
+  if (state.isPrivateRoom) return;
   matchStats.kills++;
   if (isHeadshot) matchStats.headshots++;
   if (isBlast) matchStats.blastKills++;
@@ -258,9 +294,23 @@ function addXp(amount) {
 }
 
 export function settleMatch(result, player) {
+  // 自定义房间：不计入任何战绩，也不获得经验、金币、熟练度与任务进度
+  if (state.isPrivateRoom) {
+    return {
+      isCustomRoom: true,
+      xpGained: 0,
+      creditsGained: 0,
+      levelsGained: 0,
+      newLevel: profile.level,
+      newlyUnlockedAtts: [],
+      missionsCompletedNow: 0
+    };
+  }
+
   const isWin = result && result.winner === player.team;
   const isDraw = result && result.winner === 'draw';
   const matchResult = isWin ? 'win' : (isDraw ? 'draw' : 'loss');
+  const queueType = state.isOnline ? 'match' : 'bot';
 
   const kills = Number(player?.kills || 0);
   const deaths = Number(player?.deaths || 0);
@@ -299,17 +349,31 @@ export function settleMatch(result, player) {
     if (before < m.target && m.progress >= m.target) missionsCompletedNow++;
   }
 
-  profile.totalKills = (profile.totalKills || 0) + kills;
-  profile.totalDeaths = (profile.totalDeaths || 0) + deaths;
-  profile.totalAssists = (profile.totalAssists || 0) + assists;
-  profile.totalMatches = (profile.totalMatches || 0) + 1;
-  if (isWin) profile.totalWins = (profile.totalWins || 0) + 1;
+  // 分模式累计数据（match / bot）
+  const buckets = ensureStatsByMode(profile);
+  const b = buckets[queueType];
+  b.matches += 1;
+  if (isWin) b.wins += 1;
+  else if (isDraw) b.draws += 1;
+  else b.losses += 1;
+  b.kills += kills;
+  b.deaths += deaths;
+  b.assists += assists;
+  b.headshots += matchStats.headshots;
+
+  // 总览字段保持与分模式汇总一致，避免胜场大于场次
+  profile.totalMatches = buckets.match.matches + buckets.bot.matches;
+  profile.totalWins = Math.min(profile.totalMatches, buckets.match.wins + buckets.bot.wins);
+  profile.totalKills = buckets.match.kills + buckets.bot.kills;
+  profile.totalDeaths = buckets.match.deaths + buckets.bot.deaths;
+  profile.totalAssists = buckets.match.assists + buckets.bot.assists;
   profile.credits = (profile.credits || 0) + creditsGained;
 
   const levelsGained = addXp(xpGained);
 
   const entry = {
     id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    queueType,
     mode: state.currentModeId || 'tdm',
     mapId: state.currentMapId || 'unknown',
     result: matchResult,
@@ -337,6 +401,7 @@ export function settleMatch(result, player) {
   }
 
   return {
+    isCustomRoom: false,
     xpGained,
     creditsGained,
     levelsGained,

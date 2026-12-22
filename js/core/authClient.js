@@ -66,6 +66,7 @@ function applyCloudProfileToState(profile) {
   if (!profile) return;
   const localProf = getProfile();
   Object.assign(localProf, {
+    statsByMode: profile.statsByMode && typeof profile.statsByMode === 'object' ? profile.statsByMode : localProf.statsByMode,
     level: profile.level ?? localProf.level,
     xp: profile.xp ?? localProf.xp,
     credits: profile.credits ?? localProf.credits,
@@ -250,7 +251,9 @@ export async function syncAccountProfileToCloud({ immediate = false } = {}) {
       avatarId: prof.avatarId || 'vanguard',
       avatarUrl: prof.avatarUrl || '',
       missions: prof.missions,
-      presets: state.presets
+      presets: state.presets,
+      statsByMode: prof.statsByMode,
+      matchHistory: prof.matchHistory || [],
     };
     const res = await fetch(`${API_BASE}/api/profile/sync`, {
       method: 'POST',
@@ -284,10 +287,7 @@ export async function recordMatchToCloud(summary) {
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     body: JSON.stringify(payload)
   });
-  const data = await res.json();
-  if (data?.ok && data.profile) {
-    applyCloudProfileToState(data.profile);
-  }
+  const data = await res.json().catch(() => null);
   return data?.entry || null;
 }
 

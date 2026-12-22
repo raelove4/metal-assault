@@ -32,6 +32,8 @@ export function initMatchState() {
   const map = getMapData(state.currentMapId);
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
 
+  state.isPrivateRoom = false;
+
   state.teamScore.blue = 0; state.teamScore.red = 0;
   state.bullets.length = 0; state.grenades.length = 0; state.particles.length = 0;
   state.shells.length = 0; state.floatTexts.length = 0; state.killFeed.length = 0;
@@ -86,6 +88,7 @@ export function initOnlineMatchState(room) {
   state.currentModeId = room.state.modeId;
   state.currentMapId = room.state.resolvedMapId || room.state.mapId;
   state.isRoomHost = room.state.hostId === room.sessionId;
+  state.isPrivateRoom = !!room.state.isPrivate;
 
   initMatchState();
   state.fighters = [];
