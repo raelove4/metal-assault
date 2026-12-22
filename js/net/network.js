@@ -100,18 +100,6 @@ export async function joinRoomById(roomId, fallbackName = '挑战者', password 
   });
 }
 
-export async function quickMatch(modeId, mapId, fillBots = true, fallbackName = '战术兵') {
-  await leaveRoom();
-  const user = await getUserIdentity(fallbackName);
-  const avatar = getActiveAvatarPayload();
-  currentRoom = await getClient().joinOrCreate('match', {
-    modeId, mapId, isPrivate: false, fillBots: !!fillBots,
-    uid: user.uid, provider: user.provider, name: user.name,
-    ...avatar
-  });
-  return currentRoom;
-}
-
 export async function createPrivateRoom(modeId, mapId, password = '', fallbackName = '房主') {
   await leaveRoom();
   const user = await getUserIdentity(fallbackName);
