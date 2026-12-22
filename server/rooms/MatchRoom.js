@@ -365,6 +365,7 @@ export class MatchRoom extends Room {
     this.state.matchTimeLeft = rule.timeSec;
 
     this.lock();
+    this.broadcastPatch(); // 先强制同步 resolvedMapId 到所有客户端
     this.broadcast('match_start', { mapId: this.state.resolvedMapId, modeId: this.state.modeId });
 
     if (this.gameTickTimer) this.gameTickTimer.clear();

@@ -95,6 +95,18 @@ export function initOnlineMatchState(room) {
   state.fighters = [];
   
   const syncPlayersFromState = (st) => {
+    if (st.resolvedMapId && st.resolvedMapId !== state.currentMapId) {
+      state.currentMapId = st.resolvedMapId;
+      const newMap = getMapData(state.currentMapId);
+      state.doors = newMap.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
+      state.barrels = newMap.barrels.map(b => ({ ...b, hp: 40, alive: true, respawnTimer: 0 }));
+      state.supply = { ...newMap.supplyPoint, active: true, respawnTimer: 0 };
+      if (state.player) {
+        state.player.respawn();
+        sendPlayerSync(state.player);
+      }
+    }
+    
     state.isRoomHost = st.hostId === room.sessionId;
     state.teamScore.blue = st.blueScore;
     state.teamScore.red = st.redScore;
