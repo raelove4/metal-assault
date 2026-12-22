@@ -176,6 +176,18 @@ export function saveProfile({ skipCloudSync = false } = {}) {
   } catch (e) {}
 }
 
+export function resetProfileToDefault({ clearStorage = true } = {}) {
+  const fresh = createDefaultProfile();
+  for (const k of Object.keys(profile)) delete profile[k];
+  Object.assign(profile, fresh);
+  if (clearStorage) {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+  } else {
+    saveProfile({ skipCloudSync: true });
+  }
+  return profile;
+}
+
 // 页面启动时自动从云端拉取存档（云端无记录时自动上传本地存档）
 async function syncProfileFromCloud() {
   try {

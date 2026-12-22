@@ -8,7 +8,8 @@ import {
   loginWithAccount as apiLogin,
   logoutAccount as apiLogout
 } from '../net/authAdapter.js';
-import { getProfile, saveProfile } from './progression.js';
+import { getProfile, saveProfile, resetProfileToDefault } from './progression.js';
+import { DEFAULT_PRESETS } from '../config/weapons.js';
 
 
 const API_BASE = 'https://api.metalassault.online';
@@ -63,36 +64,42 @@ export function compressAvatarFile(file, { size = 160, quality = 0.82 } = {}) {
 }
 
 function applyCloudProfileToState(profile) {
-  if (!profile) return;
-  const localProf = getProfile();
-  Object.assign(localProf, {
-    statsByMode: profile.statsByMode && typeof profile.statsByMode === 'object' ? profile.statsByMode : localProf.statsByMode,
-    level: profile.level ?? localProf.level,
-    xp: profile.xp ?? localProf.xp,
-    credits: profile.credits ?? localProf.credits,
-    totalKills: profile.totalKills ?? localProf.totalKills,
-    totalDeaths: profile.totalDeaths ?? 0,
-    totalAssists: profile.totalAssists ?? 0,
-    totalWins: profile.totalWins ?? localProf.totalWins,
-    totalMatches: profile.totalMatches ?? 0,
-    unlockedWeapons: Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : localProf.unlockedWeapons,
-    weaponKills: profile.weaponKills && typeof profile.weaponKills === 'object' ? profile.weaponKills : localProf.weaponKills,
-    unlockedTracers: Array.isArray(profile.unlockedTracers) ? profile.unlockedTracers : localProf.unlockedTracers,
-    unlockedVisors: Array.isArray(profile.unlockedVisors) ? profile.unlockedVisors : localProf.unlockedVisors,
-    equippedTracer: profile.equippedTracer ?? localProf.equippedTracer,
-    equippedVisor: profile.equippedVisor ?? localProf.equippedVisor,
-    avatarId: profile.avatarId ?? localProf.avatarId ?? 'vanguard',
-    avatarUrl: typeof profile.avatarUrl === 'string' ? profile.avatarUrl : (localProf.avatarUrl ?? ''),
-    missions: Array.isArray(profile.missions) && profile.missions.length ? profile.missions : localProf.missions,
-    matchHistory: Array.isArray(profile.matchHistory) ? profile.matchHistory : []
-  });
+  // 先彻底重置为全新初始状态，禁止用 localStorage 旧数据兜底
+  const localProf = resetProfileToDefault({ clearStorage: true });
+
+  if (profile && typeof profile === 'object') {
+    Object.assign(localProf, {
+      level: profile.level ?? 1,
+      xp: profile.xp ?? 0,
+      credits: profile.credits ?? 150,
+      totalKills: profile.totalKills ?? 0,
+      totalDeaths: profile.totalDeaths ?? 0,
+      totalAssists: profile.totalAssists ?? 0,
+      totalWins: profile.totalWins ?? 0,
+      totalMatches: profile.totalMatches ?? 0,
+      unlockedWeapons: Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : ['m4a1', 'deagle', 'knife'],
+      weaponKills: profile.weaponKills && typeof profile.weaponKills === 'object' ? profile.weaponKills : {},
+      unlockedTracers: Array.isArray(profile.unlockedTracers) ? profile.unlockedTracers : ['default'],
+      unlockedVisors: Array.isArray(profile.unlockedVisors) ? profile.unlockedVisors : ['default'],
+      equippedTracer: profile.equippedTracer ?? 'default',
+      equippedVisor: profile.equippedVisor ?? 'default',
+      avatarId: profile.avatarId ?? 'vanguard',
+      avatarUrl: typeof profile.avatarUrl === 'string' ? profile.avatarUrl : '',
+      missions: Array.isArray(profile.missions) && profile.missions.length ? profile.missions : localProf.missions,
+      matchHistory: Array.isArray(profile.matchHistory) ? profile.matchHistory : [],
+      statsByMode: profile.statsByMode && typeof profile.statsByMode === 'object' ? profile.statsByMode : localProf.statsByMode
+    });
+  }
 
   saveProfile({ skipCloudSync: true });
 
-  if (Array.isArray(profile.presets) && profile.presets.length === 5) {
+  if (profile && Array.isArray(profile.presets) && profile.presets.length === 5) {
     state.presets = profile.presets;
-    savePresets({ skipCloudSync: true });
+  } else {
+    state.presets = structuredClone(DEFAULT_PRESETS);
   }
+  savePresets({ skipCloudSync: true });
+
   state.account = currentAccount;
   state.profile = localProf;
   window.dispatchEvent(new CustomEvent('ma:profile-synced', { detail: { account: currentAccount, profile: localProf } }));
@@ -164,6 +171,9 @@ export function logoutAccountClient() {
   currentAccount = null;
   isGuestMode = true;
   state.account = null;
+  resetProfileToDefault({ clearStorage: true });
+  state.presets = structuredClone(DEFAULT_PRESETS);
+  savePresets({ skipCloudSync: true });
   window.dispatchEvent(new CustomEvent('ma:profile-synced'));
   openAuthModal('login');
 }
