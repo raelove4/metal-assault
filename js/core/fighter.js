@@ -54,7 +54,7 @@ export class Fighter {
 
     const w1 = computeWeaponStats(preset.primaryId, preset.attachments, 'pvp');
     const w2 = (preset.primary2Id && preset.primary2Id !== preset.primaryId)
-      ? computeWeaponStats(preset.primary2Id, {}, 'pvp')
+      ? computeWeaponStats(preset.primary2Id, preset.attachments2 || {}, 'pvp')
       : null;
     const wSec = computeWeaponStats(preset.secondaryId, {}, 'pvp');
     const wKnife = computeWeaponStats('knife', {}, 'pvp');

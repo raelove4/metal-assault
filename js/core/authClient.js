@@ -262,13 +262,13 @@ export async function syncAccountProfileToCloud({ immediate = false } = {}) {
       return false;
     }
     const data = await res.json();
-    if (data?.ok && data.profile) {
-      applyCloudProfileToState(data.profile);
-    }
     return !!data?.ok;
   };
 
-  if (immediate) return run();
+  if (immediate) {
+    clearTimeout(syncTimer);
+    return run();
+  }
   clearTimeout(syncTimer);
   return new Promise(resolve => {
     syncTimer = setTimeout(async () => resolve(await run()), 350);

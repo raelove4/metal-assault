@@ -159,7 +159,7 @@ async function syncProfileFromCloud() {
   }
 }
 
-syncProfileFromCloud();
+//syncProfileFromCloud();
 
 export function getXpForNextLevel(lvl = profile.level) {
   return 200 + (lvl - 1) * 120;
@@ -192,6 +192,7 @@ export function sanitizePreset(preset) {
   const safe = {
     ...preset,
     attachments: { ...(preset.attachments || {}) },
+    attachments2: { ...(preset.attachments2 || {}) },
     perks: { ...(preset.perks || {}) }
   };
   if (!isWeaponUnlocked(safe.primaryId)) safe.primaryId = 'm4a1';
@@ -210,6 +211,12 @@ export function sanitizePreset(preset) {
     const attId = safe.attachments[slot.key] || 'none';
     if (!isAttachmentUnlocked(safe.primaryId, attId)) {
       safe.attachments[slot.key] = 'none';
+    }
+    if (safe.primary2Id) {
+      const attId2 = safe.attachments2[slot.key] || 'none';
+      if (!isAttachmentUnlocked(safe.primary2Id, attId2)) {
+        safe.attachments2[slot.key] = 'none';
+      }
     }
   }
   return safe;

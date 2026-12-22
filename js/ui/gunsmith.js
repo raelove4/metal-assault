@@ -50,6 +50,7 @@ let lastRenderedDR = null;
 let playTab = 'pvp_match'; // 'pvp_match' | 'bot_practice' | 'custom_room' | 'pve'
 let selectedMapChoice = 'random'; // 'random' | mapId
 let matchFillBots = true;
+let editingPrimarySlot = 1; // 1 = 主武器1, 2 = 主武器2
 
 function commitPresetChanges() {
   savePresets();
@@ -354,6 +355,10 @@ function renderGunsmith() {
   state.presets[state.editingPresetIdx] = sanitizePreset(state.presets[state.editingPresetIdx]);
   const p = state.presets[state.editingPresetIdx];
 
+  if (editingPrimarySlot === 2 && !p.primary2Id) editingPrimarySlot = 1;
+  const activeWeaponId = editingPrimarySlot === 2 ? p.primary2Id : p.primaryId;
+  const activeAtts = editingPrimarySlot === 2 ? p.attachments2 : p.attachments;
+
   const tabsEl = document.getElementById('preset-tabs');
   tabsEl.innerHTML = '';
   state.presets.forEach((_, idx) => {
@@ -362,6 +367,7 @@ function renderGunsmith() {
     btn.textContent = `配置 ${idx + 1}`;
     btn.onclick = () => {
       state.editingPresetIdx = idx; state.activePresetIdx = idx; state.pendingPresetIdx = idx;
+      editingPrimarySlot = 1;
       renderGunsmith();
     };
     tabsEl.appendChild(btn);
@@ -381,8 +387,14 @@ function renderGunsmith() {
       : `🔒 ${w.name}<small style="color:#facc15;">💰 ${cost} 点击解锁</small>`;
     btn.onclick = () => {
       if (usedInP2) return;
-      if (unlocked) { p.primaryId = w.id; commitPresetChanges(); }
-      else if (buyWeapon(w.id)) { p.primaryId = w.id; commitPresetChanges(); }
+      editingPrimarySlot = 1;
+      if (unlocked) {
+        if (p.primaryId !== w.id) { p.primaryId = w.id; commitPresetChanges(); }
+        else renderGunsmith();
+      } else if (buyWeapon(w.id)) {
+        p.primaryId = w.id;
+        commitPresetChanges();
+      }
     };
     primEl.appendChild(btn);
   });
@@ -402,8 +414,14 @@ function renderGunsmith() {
         : `🔒 ${w.name}<small style="color:#facc15;">💰 ${cost} 点击解锁</small>`;
       btn.onclick = () => {
         if (usedInP1) return;
-        if (unlocked) { p.primary2Id = w.id; commitPresetChanges(); }
-        else if (buyWeapon(w.id)) { p.primary2Id = w.id; commitPresetChanges(); }
+        editingPrimarySlot = 2;
+        if (unlocked) {
+          if (p.primary2Id !== w.id) { p.primary2Id = w.id; commitPresetChanges(); }
+          else renderGunsmith();
+        } else if (buyWeapon(w.id)) {
+          p.primary2Id = w.id;
+          commitPresetChanges();
+        }
       };
       prim2El.appendChild(btn);
     });
@@ -456,8 +474,29 @@ function renderGunsmith() {
   perkContainer.style.display = state.gunsmithMidTab === 'perks' ? 'flex' : 'none';
   cosContainer.style.display = state.gunsmithMidTab === 'cosmetics' ? 'flex' : 'none';
 
-  const primKills = getWeaponKills(p.primaryId);
+  const activeKills = getWeaponKills(activeWeaponId);
   attContainer.innerHTML = '';
+
+  // 当前改装目标切换条（主武器1 / 主武器2）
+  const slotSwitcher = document.createElement('div');
+  slotSwitcher.style.cssText = 'display:flex; gap:8px; margin-bottom:4px;';
+  const s1Btn = document.createElement('button');
+  s1Btn.className = 'opt-btn' + (editingPrimarySlot === 1 ? ' selected' : '');
+  s1Btn.style.flex = '1';
+  s1Btn.innerHTML = `改装主1：${WEAPONS_DB[p.primaryId]?.short || p.primaryId}`;
+  s1Btn.onclick = () => { editingPrimarySlot = 1; renderGunsmith(); };
+  slotSwitcher.appendChild(s1Btn);
+
+  if (p.primary2Id) {
+    const s2Btn = document.createElement('button');
+    s2Btn.className = 'opt-btn' + (editingPrimarySlot === 2 ? ' selected' : '');
+    s2Btn.style.flex = '1';
+    s2Btn.innerHTML = `改装主2：${WEAPONS_DB[p.primary2Id]?.short || p.primary2Id}`;
+    s2Btn.onclick = () => { editingPrimarySlot = 2; renderGunsmith(); };
+    slotSwitcher.appendChild(s2Btn);
+  }
+  attContainer.appendChild(slotSwitcher);
+
   ATTACHMENT_SLOTS.forEach(slot => {
     const row = document.createElement('div');
     row.className = 'slot-row';
@@ -471,16 +510,16 @@ function renderGunsmith() {
       grid.appendChild(lockBtn);
     } else {
       (ATTACHMENTS[slot.key] || []).forEach(att => {
-        const unlocked = isAttachmentUnlocked(p.primaryId, att.id);
+        const unlocked = isAttachmentUnlocked(activeWeaponId, att.id);
         const req = ATTACHMENT_KILL_REQ[att.id] || 0;
         const btn = document.createElement('button');
-        const cur = p.attachments[slot.key] || 'none';
+        const cur = activeAtts[slot.key] || 'none';
         btn.className = 'opt-btn' + (!unlocked ? ' locked' : (cur === att.id ? ' selected' : ''));
         btn.innerHTML = unlocked
           ? `${att.name}<small>${att.desc}</small>`
-          : `🔒 ${att.name}<small style="color:#facc15;">需该枪击杀 ${primKills}/${req}</small>`;
+          : `🔒 ${att.name}<small style="color:#facc15;">需该枪击杀 ${activeKills}/${req}</small>`;
         if (unlocked) {
-          btn.onclick = () => { p.attachments[slot.key] = att.id; commitPresetChanges(); };
+          btn.onclick = () => { activeAtts[slot.key] = att.id; commitPresetChanges(); };
         }
         grid.appendChild(btn);
       });
@@ -546,7 +585,7 @@ function renderGunsmith() {
     cosContainer.appendChild(row);
   });
 
-  const wStats = computeWeaponStats(p.primaryId, p.attachments, 'pvp');
+  const wStats = computeWeaponStats(activeWeaponId, activeAtts, 'pvp');
   const arm = ARMORS_DB[p.armorId];
   const pMods = computePerksModifiers(p.perks);
   const gad = GADGETS_DB[p.gadgetId] || GADGETS_DB.stim;
@@ -988,6 +1027,7 @@ export function initUI() {
 
   window.reportMatchSettlement = async (payload) => {
     if (isGuestSession()) return;
+    await syncAccountProfileToCloud({ immediate: true });
     await recordMatchToCloud(payload);
   };
 
