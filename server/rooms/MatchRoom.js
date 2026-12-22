@@ -73,6 +73,7 @@ defineTypes(MatchState, {
 export class MatchRoom extends Room {
   onCreate(options) {
     this.setState(new MatchState());
+    this.uidToSession = new Map();
     this.state.modeId = options.modeId || 'tdm';
     this.state.mapId = options.mapId || 'random';
     this.state.isPrivate = !!options.isPrivate;
@@ -85,7 +86,7 @@ export class MatchRoom extends Room {
     this.botSeq = 1;
     this.matchTimer = null;
     this.gameTickTimer = null;
-
+    
     // 房间管理消息
     this.onMessage('update_password', (client, data) => {
       if (!this.state.isPrivate || client.sessionId !== this.state.hostId) return;
@@ -235,7 +236,24 @@ export class MatchRoom extends Room {
   }
 
   onJoin(client, options) {
-    if (!this.state.hostId) this.state.hostId = client.sessionId;
+    const uid = typeof options.uid === 'string' ? options.uid.trim() : '';
+
+    // 同账号防重入：如果该 uid 已有旧连接（僵尸连接或重复点击），先踢掉并清理旧角色
+    if (uid && this.uidToSession.has(uid)) {
+      const oldSid = this.uidToSession.get(uid);
+      if (oldSid && oldSid !== client.sessionId) {
+        this.state.players.delete(oldSid);
+        const oldClient = this.clients.find(c => c.sessionId === oldSid);
+        if (oldClient) {
+          try { oldClient.leave(4000, 'DUPLICATE_UID'); } catch {}
+        }
+      }
+    }
+    if (uid) this.uidToSession.set(uid, client.sessionId);
+
+    if (!this.state.hostId || !this.state.players.has(this.state.hostId)) {
+      this.state.hostId = client.sessionId;
+    }
     const blueC = this.getTeamCount('blue');
     const redC = this.getTeamCount('red');
     const team = blueC <= redC ? 'blue' : 'red';
@@ -403,6 +421,13 @@ export class MatchRoom extends Room {
   }
 
   onLeave(client) {
+    for (const [uid, sid] of this.uidToSession.entries()) {
+      if (sid === client.sessionId) {
+        this.uidToSession.delete(uid);
+        break;
+      }
+    }
+    
     const leavingPlayer = this.state.players.get(client.sessionId);
     this.state.players.delete(client.sessionId);
 

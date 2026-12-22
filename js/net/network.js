@@ -29,10 +29,75 @@ export { getSavedNickname, setSavedNickname };
 
 let client = null;
 export let currentRoom = null;
+let isConnecting = false;
 
 function getClient() {
   if (!client) client = new Colyseus.Client(resolveServerUrl());
   return client;
+}
+
+
+async function withConnectLock(task) {
+  if (isConnecting) throw new Error('正在连接房间，请稍候...');
+  isConnecting = true;
+  try {
+    return await task();
+  } finally {
+    isConnecting = false;
+  }
+}
+
+export async function quickMatch(modeId, mapId, fillBots = true, fallbackName = '战术兵') {
+  return withConnectLock(async () => {
+    await leaveRoom();
+    const user = await getUserIdentity(fallbackName);
+    const avatar = getActiveAvatarPayload();
+    currentRoom = await getClient().joinOrCreate('match', {
+      modeId, mapId, isPrivate: false, fillBots: !!fillBots,
+      uid: user.uid, provider: user.provider, name: user.name,
+      ...avatar
+    });
+    return currentRoom;
+  });
+}
+
+export async function createPrivateRoom(modeId, mapId, password = '', fallbackName = '房主') {
+  return withConnectLock(async () => {
+    await leaveRoom();
+    const user = await getUserIdentity(fallbackName);
+    const avatar = getActiveAvatarPayload();
+    currentRoom = await getClient().create('match', {
+      modeId, mapId, isPrivate: true, password: password.trim(),
+      uid: user.uid, provider: user.provider, name: user.name,
+      ...avatar
+    });
+    return currentRoom;
+  });
+}
+
+export async function joinRoomById(roomId, fallbackName = '挑战者', password = '') {
+  return withConnectLock(async () => {
+    await leaveRoom();
+    const user = await getUserIdentity(fallbackName);
+    const avatar = getActiveAvatarPayload();
+    try {
+      currentRoom = await getClient().joinById(roomId.trim(), {
+        uid: user.uid, provider: user.provider, name: user.name, password,
+        ...avatar
+      });
+      return currentRoom;
+    } catch (err) {
+      const msg = String(err?.message || err);
+      if (msg.includes('PASSWORD_REQUIRED') || msg.includes('WRONG_PASSWORD')) {
+        const tip = msg.includes('WRONG_PASSWORD') ? '密码错误，请重新输入房间密码：' : '该房间已设密码，请输入密码：';
+        const inputPwd = window.prompt(tip);
+        if (inputPwd === null) throw new Error('已取消加入');
+        isConnecting = false;
+        return joinRoomById(roomId, fallbackName, inputPwd);
+      }
+      throw err;
+    }
+  });
 }
 
 export async function quickMatch(modeId, mapId, fillBots = true, fallbackName = '战术兵') {
