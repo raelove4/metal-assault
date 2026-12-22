@@ -1,12 +1,13 @@
 import colyseus from 'colyseus';
 import { Schema, MapSchema, defineTypes } from '@colyseus/schema';
+import { BotSimulation } from '../game/botSim.js';
 
 const { Room } = colyseus;
 
 const MODE_MAP_POOLS = {
-  tdm: ['port_s', 'twin_towers','maginot_s','maginot_m','memory_forest'],
-  elimination: ['port_s', 'twin_towers','maginot_s','maginot_m','memory_forest'],
-  solo: ['port_s', 'twin_towers','maginot_s','maginot_m','memory_forest']
+  tdm: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'],
+  elimination: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'],
+  solo: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest']
 };
 
 const MODE_RULES = {
@@ -52,7 +53,7 @@ class MatchState extends Schema {
     this.hasPassword = false;
     this.hostId = '';
     this.teamSize = 5;
-    this.matchState = 'waiting'; // 'waiting' | 'countdown' | 'playing' | 'round_end' | 'ended'
+    this.matchState = 'waiting';
     this.waitCountdown = -1;
     this.countdownTimer = 3.0;
     this.matchTimeLeft = 300;
@@ -74,7 +75,10 @@ defineTypes(MatchState, {
 export class MatchRoom extends Room {
   onCreate(options) {
     this.setState(new MatchState());
+    this.setPatchRate(66); // 15Hz 状态广播，兼顾流畅与弱网稳定性
     this.uidToSession = new Map();
+    this.botSim = new BotSimulation();
+
     this.state.modeId = options.modeId || 'tdm';
     this.state.mapId = options.mapId || 'random';
     this.state.isPrivate = !!options.isPrivate;
@@ -87,8 +91,21 @@ export class MatchRoom extends Room {
     this.botSeq = 1;
     this.matchTimer = null;
     this.gameTickTimer = null;
-    
-    // 房间管理消息
+
+    // 20Hz 服务端权威 Bot 模拟循环
+    this.setSimulationInterval((deltaTime) => {
+      if (this.state.matchState !== 'playing') return;
+      const dt = Math.min(0.1, deltaTime / 1000);
+      this.botSim.step(dt, this.state.matchState, this.state.players, this.state.modeId, {
+        onShoot: (botId, x, y, angle, weaponId) => {
+          this.broadcast('shoot', { senderId: botId, x, y, angle, weaponId });
+        },
+        onHit: (attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult) => {
+          this.applyDamage(attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult);
+        }
+      });
+    }, 50);
+
     this.onMessage('update_password', (client, data) => {
       if (!this.state.isPrivate || client.sessionId !== this.state.hostId) return;
       this.roomPassword = (data?.password || '').trim();
@@ -131,7 +148,6 @@ export class MatchRoom extends Room {
       this.startMatch(false);
     });
 
-    // 状态与高频互动同步消息
     this.onMessage('sync', (client, data) => {
       const p = this.state.players.get(client.sessionId);
       if (!p || !p.alive) return;
@@ -146,94 +162,89 @@ export class MatchRoom extends Room {
       client.send('pong', { t: data?.t || 0 });
     });
 
-    this.onMessage('bot_sync', (client, data) => {
-      if (client.sessionId !== this.state.hostId) return;
-      const b = this.state.players.get(data.id);
-      if (!b || !b.isBot || !b.alive) return;
-      b.x = data.x; b.y = data.y; b.vx = data.vx; b.vy = data.vy;
-      b.aimAngle = data.aimAngle; b.stance = data.stance;
-      b.weaponIdx = data.weaponIdx; b.primaryId = data.primaryId;
-    });
-
     this.onMessage('shoot', (client, data) => {
-      const senderId = data.botId && client.sessionId === this.state.hostId ? data.botId : client.sessionId;
-      this.broadcast('shoot', { senderId, ...data }, { except: client });
+      this.broadcast('shoot', { senderId: client.sessionId, ...data }, { except: client });
     });
 
-    // 新增：手雷投掷同步
     this.onMessage('grenade', (client, data) => {
-      const senderId = data.botId && client.sessionId === this.state.hostId ? data.botId : client.sessionId;
-      this.broadcast('grenade', { senderId, ...data }, { except: client });
+      this.broadcast('grenade', { senderId: client.sessionId, ...data }, { except: client });
     });
 
-    // 新增：互动门开关同步
     this.onMessage('door_toggle', (client, data) => {
       this.broadcast('door_toggle', { doorIdx: data.doorIdx, isOpen: !!data.isOpen }, { except: client });
     });
 
-    // 命中与击杀结算
     this.onMessage('hit', (client, data) => {
       if (this.state.matchState !== 'playing') return;
-      const attackerId = data.attackerId && client.sessionId === this.state.hostId ? data.attackerId : client.sessionId;
-      const attacker = this.state.players.get(attackerId);
+      const attacker = this.state.players.get(client.sessionId);
       const victim = this.state.players.get(data.targetId);
-      if (!attacker || !victim || !victim.alive || attacker.team === victim.team) return;
-
-      const baseDmg = Math.max(0, Math.min(150, Number(data.dmg) || 0));
-      const isHeadshot = !!data.isHeadshot;
-      const apDmgMult = Number(data.apDmgMult) || 1.0;
-
-      // 爆头 1.5 倍伤害；非爆头且有护甲时，护甲吸收 40% 伤害
-      const rawDmg = isHeadshot ? baseDmg * 1.5 : baseDmg;
-      let hpLoss = rawDmg;
-      if (!isHeadshot && victim.ap > 0) {
-        const absorb = Math.min(victim.ap, rawDmg * 0.4);
-        victim.ap = Math.max(0, Number((victim.ap - absorb * apDmgMult).toFixed(1)));
-        hpLoss = rawDmg - absorb;
-      }
-
-      victim.hp = Math.max(0, Number((victim.hp - hpLoss).toFixed(1)));
-
-      if (victim.hp <= 0) {
-        victim.alive = false;
-        victim.deaths++;
-        attacker.kills++;
-
-        const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
-        this.broadcast('kill', {
-          killerId: attacker.id, killerName: attacker.name, killerTeam: attacker.team,
-          victimId: victim.id, victimName: victim.name, victimTeam: victim.team,
-          weapon: data.weapon || '步枪', isHeadshot: !!data.isHeadshot,
-          dmg: Math.round(hpLoss),
-          killerHp: Math.max(0, Math.ceil(attacker.hp)),
-          killerAp: Math.max(0, Math.ceil(attacker.ap))
-        });
-
-        if (!rule.isRoundBased) {
-          // TDM：加分并检查是否达成目标击杀
-          if (attacker.team === 'blue') this.state.blueScore++;
-          else this.state.redScore++;
-
-          if (this.state.blueScore >= rule.targetScore) {
-            this.endMatch('blue', `蓝队率先达成 ${rule.targetScore} 次击杀`);
-            return;
-          }
-          if (this.state.redScore >= rule.targetScore) {
-            this.endMatch('red', `红队率先达成 ${rule.targetScore} 次击杀`);
-            return;
-          }
-
-          this.clock.setTimeout(() => {
-            if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
-            victim.hp = 100; victim.ap = 50; victim.alive = true;
-            this.broadcast('respawn', { id: victim.id });
-          }, 4500);
-        } else {
-          // 歼灭 / SOLO：检查是否有一方全灭
-          this.checkRoundElimination();
-        }
-      }
+      if (!attacker || !victim) return;
+      this.applyDamage(
+        attacker,
+        victim,
+        Math.max(0, Math.min(150, Number(data.dmg) || 0)),
+        data.weapon || '步枪',
+        !!data.isHeadshot,
+        Number(data.apDmgMult) || 1.0
+      );
     });
+  }
+
+  applyDamage(attacker, victim, baseDmg, weaponShort, isHeadshot, apDmgMult = 1.0) {
+    if (this.state.matchState !== 'playing') return;
+    if (!attacker || !victim || !victim.alive || attacker.team === victim.team) return;
+
+    const rawDmg = isHeadshot ? baseDmg * 1.5 : baseDmg;
+    let hpLoss = rawDmg;
+    if (!isHeadshot && victim.ap > 0) {
+      const absorb = Math.min(victim.ap, rawDmg * 0.4);
+      victim.ap = Math.max(0, Number((victim.ap - absorb * apDmgMult).toFixed(1)));
+      hpLoss = rawDmg - absorb;
+    }
+
+    victim.hp = Math.max(0, Number((victim.hp - hpLoss).toFixed(1)));
+
+    if (victim.hp <= 0) {
+      victim.alive = false;
+      victim.deaths++;
+      attacker.kills++;
+
+      const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
+      this.broadcast('kill', {
+        killerId: attacker.id, killerName: attacker.name, killerTeam: attacker.team,
+        victimId: victim.id, victimName: victim.name, victimTeam: victim.team,
+        weapon: weaponShort || '步枪', isHeadshot: !!isHeadshot,
+        dmg: Math.round(hpLoss),
+        killerHp: Math.max(0, Math.ceil(attacker.hp)),
+        killerAp: Math.max(0, Math.ceil(attacker.ap))
+      });
+
+      if (!rule.isRoundBased) {
+        if (attacker.team === 'blue') this.state.blueScore++;
+        else this.state.redScore++;
+
+        if (this.state.blueScore >= rule.targetScore) {
+          this.endMatch('blue', `蓝队率先达成 ${rule.targetScore} 次击杀`);
+          return;
+        }
+        if (this.state.redScore >= rule.targetScore) {
+          this.endMatch('red', `红队率先达成 ${rule.targetScore} 次击杀`);
+          return;
+        }
+
+        this.clock.setTimeout(() => {
+          if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
+          victim.hp = 100; victim.ap = 50; victim.alive = true;
+          if (victim.isBot) {
+            this.botSim.respawnBot(victim.id, this.state.players);
+          } else {
+            this.broadcast('respawn', { id: victim.id });
+          }
+        }, 4500);
+      } else {
+        this.checkRoundElimination();
+      }
+    }
   }
 
   onAuth(client, options) {
@@ -246,8 +257,6 @@ export class MatchRoom extends Room {
 
   onJoin(client, options) {
     const uid = typeof options.uid === 'string' ? options.uid.trim() : '';
-
-    // 同账号防重入：如果该 uid 已有旧连接（僵尸连接或重复点击），先踢掉并清理旧角色
     if (uid && this.uidToSession.has(uid)) {
       const oldSid = this.uidToSession.get(uid);
       if (oldSid && oldSid !== client.sessionId) {
@@ -347,6 +356,9 @@ export class MatchRoom extends Room {
       ? this.state.mapId
       : pool[Math.floor(Math.random() * pool.length)];
 
+    // 初始化服务端所有 Bot 位置与装备
+    this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
+
     const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
     this.state.matchState = 'countdown';
     this.state.countdownTimer = 3.0;
@@ -415,6 +427,7 @@ export class MatchRoom extends Room {
       this.state.players.forEach(p => {
         p.hp = 100; p.ap = 50; p.alive = true;
       });
+      this.botSim.respawnAllBots(this.state.players);
       this.state.matchState = 'countdown';
       this.state.countdownTimer = 3.0;
       this.state.matchTimeLeft = rule.timeSec;
@@ -436,7 +449,7 @@ export class MatchRoom extends Room {
         break;
       }
     }
-    
+
     const leavingPlayer = this.state.players.get(client.sessionId);
     this.state.players.delete(client.sessionId);
 

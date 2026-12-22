@@ -89,11 +89,11 @@ export function initOnlineMatchState(room) {
   state.currentModeId = room.state.modeId;
   state.currentMapId = room.state.resolvedMapId || room.state.mapId;
   state.isRoomHost = room.state.hostId === room.sessionId;
-  state.isPrivateRoom = !!room.state.isPrivate;
 
   initMatchState();
+  state.isPrivateRoom = !!room.state.isPrivate;
   state.fighters = [];
-
+  
   const syncPlayersFromState = (st) => {
     state.isRoomHost = st.hostId === room.sessionId;
     state.teamScore.blue = st.blueScore;
@@ -115,7 +115,7 @@ export function initOnlineMatchState(room) {
     st.players.forEach((p, id) => {
       let f = state.fighters.find(x => x.id === id);
       const isMe = id === room.sessionId;
-      const isRemote = !isMe && !(p.isBot && state.isRoomHost);
+      const isRemote = !isMe; // 联机模式下，所有其他玩家与 Bot 均由服务端同步
       if (!f) {
         f = new Fighter(id, p.name, p.team, p.isBot);
         f.difficulty = p.difficulty || 'normal';
@@ -312,7 +312,6 @@ export function initOnlineMatchState(room) {
     if (f && !f.isRemote) {
       f.respawn();
       if (f === state.player) sendPlayerSync(f);
-      else if (f.isBot && state.isRoomHost) sendBotSync(f);
     }
   });
 
@@ -338,7 +337,6 @@ export function initOnlineMatchState(room) {
       if (!f.isRemote) {
         f.respawn();
         if (f === state.player) sendPlayerSync(f);
-        else if (f.isBot && state.isRoomHost) sendBotSync(f);
       }
     }
   });
@@ -509,17 +507,12 @@ export function updateWorld(dt) {
   }
   mouse.justPressed = false;
 
-  // 联机 20Hz 状态上报
+  // 联机 ~15Hz 状态上报（仅上报自己，Bot 全权由服务端驱动）
   if (state.isOnline && currentRoom && state.matchState === 'playing') {
     netSyncAccum += dt;
-    if (netSyncAccum >= 0.05) {
+    if (netSyncAccum >= 0.066) {
       netSyncAccum = 0;
       sendPlayerSync(state.player);
-      if (state.isRoomHost) {
-        for (const f of state.fighters) {
-          if (f.isBot && f.alive) sendBotSync(f);
-        }
-      }
     }
   }
 
