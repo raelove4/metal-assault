@@ -6,7 +6,7 @@ import { state, GRAVITY } from '../state.js';
 import { rectOverlap, raycastSolid } from './physics.js';
 import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progression.js';
 import { playShoot, playHit, playKill, playStreak, playRevenge, playReload, playGadget, calcDistVolume } from './audio.js';
-import { sendShootEvent, sendGrenadeEvent ,sendHealEvent} from '../net/network.js';
+import { sendShootEvent, sendGrenadeEvent, sendHealEvent, sendHitEvent } from '../net/network.js';
 
 export const BOT_DEBUG_CONFIG = {
   showStyleTag: true
@@ -344,7 +344,11 @@ export class Fighter {
       for (const f of state.fighters) {
         if (f === this || !f.alive || f.team === this.team) continue;
         if (Math.hypot(f.cx - rx, f.cy - ry) <= w.meleeRange) {
-          f.takeDamage(w.dmg, Math.cos(this.aimAngle) * w.knockback, -80, this, false, 1.5, false);
+          if (state.isOnline) {
+            if (!this.isRemote) sendHitEvent(f.id, w.dmg, w.short, false, null);
+          } else {
+            f.takeDamage(w.dmg, Math.cos(this.aimAngle) * w.knockback, -80, this, false, 1.5, false);
+          }
         }
       }
       return;
@@ -382,9 +386,9 @@ export class Fighter {
       });
     }
 
-    if (state.isOnline && (!this.isBot || state.isRoomHost)) {
+    if (state.isOnline && !this.isRemote) {
       sendShootEvent({
-        botId: this.isBot ? this.id : null,
+        botId: null,
         x: muzzleX, y: muzzleY, angle: this.aimAngle, weaponId: w.id
       });
     }

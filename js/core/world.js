@@ -93,7 +93,7 @@ export function initOnlineMatchState(room) {
   initMatchState();
   state.isPrivateRoom = !!room.state.isPrivate;
   state.fighters = [];
-  
+
   const syncPlayersFromState = (st) => {
     if (st.resolvedMapId && st.resolvedMapId !== state.currentMapId) {
       state.currentMapId = st.resolvedMapId;
@@ -103,10 +103,11 @@ export function initOnlineMatchState(room) {
       state.supply = { ...newMap.supplyPoint, active: true, respawnTimer: 0 };
       if (state.player) {
         state.player.respawn();
+        room.send('set_loadout', { maxAp: state.player.maxAp });
         sendPlayerSync(state.player);
       }
     }
-    
+
     state.isRoomHost = st.hostId === room.sessionId;
     state.teamScore.blue = st.blueScore;
     state.teamScore.red = st.redScore;
@@ -127,7 +128,7 @@ export function initOnlineMatchState(room) {
     st.players.forEach((p, id) => {
       let f = state.fighters.find(x => x.id === id);
       const isMe = id === room.sessionId;
-      const isRemote = !isMe; // 联机模式下，所有其他玩家与 Bot 均由服务端同步
+      const isRemote = !isMe;
       if (!f) {
         f = new Fighter(id, p.name, p.team, p.isBot);
         f.difficulty = p.difficulty || 'normal';
@@ -137,13 +138,10 @@ export function initOnlineMatchState(room) {
         if (isRemote) {
           f.x = p.x;
           f.y = p.y;
-        } else {
-          if (isMe) {
-            state.player = f;
-            sendPlayerSync(f);
-          } else if (p.isBot && state.isRoomHost) {
-            sendBotSync(f);
-          }
+        } else if (isMe) {
+          state.player = f;
+          room.send('set_loadout', { maxAp: f.maxAp });
+          sendPlayerSync(f);
         }
         state.fighters.push(f);
       }
@@ -154,12 +152,21 @@ export function initOnlineMatchState(room) {
       }
 
       const wasAlive = f.alive;
+      const prevHp = f.hp;
+      const prevAp = f.ap;
       f.hp = Math.min(p.hp, f.maxHp);
       f.ap = Math.min(p.ap, f.maxAp);
       f.alive = p.alive;
       f.kills = p.kills; f.deaths = p.deaths;
       f.isRemote = isRemote;
-      if (!isMe) f.ping = p.isBot ? -1 : (p.ping ?? 0); 
+      if (!isMe) f.ping = p.isBot ? -1 : (p.ping ?? 0);
+
+      // 联机受击时重置脱战计时器与自愈累积，防止战地自愈在交火中发包导致血条抖动
+      if (isMe && wasAlive && f.alive && (f.hp < prevHp - 0.1 || f.ap < prevAp - 0.1)) {
+        f.combatTimer = 4.0;
+        f.hitFlash = 0.12;
+        f._onlineRegenAccum = 0;
+      }
 
       if (wasAlive && !f.alive) {
         f.respawnTimer = 4.5;
@@ -172,7 +179,6 @@ export function initOnlineMatchState(room) {
         f.netVy = p.vy || 0;
         f.netAimAngle = p.aimAngle;
 
-        // 同步远端真实装备的主武器模型与当前手持槽位
         if (p.primaryId && f.weapons[0]?.id !== p.primaryId) {
           f.weapons[0] = computeWeaponStats(p.primaryId, {}, 'pvp');
         }
@@ -198,9 +204,9 @@ export function initOnlineMatchState(room) {
 
   pingAccum = 0;
   room.onMessage('pong', ({ t }) => {
-  if (state.player && t) {
-    state.player.ping = Math.max(1, Math.min(999, Math.round(Date.now() - t)));
-  }
+    if (state.player && t) {
+      state.player.ping = Math.max(1, Math.min(999, Math.round(Date.now() - t)));
+    }
   });
   sendPing(Date.now(), 0);
 
@@ -225,7 +231,6 @@ export function initOnlineMatchState(room) {
     state.matchSettlement = settleMatch(res, state.player);
   });
 
-  // 远端开火：按真实武器还原弹道颜色、速度、散射、爆炸特效与枪声
   room.onMessage('shoot', data => {
     const shooter = state.fighters.find(f => f.id === data.senderId);
     if (!shooter || !shooter.alive) return;
@@ -273,7 +278,6 @@ export function initOnlineMatchState(room) {
   room.onMessage('kill', k => {
     let isRevenge = false;
 
-    // 联机击杀成长与反馈闭环（熟练度、任务进度、击杀音效、复仇播报）
     if (k.killerId === room.sessionId && state.player) {
       const isBlast = k.weapon === '爆炸';
       recordPlayerKill(state.player.weapons[0].id, state.player.weapon.id, !!k.isHeadshot, isBlast);
@@ -323,25 +327,19 @@ export function initOnlineMatchState(room) {
     }
   });
 
-  room.onMessage('respawn', ({ id }) => {
+  room.onMessage('respawn', ({ id, x, y }) => {
     const f = state.fighters.find(x => x.id === id);
     if (f && !f.isRemote) {
       f.respawn();
-      if (f === state.player) sendPlayerSync(f);
+      if (typeof x === 'number' && typeof y === 'number') {
+        f.x = x;
+        f.y = y;
+      }
+      if (f === state.player) {
+        room.send('set_loadout', { maxAp: f.maxAp });
+        sendPlayerSync(f);
+      }
     }
-  });
-
-  room.onMessage('round_end', ({ winner, reason }) => {
-    state.matchState = 'round_end';
-    state.roundEndText = winner === 'blue' ? '蓝队赢得本回合' : (winner === 'red' ? '红队赢得本回合' : '本回合平局');
-    state.roundEndColor = winner === 'blue' ? '#60a5fa' : (winner === 'red' ? '#f87171' : '#facc15');
-    if (state.player) playRoundEnd(winner === state.player.team);
-    state.announcements.push({
-      title: state.roundEndText,
-      sub: reason,
-      color: state.roundEndColor,
-      life: 2.3, maxLife: 2.3
-    });
   });
 
   room.onMessage('round_start', () => {
@@ -352,7 +350,10 @@ export function initOnlineMatchState(room) {
     for (const f of state.fighters) {
       if (!f.isRemote) {
         f.respawn();
-        if (f === state.player) sendPlayerSync(f);
+        if (f === state.player) {
+          room.send('set_loadout', { maxAp: f.maxAp });
+          sendPlayerSync(f);
+        }
       }
     }
   });
@@ -450,14 +451,6 @@ export function updateWorld(dt) {
     if (state.announcements[i].life <= 0) state.announcements.splice(i, 1);
   }
 
-  if (state.matchState === 'round_end') {
-    if (!state.isOnline) {
-      state.roundEndTimer -= dt;
-      if (state.roundEndTimer <= 0) resetEliminationRound();
-    }
-    return;
-  }
-
   if (state.matchState === 'playing') {
     state.matchTimeLeft = Math.max(0, state.matchTimeLeft - dt);
   }
@@ -523,8 +516,8 @@ export function updateWorld(dt) {
   }
   mouse.justPressed = false;
 
-  // 联机 ~15Hz 状态上报（仅上报自己，Bot 全权由服务端驱动）
-  if (state.isOnline && currentRoom && state.matchState === 'playing') {
+  // 仅存活时上报自身位置，阵亡期间不发送旧死亡坐标
+  if (state.isOnline && currentRoom && state.matchState === 'playing' && state.player && state.player.alive) {
     netSyncAccum += dt;
     if (netSyncAccum >= 0.066) {
       netSyncAccum = 0;
@@ -532,7 +525,6 @@ export function updateWorld(dt) {
     }
   }
 
-  // 联机每 2 秒测一次延迟（倒计时与对局中均生效）
   if (state.isOnline && currentRoom) {
     pingAccum += dt;
     if (pingAccum >= 2.0) {
@@ -641,7 +633,7 @@ export function updateWorld(dt) {
   if (state.hitmarker.timer > 0) state.hitmarker.timer -= dt;
   if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 38);
 
- if (state.matchState === 'playing' && !state.isOnline) {
+  if (state.matchState === 'playing' && !state.isOnline) {
     if (mode.isRoundBased) {
       const blueAlive = state.fighters.filter(f => f.team === 'blue' && f.alive && !f.disconnected).length;
       const redAlive = state.fighters.filter(f => f.team === 'red' && f.alive && !f.disconnected).length;

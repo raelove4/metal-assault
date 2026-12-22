@@ -1,6 +1,7 @@
 import colyseus from 'colyseus';
 import { Schema, MapSchema, defineTypes } from '@colyseus/schema';
 import { BotSimulation } from '../game/botSim.js';
+import { getMapData } from '../config/maps.js';
 
 const { Room } = colyseus;
 
@@ -77,6 +78,7 @@ export class MatchRoom extends Room {
     this.setState(new MatchState());
     this.setPatchRate(50);
     this.uidToSession = new Map();
+    this.playerMeta = new Map();
     this.botSim = new BotSimulation();
 
     this.state.modeId = options.modeId || 'tdm';
@@ -92,7 +94,6 @@ export class MatchRoom extends Room {
     this.matchTimer = null;
     this.gameTickTimer = null;
 
-    // 20Hz 服务端权威 Bot 模拟循环
     this.setSimulationInterval((deltaTime) => {
       if (this.state.matchState !== 'playing') return;
       const dt = Math.min(0.1, deltaTime / 1000);
@@ -148,7 +149,19 @@ export class MatchRoom extends Room {
       this.startMatch(false);
     });
 
-   this.onMessage('sync', (client, data) => {
+    this.onMessage('set_loadout', (client, data) => {
+      const p = this.state.players.get(client.sessionId);
+      if (!p || !data) return;
+      const maxAp = Math.max(25, Math.min(100, Math.round(Number(data.maxAp) || 50)));
+      const meta = this.getMeta(client.sessionId);
+      meta.maxAp = maxAp;
+      // 仅在开局倒计时或刚复活无敌期内同步满护甲，避免切配装刷护甲
+      if (this.state.matchState === 'countdown' || Date.now() < meta.invulnUntil) {
+        p.ap = maxAp;
+      }
+    });
+
+    this.onMessage('sync', (client, data) => {
       const p = this.state.players.get(client.sessionId);
       if (!p || !p.alive || !data) return;
       if (typeof data.x === 'number') p.x = data.x;
@@ -161,17 +174,27 @@ export class MatchRoom extends Room {
       if (typeof data.primaryId === 'string') p.primaryId = data.primaryId;
     });
 
-    // 新增：服务端权威回血 / 补甲（消耗品、补给箱、被动回血统一走这里）
     this.onMessage('heal', (client, data) => {
       if (this.state.matchState !== 'playing') return;
       const p = this.state.players.get(client.sessionId);
       if (!p || !p.alive || !data) return;
+      const meta = this.getMeta(client.sessionId);
       const hpAdd = Math.max(0, Math.min(100, Number(data.hpAdd) || 0));
       const apAdd = Math.max(0, Math.min(80, Number(data.apAdd) || 0));
       const maxHp = Math.max(100, Math.min(150, Number(data.maxHp) || 100));
-      const maxAp = Math.max(25, Math.min(80, Number(data.maxAp) || 50));
+      const maxAp = Math.max(25, Math.min(100, Number(data.maxAp) || meta.maxAp || 50));
+
+      // 拦截战斗中在途的被动自愈小额回血包，防止与受击扣血交错抖动
+      const isPassiveRegen = hpAdd > 0 && hpAdd <= 5 && apAdd === 0;
+      if (isPassiveRegen && Date.now() - meta.lastDamageAt < 3800) return;
+
       if (hpAdd > 0) p.hp = Math.min(maxHp, Number((p.hp + hpAdd).toFixed(1)));
       if (apAdd > 0) p.ap = Math.min(maxAp, Number((p.ap + apAdd).toFixed(1)));
+
+      // 急救针 / 护甲板 / 补给箱立即下发状态，降低高延迟下的血条反馈延迟
+      if (hpAdd >= 10 || apAdd >= 10) {
+        this.broadcastPatch();
+      }
     });
 
     this.onMessage('ping', (client, data) => {
@@ -210,9 +233,32 @@ export class MatchRoom extends Room {
     });
   }
 
+  getMeta(id) {
+    let meta = this.playerMeta.get(id);
+    if (!meta) {
+      meta = { invulnUntil: 0, lastDamageAt: 0, maxAp: 50 };
+      this.playerMeta.set(id, meta);
+    }
+    return meta;
+  }
+
+  getSpawnPos(team) {
+    const map = getMapData(this.state.resolvedMapId);
+    const pool = map?.spawns?.[team] || map?.spawns?.blue || [{ x: 120, y: 520 }];
+    const sp = pool[Math.floor(Math.random() * pool.length)];
+    return {
+      x: Math.round(sp.x + (Math.random() * 20 - 10)),
+      y: Math.round(sp.y)
+    };
+  }
+
   applyDamage(attacker, victim, baseDmg, weaponShort, isHeadshot, apDmgMult = 1.0) {
     if (this.state.matchState !== 'playing') return;
     if (!attacker || !victim || !victim.alive || attacker.team === victim.team) return;
+
+    const victimMeta = this.getMeta(victim.id);
+    if (Date.now() < victimMeta.invulnUntil) return;
+    victimMeta.lastDamageAt = Date.now();
 
     const rawDmg = isHeadshot ? baseDmg * 1.5 : baseDmg;
     let hpLoss = rawDmg;
@@ -254,12 +300,23 @@ export class MatchRoom extends Room {
 
         this.clock.setTimeout(() => {
           if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
-          victim.hp = 100; victim.ap = 50; victim.alive = true;
+          const meta = this.getMeta(victim.id);
+          victim.hp = 100;
+          victim.ap = meta.maxAp || 50;
+          victim.alive = true;
+          meta.invulnUntil = Date.now() + 1500;
+          meta.lastDamageAt = 0;
+
           if (victim.isBot) {
             this.botSim.respawnBot(victim.id, this.state.players);
           } else {
+            const sp = this.getSpawnPos(victim.team);
+            victim.x = sp.x;
+            victim.y = sp.y;
+            victim.vx = 0;
+            victim.vy = 0;
             this.broadcastPatch();
-            this.broadcast('respawn', { id: victim.id });
+            this.broadcast('respawn', { id: victim.id, x: sp.x, y: sp.y });
           }
         }, 4500);
       } else {
@@ -377,8 +434,22 @@ export class MatchRoom extends Room {
       ? this.state.mapId
       : pool[Math.floor(Math.random() * pool.length)];
 
-    // 初始化服务端所有 Bot 位置与装备
     this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
+
+    this.state.players.forEach(p => {
+      if (p.isBot) return;
+      const meta = this.getMeta(p.id);
+      const sp = this.getSpawnPos(p.team);
+      p.x = sp.x;
+      p.y = sp.y;
+      p.vx = 0;
+      p.vy = 0;
+      p.hp = 100;
+      p.ap = meta.maxAp || 50;
+      p.alive = true;
+      meta.invulnUntil = Date.now() + 4500;
+      meta.lastDamageAt = 0;
+    });
 
     const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
     this.state.matchState = 'countdown';
@@ -386,7 +457,7 @@ export class MatchRoom extends Room {
     this.state.matchTimeLeft = rule.timeSec;
 
     this.lock();
-    this.broadcastPatch(); // 先强制同步 resolvedMapId 到所有客户端
+    this.broadcastPatch();
     this.broadcast('match_start', { mapId: this.state.resolvedMapId, modeId: this.state.modeId });
 
     if (this.gameTickTimer) this.gameTickTimer.clear();
@@ -447,7 +518,19 @@ export class MatchRoom extends Room {
     this.clock.setTimeout(() => {
       if (this.state.matchState === 'ended') return;
       this.state.players.forEach(p => {
-        p.hp = 100; p.ap = 50; p.alive = true;
+        const meta = this.getMeta(p.id);
+        p.hp = 100;
+        p.ap = meta.maxAp || 50;
+        p.alive = true;
+        meta.invulnUntil = Date.now() + 4500;
+        meta.lastDamageAt = 0;
+        if (!p.isBot) {
+          const sp = this.getSpawnPos(p.team);
+          p.x = sp.x;
+          p.y = sp.y;
+          p.vx = 0;
+          p.vy = 0;
+        }
       });
       this.botSim.respawnAllBots(this.state.players);
       this.state.matchState = 'countdown';
@@ -472,6 +555,7 @@ export class MatchRoom extends Room {
         break;
       }
     }
+    this.playerMeta.delete(client.sessionId);
 
     const leavingPlayer = this.state.players.get(client.sessionId);
     this.state.players.delete(client.sessionId);
