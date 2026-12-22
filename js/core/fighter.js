@@ -579,14 +579,25 @@ export class Fighter {
   update(dt, input, solids) {
     if (this.disconnected) return;
 
-    if (state.isOnline && this.isRemote) {
+   if (state.isOnline && this.isRemote) {
       if (this.netX !== undefined) {
-        if (Math.hypot(this.netX - this.x, this.netY - this.y) > 180) {
+        const dist = Math.hypot(this.netX - this.x, this.netY - this.y);
+        if (dist > 180) {
           this.x = this.netX;
           this.y = this.netY;
         } else {
-          this.x += (this.netX - this.x) * Math.min(1, dt * 16);
-          this.y += (this.netY - this.y) * Math.min(1, dt * 16);
+          // 速度外推 + 平滑纠偏，消除包间隔带来的短距离瞬移
+          const predX = this.x + (this.netVx || 0) * dt;
+          const predY = this.y + (this.netVy || 0) * dt;
+          const blend = Math.min(1, dt * 12);
+          this.x = predX + (this.netX - predX) * blend;
+          this.y = predY + (this.netY - predY) * blend;
+        }
+        this.vx = this.netVx || 0;
+        this.vy = this.netVy || 0;
+        this.onGround = Math.abs(this.vy) < 15;
+        if (this.onGround && Math.abs(this.vx) > 20) {
+          this.walkCycle += dt * Math.abs(this.vx) * 0.085;
         }
         this.aimAngle = this.netAimAngle ?? this.aimAngle;
         this.facing = Math.cos(this.aimAngle) >= 0 ? 1 : -1;

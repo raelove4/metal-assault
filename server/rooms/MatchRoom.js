@@ -75,7 +75,7 @@ defineTypes(MatchState, {
 export class MatchRoom extends Room {
   onCreate(options) {
     this.setState(new MatchState());
-    this.setPatchRate(66); // 15Hz 状态广播，兼顾流畅与弱网稳定性
+    this.setPatchRate(50);
     this.uidToSession = new Map();
     this.botSim = new BotSimulation();
 
@@ -104,7 +104,7 @@ export class MatchRoom extends Room {
           this.applyDamage(attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult);
         }
       });
-    }, 50);
+    }, 33);
 
     this.onMessage('update_password', (client, data) => {
       if (!this.state.isPrivate || client.sessionId !== this.state.hostId) return;

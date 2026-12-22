@@ -154,7 +154,11 @@ export function initOnlineMatchState(room) {
       }
 
       if (f.isRemote) {
-        f.netX = p.x; f.netY = p.y; f.netAimAngle = p.aimAngle;
+        f.netX = p.x;
+        f.netY = p.y;
+        f.netVx = p.vx || 0;
+        f.netVy = p.vy || 0;
+        f.netAimAngle = p.aimAngle;
 
         // 同步远端真实装备的主武器模型与当前手持槽位
         if (p.primaryId && f.weapons[0]?.id !== p.primaryId) {
