@@ -9,7 +9,7 @@ import {
   logoutAccount as apiLogout
 } from '../net/authAdapter.js';
 import { getProfile, saveProfile, resetProfileToDefault } from './progression.js';
-import { DEFAULT_PRESETS } from '../config/weapons.js';
+import { DEFAULT_PRESETS } from '../../server/config/weapons.js';
 
 
 const API_BASE = 'https://api.metalassault.online';
