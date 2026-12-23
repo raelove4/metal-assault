@@ -5,6 +5,7 @@ import { LightingRig } from './lightingRig.js';
 import { decorateMap } from './mapDecorator.js';
 import { createTacticalFighter } from './assets/primitiveFactory.js';
 import { VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
+import { buildBarrelMesh, buildSupplyMesh } from './assets/propLibrary.js';
 
 const S = 0.02;
 const toX = (px) => px * S;
@@ -120,8 +121,16 @@ export class World3D {
 
   buildMap(map) {
     this.mapGroup.clear();
+    // 关键修复：从 entityGroup 彻底移除旧地图的门、油桶、补给箱
+    this.doorMeshes.forEach(m => this.entityGroup.remove(m));
     this.doorMeshes.clear();
+    this.barrelMeshes.forEach(m => this.entityGroup.remove(m));
     this.barrelMeshes.clear();
+    if (this.supplyMesh) {
+      this.entityGroup.remove(this.supplyMesh);
+      this.supplyMesh = null;
+    }
+
     this.currentMapId = map.id;
     this.currentMapRef = map;
 
@@ -293,9 +302,7 @@ export class World3D {
     barrels.forEach((br, idx) => {
       let mesh = this.barrelMeshes.get(idx);
       if (!mesh) {
-        const geo = new THREE.CylinderGeometry((br.w * S) / 2, (br.w * S) / 2, br.h * S, 10);
-        mesh = this.style.createMesh(geo, 'barrel_red', 0xdc2626, { outline: true, edges: true, texType: 'metal' });
-        mesh.castShadow = mesh.receiveShadow = true;
+        mesh = buildBarrelMesh(this.style, br.w * S, br.h * S, br.variant || 'barrel_explosive');
         this.entityGroup.add(mesh);
         this.barrelMeshes.set(idx, mesh);
       }
@@ -307,9 +314,7 @@ export class World3D {
   _syncSupply(supply) {
     if (!supply) return;
     if (!this.supplyMesh) {
-      const geo = new THREE.BoxGeometry(supply.w * S, supply.h * S, 0.8);
-      this.supplyMesh = this.style.createMesh(geo, 'supply_green', 0x16a34a, { outline: true, edges: true, texType: 'metal' });
-      this.supplyMesh.castShadow = this.supplyMesh.receiveShadow = true;
+      this.supplyMesh = buildSupplyMesh(this.style, supply.w * S, supply.h * S);
       this.entityGroup.add(this.supplyMesh);
     }
     this.supplyMesh.visible = !!supply.active;
