@@ -68,7 +68,6 @@ export class LightingRig {
       this.rimLight.color.setHex(0x93c5fd);
       this.rimLight.intensity = 0.35;
     } else {
-      // 夜晚：保留柔和蓝月光 + 局部点光源，不再死黑看不清
       this.scene.background = new THREE.Color(isOutdoor ? 0x0b1324 : 0x0e1420);
       this.hemi.color.setHex(0x60a5fa);
       this.hemi.groundColor.setHex(0x111827);
@@ -80,32 +79,17 @@ export class LightingRig {
     }
 
     this._buildAtmosphere(map, isNight, isOutdoor);
-    this._buildMapLights(map, isNight, isOutdoor);
+    this._buildMapLights(map, isNight);
   }
 
-  _buildMapLights(map, isNight, isOutdoor) {
-    if (!map) return;
+  // 严格按 map.lights 数据渲染（与地图编辑器 100% 同步，不再隐式生成）
+  _buildMapLights(map, isNight) {
+    if (!map || !Array.isArray(map.lights)) return;
     const enablePL = !!renderConfig.get('pointLightsEnabled');
 
-    // 优先渲染地图编辑器里摆放的独立点光源 Item
-    if (Array.isArray(map.lights) && map.lights.length > 0) {
-      for (const lt of map.lights) {
-        const node = buildLightItem(lt.type, isNight, enablePL);
-        node.position.set(toX(lt.x), toY(lt.y), -0.9);
-        this.localLightsGroup.add(node);
-      }
-      return;
-    }
-
-    // 未手动配置时，自动生成合理的默认点光源分布（灯具 + 应急灯/月光补光）
-    const step = Math.max(420, Math.floor(map.width / 5));
-    for (let x = 260; x < map.width - 160; x += step) {
-      const type = isOutdoor
-        ? (isNight ? 'light_lamp_cold' : 'light_moon_fill')
-        : (x % 840 < 420 ? 'light_lamp_warm' : 'light_beacon_red');
-      const y = isOutdoor ? (map.groundY - 160) : 54;
-      const node = buildLightItem(type, isNight, enablePL);
-      node.position.set(toX(x), toY(y), -0.9);
+    for (const lt of map.lights) {
+      const node = buildLightItem(lt.type, isNight, enablePL);
+      node.position.set(toX(lt.x), toY(lt.y), -0.9);
       this.localLightsGroup.add(node);
     }
   }
@@ -151,6 +135,7 @@ export class LightingRig {
         this.rayGroup.add(beam);
       }
     } else {
+      // 室内光锥也严格跟随 map.lights 里的灯具位置
       const rayMat = new THREE.MeshBasicMaterial({
         color: !isNight ? 0xe0f2fe : 0xfde68a,
         transparent: true,
@@ -158,10 +143,10 @@ export class LightingRig {
         depthWrite: false,
         side: THREE.DoubleSide
       });
-      const step = Math.max(420, Math.floor(map.width / 5));
-      for (let x = 260; x < map.width - 160; x += step) {
+      for (const lt of (map.lights || [])) {
+        if (lt.type === 'light_moon_fill') continue;
         const cone = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 7.0), rayMat);
-        cone.position.set(toX(x), toY(54) - 3.5, -1.5);
+        cone.position.set(toX(lt.x), toY(lt.y) - 3.5, -1.5);
         this.rayGroup.add(cone);
       }
     }

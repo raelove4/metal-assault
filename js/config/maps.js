@@ -430,7 +430,56 @@ export const MAPS_DB = {
 
 
 
+// ==================== 统一初始化默认装饰物与点光源（单一数据源） ====================
+function hydrateMapVisuals(map) {
+  if (!map) return;
+
+  if (map.props === undefined) {
+    map.props = [];
+    const themeProps = {
+      port_s:        ['prop_container', 'prop_blast_door', 'prop_crate_mil', 'prop_console'],
+      twin_towers:   ['prop_sandbag', 'prop_console', 'prop_crate_mil'],
+      maginot_s:     ['prop_mil_truck', 'prop_blast_door', 'prop_sandbag', 'prop_barbed'],
+      maginot_m:     ['prop_snow_pine', 'prop_mil_truck', 'prop_sandbag', 'prop_crate_mil'],
+      memory_forest: ['prop_pine_tree', 'prop_rock', 'prop_crate_mil']
+    };
+    const pool = themeProps[map.id] || ['prop_crate_mil', 'prop_sandbag'];
+    const ladders = map.ladders || [];
+    let seed = 0;
+
+    for (const p of (map.platforms || [])) {
+      if (p.y <= 0 || p.x < 0 || p.x >= map.width) continue;
+      if (p.type === 'solid' && p.w >= 260 && p.h <= 65) {
+        for (let ox = 130; ox < p.w - 130; ox += 400) {
+          const worldPx = p.x + ox;
+          if (ladders.some(l => Math.abs(l.x - worldPx) < 80)) continue;
+          const type = pool[seed % pool.length];
+          seed++;
+          map.props.push({ type, x: worldPx, y: p.y });
+        }
+      }
+    }
+  }
+
+  if (map.lights === undefined) {
+    map.lights = [];
+    const isOutdoor = map.theme === 'outdoor';
+    const isNight = (map.timeOfDay || (isOutdoor ? 'day' : 'night')) === 'night';
+    const step = Math.max(420, Math.floor(map.width / 5));
+    for (let x = 260; x < map.width - 160; x += step) {
+      const type = isOutdoor
+        ? (isNight ? 'light_lamp_cold' : 'light_moon_fill')
+        : (x % 840 < 420 ? 'light_lamp_warm' : 'light_beacon_red');
+      const y = isOutdoor ? (map.groundY - 160) : 54;
+      map.lights.push({ type, x, y });
+    }
+  }
+}
+
+Object.values(MAPS_DB).forEach(hydrateMapVisuals);
+
 export const MAP_DATA = MAPS_DB.port_s;
 export function getMapData(mapId) {
   return MAPS_DB[mapId] || MAPS_DB.port_s;
 }
+

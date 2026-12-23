@@ -26,12 +26,11 @@ function createStencilDecal(text) {
   );
 }
 
-// ===== 5 张地图各自的专属远景天际线 =====
+// 远景天际线
 function buildMapSkyline(group, map, isDay) {
   const baseY = toY(map.groundY);
 
   if (map.id === 'maginot_m') {
-    // 雪山据点：锯齿状雪峰 + 白色雪顶
     const mtnMat = new THREE.MeshBasicMaterial({ color: isDay ? 0x64748b : 0x1e293b });
     const snowMat = new THREE.MeshBasicMaterial({ color: isDay ? 0xf1f5f9 : 0x475569 });
     for (let x = 150; x < map.width; x += 420) {
@@ -43,7 +42,6 @@ function buildMapSkyline(group, map, isDay) {
       group.add(peak, cap);
     }
   } else if (map.id === 'memory_forest') {
-    // 记忆森林：远/中双层密林剪影
     const farTree = new THREE.MeshBasicMaterial({ color: isDay ? 0x2d4a36 : 0x0a1c14 });
     const midTree = new THREE.MeshBasicMaterial({ color: isDay ? 0x1e3a28 : 0x0f291e });
     for (let x = 60; x < map.width; x += 140) {
@@ -55,7 +53,6 @@ function buildMapSkyline(group, map, isDay) {
       group.add(t1, t2);
     }
   } else if (map.id === 'twin_towers') {
-    // 双塔天桥：高空远景都市高楼与通信天线
     const towerMat = new THREE.MeshBasicMaterial({ color: isDay ? 0x94a3b8 : 0x0f172a });
     for (let x = 160; x < map.width; x += 320) {
       const h = 5 + ((x * 13) % 7);
@@ -66,7 +63,6 @@ function buildMapSkyline(group, map, isDay) {
       group.add(b, ant);
     }
   } else if (map.theme === 'outdoor') {
-    // 马奇诺 S 及其他室外图：战壕丘陵 + 机库/雷达塔
     const hillMat = new THREE.MeshBasicMaterial({ color: isDay ? 0xb5a68a : 0x111c2e });
     for (let x = 140; x < map.width; x += 480) {
       const hill = new THREE.Mesh(new THREE.CircleGeometry(6.5, 14, 0, Math.PI), hillMat);
@@ -80,7 +76,7 @@ function buildMapSkyline(group, map, isDay) {
 export function decorateMap(group, map, style, timeOfDay) {
   const isDay = timeOfDay === 'day';
 
-  // 1. 专属远景天际线
+  // 1. 远景天际线
   buildMapSkyline(group, map, isDay);
 
   // 2. 室内房间背景结构（钢柱 + 伪 AO 阴影条）
@@ -101,44 +97,14 @@ export function decorateMap(group, map, style, timeOfDay) {
     }
   }
 
-  // 3. 如果地图数据里已经通过编辑器配置了自定义 props，优先按精确坐标渲染
-  if (Array.isArray(map.props) && map.props.length > 0) {
-    for (const pr of map.props) {
-      const mesh = buildPropMesh(style, pr.type);
-      mesh.position.set(toX(pr.x), toY(pr.y), pr.z ?? -0.68);
-      group.add(mesh);
-    }
-  } else {
-    // 否则根据每张图的专属主题，自动摆放差异化道具
-    const themeProps = {
-      port_s:        ['prop_container', 'prop_blast_door', 'prop_crate_mil', 'prop_console'],
-      twin_towers:   ['prop_sandbag', 'prop_console', 'prop_crate_mil'],
-      maginot_s:     ['prop_mil_truck', 'prop_blast_door', 'prop_sandbag', 'prop_barbed'],
-      maginot_m:     ['prop_snow_pine', 'prop_mil_truck', 'prop_sandbag', 'prop_crate_mil'],
-      memory_forest: ['prop_pine_tree', 'prop_rock', 'prop_crate_mil']
-    };
-    const pool = themeProps[map.id] || ['prop_crate_mil', 'prop_sandbag'];
-    const ladders = map.ladders || [];
-    let seed = 0;
-
-    for (const p of (map.platforms || [])) {
-      if (p.y <= 0 || p.x < 0 || p.x >= map.width) continue;
-      if (p.type === 'solid' && p.w >= 260 && p.h <= 65) {
-        const floorY = toY(p.y);
-        for (let ox = 130; ox < p.w - 130; ox += 400) {
-          const worldPx = p.x + ox;
-          if (ladders.some(l => Math.abs(l.x - worldPx) < 80)) continue;
-          const type = pool[seed % pool.length];
-          seed++;
-          const mesh = buildPropMesh(style, type);
-          mesh.position.set(toX(worldPx), floorY, -0.72);
-          group.add(mesh);
-        }
-      }
-    }
+  // 3. 严格按 map.props 数据渲染（与地图编辑器 100% 同步，不再隐式生成）
+  for (const pr of (map.props || [])) {
+    const mesh = buildPropMesh(style, pr.type);
+    mesh.position.set(toX(pr.x), toY(pr.y), pr.z ?? -0.72);
+    group.add(mesh);
   }
 
-  // 4. 平台边缘警示带（仅室内/工业图显示，森林与雪地保持自然风格）
+  // 4. 平台边缘警示带
   if (map.id !== 'memory_forest' && map.id !== 'maginot_m') {
     for (const p of (map.platforms || [])) {
       if (p.y <= 0 || p.y >= map.groundY || p.x < 0 || p.x >= map.width) continue;
