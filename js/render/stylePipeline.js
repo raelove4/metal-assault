@@ -139,11 +139,22 @@ export class StylePipeline {
     const useHatch = renderConfig.get('hatching');
     const useWear = renderConfig.get('weathering');
 
-    const drawHatch = (ctx, s, alpha = 0.11) => {
+    // 胶片/砂纸级颗粒噪点，彻底消除塑料光滑感
+    const drawGrain = (ctx, s, count, alpha = 0.14) => {
+      if (!useWear) return;
+      for (let i = 0; i < count; i++) {
+        const dark = Math.random() > 0.45;
+        ctx.fillStyle = dark ? `rgba(10,12,16,${alpha * Math.random()})` : `rgba(255,255,255,${alpha * 0.7 * Math.random()})`;
+        const sz = Math.random() > 0.8 ? 3 : 1.5;
+        ctx.fillRect(Math.random() * s, Math.random() * s, sz, sz);
+      }
+    };
+
+    const drawHatch = (ctx, s, alpha = 0.16, step = 10) => {
       if (!useHatch) return;
       ctx.strokeStyle = `rgba(0,0,0,${alpha})`;
-      ctx.lineWidth = 1.5;
-      for (let i = -s; i < s * 2; i += 12) {
+      ctx.lineWidth = 1.6;
+      for (let i = -s; i < s * 2; i += step) {
         ctx.beginPath();
         ctx.moveTo(i, 0);
         ctx.lineTo(i - s, s);
@@ -153,91 +164,128 @@ export class StylePipeline {
 
     // 1. 通用角色/武器战损排线贴图
     this.textures.generic = (!useHatch && !useWear) ? null : this._makeCanvasTex((ctx, s) => {
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#f4f4f2';
       ctx.fillRect(0, 0, s, s);
+      drawGrain(ctx, s, 1400, 0.18);
       if (useWear) {
-        for (let i = 0; i < 450; i++) {
-          ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.12)';
-          ctx.fillRect(Math.random() * s, Math.random() * s, 2, 2);
-        }
-        ctx.strokeStyle = 'rgba(0,0,0,0.14)';
-        ctx.lineWidth = 1;
-        for (let i = 0; i < 20; i++) {
+        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+        ctx.lineWidth = 1.2;
+        for (let i = 0; i < 28; i++) {
           const x = Math.random() * s, y = Math.random() * s;
           ctx.beginPath();
           ctx.moveTo(x, y);
-          ctx.lineTo(x + (Math.random() - 0.5) * 34, y + (Math.random() - 0.5) * 10);
+          ctx.lineTo(x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 14);
           ctx.stroke();
         }
-        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-        ctx.lineWidth = 6;
+        ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+        ctx.lineWidth = 8;
         ctx.strokeRect(0, 0, s, s);
       }
-      drawHatch(ctx, s, 0.11);
+      drawHatch(ctx, s, 0.15, 11);
     });
 
-    // 2. 工业混凝土（墙面/平台：水泥板缝 + 铆孔 + 污渍）
+    // 2. 重做旧工业混凝土（强颗粒 + 预制板缝 + 向下水渍流痕 + 墙面裂纹）
     this.textures.concrete = (!useHatch && !useWear) ? null : this._makeCanvasTex((ctx, s) => {
-      ctx.fillStyle = '#f8f9fa';
+      ctx.fillStyle = '#ecebe6';
       ctx.fillRect(0, 0, s, s);
+      drawGrain(ctx, s, 2600, 0.16);
+
       if (useWear) {
-        for (let i = 0; i < 900; i++) {
-          ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.08)';
-          ctx.fillRect(Math.random() * s, Math.random() * s, 3, 3);
+        // 大块污渍云斑（打破纯色平板感）
+        for (let i = 0; i < 16; i++) {
+          const x = Math.random() * s, y = Math.random() * s, r = 18 + Math.random() * 42;
+          const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+          g.addColorStop(0, 'rgba(30,28,24,0.14)');
+          g.addColorStop(1, 'rgba(30,28,24,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(x - r, y - r, r * 2, r * 2);
         }
-        // 混凝土预制板接缝
-        ctx.strokeStyle = 'rgba(0,0,0,0.20)';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(1.5, 1.5, s - 3, s - 3);
+
+        // 向下垂流的水渍 / 锈迹条纹
+        for (let i = 0; i < 14; i++) {
+          const x = Math.random() * s;
+          const h = 40 + Math.random() * 140;
+          const g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, 'rgba(40,32,24,0.22)');
+          g.addColorStop(1, 'rgba(40,32,24,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(x, 0, 3 + Math.random() * 6, h);
+        }
+
+        // 混凝土预制板接缝 + 伪 AO 暗边
+        ctx.strokeStyle = 'rgba(0,0,0,0.34)';
+        ctx.lineWidth = 3.5;
+        ctx.strokeRect(2, 2, s - 4, s - 4);
         ctx.beginPath();
         ctx.moveTo(0, s / 2); ctx.lineTo(s, s / 2);
         ctx.moveTo(s / 2, 0); ctx.lineTo(s / 2, s / 2);
         ctx.stroke();
-        // 模板拉杆孔
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+
+        // 锯齿状混凝土裂纹
+        ctx.strokeStyle = 'rgba(15,15,15,0.38)';
+        ctx.lineWidth = 1.4;
+        for (let c = 0; c < 3; c++) {
+          let cx = Math.random() * s, cy = Math.random() * s;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          for (let k = 0; k < 5; k++) {
+            cx += (Math.random() - 0.5) * 28;
+            cy += Math.random() * 24;
+            ctx.lineTo(cx, cy);
+          }
+          ctx.stroke();
+        }
+
+        // 模板拉杆孔 + 孔下锈迹
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
         [[28, 28], [s - 28, 28], [28, s - 28], [s - 28, s - 28]].forEach(([x, y]) => {
-          ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(90,50,25,0.22)';
+          ctx.fillRect(x - 2, y + 4, 4, 18);
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
         });
       }
-      drawHatch(ctx, s, 0.08);
+      drawHatch(ctx, s, 0.11, 12);
     });
 
-    // 3. 铆钉钢板（防爆门/钢梁/单向铁架）
+    // 3. 重工业铆钉钢板（拉丝 + 锈斑 + 粗边框 + 铆钉）
     this.textures.metal = (!useHatch && !useWear) ? null : this._makeCanvasTex((ctx, s) => {
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#eaecef';
       ctx.fillRect(0, 0, s, s);
+      drawGrain(ctx, s, 1600, 0.16);
       if (useWear) {
-        // 横向拉丝
-        ctx.fillStyle = 'rgba(0,0,0,0.04)';
-        for (let y = 0; y < s; y += 4) ctx.fillRect(0, y, s, 1);
-        ctx.strokeStyle = 'rgba(0,0,0,0.28)';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(2, 2, s - 4, s - 4);
-        // 四角铆钉
-        ctx.fillStyle = 'rgba(0,0,0,0.42)';
-        for (let x = 18; x < s; x += 44) {
-          ctx.beginPath(); ctx.arc(x, 16, 3.5, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(x, s - 16, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.07)';
+        for (let y = 0; y < s; y += 3) ctx.fillRect(0, y, s, 1);
+        // 边缘铁锈斑
+        ctx.fillStyle = 'rgba(110,55,25,0.18)';
+        ctx.fillRect(0, 0, s, 14);
+        ctx.fillRect(0, s - 14, s, 14);
+        ctx.strokeStyle = 'rgba(0,0,0,0.42)';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(2.5, 2.5, s - 5, s - 5);
+
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        for (let x = 18; x < s; x += 40) {
+          ctx.beginPath(); ctx.arc(x, 18, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x, s - 18, 4, 0, Math.PI * 2); ctx.fill();
         }
       }
-      drawHatch(ctx, s, 0.12);
+      drawHatch(ctx, s, 0.15, 10);
     });
 
-    // 4. 黄黑工业斜纹警示带
+    // 4. 黄黑工业斜纹警示带（带磨损污渍）
     this.textures.hazard = this._makeCanvasTex((ctx, s) => {
-      ctx.fillStyle = '#f59e0b';
+      ctx.fillStyle = '#eab308';
       ctx.fillRect(0, 0, s, s);
-      ctx.fillStyle = '#18181b';
-      const stripe = 32;
+      ctx.fillStyle = '#141418';
+      const stripe = 28;
       for (let i = -s; i < s * 2; i += stripe * 2) {
         ctx.beginPath();
-        ctx.moveTo(i, 0);
-        ctx.lineTo(i + stripe, 0);
-        ctx.lineTo(i + stripe - s, s);
-        ctx.lineTo(i - s, s);
-        ctx.closePath();
-        ctx.fill();
+        ctx.moveTo(i, 0); ctx.lineTo(i + stripe, 0);
+        ctx.lineTo(i + stripe - s, s); ctx.lineTo(i - s, s);
+        ctx.closePath(); ctx.fill();
       }
+      drawGrain(ctx, s, 450, 0.22);
     }, 128);
   }
 

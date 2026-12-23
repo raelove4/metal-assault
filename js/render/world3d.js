@@ -65,6 +65,22 @@ export class World3D {
 
     this._lastTime = performance.now();
 
+    // 空气沙尘 / 工业微粒（增加画面颗粒感与空间深度）
+    const dustCount = 140;
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPos[i * 3]     = (Math.random() - 0.5) * 34;
+      dustPos[i * 3 + 1] = (Math.random() - 0.5) * 18;
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 6;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    this.dustPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({ color: 0xfde68a, size: 0.075, transparent: true, opacity: 0.42 })
+    );
+    this.scene.add(this.dustPoints);
+
     renderConfig.subscribe((key) => {
       if (key === 'lightingPreset' && this.currentMapRef) {
         this.buildMap(this.currentMapRef);
@@ -221,14 +237,30 @@ export class World3D {
     this.camera.top = halfH;
     this.camera.bottom = -halfH;
 
-    if (renderConfig.get('cameraMode') === '3d_inspect') {
-      this.camera.position.set(camCenterX + 4, camCenterY + 3, 45);
+   if (renderConfig.get('cameraMode') === '3d_inspect') {
+      // 优化后的默认 3D 斜角：立体感清晰，同时不干扰 2D 横版瞄准手感
+      this.camera.position.set(camCenterX + 1.8, camCenterY + 1.5, 48);
       this.camera.lookAt(camCenterX, camCenterY, 0);
     } else {
       this.camera.position.set(camCenterX, camCenterY, 50);
       this.camera.lookAt(camCenterX, camCenterY, 0);
     }
     this.camera.updateProjectionMatrix();
+
+    // 空气微粒跟随视野缓慢漂移
+    this.dustPoints.visible = renderConfig.get('dustParticles');
+    if (this.dustPoints.visible) {
+      this.dustPoints.position.set(camCenterX, camCenterY, 0);
+      const pos = this.dustPoints.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i) - dt * 0.65;
+        let y = pos.getY(i) - dt * 0.18;
+        if (x < -17) x = 17;
+        if (y < -9) y = 9;
+        pos.setXY(i, x, y);
+      }
+      pos.needsUpdate = true;
+    }
 
     this._syncDoors(state.doors || []);
     this._syncBarrels(state.barrels || []);
