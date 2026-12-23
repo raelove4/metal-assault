@@ -73,6 +73,7 @@ function createBlankMap() {
     ladders: [],
     barrels: [],
     props: [],
+    lights: [],
     supplyPoint: { x: Math.round(w / 2 - 18), y: groundY - 34, w: 36, h: 34 },
     spawns: {
       blue: [{ x: 80, y: groundY - 50 }],
@@ -87,9 +88,10 @@ let ectx = null;
 let curMap = null;
 
 // 工具状态
-let curTool = 'solid'; // solid | oneWay | ladder | door | barrel | prop | room | supply | spawnBlue | spawnRed | erase
+let curTool = 'solid'; // solid | oneWay | ladder | door | barrel | prop | light | room | supply | spawnBlue | spawnRed | erase
 let curBarrelVariant = 'barrel_explosive';
 let curPropType = 'prop_sandbag';
+let curLightType = 'light_lamp_warm';
 let curRoomType = 'cargo1F';
 
 let camX = 0, camY = 0, zoom = 0.75;
@@ -156,6 +158,7 @@ function buildEditorDOM() {
     { id: 'door',      label: '🚪 防爆门' },
     { id: 'barrel',    label: '🛢️ 油桶' },
     { id: 'prop',      label: '🌳 装饰物' },
+    { id: 'light',     label: '💡 点光源' },
     { id: 'room',      label: '🖼️ 背景区' },
     { id: 'supply',    label: '📦 补给箱' },
     { id: 'spawnBlue', label: '🔵 蓝出生点' },
@@ -175,6 +178,7 @@ function buildEditorDOM() {
   document.getElementById('ed-sub-select').onchange = (e) => {
     if (curTool === 'barrel') curBarrelVariant = e.target.value;
     else if (curTool === 'prop') curPropType = e.target.value;
+    else if (curTool === 'light') curLightType = e.target.value;
     else if (curTool === 'room') curRoomType = e.target.value;
   };
 
@@ -239,7 +243,7 @@ function buildEditorDOM() {
       return;
     }
     if (e.button === 0) {
-      if (['door', 'barrel', 'prop', 'supply', 'spawnBlue', 'spawnRed'].includes(curTool)) {
+      if (['door', 'barrel', 'prop', 'light', 'supply', 'spawnBlue', 'spawnRed'].includes(curTool)) {
         placePointItem(curTool, snap(wp.x), snap(wp.y));
         drawEditor();
       } else {
@@ -310,6 +314,12 @@ function refreshSubSelector() {
     const items = Object.entries(PROP_CATALOG).filter(([, v]) => v.category === 'prop');
     sel.innerHTML = items.map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
     sel.value = curPropType;
+  } else if (curTool === 'light') {
+    wrap.style.display = 'flex';
+    label.textContent = '点光源类型:';
+    const items = Object.entries(PROP_CATALOG).filter(([, v]) => v.category === 'light');
+    sel.innerHTML = items.map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
+    sel.value = curLightType;
   } else if (curTool === 'room') {
     wrap.style.display = 'flex';
     label.textContent = '背景类型:';
@@ -329,6 +339,9 @@ function placePointItem(tool, x, y) {
   } else if (tool === 'prop') {
     curMap.props = curMap.props || [];
     curMap.props.push({ type: curPropType, x, y });
+  } else if (tool === 'light') {
+    curMap.lights = curMap.lights || [];
+    curMap.lights.push({ type: curLightType, x, y });
   } else if (tool === 'supply') {
     curMap.supplyPoint = { x, y, w: 36, h: 34 };
   } else if (tool === 'spawnBlue') {
@@ -345,12 +358,12 @@ function eraseAt(wx, wy) {
   curMap.spawns.blue = curMap.spawns.blue.filter(p => !hitPt(p));
   curMap.spawns.red = curMap.spawns.red.filter(p => !hitPt(p));
   if (curMap.props) curMap.props = curMap.props.filter(p => !hitPt(p));
+  if (curMap.lights) curMap.lights = curMap.lights.filter(p => !hitPt(p));
   curMap.barrels = curMap.barrels.filter(r => !hitRect(r));
   curMap.doors = curMap.doors.filter(r => !hitRect(r));
   curMap.ladders = curMap.ladders.filter(r => !hitRect(r));
   curMap.platforms = curMap.platforms.filter((r, idx) => idx < 4 || !hitRect(r));
 
-  // 如果当前正好选着“背景区”工具，右键则删除最上层的背景块
   if (curTool === 'room' && curMap.rooms.length > 1) {
     for (let i = curMap.rooms.length - 1; i >= 0; i--) {
       if (hitRect(curMap.rooms[i])) {
@@ -378,6 +391,7 @@ function refreshMapSelect() {
 function loadIntoEditor(mapObj) {
   curMap = JSON.parse(JSON.stringify(mapObj));
   curMap.props = curMap.props || [];
+  curMap.lights = curMap.lights || [];
   curMap.rooms = curMap.rooms || [];
   document.getElementById('ed-map-name').value = curMap.name || '';
   document.getElementById('ed-theme').value = curMap.theme || 'indoor';
@@ -456,7 +470,7 @@ function drawEditor() {
     ectx.strokeStyle = '#fef08a'; ectx.lineWidth = 1;
     ectx.strokeRect(b.x, b.y, b.w, b.h);
   }
-  // 场景装饰物（显示锚点与名称标签）
+  // 场景装饰物
   for (const pr of (curMap.props || [])) {
     const meta = PROP_CATALOG[pr.type];
     ectx.fillStyle = 'rgba(168, 85, 247, 0.75)';
@@ -465,6 +479,19 @@ function drawEditor() {
     ectx.font = 'bold 10px sans-serif';
     ectx.textAlign = 'center';
     ectx.fillText(meta ? meta.name.slice(0, 4) : pr.type, pr.x, pr.y - 10);
+  }
+  // 独立点光源 Item
+  for (const lt of (curMap.lights || [])) {
+    const meta = PROP_CATALOG[lt.type];
+    const hex = '#' + (meta?.color ?? 0xfbbf24).toString(16).padStart(6, '0');
+    ectx.strokeStyle = hex; ectx.lineWidth = 1.5;
+    ectx.beginPath(); ectx.arc(lt.x, lt.y, 18, 0, Math.PI * 2); ectx.stroke();
+    ectx.fillStyle = hex;
+    ectx.beginPath(); ectx.arc(lt.x, lt.y, 6, 0, Math.PI * 2); ectx.fill();
+    ectx.fillStyle = '#fef08a';
+    ectx.font = 'bold 10px sans-serif';
+    ectx.textAlign = 'center';
+    ectx.fillText(meta ? meta.name.slice(0, 4) : '灯', lt.x, lt.y - 10);
   }
   // 补给箱
   if (curMap.supplyPoint) {

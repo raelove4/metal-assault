@@ -111,10 +111,10 @@ export function decorateMap(group, map, style, timeOfDay) {
   } else {
     // 否则根据每张图的专属主题，自动摆放差异化道具
     const themeProps = {
-      port_s:        ['prop_container', 'prop_crate_mil', 'prop_console'],
-      twin_towers:   ['prop_console', 'prop_sandbag', 'prop_crate_mil'],
-      maginot_s:     ['prop_sandbag', 'prop_barbed', 'prop_crate_mil'],
-      maginot_m:     ['prop_snow_pine', 'prop_sandbag', 'prop_crate_mil'],
+      port_s:        ['prop_container', 'prop_blast_door', 'prop_crate_mil', 'prop_console'],
+      twin_towers:   ['prop_sandbag', 'prop_console', 'prop_crate_mil'],
+      maginot_s:     ['prop_mil_truck', 'prop_blast_door', 'prop_sandbag', 'prop_barbed'],
+      maginot_m:     ['prop_snow_pine', 'prop_mil_truck', 'prop_sandbag', 'prop_crate_mil'],
       memory_forest: ['prop_pine_tree', 'prop_rock', 'prop_crate_mil']
     };
     const pool = themeProps[map.id] || ['prop_crate_mil', 'prop_sandbag'];

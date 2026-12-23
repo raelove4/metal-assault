@@ -166,3 +166,8 @@ export class LightingRig {
       }
     }
   }
+
+  syncVisibility() {
+    this.rayGroup.visible = !!renderConfig.get('godRays');
+  }
+}

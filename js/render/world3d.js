@@ -84,8 +84,12 @@ export class World3D {
     this._lastTime = performance.now();
 
     renderConfig.subscribe((key) => {
-      if (key === 'lightingPreset' && this.currentMapRef) {
+      if ((key === 'lightingPreset' || key === 'pointLightsEnabled') && this.currentMapRef) {
         this.buildMap(this.currentMapRef);
+      }
+      if (key === 'shadowsEnabled') {
+        this.renderer.shadowMap.enabled = !!renderConfig.get('shadowsEnabled');
+        this.lighting.keyLight.castShadow = !!renderConfig.get('shadowsEnabled');
       }
       if (key === 'godRays') {
         this.lighting.syncVisibility();
