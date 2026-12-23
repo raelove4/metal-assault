@@ -5,8 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>弹头奇兵 H5 - 长线成长 & 战术配装</title>
   <link rel="stylesheet" href="./css/style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
 </head>
-<body>
 
 <div id="game-wrap">
   <canvas id="gameCanvas" width="1180" height="664"></canvas>
@@ -242,6 +249,8 @@
       <div id="drawer-tab-content" class="drawer-scroll"></div>
     </div>
   </div>
+
+  
 
 <script type="module" src="./js/main.js"></script>
 </body>
