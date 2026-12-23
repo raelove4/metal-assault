@@ -1,19 +1,59 @@
 import { renderConfig } from './renderConfig.js';
 
 export function initDevGraphicsPanel() {
+  // ===== 1. 实时 FPS 监控浮窗（2D/3D 模式通用，受 showFps 控制） =====
+  const fpsBadge = document.createElement('div');
+  fpsBadge.id = 'fps-monitor-badge';
+  fpsBadge.style.cssText = `
+    position: fixed; top: 10px; left: 120px; z-index: 9998;
+    background: rgba(15, 18, 24, 0.88); color: #4ade80;
+    border: 2px solid #000; box-shadow: 2px 2px 0 #000;
+    padding: 3px 8px; font: bold 12px monospace; pointer-events: none;
+    display: ${renderConfig.get('showFps') ? 'block' : 'none'};
+  `;
+  fpsBadge.textContent = 'FPS --';
+  document.body.appendChild(fpsBadge);
+
+  let frames = 0;
+  let lastFpsTime = performance.now();
+  function tickFps(now) {
+    frames++;
+    if (now - lastFpsTime >= 400) {
+      const fps = Math.round((frames * 1000) / (now - lastFpsTime));
+      fpsBadge.textContent = `FPS ${fps}`;
+      fpsBadge.style.color = fps >= 55 ? '#4ade80' : (fps >= 30 ? '#facc15' : '#ef4444');
+      frames = 0;
+      lastFpsTime = now;
+    }
+    requestAnimationFrame(tickFps);
+  }
+  requestAnimationFrame(tickFps);
+
+  // ===== 2. F9 开发者画面设置面板 =====
   const isDevUrl = new URLSearchParams(location.search).has('gfx');
   const panel = document.createElement('div');
   panel.id = 'dev-graphics-panel';
   panel.style.cssText = `
-    position: fixed; top: 12px; right: 12px; z-index: 9999; width: 246px;
-    background: rgba(15, 18, 22, 0.94); color: #e5e7eb; border: 2px solid #000;
-    box-shadow: 4px 4px 0 #000; padding: 10px 12px; font: 12px/1.65 monospace;
+    position: fixed; top: 12px; right: 12px; z-index: 9999; width: 256px;
+    background: rgba(15, 18, 22, 0.95); color: #e5e7eb; border: 2px solid #000;
+    box-shadow: 4px 4px 0 #000; padding: 10px 12px; font: 12px/1.6 monospace;
     display: ${isDevUrl ? 'block' : 'none'}; user-select: none;
   `;
 
   panel.innerHTML = `
     <div style="font-weight:bold; margin-bottom:8px; color:#f59e0b; border-bottom:1px solid #334155; padding-bottom:4px;">
       DEV GRAPHICS (F9 显隐)
+    </div>
+
+    <div style="margin-bottom:6px;">
+      图像等级:
+      <select id="g-quality" style="background:#1e293b; color:#facc15; font-weight:bold; border:1px solid #475569;">
+        <option value="low">低 (Low · 极速)</option>
+        <option value="medium">中 (Medium · 均衡)</option>
+        <option value="high">高 (High · 推荐)</option>
+        <option value="ultra">极高 (Ultra · 全特效)</option>
+        <option value="custom">自定义 (Custom)</option>
+      </select>
     </div>
 
     <div style="margin-bottom:6px;">
@@ -27,15 +67,15 @@ export function initDevGraphicsPanel() {
     <div style="margin-bottom:6px;">
       相机视角:
       <select id="g-camera" style="background:#1e293b; color:#fff; border:1px solid #475569;">
+        <option value="3d_inspect">3D 斜角实战</option>
         <option value="2d_ortho">2D 严格正交</option>
-        <option value="3d_inspect">3D 斜角检视</option>
       </select>
     </div>
 
     <div style="margin-bottom:6px;">
       昼夜光照:
       <select id="g-lighting" style="background:#1e293b; color:#fff; border:1px solid #475569;">
-        <option value="auto">跟随地图配置 (Auto)</option>
+        <option value="auto">跟随地图 (Auto)</option>
         <option value="day">强制白天 (Day)</option>
         <option value="night">强制夜晚 (Night)</option>
       </select>
@@ -50,25 +90,20 @@ export function initDevGraphicsPanel() {
       </select>
     </div>
 
-    <label style="display:block; cursor:pointer;">
-      <input type="checkbox" id="g-outline"> 粗黑外描边 (法线外扩)
-    </label>
-    <div style="margin:2px 0 6px 18px; font-size:11px; color:#94a3b8;">
+    <label style="display:block; cursor:pointer;"><input type="checkbox" id="g-outline"> 粗黑外描边 (Outline)</label>
+    <div style="margin:2px 0 5px 18px; font-size:11px; color:#94a3b8;">
       粗细 <input type="range" id="g-outline-w" min="0.01" max="0.05" step="0.002" style="width:110px; vertical-align:middle;">
       <span id="g-outline-val"></span>
     </div>
-
-    <label style="display:block; cursor:pointer;">
-      <input type="checkbox" id="g-edges"> 内部结构棱线 (Edges)
-    </label>
-    <label style="display:block; cursor:pointer;">
-      <input type="checkbox" id="g-hatch"> 暗部斜线排线 (Hatching)
-    </label>
-    <label style="display:block; cursor:pointer;">
-      <input type="checkbox" id="g-wear"> 工业战损肌理 (Weathered)
-    </label>
-    <label style="display:block; cursor:pointer; margin-bottom:10px;">
-      <input type="checkbox" id="g-rays"> 体积光束 / 吊灯光锥
+    <label style="display:block; cursor:pointer;"><input type="checkbox" id="g-edges"> 内部结构棱线 (Edges)</label>
+    <label style="display:block; cursor:pointer;"><input type="checkbox" id="g-hatch"> 暗部斜线排线 (Hatching)</label>
+    <label style="display:block; cursor:pointer;"><input type="checkbox" id="g-wear"> 战损颗粒肌理 (Weathering)</label>
+    <label style="display:block; cursor:pointer;"><input type="checkbox" id="g-shadows"> 实时投影 (Shadows)</label>
+    <label style="display:block; cursor:pointer;"><input type="checkbox" id="g-plights"> 场景点光源 (Point Lights)</label>
+    <label style="display:block; cursor:pointer;"><input type="checkbox" id="g-rays"> 体积光束 / 光锥 (God Rays)</label>
+    <label style="display:block; cursor:pointer;"><input type="checkbox" id="g-dust"> 空气沙尘微粒 (Dust)</label>
+    <label style="display:block; cursor:pointer; margin:6px 0 10px; color:#4ade80; border-top:1px solid #334155; padding-top:4px;">
+      <input type="checkbox" id="g-fps"> 显示实时帧数 (FPS)
     </label>
 
     <button id="g-export" style="width:100%; padding:5px; cursor:pointer; background:#f59e0b; color:#000; font-weight:bold; border:1px solid #000;">
@@ -77,46 +112,46 @@ export function initDevGraphicsPanel() {
   `;
   document.body.appendChild(panel);
 
-  const elBackend  = panel.querySelector('#g-backend');
-  const elCamera   = panel.querySelector('#g-camera');
-  const elLighting = panel.querySelector('#g-lighting');
-  const elShading  = panel.querySelector('#g-shading');
-  const elOutline  = panel.querySelector('#g-outline');
-  const elOutlineW = panel.querySelector('#g-outline-w');
-  const elOutlineV = panel.querySelector('#g-outline-val');
-  const elEdges    = panel.querySelector('#g-edges');
-  const elHatch    = panel.querySelector('#g-hatch');
-  const elWear     = panel.querySelector('#g-wear');
-  const elRays     = panel.querySelector('#g-rays');
-
-  elBackend.value  = renderConfig.get('renderBackend');
-  elCamera.value   = renderConfig.get('cameraMode');
-  elLighting.value = renderConfig.get('lightingPreset');
-  elShading.value  = renderConfig.get('shading');
-  elOutline.checked = renderConfig.get('outlineEnabled');
-  elOutlineW.value  = renderConfig.get('outlineWidth');
-  elOutlineV.textContent = Number(elOutlineW.value).toFixed(3);
-  elEdges.checked  = renderConfig.get('edgeLines');
-  elHatch.checked  = renderConfig.get('hatching');
-  elWear.checked   = renderConfig.get('weathering');
-  elRays.checked   = renderConfig.get('godRays');
-
-  elBackend.onchange  = (e) => renderConfig.set('renderBackend', e.target.value);
-  elCamera.onchange   = (e) => renderConfig.set('cameraMode', e.target.value);
-  elLighting.onchange = (e) => renderConfig.set('lightingPreset', e.target.value);
-  elShading.onchange  = (e) => renderConfig.set('shading', e.target.value);
-  elOutline.onchange  = (e) => renderConfig.set('outlineEnabled', e.target.checked);
-  elOutlineW.oninput  = (e) => {
-    const v = parseFloat(e.target.value);
-    elOutlineV.textContent = v.toFixed(3);
-    renderConfig.set('outlineWidth', v);
+  const $ = (id) => panel.querySelector(id);
+  const syncUI = () => {
+    $('#g-quality').value   = renderConfig.get('qualityPreset');
+    $('#g-backend').value   = renderConfig.get('renderBackend');
+    $('#g-camera').value    = renderConfig.get('cameraMode');
+    $('#g-lighting').value  = renderConfig.get('lightingPreset');
+    $('#g-shading').value   = renderConfig.get('shading');
+    $('#g-outline').checked = renderConfig.get('outlineEnabled');
+    $('#g-outline-w').value = renderConfig.get('outlineWidth');
+    $('#g-outline-val').textContent = Number(renderConfig.get('outlineWidth')).toFixed(3);
+    $('#g-edges').checked   = renderConfig.get('edgeLines');
+    $('#g-hatch').checked   = renderConfig.get('hatching');
+    $('#g-wear').checked    = renderConfig.get('weathering');
+    $('#g-shadows').checked = renderConfig.get('shadowsEnabled');
+    $('#g-plights').checked = renderConfig.get('pointLightsEnabled');
+    $('#g-rays').checked    = renderConfig.get('godRays');
+    $('#g-dust').checked    = renderConfig.get('dustParticles');
+    $('#g-fps').checked     = renderConfig.get('showFps');
+    fpsBadge.style.display  = renderConfig.get('showFps') ? 'block' : 'none';
   };
-  elEdges.onchange = (e) => renderConfig.set('edgeLines', e.target.checked);
-  elHatch.onchange = (e) => renderConfig.set('hatching', e.target.checked);
-  elWear.onchange  = (e) => renderConfig.set('weathering', e.target.checked);
-  elRays.onchange  = (e) => renderConfig.set('godRays', e.target.checked);
+  syncUI();
+  renderConfig.subscribe(syncUI);
 
-  panel.querySelector('#g-export').onclick = () => {
+  $('#g-quality').onchange  = e => { if (e.target.value !== 'custom') renderConfig.applyQualityPreset(e.target.value); };
+  $('#g-backend').onchange  = e => renderConfig.set('renderBackend', e.target.value);
+  $('#g-camera').onchange   = e => renderConfig.set('cameraMode', e.target.value);
+  $('#g-lighting').onchange = e => renderConfig.set('lightingPreset', e.target.value);
+  $('#g-shading').onchange  = e => renderConfig.set('shading', e.target.value);
+  $('#g-outline').onchange  = e => renderConfig.set('outlineEnabled', e.target.checked);
+  $('#g-outline-w').oninput = e => renderConfig.set('outlineWidth', parseFloat(e.target.value));
+  $('#g-edges').onchange    = e => renderConfig.set('edgeLines', e.target.checked);
+  $('#g-hatch').onchange    = e => renderConfig.set('hatching', e.target.checked);
+  $('#g-wear').onchange     = e => renderConfig.set('weathering', e.target.checked);
+  $('#g-shadows').onchange  = e => renderConfig.set('shadowsEnabled', e.target.checked);
+  $('#g-plights').onchange  = e => renderConfig.set('pointLightsEnabled', e.target.checked);
+  $('#g-rays').onchange     = e => renderConfig.set('godRays', e.target.checked);
+  $('#g-dust').onchange     = e => renderConfig.set('dustParticles', e.target.checked);
+  $('#g-fps').onchange      = e => renderConfig.set('showFps', e.target.checked);
+
+  $('#g-export').onclick = () => {
     navigator.clipboard.writeText(renderConfig.exportJSON());
     alert('配置 JSON 已复制到剪贴板');
   };
