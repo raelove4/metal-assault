@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { renderConfig } from './renderConfig.js';
-import { StylePipeline } from './stylePipeline.js';
+import { StylePipeline, applyWorldUV } from './stylePipeline.js';
+import { LightingRig } from './lightingRig.js';
+import { decorateMap } from './mapDecorator.js';
 import { createTacticalFighter } from './assets/primitiveFactory.js';
 import { VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 
@@ -12,11 +14,10 @@ export class World3D {
   constructor() {
     this.initialized = false;
     this.currentMapId = null;
+    this.currentMapRef = null;
     this.style = new StylePipeline();
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0f131a);
-
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
     this.camera.position.set(0, 0, 50);
 
@@ -24,23 +25,31 @@ export class World3D {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(VIEW_W, VIEW_H);
 
-    // 场景分组（方便切图时一键清理）
+    this.lighting = new LightingRig(this.scene);
+
     this.mapGroup = new THREE.Group();
     this.entityGroup = new THREE.Group();
     this.fxGroup = new THREE.Group();
     this.scene.add(this.mapGroup, this.entityGroup, this.fxGroup);
 
-    // 动态实体缓存
     this.doorMeshes = new Map();
     this.barrelMeshes = new Map();
     this.fighterMeshes = new Map();
     this.supplyMesh = null;
 
-    this._setupLights();
-    this._lastTime = performance.now(); // 用于计算角色跑动动画的 dt
+    this._lastTime = performance.now();
+
+    // 监听 F9 面板昼夜与光束热切换
+    renderConfig.subscribe((key) => {
+      if (key === 'lightingPreset' && this.currentMapRef) {
+        this.buildMap(this.currentMapRef);
+      }
+      if (key === 'godRays') {
+        this.lighting.syncVisibility();
+      }
+    });
   }
 
-  // 把 WebGL Canvas 自动垫在现有 2D Canvas 正下方
   mountBehind(canvas2d) {
     if (this.initialized) return;
     const parent = canvas2d.parentElement;
@@ -68,35 +77,40 @@ export class World3D {
     this.renderer.domElement.style.display = visible ? 'block' : 'none';
   }
 
-  _setupLights() {
-    this.ambient = new THREE.AmbientLight(0xdbeafe, 0.75);
-    this.dirLight = new THREE.DirectionalLight(0xfff7ed, 1.35);
-    this.dirLight.position.set(12, 22, 18);
-    this.rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
-    this.rimLight.position.set(-15, -5, 10);
-    this.scene.add(this.ambient, this.dirLight, this.rimLight);
-  }
-
-  // ==================== 1. 读取 maps.js 自动生成 2.5D 地图 ====================
+  // ==================== 1. 读取 maps.js 自动生成 2.5D 精装地图 ====================
   buildMap(map) {
     this.mapGroup.clear();
     this.doorMeshes.clear();
     this.barrelMeshes.clear();
     this.currentMapId = map.id;
+    this.currentMapRef = map;
 
-    // 1.1 房间背景板 (z = -3.0，放在人物后方拉开景深)
-    const roomColors = {
-      blueBase: 0x1e2d44, redBase: 0x3b1f26, stairwell: 0x222834,
-      cargo1F: 0x1c222e, corridor2F: 0x232d3d, atrium: 0x172438,
-      bunker3F: 0x263040, sky: 0x12223d
+    const tod = this.lighting.resolveTimeOfDay(map);
+    const isDay = tod === 'day';
+    this.lighting.apply(map);
+
+    // 1.1 房间背景墙 (z = -3.0，白天/夜晚各自提亮以反衬黑色漫画描边)
+    const dayRoomColors = {
+      blueBase: 0x5c738f, redBase: 0x875f63, stairwell: 0x6b7280,
+      cargo1F: 0x6e757d, corridor2F: 0x767f8a, atrium: 0x7b8c9e,
+      bunker3F: 0x697078, sky: 0xd9c7a3
     };
+    const nightRoomColors = {
+      blueBase: 0x2c3f5e, redBase: 0x4d2b34, stairwell: 0x323b4a,
+      cargo1F: 0x2d3545, corridor2F: 0x334054, atrium: 0x283a54,
+      bunker3F: 0x354257, sky: 0x162238
+    };
+    const palette = isDay ? dayRoomColors : nightRoomColors;
+
     for (const r of (map.rooms || [])) {
-      const geo = new THREE.PlaneGeometry(r.w * S, r.h * S);
+      if (r.type === 'sky') continue; // 天空直接透出 scene.background + 远景山脉
+      const w = r.w * S, h = r.h * S;
+      const geo = applyWorldUV(new THREE.PlaneGeometry(w, h), w, h, 1, 2.2);
       const mesh = this.style.createMesh(
         geo,
-        `room_${r.type}`,
-        roomColors[r.type] || 0x1b222c,
-        { outline: false, edges: false }
+        `room_${r.type}_${tod}`,
+        palette[r.type] || (isDay ? 0x6b7280 : 0x323b4a),
+        { outline: false, edges: false, texType: 'concrete' }
       );
       mesh.position.set(toX(r.x + r.w / 2), toY(r.y + r.h / 2), -3.0);
       this.mapGroup.add(mesh);
@@ -105,24 +119,24 @@ export class World3D {
     // 1.2 实体平台 & 单向平台 (z = 0，与碰撞箱 100% 重合)
     for (const p of (map.platforms || [])) {
       const isSolid = p.type === 'solid';
-      const depth = isSolid ? 2.2 : 1.1;
-      const geo = new THREE.BoxGeometry(p.w * S, p.h * S, depth);
+      const w = p.w * S, h = p.h * S, depth = isSolid ? 2.2 : 1.1;
+      const geo = applyWorldUV(new THREE.BoxGeometry(w, h, depth), w, h, depth, 1.5);
       const mesh = this.style.createMesh(
         geo,
-        isSolid ? 'plat_solid' : 'plat_oneway',
-        isSolid ? 0x364152 : 0x526075,
-        { outline: false, edges: true }
+        isSolid ? `plat_solid_${tod}` : `plat_oneway_${tod}`,
+        isSolid ? (isDay ? 0x8a94a0 : 0x4b586e) : (isDay ? 0x64748b : 0x5c6b82),
+        { outline: false, edges: true, texType: isSolid ? 'concrete' : 'metal' }
       );
       mesh.position.set(toX(p.x + p.w / 2), toY(p.y + p.h / 2), 0);
       this.mapGroup.add(mesh);
 
-      // 顶部高对比亮边（抬高 0.01 避免与平台顶面共面产生 Z-Fighting 闪烁）
-      const capGeo = new THREE.BoxGeometry(p.w * S, 0.07, depth + 0.04);
+      // 顶部高对比亮边（抬高 0.01 杜绝 Z-Fighting 闪烁）
+      const capGeo = new THREE.BoxGeometry(w, 0.07, depth + 0.04);
       const cap = this.style.createMesh(
         capGeo,
-        isSolid ? 'cap_solid' : 'cap_oneway',
-        isSolid ? 0x7c8ea6 : 0xf59e0b,
-        { outline: false, edges: false }
+        isSolid ? `cap_solid_${tod}` : 'cap_oneway',
+        isSolid ? (isDay ? 0xcbd5e1 : 0x8ea0b8) : 0xf59e0b,
+        { outline: false, edges: false, texType: 'metal' }
       );
       cap.position.set(toX(p.x + p.w / 2), toY(p.y) - 0.025, 0);
       this.mapGroup.add(cap);
@@ -131,19 +145,22 @@ export class World3D {
     // 1.3 竖梯 (z = -0.6)
     for (const l of (map.ladders || [])) {
       const railGeo = new THREE.BoxGeometry(0.08, l.h * S, 0.1);
-      const leftRail = this.style.createMesh(railGeo, 'ladder', 0x94a3b8, { outline: false, edges: false });
+      const leftRail = this.style.createMesh(railGeo, 'ladder', 0xb0bec5, { outline: false, edges: true, texType: 'metal' });
       leftRail.position.set(toX(l.x + 4), toY(l.y + l.h / 2), -0.6);
-      const rightRail = this.style.createMesh(railGeo, 'ladder', 0x94a3b8, { outline: false, edges: false });
+      const rightRail = this.style.createMesh(railGeo, 'ladder', 0xb0bec5, { outline: false, edges: true, texType: 'metal' });
       rightRail.position.set(toX(l.x + l.w - 4), toY(l.y + l.h / 2), -0.6);
       this.mapGroup.add(leftRail, rightRail);
 
       const rungGeo = new THREE.BoxGeometry((l.w - 8) * S, 0.06, 0.08);
       for (let ry = l.y + 12; ry < l.y + l.h; ry += 16) {
-        const rung = this.style.createMesh(rungGeo, 'ladder', 0x94a3b8, { outline: false, edges: false });
+        const rung = this.style.createMesh(rungGeo, 'ladder', 0xb0bec5, { outline: false, edges: false, texType: 'metal' });
         rung.position.set(toX(l.x + l.w / 2), toY(ry), -0.6);
         this.mapGroup.add(rung);
       }
     }
+
+    // 1.4 注入工业建筑装饰层（钢柱、管道、护栏、通风口、墙面喷漆）
+    decorateMap(this.mapGroup, map, this.style, tod);
   }
 
   // ==================== 2. 每帧同步 state 并渲染 ====================
@@ -155,7 +172,6 @@ export class World3D {
       this.buildMap(map);
     }
 
-    // 2.1 同步相机（精确对齐 camera.x/y、ZOOM 和 screenShake）
     const shakeX = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake / ZOOM : 0;
     const shakeY = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake / ZOOM : 0;
     const camCenterX = toX(Math.round(state.camera.x) - shakeX + WORLD_VIEW_W / 2);
@@ -177,7 +193,6 @@ export class World3D {
     }
     this.camera.updateProjectionMatrix();
 
-    // 2.2 同步动态实体
     this._syncDoors(state.doors || []);
     this._syncBarrels(state.barrels || []);
     this._syncSupply(state.supply);
@@ -191,8 +206,9 @@ export class World3D {
     for (const d of doors) {
       let mesh = this.doorMeshes.get(d.id);
       if (!mesh) {
-        const geo = new THREE.BoxGeometry(d.w * S, d.h * S, 1.8);
-        mesh = this.style.createMesh(geo, 'door', 0x64748b);
+        const w = d.w * S, h = d.h * S;
+        const geo = applyWorldUV(new THREE.BoxGeometry(w, h, 1.8), w, h, 1.8, 1.0);
+        mesh = this.style.createMesh(geo, 'door', 0x7b8a9e, { outline: false, edges: true, texType: 'metal' });
         this.entityGroup.add(mesh);
         this.doorMeshes.set(d.id, mesh);
       }
@@ -208,7 +224,7 @@ export class World3D {
       let mesh = this.barrelMeshes.get(idx);
       if (!mesh) {
         const geo = new THREE.CylinderGeometry((br.w * S) / 2, (br.w * S) / 2, br.h * S, 10);
-        mesh = this.style.createMesh(geo, 'barrel_red', 0xdc2626);
+        mesh = this.style.createMesh(geo, 'barrel_red', 0xdc2626, { outline: true, edges: true, texType: 'metal' });
         this.entityGroup.add(mesh);
         this.barrelMeshes.set(idx, mesh);
       }
@@ -221,7 +237,7 @@ export class World3D {
     if (!supply) return;
     if (!this.supplyMesh) {
       const geo = new THREE.BoxGeometry(supply.w * S, supply.h * S, 0.8);
-      this.supplyMesh = this.style.createMesh(geo, 'supply_green', 0x16a34a);
+      this.supplyMesh = this.style.createMesh(geo, 'supply_green', 0x16a34a, { outline: true, edges: true, texType: 'metal' });
       this.entityGroup.add(this.supplyMesh);
     }
     this.supplyMesh.visible = !!supply.active;

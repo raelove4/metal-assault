@@ -4,7 +4,8 @@ export const MAPS_DB = {
     name: '港口【小】 / 赫兹港 S',
     tag: '室内 CQB · 均衡',
     desc: '经典三层室内货舱结构，防爆门与竖梯交错，适合全武器对抗。',
-    theme: 'indoor',
+    theme: 'indoor', 
+    timeOfDay: 'night',
     width: 2400,
     height: 640,
     groundY: 590,
@@ -89,7 +90,7 @@ export const MAPS_DB = {
     spawns: {
       blue: [{ x: 70, y: 540 }, { x: 160, y: 540 }, { x: 110, y: 355 }],
       red:  [{ x: 2300, y: 540 }, { x: 2210, y: 540 }, { x: 2260, y: 355 }]
-    }
+    },
   },
 
   twin_towers: {
@@ -98,6 +99,7 @@ export const MAPS_DB = {
     tag: '超长视距 · 狙击专场',
     desc: '双侧 3F 狙击堡垒隔空对架，2F 露天长桥直面火力，1F 地下隧道可潜行绕后。',
     theme: 'outdoor',
+    timeOfDay: 'day',
     width: 2800,
     height: 680,
     groundY: 630,
@@ -192,6 +194,7 @@ export const MAPS_DB = {
     tag: '原版复刻 · 地下走廊+高塔',
     desc: '1F 混凝土地下掩体走廊，2F 沙袋铁丝网丘陵地表，双侧矗立带长竖梯的瞭望高塔。',
     theme: 'outdoor',
+    timeOfDay: 'day',
     width: 2400,
     height: 680,
     groundY: 630,
@@ -282,6 +285,7 @@ export const MAPS_DB = {
     tag: '原版复刻 · 雪山据点攻防',
     desc: '雪山松林背景，中央为双层混凝土据点建筑，侧翼阶梯直通屋顶沙袋阵地。',
     theme: 'outdoor',
+    timeOfDay: 'day',
     width: 2800,
     height: 680,
     groundY: 630,
@@ -366,6 +370,7 @@ export const MAPS_DB = {
     tag: '原版复刻 · 野外坡地混战',
     desc: '纯野外密林地形，无封闭房门，以起伏草坡、倒木掩体与树梢单向高台构成快节奏对枪场。',
     theme: 'outdoor',
+    timeOfDay: 'night',
     width: 2400,
     height: 640,
     groundY: 590,

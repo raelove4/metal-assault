@@ -5,9 +5,9 @@ export function initDevGraphicsPanel() {
   const panel = document.createElement('div');
   panel.id = 'dev-graphics-panel';
   panel.style.cssText = `
-    position: fixed; top: 12px; right: 12px; z-index: 9999; width: 230px;
+    position: fixed; top: 12px; right: 12px; z-index: 9999; width: 246px;
     background: rgba(15, 18, 22, 0.94); color: #e5e7eb; border: 2px solid #000;
-    box-shadow: 4px 4px 0 #000; padding: 10px 12px; font: 12px/1.6 monospace;
+    box-shadow: 4px 4px 0 #000; padding: 10px 12px; font: 12px/1.65 monospace;
     display: ${isDevUrl ? 'block' : 'none'}; user-select: none;
   `;
 
@@ -32,6 +32,15 @@ export function initDevGraphicsPanel() {
       </select>
     </div>
 
+    <div style="margin-bottom:6px;">
+      昼夜光照:
+      <select id="g-lighting" style="background:#1e293b; color:#fff; border:1px solid #475569;">
+        <option value="auto">跟随地图配置 (Auto)</option>
+        <option value="day">强制白天 (Day)</option>
+        <option value="night">强制夜晚 (Night)</option>
+      </select>
+    </div>
+
     <div style="margin-bottom:8px;">
       着色风格:
       <select id="g-shading" style="background:#1e293b; color:#fff; border:1px solid #475569;">
@@ -42,13 +51,24 @@ export function initDevGraphicsPanel() {
     </div>
 
     <label style="display:block; cursor:pointer;">
-      <input type="checkbox" id="g-outline"> 粗黑外描边 (Outline)
+      <input type="checkbox" id="g-outline"> 粗黑外描边 (法线外扩)
     </label>
+    <div style="margin:2px 0 6px 18px; font-size:11px; color:#94a3b8;">
+      粗细 <input type="range" id="g-outline-w" min="0.01" max="0.05" step="0.002" style="width:110px; vertical-align:middle;">
+      <span id="g-outline-val"></span>
+    </div>
+
     <label style="display:block; cursor:pointer;">
       <input type="checkbox" id="g-edges"> 内部结构棱线 (Edges)
     </label>
+    <label style="display:block; cursor:pointer;">
+      <input type="checkbox" id="g-hatch"> 暗部斜线排线 (Hatching)
+    </label>
+    <label style="display:block; cursor:pointer;">
+      <input type="checkbox" id="g-wear"> 工业战损肌理 (Weathered)
+    </label>
     <label style="display:block; cursor:pointer; margin-bottom:10px;">
-      <input type="checkbox" id="g-hatch"> 暗部排线 (Hatching)
+      <input type="checkbox" id="g-rays"> 体积光束 / 吊灯光锥
     </label>
 
     <button id="g-export" style="width:100%; padding:5px; cursor:pointer; background:#f59e0b; color:#000; font-weight:bold; border:1px solid #000;">
@@ -57,28 +77,44 @@ export function initDevGraphicsPanel() {
   `;
   document.body.appendChild(panel);
 
-  // 初始化控件状态与 renderConfig 同步
-  const elBackend = panel.querySelector('#g-backend');
-  const elCamera = panel.querySelector('#g-camera');
-  const elShading = panel.querySelector('#g-shading');
-  const elOutline = panel.querySelector('#g-outline');
-  const elEdges = panel.querySelector('#g-edges');
-  const elHatch = panel.querySelector('#g-hatch');
+  const elBackend  = panel.querySelector('#g-backend');
+  const elCamera   = panel.querySelector('#g-camera');
+  const elLighting = panel.querySelector('#g-lighting');
+  const elShading  = panel.querySelector('#g-shading');
+  const elOutline  = panel.querySelector('#g-outline');
+  const elOutlineW = panel.querySelector('#g-outline-w');
+  const elOutlineV = panel.querySelector('#g-outline-val');
+  const elEdges    = panel.querySelector('#g-edges');
+  const elHatch    = panel.querySelector('#g-hatch');
+  const elWear     = panel.querySelector('#g-wear');
+  const elRays     = panel.querySelector('#g-rays');
 
-  elBackend.value = renderConfig.get('renderBackend');
-  elCamera.value = renderConfig.get('cameraMode');
-  elShading.value = renderConfig.get('shading');
+  elBackend.value  = renderConfig.get('renderBackend');
+  elCamera.value   = renderConfig.get('cameraMode');
+  elLighting.value = renderConfig.get('lightingPreset');
+  elShading.value  = renderConfig.get('shading');
   elOutline.checked = renderConfig.get('outlineEnabled');
-  elEdges.checked = renderConfig.get('edgeLines');
-  elHatch.checked = renderConfig.get('hatching');
+  elOutlineW.value  = renderConfig.get('outlineWidth');
+  elOutlineV.textContent = Number(elOutlineW.value).toFixed(3);
+  elEdges.checked  = renderConfig.get('edgeLines');
+  elHatch.checked  = renderConfig.get('hatching');
+  elWear.checked   = renderConfig.get('weathering');
+  elRays.checked   = renderConfig.get('godRays');
 
-  // 绑定事件
-  elBackend.onchange = (e) => renderConfig.set('renderBackend', e.target.value);
-  elCamera.onchange = (e) => renderConfig.set('cameraMode', e.target.value);
-  elShading.onchange = (e) => renderConfig.set('shading', e.target.value);
-  elOutline.onchange = (e) => renderConfig.set('outlineEnabled', e.target.checked);
+  elBackend.onchange  = (e) => renderConfig.set('renderBackend', e.target.value);
+  elCamera.onchange   = (e) => renderConfig.set('cameraMode', e.target.value);
+  elLighting.onchange = (e) => renderConfig.set('lightingPreset', e.target.value);
+  elShading.onchange  = (e) => renderConfig.set('shading', e.target.value);
+  elOutline.onchange  = (e) => renderConfig.set('outlineEnabled', e.target.checked);
+  elOutlineW.oninput  = (e) => {
+    const v = parseFloat(e.target.value);
+    elOutlineV.textContent = v.toFixed(3);
+    renderConfig.set('outlineWidth', v);
+  };
   elEdges.onchange = (e) => renderConfig.set('edgeLines', e.target.checked);
   elHatch.onchange = (e) => renderConfig.set('hatching', e.target.checked);
+  elWear.onchange  = (e) => renderConfig.set('weathering', e.target.checked);
+  elRays.onchange  = (e) => renderConfig.set('godRays', e.target.checked);
 
   panel.querySelector('#g-export').onclick = () => {
     navigator.clipboard.writeText(renderConfig.exportJSON());
