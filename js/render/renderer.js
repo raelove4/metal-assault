@@ -2,6 +2,8 @@ import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
 import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H, GRAVITY } from '../state.js';
 import { AVATARS_DB } from '../core/progression.js';
+import { renderConfig } from './renderConfig.js';
+import { world3d } from './world3d.js';
 
 const avatarImgCache = new Map();
 
@@ -56,12 +58,22 @@ function drawCanvasAvatar(ctx, f, x, y, size) {
 }
 
 export function render(ctx) {
-  ctx.fillStyle = '#0f131a';
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   const { player, camera, mouse } = state;
   if (!player) return;
 
   const map = getMapData(state.currentMapId);
+  const use3D = renderConfig.get('renderBackend') === '3d';
+
+  if (use3D) {
+    // 3D 模式：顶层 2D Canvas 透明清屏，底层 WebGL 绘制 2.5D 世界
+    ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+    world3d.syncAndRender(ctx.canvas, state, map);
+  } else {
+    // 2D 模式：隐藏底层 WebGL，完全走原有 2D 渲染
+    world3d.setVisible(false);
+    ctx.fillStyle = '#0f131a';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
 
   // ==================== 1. 世界空间渲染 ====================
   ctx.save();
@@ -70,97 +82,99 @@ export function render(ctx) {
   const shakeY = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake / ZOOM : 0;
   ctx.translate(-Math.round(camera.x) + shakeX, -Math.round(camera.y) + shakeY);
 
-  for (const r of map.rooms) {
-    const bgMap = {
-      blueBase: '#131d2e', redBase: '#261419', stairwell: '#181c24',
-      cargo1F: '#141820', corridor2F: '#19202b', atrium: '#111927',
-      bunker3F: '#1b222e', sky: '#0c1629'
-    };
-    ctx.fillStyle = bgMap[r.type] || '#161b22';
-    ctx.fillRect(r.x, r.y, r.w, r.h);
+  if (!use3D) {
+    for (const r of map.rooms) {
+      const bgMap = {
+        blueBase: '#131d2e', redBase: '#261419', stairwell: '#181c24',
+        cargo1F: '#141820', corridor2F: '#19202b', atrium: '#111927',
+        bunker3F: '#1b222e', sky: '#0c1629'
+      };
+      ctx.fillStyle = bgMap[r.type] || '#161b22';
+      ctx.fillRect(r.x, r.y, r.w, r.h);
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
-    ctx.lineWidth = 1;
-    for (let gx = r.x; gx <= r.x + r.w; gx += 60) {
-      ctx.beginPath(); ctx.moveTo(gx, r.y); ctx.lineTo(gx, r.y + r.h); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+      ctx.lineWidth = 1;
+      for (let gx = r.x; gx <= r.x + r.w; gx += 60) {
+        ctx.beginPath(); ctx.moveTo(gx, r.y); ctx.lineTo(gx, r.y + r.h); ctx.stroke();
+      }
+      if (r.type === 'atrium') {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.05)';
+        ctx.fillRect(r.x + 30, r.y + 20, r.w - 60, 140);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(r.x + 30, r.y + 20, r.w - 60, 140);
+      }
     }
-    if (r.type === 'atrium') {
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.05)';
-      ctx.fillRect(r.x + 30, r.y + 20, r.w - 60, 140);
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(r.x + 30, r.y + 20, r.w - 60, 140);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.font = 'bold 26px monospace';
+    ctx.textAlign = 'center';
+    for (const lb of (map.labels || [])) ctx.fillText(lb.text, lb.x, lb.y);
+
+    for (const l of map.ladders) {
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(l.x + 4, l.y); ctx.lineTo(l.x + 4, l.y + l.h);
+      ctx.moveTo(l.x + l.w - 4, l.y); ctx.lineTo(l.x + l.w - 4, l.y + l.h);
+      for (let ry = l.y + 12; ry < l.y + l.h; ry += 16) {
+        ctx.moveTo(l.x + 4, ry); ctx.lineTo(l.x + l.w - 4, ry);
+      }
+      ctx.stroke();
+    }
+
+    for (const p of map.platforms) {
+      if (p.type === 'solid') {
+        ctx.fillStyle = '#2b3445'; ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5; ctx.strokeRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = '#64748b'; ctx.fillRect(p.x, p.y, p.w, 2.5);
+      } else {
+        ctx.fillStyle = '#475569'; ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = '#f59e0b'; ctx.fillRect(p.x, p.y, p.w, 2.5);
+      }
+    }
+
+    for (const d of state.doors) {
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(d.x - 2, d.y, d.w + 4, d.h);
+      const closedH = d.h * (1 - d.openAmount);
+      if (closedH > 2) {
+        ctx.fillStyle = '#64748b'; ctx.fillRect(d.x, d.y, d.w, closedH);
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.strokeRect(d.x, d.y, d.w, closedH);
+        ctx.fillStyle = '#eab308'; ctx.fillRect(d.x + 2, d.y + closedH - 7, d.w - 4, 5);
+      }
+      ctx.fillStyle = d.openAmount > 0.5 ? '#22c55e' : '#ef4444';
+      ctx.fillRect(d.x + 3, d.y - 6, d.w - 6, 4);
+    }
+
+    for (const br of state.barrels) {
+      if (!br.alive) continue;
+      ctx.fillStyle = '#dc2626'; ctx.fillRect(br.x, br.y, br.w, br.h);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(br.x, br.y + 15, br.w, 10);
+      ctx.strokeStyle = '#0d1117'; ctx.lineWidth = 1.5; ctx.strokeRect(br.x, br.y, br.w, br.h);
+    }
+    if (state.supply.active) {
+      ctx.fillStyle = '#16a34a'; ctx.fillRect(state.supply.x, state.supply.y, state.supply.w, state.supply.h);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(state.supply.x + 14, state.supply.y + 7, 8, 20);
+      ctx.fillRect(state.supply.x + 8, state.supply.y + 13, 20, 8);
+      ctx.strokeStyle = '#0d1117'; ctx.strokeRect(state.supply.x, state.supply.y, state.supply.w, state.supply.h);
+    }
+
+    ctx.fillStyle = '#eab308';
+    for (const s of state.shells) {
+      ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+      ctx.fillRect(-2.5, -1.2, 5, 2.4); ctx.restore();
+    }
+    for (const f of state.fighters) f.draw(ctx);
+
+    for (const g of state.grenades) {
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath(); ctx.arc(g.x, g.y, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.8; ctx.stroke();
     }
   }
 
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  ctx.font = 'bold 26px monospace';
-  ctx.textAlign = 'center';
-  for (const lb of (map.labels || [])) ctx.fillText(lb.text, lb.x, lb.y);
-
-  for (const l of map.ladders) {
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(l.x + 4, l.y); ctx.lineTo(l.x + 4, l.y + l.h);
-    ctx.moveTo(l.x + l.w - 4, l.y); ctx.lineTo(l.x + l.w - 4, l.y + l.h);
-    for (let ry = l.y + 12; ry < l.y + l.h; ry += 16) {
-      ctx.moveTo(l.x + 4, ry); ctx.lineTo(l.x + l.w - 4, ry);
-    }
-    ctx.stroke();
-  }
-
-  for (const p of map.platforms) {
-    if (p.type === 'solid') {
-      ctx.fillStyle = '#2b3445'; ctx.fillRect(p.x, p.y, p.w, p.h);
-      ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5; ctx.strokeRect(p.x, p.y, p.w, p.h);
-      ctx.fillStyle = '#64748b'; ctx.fillRect(p.x, p.y, p.w, 2.5);
-    } else {
-      ctx.fillStyle = '#475569'; ctx.fillRect(p.x, p.y, p.w, p.h);
-      ctx.fillStyle = '#f59e0b'; ctx.fillRect(p.x, p.y, p.w, 2.5);
-    }
-  }
-
-  for (const d of state.doors) {
-    ctx.fillStyle = '#1e293b'; ctx.fillRect(d.x - 2, d.y, d.w + 4, d.h);
-    const closedH = d.h * (1 - d.openAmount);
-    if (closedH > 2) {
-      ctx.fillStyle = '#64748b'; ctx.fillRect(d.x, d.y, d.w, closedH);
-      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.strokeRect(d.x, d.y, d.w, closedH);
-      ctx.fillStyle = '#eab308'; ctx.fillRect(d.x + 2, d.y + closedH - 7, d.w - 4, 5);
-    }
-    ctx.fillStyle = d.openAmount > 0.5 ? '#22c55e' : '#ef4444';
-    ctx.fillRect(d.x + 3, d.y - 6, d.w - 6, 4);
-  }
-
-  for (const br of state.barrels) {
-    if (!br.alive) continue;
-    ctx.fillStyle = '#dc2626'; ctx.fillRect(br.x, br.y, br.w, br.h);
-    ctx.fillStyle = '#facc15'; ctx.fillRect(br.x, br.y + 15, br.w, 10);
-    ctx.strokeStyle = '#0d1117'; ctx.lineWidth = 1.5; ctx.strokeRect(br.x, br.y, br.w, br.h);
-  }
-  if (state.supply.active) {
-    ctx.fillStyle = '#16a34a'; ctx.fillRect(state.supply.x, state.supply.y, state.supply.w, state.supply.h);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(state.supply.x + 14, state.supply.y + 7, 8, 20);
-    ctx.fillRect(state.supply.x + 8, state.supply.y + 13, 20, 8);
-    ctx.strokeStyle = '#0d1117'; ctx.strokeRect(state.supply.x, state.supply.y, state.supply.w, state.supply.h);
-  }
-
-  ctx.fillStyle = '#eab308';
-  for (const s of state.shells) {
-    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
-    ctx.fillRect(-2.5, -1.2, 5, 2.4); ctx.restore();
-  }
-  for (const f of state.fighters) f.draw(ctx);
-
-  for (const g of state.grenades) {
-    ctx.fillStyle = '#22c55e';
-    ctx.beginPath(); ctx.arc(g.x, g.y, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.8; ctx.stroke();
-  }
-
-  // 手雷预备投掷虚线抛物线（与真实物理完全一致）
+  // 手雷预备投掷虚线抛物线（2D/3D 模式均叠加在顶层显示）
   if (player.alive && player.isAimingGrenade && state.matchState === 'playing') {
     let px = player.cx;
     let py = player.cy;
@@ -208,16 +222,20 @@ export function render(ctx) {
     ctx.restore();
   }
 
-  for (const b of state.bullets) {
-    ctx.save();
-    if (b.isCustomTracer) { ctx.shadowColor = b.color; ctx.shadowBlur = 8; }
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = b.explosive ? 4.5 : (b.isCustomTracer ? 3.0 : (b.pierce ? 2.8 : 2.2));
-    ctx.beginPath(); ctx.moveTo(b.x, b.y);
-    ctx.lineTo(b.x - b.vx * (b.isCustomTracer ? 0.032 : 0.02), b.y - b.vy * (b.isCustomTracer ? 0.032 : 0.02));
-    ctx.stroke();
-    ctx.restore();
+  if (!use3D) {
+    for (const b of state.bullets) {
+      ctx.save();
+      if (b.isCustomTracer) { ctx.shadowColor = b.color; ctx.shadowBlur = 8; }
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = b.explosive ? 4.5 : (b.isCustomTracer ? 3.0 : (b.pierce ? 2.8 : 2.2));
+      ctx.beginPath(); ctx.moveTo(b.x, b.y);
+      ctx.lineTo(b.x - b.vx * (b.isCustomTracer ? 0.032 : 0.02), b.y - b.vy * (b.isCustomTracer ? 0.032 : 0.02));
+      ctx.stroke();
+      ctx.restore();
+    }
   }
+
+  // 粒子与浮空伤害字保留在顶层（2D/3D 共用）
   for (const p of state.particles) {
     ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
     ctx.fillStyle = p.color;

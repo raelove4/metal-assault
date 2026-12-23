@@ -4,10 +4,14 @@ import { render } from './render/renderer.js';
 import { drawTacticalMap } from './render/tacticalMap.js';
 import { initUI, setScreen, selectInGamePreset, syncInGameUI, togglePause } from './ui/gunsmith.js';
 import { bootstrapAuthSession } from './core/authClient.js';
+import { initDevGraphicsPanel } from './render/devGraphicsPanel.js';
+
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 let lastTime = performance.now();
+
+initDevGraphicsPanel();
 
 window.addEventListener('keydown', e => {
   if (state.currentScreen !== 'game') return;
