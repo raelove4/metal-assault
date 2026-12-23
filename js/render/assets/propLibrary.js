@@ -3,28 +3,37 @@ import { applyWorldUV } from '../stylePipeline.js';
 
 export const PROP_CATALOG = {
   // === 交互油桶 ===
-  barrel_explosive: { category: 'barrel', name: '红色易爆油桶', defaultW: 24, defaultH: 44 },
-  barrel_toxic:     { category: 'barrel', name: '绿色生化桶',   defaultW: 24, defaultH: 44 },
-  barrel_oil:       { category: 'barrel', name: '蓝锈机油桶',   defaultW: 24, defaultH: 44 },
-  supply_med:       { category: 'supply', name: '战地医疗补给箱', defaultW: 36, defaultH: 34 },
+  barrel_explosive:  { category: 'barrel',  name: '红色易爆油桶',   defaultW: 24,  defaultH: 44 },
+  barrel_toxic:      { category: 'barrel',  name: '绿色生化桶',     defaultW: 24,  defaultH: 44 },
+  barrel_oil:        { category: 'barrel',  name: '蓝锈机油桶',     defaultW: 24,  defaultH: 44 },
+  supply_med:        { category: 'supply',  name: '战地医疗补给箱', defaultW: 36,  defaultH: 34 },
 
-  // === 军事场景叙事道具（无碰撞，背景层） ===
-  prop_mil_truck:   { category: 'prop', name: '军用战术卡车',   defaultW: 150, defaultH: 76 },
-  prop_blast_door:  { category: 'prop', name: '重型铆钉防爆门', defaultW: 85,  defaultH: 115 },
-  prop_sandbag:     { category: 'prop', name: '沙袋掩体堆',     defaultW: 54,  defaultH: 26 },
-  prop_crate_mil:   { category: 'prop', name: '军用弹药箱组',   defaultW: 56,  defaultH: 34 },
-  prop_console:     { category: 'prop', name: '战术雷达终端',   defaultW: 46,  defaultH: 36 },
-  prop_container:   { category: 'prop', name: '港口集装箱',     defaultW: 160, defaultH: 85 },
-  prop_pine_tree:   { category: 'prop', name: '林地松树',       defaultW: 70,  defaultH: 140 },
-  prop_snow_pine:   { category: 'prop', name: '积雪冷杉',       defaultW: 70,  defaultH: 140 },
-  prop_rock:        { category: 'prop', name: '野外岩石',       defaultW: 50,  defaultH: 30 },
-  prop_barbed:      { category: 'prop', name: '蛇腹铁丝网',     defaultW: 90,  defaultH: 32 },
+  // === 军事场景叙事与建筑装饰（背景层，无碰撞） ===
+  prop_mil_truck:    { category: 'prop',    name: '军用战术卡车',   defaultW: 150, defaultH: 76 },
+  prop_blast_door:   { category: 'prop',    name: '重型铆钉防爆门', defaultW: 85,  defaultH: 115 },
+  prop_steel_pillar: { category: 'prop',    name: '垂直承重钢柱',   defaultW: 22,  defaultH: 180 },
+  prop_hazard_strip: { category: 'prop',    name: '黄黑警示饰条',   defaultW: 160, defaultH: 6 },
+  prop_sandbag:      { category: 'prop',    name: '沙袋掩体堆',     defaultW: 54,  defaultH: 26 },
+  prop_crate_mil:    { category: 'prop',    name: '军用弹药箱组',   defaultW: 56,  defaultH: 34 },
+  prop_console:      { category: 'prop',    name: '战术雷达终端',   defaultW: 46,  defaultH: 36 },
+  prop_container:    { category: 'prop',    name: '港口集装箱',     defaultW: 160, defaultH: 85 },
+  prop_pine_tree:    { category: 'prop',    name: '林地松树',       defaultW: 70,  defaultH: 140 },
+  prop_snow_pine:    { category: 'prop',    name: '积雪冷杉',       defaultW: 70,  defaultH: 140 },
+  prop_rock:         { category: 'prop',    name: '野外岩石',       defaultW: 50,  defaultH: 30 },
+  prop_barbed:       { category: 'prop',    name: '蛇腹铁丝网',     defaultW: 90,  defaultH: 32 },
 
-  // === 独立点光源 Item（夜晚照明核心） ===
-  light_lamp_warm:  { category: 'light', name: '暖黄工矿吊灯', color: 0xfbbf24, intensity: 4.5, distance: 12 },
-  light_lamp_cold:  { category: 'light', name: '冷白战术探照灯', color: 0xbae6fd, intensity: 4.2, distance: 13 },
-  light_beacon_red: { category: 'light', name: '红色应急警示灯', color: 0xef4444, intensity: 3.8, distance: 9 },
-  light_moon_fill:  { category: 'light', name: '微弱月光补光',   color: 0x60a5fa, intensity: 2.6, distance: 18 }
+  // === 独立点光源 Item ===
+  light_lamp_warm:   { category: 'light',   name: '暖黄工矿吊灯',   color: 0xfbbf24, intensity: 4.5, distance: 12 },
+  light_lamp_cold:   { category: 'light',   name: '冷白战术探照灯', color: 0xbae6fd, intensity: 4.2, distance: 13 },
+  light_beacon_red:  { category: 'light',   name: '红色应急警示灯', color: 0xef4444, intensity: 3.8, distance: 9 },
+  light_moon_fill:   { category: 'light',   name: '微弱月光补光',   color: 0x60a5fa, intensity: 2.6, distance: 18 },
+
+  // === 远景天际线 Item（z = -9.5） ===
+  sky_snow_peak:     { category: 'skyline', name: '雪山冰峰',       color: '#cbd5e1' },
+  sky_forest_tree:   { category: 'skyline', name: '远景密林剪影',   color: '#22c55e' },
+  sky_city_tower:    { category: 'skyline', name: '都市高楼天线',   color: '#64748b' },
+  sky_hill:          { category: 'skyline', name: '战壕丘陵',       color: '#d6c7a1' },
+  sky_hangar:        { category: 'skyline', name: '远景拱形机库',   color: '#94a3b8' }
 };
 
 export function buildBarrelMesh(style, w, h, variant = 'barrel_explosive') {
@@ -77,14 +86,12 @@ export function buildLightItem(type, isNight, enablePointLight) {
   const meta = PROP_CATALOG[type] || PROP_CATALOG.light_lamp_warm;
   const g = new THREE.Group();
 
-  // 实体灯具外观（非纯月光补光时绘制灯罩和发光灯管）
   if (type !== 'light_moon_fill') {
     const hood = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.36), new THREE.MeshBasicMaterial({ color: 0x111827 }));
     const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.22), new THREE.MeshBasicMaterial({ color: meta.color }));
     bulb.position.y = -0.09;
     g.add(hood, bulb);
 
-    // 柔和光晕片
     const halo = new THREE.Mesh(
       new THREE.CircleGeometry(0.55, 12),
       new THREE.MeshBasicMaterial({ color: meta.color, transparent: true, opacity: isNight ? 0.22 : 0.07, depthWrite: false })
@@ -93,7 +100,6 @@ export function buildLightItem(type, isNight, enablePointLight) {
     g.add(halo);
   }
 
-  // 真实点光源（夜晚全功率，白天微弱补光，受 F9 点光源总开关控制）
   if (enablePointLight) {
     const intensity = isNight ? meta.intensity : meta.intensity * 0.25;
     const pl = new THREE.PointLight(meta.color, intensity, meta.distance, 1.45);
@@ -103,11 +109,65 @@ export function buildLightItem(type, isNight, enablePointLight) {
   return g;
 }
 
-export function buildPropMesh(style, type) {
+export function buildSkylineMesh(type, isDay, scale = 1) {
+  const g = new THREE.Group();
+  if (type === 'sky_snow_peak') {
+    const h = 7.5 * scale;
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(5.5 * scale, h, 3), new THREE.MeshBasicMaterial({ color: isDay ? 0x64748b : 0x1e293b }));
+    peak.position.y = h * 0.45;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(2.1 * scale, h * 0.36, 3), new THREE.MeshBasicMaterial({ color: isDay ? 0xf1f5f9 : 0x475569 }));
+    cap.position.set(0, h * 0.77, 0.2);
+    g.add(peak, cap);
+  } else if (type === 'sky_forest_tree') {
+    const h = 5.2 * scale;
+    const t = new THREE.Mesh(new THREE.ConeGeometry(2.2 * scale, h, 5), new THREE.MeshBasicMaterial({ color: isDay ? 0x264632 : 0x0b1f16 }));
+    t.position.y = h * 0.45;
+    g.add(t);
+  } else if (type === 'sky_city_tower') {
+    const h = 6.5 * scale;
+    const mat = new THREE.MeshBasicMaterial({ color: isDay ? 0x94a3b8 : 0x0f172a });
+    const b = new THREE.Mesh(new THREE.BoxGeometry(2.8 * scale, h, 0.2), mat);
+    b.position.y = h * 0.45;
+    const ant = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.5, 0.1), mat);
+    ant.position.y = h * 0.95 + 1.0;
+    g.add(b, ant);
+  } else if (type === 'sky_hangar') {
+    const mat = new THREE.MeshBasicMaterial({ color: isDay ? 0xa3957c : 0x142035 });
+    const dark = new THREE.MeshBasicMaterial({ color: isDay ? 0x7c7262 : 0x1a2840 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(6.4 * scale, 2.4 * scale, 0.2), mat);
+    body.position.y = 1.2 * scale;
+    const arch = new THREE.Mesh(new THREE.CircleGeometry(3.2 * scale, 16, 0, Math.PI), mat);
+    arch.position.y = 2.4 * scale;
+    arch.scale.set(1, 0.55, 1);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(2.6 * scale, 1.8 * scale, 0.22), dark);
+    door.position.set(0, 0.9 * scale, 0.1);
+    g.add(body, arch, door);
+  } else {
+    // sky_hill
+    const hill = new THREE.Mesh(new THREE.CircleGeometry(6.5 * scale, 14, 0, Math.PI), new THREE.MeshBasicMaterial({ color: isDay ? 0xb5a68a : 0x111c2e }));
+    hill.position.y = -0.6;
+    hill.scale.set(1.6, 0.85, 1);
+    g.add(hill);
+  }
+  return g;
+}
+
+export function buildPropMesh(style, type, opts = {}) {
   const g = new THREE.Group();
 
-  if (type === 'prop_mil_truck') {
-    // 复刻截图风格：军绿战术卡车（车厢 + 驾驶室 + 挡风窗 + 双粗黑轮）
+  if (type === 'prop_steel_pillar') {
+    const h = opts.h ?? 3.6;
+    const colGeo = applyWorldUV(new THREE.BoxGeometry(0.42, h, 0.35), 0.42, h, 0.35, 1.4);
+    const col = style.createMesh(colGeo, 'steel_pillar', 0x3b4759, { outline: false, edges: true, texType: 'metal' });
+    col.position.set(0, h / 2, -1.9);
+    g.add(col);
+  } else if (type === 'prop_hazard_strip') {
+    const w = opts.w ?? 3.2;
+    const stripGeo = applyWorldUV(new THREE.BoxGeometry(w, 0.08, 0.05), w, 0.08, 0.05, 0.4);
+    const strip = style.createMesh(stripGeo, 'hazard_strip', 0xffffff, { outline: false, edges: false, texType: 'hazard' });
+    strip.position.set(0, 0, 1.84);
+    g.add(strip);
+  } else if (type === 'prop_mil_truck') {
     const bed = style.createMesh(new THREE.BoxGeometry(1.85, 0.95, 1.0), 'truck_olive', 0x4f5d43, { outline: true, edges: true, texType: 'metal' });
     bed.position.set(-0.55, 0.88, -0.35);
     const cab = style.createMesh(new THREE.BoxGeometry(0.95, 0.85, 0.96), 'truck_olive', 0x4f5d43, { outline: true, edges: true, texType: 'metal' });
@@ -124,7 +184,6 @@ export function buildPropMesh(style, type) {
     });
     g.add(bed, cab, win, bumper);
   } else if (type === 'prop_blast_door') {
-    // 复刻截图风格：深黑铆钉防爆门 + 顶部黄黑斜纹警示条
     const frame = style.createMesh(new THREE.BoxGeometry(1.75, 2.35, 0.14), 'blast_frame', 0x181d26, { outline: false, edges: true, texType: 'metal' });
     frame.position.set(0, 1.175, -1.9);
     const door = style.createMesh(applyWorldUV(new THREE.BoxGeometry(1.52, 2.15, 0.16), 1.52, 2.15, 0.16, 1.1), 'blast_door', 0x262d38, { outline: false, edges: true, texType: 'metal' });

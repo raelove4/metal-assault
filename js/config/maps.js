@@ -431,11 +431,41 @@ export const MAPS_DB = {
 
 
 // ==================== 统一初始化默认装饰物与点光源（单一数据源） ====================
+// ==================== 统一初始化默认视觉 Item（单一数据源） ====================
 function hydrateMapVisuals(map) {
   if (!map) return;
 
+  if (map.skyline === undefined) {
+    map.skyline = [];
+    if (map.id === 'maginot_m') {
+      for (let x = 150; x < map.width; x += 420) {
+        map.skyline.push({ type: 'sky_snow_peak', x, y: map.groundY, scale: 0.9 + (x % 3) * 0.15 });
+      }
+    } else if (map.id === 'memory_forest') {
+      for (let x = 60; x < map.width; x += 160) {
+        map.skyline.push({ type: 'sky_forest_tree', x, y: map.groundY, scale: 0.85 + ((x * 7) % 4) * 0.15 });
+      }
+    } else if (map.id === 'twin_towers') {
+      for (let x = 160; x < map.width; x += 320) {
+        map.skyline.push({ type: 'sky_city_tower', x, y: map.groundY, scale: 0.85 + ((x * 13) % 5) * 0.12 });
+      }
+    } else if (map.theme === 'outdoor') {
+      for (let x = 160; x < map.width; x += 480) {
+        map.skyline.push({ type: (x % 960 < 480) ? 'sky_hill' : 'sky_hangar', x, y: map.groundY, scale: 1 });
+      }
+    }
+  }
+
   if (map.props === undefined) {
     map.props = [];
+    // 室内承重钢柱写入 props
+    for (const r of (map.rooms || [])) {
+      if (r.type === 'sky') continue;
+      for (let px = r.x + 140; px < r.x + r.w - 60; px += 280) {
+        map.props.push({ type: 'prop_steel_pillar', x: px, y: r.y + r.h, h: r.h });
+      }
+    }
+    // 主题装饰写入 props
     const themeProps = {
       port_s:        ['prop_container', 'prop_blast_door', 'prop_crate_mil', 'prop_console'],
       twin_towers:   ['prop_sandbag', 'prop_console', 'prop_crate_mil'],
@@ -453,9 +483,8 @@ function hydrateMapVisuals(map) {
         for (let ox = 130; ox < p.w - 130; ox += 400) {
           const worldPx = p.x + ox;
           if (ladders.some(l => Math.abs(l.x - worldPx) < 80)) continue;
-          const type = pool[seed % pool.length];
+          map.props.push({ type: pool[seed % pool.length], x: worldPx, y: p.y });
           seed++;
-          map.props.push({ type, x: worldPx, y: p.y });
         }
       }
     }
@@ -482,4 +511,3 @@ export const MAP_DATA = MAPS_DB.port_s;
 export function getMapData(mapId) {
   return MAPS_DB[mapId] || MAPS_DB.port_s;
 }
-
