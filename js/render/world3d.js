@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { renderConfig } from './renderConfig.js';
 import { StylePipeline } from './stylePipeline.js';
+import { createTacticalFighter } from './assets/primitiveFactory.js';
 import { VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 
 const S = 0.02; // 换算比例：50px = 1 Three.js 单位
@@ -36,6 +37,7 @@ export class World3D {
     this.supplyMesh = null;
 
     this._setupLights();
+    this._lastTime = performance.now(); // 用于计算角色跑动动画的 dt
   }
 
   // 把 WebGL Canvas 自动垫在现有 2D Canvas 正下方
@@ -90,8 +92,12 @@ export class World3D {
     };
     for (const r of (map.rooms || [])) {
       const geo = new THREE.PlaneGeometry(r.w * S, r.h * S);
-      const mat = this.style.getMaterial(`room_${r.type}`, roomColors[r.type] || 0x1b222c);
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = this.style.createMesh(
+        geo,
+        `room_${r.type}`,
+        roomColors[r.type] || 0x1b222c,
+        { outline: false, edges: false }
+      );
       mesh.position.set(toX(r.x + r.w / 2), toY(r.y + r.h / 2), -3.0);
       this.mapGroup.add(mesh);
     }
@@ -101,41 +107,39 @@ export class World3D {
       const isSolid = p.type === 'solid';
       const depth = isSolid ? 2.2 : 1.1;
       const geo = new THREE.BoxGeometry(p.w * S, p.h * S, depth);
-      const mat = this.style.getMaterial(
+      const mesh = this.style.createMesh(
+        geo,
         isSolid ? 'plat_solid' : 'plat_oneway',
-        isSolid ? 0x364152 : 0x526075
+        isSolid ? 0x364152 : 0x526075,
+        { outline: false, edges: true }
       );
-      const mesh = this.style.decorateMesh(new THREE.Mesh(geo, mat), {
-        outline: false, // 地形用棱线即可，避免拼接处黑边太粗
-        edges: true
-      });
       mesh.position.set(toX(p.x + p.w / 2), toY(p.y + p.h / 2), 0);
       this.mapGroup.add(mesh);
 
-      // 顶部高对比亮边（还原弹头奇兵的落脚点可读性）
+      // 顶部高对比亮边（抬高 0.01 避免与平台顶面共面产生 Z-Fighting 闪烁）
       const capGeo = new THREE.BoxGeometry(p.w * S, 0.07, depth + 0.04);
-      const capMat = this.style.getMaterial(
+      const cap = this.style.createMesh(
+        capGeo,
         isSolid ? 'cap_solid' : 'cap_oneway',
-        isSolid ? 0x7c8ea6 : 0xf59e0b
+        isSolid ? 0x7c8ea6 : 0xf59e0b,
+        { outline: false, edges: false }
       );
-      const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.set(toX(p.x + p.w / 2), toY(p.y) - 0.035, 0);
+      cap.position.set(toX(p.x + p.w / 2), toY(p.y) - 0.025, 0);
       this.mapGroup.add(cap);
     }
 
     // 1.3 竖梯 (z = -0.6)
-    const ladderMat = this.style.getMaterial('ladder', 0x94a3b8);
     for (const l of (map.ladders || [])) {
       const railGeo = new THREE.BoxGeometry(0.08, l.h * S, 0.1);
-      const leftRail = new THREE.Mesh(railGeo, ladderMat);
+      const leftRail = this.style.createMesh(railGeo, 'ladder', 0x94a3b8, { outline: false, edges: false });
       leftRail.position.set(toX(l.x + 4), toY(l.y + l.h / 2), -0.6);
-      const rightRail = leftRail.clone();
-      rightRail.position.x = toX(l.x + l.w - 4);
+      const rightRail = this.style.createMesh(railGeo, 'ladder', 0x94a3b8, { outline: false, edges: false });
+      rightRail.position.set(toX(l.x + l.w - 4), toY(l.y + l.h / 2), -0.6);
       this.mapGroup.add(leftRail, rightRail);
 
       const rungGeo = new THREE.BoxGeometry((l.w - 8) * S, 0.06, 0.08);
       for (let ry = l.y + 12; ry < l.y + l.h; ry += 16) {
-        const rung = new THREE.Mesh(rungGeo, ladderMat);
+        const rung = this.style.createMesh(rungGeo, 'ladder', 0x94a3b8, { outline: false, edges: false });
         rung.position.set(toX(l.x + l.w / 2), toY(ry), -0.6);
         this.mapGroup.add(rung);
       }
@@ -165,7 +169,6 @@ export class World3D {
     this.camera.bottom = -halfH;
 
     if (renderConfig.get('cameraMode') === '3d_inspect') {
-      // 调试视角：略微斜角俯瞰，方便检查 3D 体积与景深
       this.camera.position.set(camCenterX + 4, camCenterY + 3, 45);
       this.camera.lookAt(camCenterX, camCenterY, 0);
     } else {
@@ -189,8 +192,7 @@ export class World3D {
       let mesh = this.doorMeshes.get(d.id);
       if (!mesh) {
         const geo = new THREE.BoxGeometry(d.w * S, d.h * S, 1.8);
-        const mat = this.style.getMaterial('door', 0x64748b);
-        mesh = this.style.decorateMesh(new THREE.Mesh(geo, mat));
+        mesh = this.style.createMesh(geo, 'door', 0x64748b);
         this.entityGroup.add(mesh);
         this.doorMeshes.set(d.id, mesh);
       }
@@ -206,8 +208,7 @@ export class World3D {
       let mesh = this.barrelMeshes.get(idx);
       if (!mesh) {
         const geo = new THREE.CylinderGeometry((br.w * S) / 2, (br.w * S) / 2, br.h * S, 10);
-        const mat = this.style.getMaterial('barrel_red', 0xdc2626);
-        mesh = this.style.decorateMesh(new THREE.Mesh(geo, mat));
+        mesh = this.style.createMesh(geo, 'barrel_red', 0xdc2626);
         this.entityGroup.add(mesh);
         this.barrelMeshes.set(idx, mesh);
       }
@@ -220,34 +221,33 @@ export class World3D {
     if (!supply) return;
     if (!this.supplyMesh) {
       const geo = new THREE.BoxGeometry(supply.w * S, supply.h * S, 0.8);
-      const mat = this.style.getMaterial('supply_green', 0x16a34a);
-      this.supplyMesh = this.style.decorateMesh(new THREE.Mesh(geo, mat));
+      this.supplyMesh = this.style.createMesh(geo, 'supply_green', 0x16a34a);
       this.entityGroup.add(this.supplyMesh);
     }
     this.supplyMesh.visible = !!supply.active;
     this.supplyMesh.position.set(toX(supply.x + supply.w / 2), toY(supply.y + supply.h / 2), 0);
   }
 
-  // 占位战术角色（后续直接替换为 primitiveFactory.js 或 gltfFactory.js）
   _syncFighters(fighters) {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this._lastTime) / 1000);
+    this._lastTime = now;
+
     const activeIds = new Set();
     for (const f of fighters) {
       const id = f.id || f.name;
       activeIds.add(id);
       let rig = this.fighterMeshes.get(id);
       if (!rig) {
-        rig = this._createPlaceholderFighter(f.team);
+        rig = createTacticalFighter(this.style, f.team);
         this.entityGroup.add(rig.root);
         this.fighterMeshes.set(id, rig);
       }
       rig.root.visible = f.alive && !f.disconnected;
       if (!rig.root.visible) continue;
 
-      rig.root.position.set(toX(f.cx), toY(f.cy), 0.2);
-      const facing = Math.cos(f.aimAngle) >= 0 ? 1 : -1;
-      rig.body.scale.y = f.stance === 'crouch' ? 0.72 : (f.stance === 'prone' ? 0.45 : 1);
-      rig.gunPivot.rotation.z = -f.aimAngle;
-      rig.gunPivot.scale.y = facing;
+      rig.root.position.set(toX(f.cx), toY(f.cy), 0.25);
+      rig.update(f, dt);
     }
 
     for (const [id, rig] of this.fighterMeshes.entries()) {
@@ -256,30 +256,6 @@ export class World3D {
         this.fighterMeshes.delete(id);
       }
     }
-  }
-
-  _createPlaceholderFighter(team) {
-    const root = new THREE.Group();
-    const color = team === 'blue' ? 0x3b82f6 : 0xef4444;
-    const body = this.style.decorateMesh(
-      new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.78, 0.36), this.style.getMaterial(`team_${team}`, color))
-    );
-    const head = this.style.decorateMesh(
-      new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), this.style.getMaterial('helmet', 0x334155))
-    );
-    head.position.y = 0.56;
-    body.add(head);
-
-    const gunPivot = new THREE.Group();
-    gunPivot.position.set(0, 0.12, 0.22);
-    const gun = this.style.decorateMesh(
-      new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.12), this.style.getMaterial('gunMetal', 0x1e293b))
-    );
-    gun.position.x = 0.32;
-    gunPivot.add(gun);
-
-    root.add(body, gunPivot);
-    return { root, body, gunPivot };
   }
 
   _syncProjectiles(bullets, grenades) {
