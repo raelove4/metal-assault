@@ -4,8 +4,8 @@ import { StylePipeline, applyWorldUV } from './stylePipeline.js';
 import { LightingRig } from './lightingRig.js';
 import { decorateMap } from './mapDecorator.js';
 import { createTacticalFighter } from './assets/primitiveFactory.js';
-import { VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { buildBarrelMesh, buildSupplyMesh } from './assets/propLibrary.js';
+import { VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 
 const S = 0.02;
 const toX = (px) => px * S;
@@ -25,19 +25,20 @@ export class World3D {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(VIEW_W, VIEW_H);
-    // 开启实时阴影
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.lighting = new LightingRig(this.scene);
 
+    // 彻底拆分：静态地图层 / 地图附属物层（门、油桶、补给箱）/ 角色层 / 特效层
     this.mapGroup = new THREE.Group();
-    this.entityGroup = new THREE.Group();
+    this.mapEntityGroup = new THREE.Group();
+    this.fighterGroup = new THREE.Group();
     this.fxGroup = new THREE.Group();
-    this.scene.add(this.mapGroup, this.entityGroup, this.fxGroup);
+    this.scene.add(this.mapGroup, this.mapEntityGroup, this.fighterGroup, this.fxGroup);
 
     this.doorMeshes = new Map();
-    this.barrelMeshes = new Map();
+    this.barrelMeshes = new Map(); // idx -> { mesh, variant }
     this.fighterMeshes = new Map();
     this.supplyMesh = null;
 
@@ -49,7 +50,7 @@ export class World3D {
     );
     this.scene.add(this.playerLaser);
 
-    // 开火动态火光点光源池（还原第 4 张图开火照亮周围墙壁的效果）
+    // 开火动态火光点光源池
     this.seenBullets = new WeakSet();
     this.flashPool = [];
     for (let i = 0; i < 4; i++) {
@@ -64,9 +65,7 @@ export class World3D {
     }
     this.flashCursor = 0;
 
-    this._lastTime = performance.now();
-
-    // 空气沙尘 / 工业微粒（增加画面颗粒感与空间深度）
+    // 空气沙尘 / 工业微粒
     const dustCount = 140;
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
@@ -81,6 +80,8 @@ export class World3D {
       new THREE.PointsMaterial({ color: 0xfde68a, size: 0.075, transparent: true, opacity: 0.42 })
     );
     this.scene.add(this.dustPoints);
+
+    this._lastTime = performance.now();
 
     renderConfig.subscribe((key) => {
       if (key === 'lightingPreset' && this.currentMapRef) {
@@ -120,16 +121,12 @@ export class World3D {
   }
 
   buildMap(map) {
+    // 一次性清空静态地图和旧地图的门、油桶、补给箱
     this.mapGroup.clear();
-    // 关键修复：从 entityGroup 彻底移除旧地图的门、油桶、补给箱
-    this.doorMeshes.forEach(m => this.entityGroup.remove(m));
+    this.mapEntityGroup.clear();
     this.doorMeshes.clear();
-    this.barrelMeshes.forEach(m => this.entityGroup.remove(m));
     this.barrelMeshes.clear();
-    if (this.supplyMesh) {
-      this.entityGroup.remove(this.supplyMesh);
-      this.supplyMesh = null;
-    }
+    this.supplyMesh = null;
 
     this.currentMapId = map.id;
     this.currentMapRef = map;
@@ -224,7 +221,7 @@ export class World3D {
     this.mountBehind(canvas2d);
     this.setVisible(true);
 
-    if (this.currentMapId !== map.id) {
+    if (this.currentMapId !== map.id || this.currentMapRef !== map) {
       this.buildMap(map);
     }
 
@@ -246,8 +243,7 @@ export class World3D {
     this.camera.top = halfH;
     this.camera.bottom = -halfH;
 
-   if (renderConfig.get('cameraMode') === '3d_inspect') {
-      // 优化后的默认 3D 斜角：立体感清晰，同时不干扰 2D 横版瞄准手感
+    if (renderConfig.get('cameraMode') === '3d_inspect') {
       this.camera.position.set(camCenterX + 1.8, camCenterY + 1.5, 48);
       this.camera.lookAt(camCenterX, camCenterY, 0);
     } else {
@@ -256,8 +252,8 @@ export class World3D {
     }
     this.camera.updateProjectionMatrix();
 
-    // 空气微粒跟随视野缓慢漂移
-    this.dustPoints.visible = renderConfig.get('dustParticles');
+    // 空气微粒漂移（兼容未更新 renderConfig.js 的情况）
+    this.dustPoints.visible = renderConfig.get('dustParticles') !== false;
     if (this.dustPoints.visible) {
       this.dustPoints.position.set(camCenterX, camCenterY, 0);
       const pos = this.dustPoints.geometry.attributes.position;
@@ -271,8 +267,8 @@ export class World3D {
       pos.needsUpdate = true;
     }
 
-    this._syncDoors(state.doors || []);
-    this._syncBarrels(state.barrels || []);
+    this._syncDoors(state.doors || [], map);
+    this._syncBarrels(state.barrels || [], map);
     this._syncSupply(state.supply);
     this._syncFighters(state.fighters || [], state.player, dt);
     this._syncProjectiles(state.bullets || [], state.grenades || [], dt);
@@ -280,15 +276,21 @@ export class World3D {
     this.renderer.render(this.scene, this.camera);
   }
 
-  _syncDoors(doors) {
+  _syncDoors(doors, map) {
+    // 仅渲染属于当前 map.doors 的门，防止切图瞬间出现上一张图的残影门
+    const validIds = new Set((map.doors || []).map(d => d.id));
+    const activeIds = new Set();
+
     for (const d of doors) {
+      if (!validIds.has(d.id)) continue;
+      activeIds.add(d.id);
       let mesh = this.doorMeshes.get(d.id);
       if (!mesh) {
         const w = d.w * S, h = d.h * S;
         const geo = applyWorldUV(new THREE.BoxGeometry(w, h, 1.8), w, h, 1.8, 1.0);
         mesh = this.style.createMesh(geo, 'door', 0x7b8a9e, { outline: false, edges: true, texType: 'metal' });
         mesh.castShadow = mesh.receiveShadow = true;
-        this.entityGroup.add(mesh);
+        this.mapEntityGroup.add(mesh);
         this.doorMeshes.set(d.id, mesh);
       }
       const closedScale = Math.max(0.02, 1 - d.openAmount);
@@ -296,26 +298,52 @@ export class World3D {
       const closedH = d.h * closedScale;
       mesh.position.set(toX(d.x + d.w / 2), toY(d.y + closedH / 2), 0);
     }
+
+    for (const [id, mesh] of this.doorMeshes.entries()) {
+      if (!activeIds.has(id)) {
+        this.mapEntityGroup.remove(mesh);
+        this.doorMeshes.delete(id);
+      }
+    }
   }
 
-  _syncBarrels(barrels) {
+  _syncBarrels(barrels, map) {
+    const mapBarrels = map.barrels || [];
+    const activeIdx = new Set();
+
     barrels.forEach((br, idx) => {
-      let mesh = this.barrelMeshes.get(idx);
-      if (!mesh) {
-        mesh = buildBarrelMesh(this.style, br.w * S, br.h * S, br.variant || 'barrel_explosive');
-        this.entityGroup.add(mesh);
-        this.barrelMeshes.set(idx, mesh);
+      if (idx >= mapBarrels.length) return;
+      activeIdx.add(idx);
+      const variant = br.variant || mapBarrels[idx]?.variant || 'barrel_explosive';
+      let entry = this.barrelMeshes.get(idx);
+
+      if (!entry || entry.variant !== variant) {
+        if (entry) this.mapEntityGroup.remove(entry.mesh);
+        const mesh = buildBarrelMesh(this.style, br.w * S, br.h * S, variant);
+        this.mapEntityGroup.add(mesh);
+        entry = { mesh, variant };
+        this.barrelMeshes.set(idx, entry);
       }
-      mesh.visible = !!br.alive;
-      mesh.position.set(toX(br.x + br.w / 2), toY(br.y + br.h / 2), 0);
+      entry.mesh.visible = !!br.alive;
+      entry.mesh.position.set(toX(br.x + br.w / 2), toY(br.y + br.h / 2), 0);
     });
+
+    for (const [idx, entry] of this.barrelMeshes.entries()) {
+      if (!activeIdx.has(idx)) {
+        this.mapEntityGroup.remove(entry.mesh);
+        this.barrelMeshes.delete(idx);
+      }
+    }
   }
 
   _syncSupply(supply) {
-    if (!supply) return;
+    if (!supply) {
+      if (this.supplyMesh) this.supplyMesh.visible = false;
+      return;
+    }
     if (!this.supplyMesh) {
       this.supplyMesh = buildSupplyMesh(this.style, supply.w * S, supply.h * S);
-      this.entityGroup.add(this.supplyMesh);
+      this.mapEntityGroup.add(this.supplyMesh);
     }
     this.supplyMesh.visible = !!supply.active;
     this.supplyMesh.position.set(toX(supply.x + supply.w / 2), toY(supply.y + supply.h / 2), 0);
@@ -330,7 +358,7 @@ export class World3D {
       if (!rig) {
         rig = createTacticalFighter(this.style, f.team);
         rig.root.traverse(obj => { if (obj.isMesh) obj.castShadow = true; });
-        this.entityGroup.add(rig.root);
+        this.fighterGroup.add(rig.root);
         this.fighterMeshes.set(id, rig);
       }
       rig.root.visible = f.alive && !f.disconnected;
@@ -340,7 +368,6 @@ export class World3D {
       rig.update(f, dt);
     }
 
-    // 更新本地玩家的绿光战术激光
     if (localPlayer && localPlayer.alive) {
       this.playerLaser.visible = true;
       const sx = toX(localPlayer.cx) + Math.cos(localPlayer.aimAngle) * 0.55;
@@ -358,7 +385,7 @@ export class World3D {
 
     for (const [id, rig] of this.fighterMeshes.entries()) {
       if (!activeIds.has(id)) {
-        this.entityGroup.remove(rig.root);
+        this.fighterGroup.remove(rig.root);
         this.fighterMeshes.delete(id);
       }
     }
@@ -367,7 +394,6 @@ export class World3D {
   _syncProjectiles(bullets, grenades, dt) {
     this.fxGroup.clear();
     for (const b of bullets) {
-      // 检测到新生成的子弹 → 在枪口位置触发动态火光点光源
       if (!this.seenBullets.has(b)) {
         this.seenBullets.add(b);
         this._spawnMuzzleFlash(toX(b.x), toY(b.y));
@@ -380,7 +406,6 @@ export class World3D {
       this.fxGroup.add(mesh);
     }
 
-    // 更新开火火光衰减
     for (const slot of this.flashPool) {
       if (slot.life > 0) {
         slot.life -= dt;
