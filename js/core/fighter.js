@@ -51,6 +51,15 @@ export class Fighter {
   }
 
   applyLoadout(preset) {
+
+    if (this.isDummy) {
+      preset = {
+        ...preset,
+        armorId: 'standard', // 想测裸伤可改成 'light' 或把下方 maxAp 设为 0
+        perks: {}
+      };
+    }
+    
     if (!this.isBot) preset = sanitizePreset(preset);
     this.perkMods = computePerksModifiers(preset.perks || {});
 
