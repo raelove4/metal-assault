@@ -611,6 +611,19 @@ export function triggerExplosion(x, y, radius, maxDmg, knockback, owner) {
       const factor = 1 - (d / radius) * falloff;
       const angle = Math.atan2(f.cy - y, f.cx - x);
       const dmg = f === owner ? maxDmg * 0.35 * factor : maxDmg * factor;
+
+      // 👇 放在这里
+      console.log('[BlastDebug]', {
+        target: f.name || f.id,
+        d: Math.round(d),
+        radius,
+        maxDmg,
+        rawDmg: Math.round(dmg),
+        armor: f.armor?.id,
+        blastResist: f.blastResist,
+        apBefore: Math.round(f.ap)
+      });
+
       if (state.isOnline) {
         if (owner && !owner.isRemote) {
           sendHitEvent(f.id, dmg, '爆炸', false, owner.isBot ? owner.id : null, 1.0, true);
