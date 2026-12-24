@@ -10,6 +10,12 @@ export const EDITOR_CONFIG = {
 const CUSTOM_MAPS_KEY = 'ma_custom_maps_v1';
 const GRID = 10;
 
+// 模块初始化时备份所有内置默认地图，用于「一键还原」
+const DEFAULT_MAPS_BACKUP = {};
+Object.keys(MAPS_DB).forEach(id => {
+  DEFAULT_MAPS_BACKUP[id] = JSON.parse(JSON.stringify(MAPS_DB[id]));
+});
+
 const ROOM_TYPES = [
   { id: 'cargo1F',    label: '1F 货舱背景', col: 'rgba(51, 65, 85, 0.45)' },
   { id: 'corridor2F', label: '2F 走廊背景', col: 'rgba(71, 85, 105, 0.45)' },
@@ -46,8 +52,23 @@ function saveCustomMapToStorage(mapObj) {
   }
 }
 
+function removeCustomMapFromStorage(mapId) {
+  try {
+    const raw = localStorage.getItem(CUSTOM_MAPS_KEY);
+    if (!raw) return;
+    const list = JSON.parse(raw);
+    if (list[mapId]) {
+      delete list[mapId];
+      localStorage.setItem(CUSTOM_MAPS_KEY, JSON.stringify(list));
+    }
+  } catch (e) {
+    console.warn('清理本地地图缓存失败', e);
+  }
+}
+
 function createBlankMap() {
   const w = 2400, h = 640, groundY = 590;
+  const defSupply = { x: Math.round(w / 2 - 18), y: groundY - 34, w: 36, h: 34 };
   return {
     id: 'custom_' + Date.now().toString(36).slice(-4),
     name: '自定义地图',
@@ -73,7 +94,8 @@ function createBlankMap() {
     props: [],
     lights: [],
     skyline: [],
-    supplyPoint: { x: Math.round(w / 2 - 18), y: groundY - 34, w: 36, h: 34 },
+    supplyPoints: [defSupply],
+    supplyPoint: { ...defSupply },
     spawns: {
       blue: [{ x: 80, y: groundY - 50 }],
       red: [{ x: w - 100, y: groundY - 50 }]
@@ -85,8 +107,9 @@ let overlayEl = null;
 let editorCanvas = null;
 let ectx = null;
 let curMap = null;
+let lastMapId = 'port_s';
 
-let curTool = 'solid';
+let curTool = 'select';
 let curBarrelVariant = 'barrel_explosive';
 let curPropType = 'prop_sandbag';
 let curLightType = 'light_lamp_warm';
@@ -94,13 +117,82 @@ let curSkylineType = 'sky_snow_peak';
 let curRoomType = 'cargo1F';
 let curLabelText = 'SECTOR 7';
 
-let camX = 0, camY = 0, zoom = 0.75;
+let camX = 0, camY = 0, zoom = 0.65;
 let isDragging = false, isPanning = false;
 let dragStart = null, dragCur = null, panStart = null;
 let playtestCb = null;
 
+// 撤回/重做栈 & 选中状态
+let undoStack = [];
+let redoStack = [];
+let selectedRef = null; // { kind, index }
+let sidebarFilter = 'all';
+
 const snap = v => Math.round(v / GRID) * GRID;
 const screenToWorld = (sx, sy) => ({ x: sx / zoom + camX, y: sy / zoom + camY });
+
+function syncLegacySupply() {
+  if (!curMap) return;
+  curMap.supplyPoints = curMap.supplyPoints || [];
+  curMap.supplyPoint = curMap.supplyPoints[0] ? { ...curMap.supplyPoints[0] } : null;
+}
+
+function pushHistory() {
+  if (!curMap) return;
+  undoStack.push(JSON.stringify(curMap));
+  if (undoStack.length > 50) undoStack.shift();
+  redoStack = [];
+  updateHistoryButtons();
+}
+
+function undo() {
+  if (!undoStack.length || !curMap) return;
+  redoStack.push(JSON.stringify(curMap));
+  curMap = JSON.parse(undoStack.pop());
+  selectedRef = null;
+  syncTopFields();
+  updateHistoryButtons();
+  refreshSidebar();
+  drawEditor();
+}
+
+function redo() {
+  if (!redoStack.length || !curMap) return;
+  undoStack.push(JSON.stringify(curMap));
+  curMap = JSON.parse(redoStack.pop());
+  selectedRef = null;
+  syncTopFields();
+  updateHistoryButtons();
+  refreshSidebar();
+  drawEditor();
+}
+
+function updateHistoryButtons() {
+  const bUndo = document.getElementById('ed-btn-undo');
+  const bRedo = document.getElementById('ed-btn-redo');
+  if (bUndo) bUndo.disabled = undoStack.length === 0;
+  if (bRedo) bRedo.disabled = redoStack.length === 0;
+}
+
+function syncTopFields() {
+  if (!curMap) return;
+  document.getElementById('ed-map-name').value = curMap.name || '';
+  document.getElementById('ed-theme').value = curMap.theme || 'indoor';
+  document.getElementById('ed-tod').value = curMap.timeOfDay || (curMap.theme === 'indoor' ? 'night' : 'day');
+}
+
+function getCollection(kind) {
+  if (!curMap) return [];
+  if (kind === 'spawnBlue') return curMap.spawns.blue;
+  if (kind === 'spawnRed') return curMap.spawns.red;
+  return curMap[kind] || [];
+}
+
+function getSelectedItem() {
+  if (!selectedRef || !curMap) return null;
+  const col = getCollection(selectedRef.kind);
+  return col[selectedRef.index] || null;
+}
 
 function buildEditorDOM() {
   if (overlayEl) return;
@@ -109,44 +201,78 @@ function buildEditorDOM() {
   overlayEl.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0b1120;color:#e2e8f0;display:none;flex-direction:column;font-family:sans-serif;user-select:none;';
 
   overlayEl.innerHTML = `
-    <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#1e293b;border-bottom:1px solid #334155;flex-wrap:wrap;font-size:12px;">
+    <div style="display:flex;align-items:center;gap:6px;padding:7px 12px;background:#1e293b;border-bottom:1px solid #334155;flex-wrap:wrap;font-size:12px;">
       <b style="color:#facc15;font-size:14px;">🛠️ 地图编辑器</b>
       <select id="ed-load-select" style="background:#0f172a;color:#fff;border:1px solid #475569;padding:4px 6px;border-radius:4px;"></select>
-      <button id="ed-btn-new" style="background:#334155;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;">📄 新建空白</button>
-      <input id="ed-map-name" placeholder="地图名称" style="background:#0f172a;color:#fff;border:1px solid #475569;padding:4px 8px;border-radius:4px;width:120px;">
+      <button id="ed-btn-new" style="background:#334155;color:#fff;border:none;padding:5px 9px;border-radius:4px;cursor:pointer;">📄 新建</button>
+      <button id="ed-btn-reset" title="还原默认地图的基础数据" style="background:#b45309;color:#fff;border:none;padding:5px 9px;border-radius:4px;cursor:pointer;">↺ 一键还原</button>
+      <input id="ed-map-name" placeholder="地图名称" style="background:#0f172a;color:#fff;border:1px solid #475569;padding:4px 8px;border-radius:4px;width:110px;">
       <select id="ed-theme" style="background:#0f172a;color:#38bdf8;border:1px solid #475569;padding:4px 6px;border-radius:4px;">
-        <option value="indoor">室内 (Indoor)</option>
-        <option value="outdoor">室外 (Outdoor)</option>
+        <option value="indoor">室内</option>
+        <option value="outdoor">室外</option>
       </select>
       <select id="ed-tod" style="background:#0f172a;color:#facc15;border:1px solid #475569;padding:4px 6px;border-radius:4px;">
-        <option value="day">☀️ 白天 (Day)</option>
-        <option value="night">🌙 夜晚 (Night)</option>
+        <option value="day">☀️ 白天</option>
+        <option value="night">🌙 夜晚</option>
       </select>
-      <div style="margin-left:auto;display:flex;gap:6px;">
-        <button id="ed-btn-play" style="background:#16a34a;color:#fff;border:none;padding:5px 12px;border-radius:4px;cursor:pointer;font-weight:bold;">▶ 保存并试玩</button>
-        <button id="ed-btn-export" style="background:#2563eb;color:#fff;border:none;padding:5px 12px;border-radius:4px;cursor:pointer;">📋 导出代码</button>
-        <button id="ed-btn-close" style="background:#dc2626;color:#fff;border:none;padding:5px 12px;border-radius:4px;cursor:pointer;">✕ 退出</button>
-      </div>
-    </div>
-    <div style="display:flex;align-items:center;gap:6px;padding:6px 12px;background:#0f172a;border-bottom:1px solid #334155;flex-wrap:wrap;font-size:12px;">
-      <div id="ed-tools" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
       <span style="color:#475569;">|</span>
-      <div id="ed-sub-wrap" style="display:flex;align-items:center;gap:6px;">
-        <span id="ed-sub-label" style="color:#94a3b8;">子项:</span>
-        <select id="ed-sub-select" style="background:#1e293b;color:#facc15;border:1px solid #475569;padding:3px 8px;border-radius:4px;font-size:12px;"></select>
-        <input id="ed-label-input" value="SECTOR 7" placeholder="输入喷漆文字" style="display:none;background:#1e293b;color:#facc15;border:1px solid #475569;padding:3px 8px;border-radius:4px;font-size:12px;width:130px;">
+      <button id="ed-btn-undo" title="撤回 (Ctrl+Z)" style="background:#334155;color:#fff;border:none;padding:5px 9px;border-radius:4px;cursor:pointer;">↶ 撤回</button>
+      <button id="ed-btn-redo" title="向前 (Ctrl+Y)" style="background:#334155;color:#fff;border:none;padding:5px 9px;border-radius:4px;cursor:pointer;">↷ 向前</button>
+      <div style="margin-left:auto;display:flex;gap:6px;">
+        <button id="ed-btn-save" style="background:#0284c7;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;">💾 保存</button>
+        <button id="ed-btn-play" style="background:#16a34a;color:#fff;border:none;padding:5px 11px;border-radius:4px;cursor:pointer;font-weight:bold;">▶ 保存并试玩</button>
+        <button id="ed-btn-export" style="background:#2563eb;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;">📋 导出</button>
+        <button id="ed-btn-close" style="background:#dc2626;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;">✕ 退出</button>
       </div>
     </div>
-    <div style="flex:1;position:relative;overflow:hidden;">
-      <canvas id="ed-canvas" style="display:block;width:100%;height:100%;cursor:crosshair;"></canvas>
-      <div style="position:absolute;left:12px;bottom:10px;background:rgba(15,23,42,0.88);padding:6px 10px;border-radius:4px;font-size:12px;color:#94a3b8;pointer-events:none;">
-        左键拖拽/点击放置 &nbsp;|&nbsp; 右键点击删除元素 &nbsp;|&nbsp; 中键(或按住Space+左键)拖动画布 &nbsp;|&nbsp; 滚轮缩放
+
+    <div style="display:flex;flex-direction:column;gap:5px;padding:6px 12px;background:#0f172a;border-bottom:1px solid #334155;font-size:12px;">
+      <div id="ed-tools" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+      <div id="ed-sub-wrap" style="display:none;align-items:center;gap:5px;flex-wrap:wrap;padding-top:4px;border-top:1px dashed #1e293b;">
+        <span id="ed-sub-label" style="color:#94a3b8;font-weight:bold;">子项:</span>
+        <div id="ed-sub-pills" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+        <input id="ed-label-input" value="SECTOR 7" placeholder="输入喷漆文字" style="display:none;background:#1e293b;color:#facc15;border:1px solid #475569;padding:3px 8px;border-radius:4px;font-size:12px;width:150px;">
+      </div>
+    </div>
+
+    <div style="flex:1;display:flex;overflow:hidden;">
+      <div style="flex:1;position:relative;overflow:hidden;">
+        <canvas id="ed-canvas" style="display:block;width:100%;height:100%;cursor:crosshair;"></canvas>
+        <div style="position:absolute;left:12px;bottom:10px;background:rgba(15,23,42,0.88);padding:6px 10px;border-radius:4px;font-size:12px;color:#94a3b8;pointer-events:none;">
+          左键放置/选中 &nbsp;|&nbsp; 右键删除 &nbsp;|&nbsp; 中键/Space+左键拖动画布 &nbsp;|&nbsp; 滚轮缩放 &nbsp;|&nbsp; Ctrl+Z/Y 撤回重做
+        </div>
+      </div>
+
+      <!-- 右侧 Item 列表与精细微调面板 -->
+      <div id="ed-sidebar" style="width:276px;background:#0f172a;border-left:1px solid #334155;display:flex;flex-direction:column;font-size:12px;">
+        <div id="ed-inspector" style="padding:8px 10px;background:#1e293b;border-bottom:1px solid #334155;min-height:110px;">
+          <div style="color:#94a3b8;font-size:11px;">在画布或下方列表点击 Item 进行高亮与精细调整</div>
+        </div>
+        <div style="padding:6px 10px;display:flex;align-items:center;gap:6px;border-bottom:1px solid #1e293b;">
+          <b style="color:#facc15;">场景 Item 列表</b>
+          <select id="ed-list-filter" style="margin-left:auto;background:#1e293b;color:#e2e8f0;border:1px solid #475569;padding:2px 6px;border-radius:4px;font-size:11px;">
+            <option value="all">全部元素</option>
+            <option value="props">装饰物 (Props)</option>
+            <option value="lights">点光源 (Lights)</option>
+            <option value="platforms">平台/墙体</option>
+            <option value="barrels">油桶</option>
+            <option value="doors">防爆门</option>
+            <option value="ladders">梯子</option>
+            <option value="supplyPoints">补给箱</option>
+            <option value="skyline">远景天际</option>
+            <option value="labels">喷漆文字</option>
+            <option value="rooms">背景区</option>
+            <option value="spawns">出生点</option>
+          </select>
+        </div>
+        <div id="ed-item-list" style="flex:1;overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:4px;"></div>
       </div>
     </div>
   `;
   document.body.appendChild(overlayEl);
 
   const tools = [
+    { id: 'select',    label: '🖱️ 选中' },
     { id: 'solid',     label: '🧱 实心墙' },
     { id: 'oneWay',    label: '➖ 单向台' },
     { id: 'ladder',    label: '🪜 梯子' },
@@ -172,30 +298,45 @@ function buildEditorDOM() {
     toolWrap.appendChild(b);
   });
 
-  document.getElementById('ed-sub-select').onchange = (e) => {
-    if (curTool === 'barrel') curBarrelVariant = e.target.value;
-    else if (curTool === 'prop') curPropType = e.target.value;
-    else if (curTool === 'light') curLightType = e.target.value;
-    else if (curTool === 'skyline') curSkylineType = e.target.value;
-    else if (curTool === 'room') curRoomType = e.target.value;
-  };
   document.getElementById('ed-label-input').oninput = (e) => { curLabelText = e.target.value || 'SECTOR'; };
+  document.getElementById('ed-list-filter').onchange = (e) => { sidebarFilter = e.target.value; refreshSidebar(); };
 
   editorCanvas = document.getElementById('ed-canvas');
   ectx = editorCanvas.getContext('2d');
 
+  // 顶部按钮事件
   document.getElementById('ed-load-select').onchange = (e) => {
     const m = MAPS_DB[e.target.value];
     if (m) loadIntoEditor(m);
   };
   document.getElementById('ed-btn-new').onclick = () => loadIntoEditor(createBlankMap());
+  document.getElementById('ed-btn-reset').onclick = () => {
+    if (!curMap) return;
+    const base = DEFAULT_MAPS_BACKUP[curMap.id];
+    if (!base) return alert('当前为自定义空白地图，没有默认基础数据可还原。');
+    if (!confirm(`确定将【${base.name}】还原为初始默认数据吗？所有未导出修改将被清除。`)) return;
+    removeCustomMapFromStorage(curMap.id);
+    MAPS_DB[curMap.id] = JSON.parse(JSON.stringify(base));
+    loadIntoEditor(MAPS_DB[curMap.id]);
+  };
+  document.getElementById('ed-btn-undo').onclick = undo;
+  document.getElementById('ed-btn-redo').onclick = redo;
   document.getElementById('ed-map-name').oninput = (e) => { if (curMap) curMap.name = e.target.value; };
-  document.getElementById('ed-theme').onchange = (e) => { if (curMap) curMap.theme = e.target.value; };
-  document.getElementById('ed-tod').onchange = (e) => { if (curMap) curMap.timeOfDay = e.target.value; };
+  document.getElementById('ed-theme').onchange = (e) => { if (curMap) { pushHistory(); curMap.theme = e.target.value; } };
+  document.getElementById('ed-tod').onchange = (e) => { if (curMap) { pushHistory(); curMap.timeOfDay = e.target.value; } };
   document.getElementById('ed-btn-close').onclick = closeMapEditor;
+
+  document.getElementById('ed-btn-save').onclick = () => {
+    if (!curMap) return;
+    syncLegacySupply();
+    saveCustomMapToStorage(JSON.parse(JSON.stringify(curMap)));
+    refreshMapSelect();
+    alert('已保存到本地地图库！');
+  };
 
   document.getElementById('ed-btn-export').onclick = () => {
     if (!curMap) return;
+    syncLegacySupply();
     const code = `  ${curMap.id}: ${JSON.stringify(curMap, null, 2)}`;
     navigator.clipboard?.writeText(code).catch(() => {});
     alert('已复制地图配置代码到剪贴板！\n可直接粘贴进 js/config/maps.js 的 MAPS_DB 中。');
@@ -206,21 +347,37 @@ function buildEditorDOM() {
     if (!curMap.spawns.blue.length || !curMap.spawns.red.length) {
       return alert('请至少放置 1 个蓝队出生点和 1 个红队出生点！');
     }
+    syncLegacySupply();
     const clone = JSON.parse(JSON.stringify(curMap));
     saveCustomMapToStorage(clone);
+    lastMapId = clone.id;
     closeMapEditor();
     if (playtestCb) playtestCb(clone.id);
   };
 
+  // 键盘快捷键（Space 拖动画布 + Ctrl+Z / Ctrl+Y 撤回重做）
   let spaceDown = false;
-  window.addEventListener('keydown', e => { if (e.code === 'Space') spaceDown = true; });
+  window.addEventListener('keydown', e => {
+    if (!overlayEl || overlayEl.style.display === 'none') return;
+    if (e.code === 'Space') spaceDown = true;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
+    }
+  });
   window.addEventListener('keyup', e => { if (e.code === 'Space') spaceDown = false; });
 
   editorCanvas.addEventListener('contextmenu', e => e.preventDefault());
   editorCanvas.addEventListener('wheel', e => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    zoom = Math.max(0.3, Math.min(2.0, zoom * factor));
+    zoom = Math.max(0.25, Math.min(2.5, zoom * factor));
     drawEditor();
   }, { passive: false });
 
@@ -240,8 +397,13 @@ function buildEditorDOM() {
       return;
     }
     if (e.button === 0) {
-      if (['door', 'barrel', 'prop', 'light', 'skyline', 'label', 'supply', 'spawnBlue', 'spawnRed'].includes(curTool)) {
+      if (curTool === 'select') {
+        selectAt(wp.x, wp.y);
+        refreshSidebar();
+        drawEditor();
+      } else if (['door', 'barrel', 'prop', 'light', 'skyline', 'label', 'supply', 'spawnBlue', 'spawnRed'].includes(curTool)) {
         placePointItem(curTool, snap(wp.x), snap(wp.y));
+        refreshSidebar();
         drawEditor();
       } else {
         isDragging = true;
@@ -275,16 +437,21 @@ function buildEditorDOM() {
       const w = Math.max(GRID, Math.abs(dragCur.x - dragStart.x));
       const h = Math.max(GRID, Math.abs(dragCur.y - dragStart.y));
 
+      pushHistory();
       if (curTool === 'solid' || curTool === 'oneWay') {
         curMap.platforms.push({ x, y, w, h: curTool === 'oneWay' ? Math.min(h, 14) : h, type: curTool });
+        selectedRef = { kind: 'platforms', index: curMap.platforms.length - 1 };
       } else if (curTool === 'ladder') {
         curMap.ladders.push({ x, y, w: 30, h: Math.max(40, h) });
+        selectedRef = { kind: 'ladders', index: curMap.ladders.length - 1 };
       } else if (curTool === 'room') {
         curMap.rooms.push({ x, y, w: Math.max(40, w), h: Math.max(40, h), type: curRoomType });
+        selectedRef = { kind: 'rooms', index: curMap.rooms.length - 1 };
       }
       isDragging = false;
       dragStart = null;
       dragCur = null;
+      refreshSidebar();
       drawEditor();
     }
   });
@@ -297,88 +464,134 @@ function buildEditorDOM() {
 function refreshSubSelector() {
   const wrap = document.getElementById('ed-sub-wrap');
   const label = document.getElementById('ed-sub-label');
-  const sel = document.getElementById('ed-sub-select');
+  const pills = document.getElementById('ed-sub-pills');
   const inp = document.getElementById('ed-label-input');
 
-  sel.style.display = 'inline-block';
+  pills.innerHTML = '';
   inp.style.display = 'none';
 
+  const renderPills = (entries, activeKey, onPick) => {
+    wrap.style.display = 'flex';
+    entries.forEach(([k, name]) => {
+      const btn = document.createElement('button');
+      btn.textContent = name;
+      const active = k === activeKey;
+      btn.style.cssText = `padding:2px 8px;border-radius:4px;cursor:pointer;font-size:11px;border:1px solid ${active ? '#facc15' : '#475569'};background:${active ? '#854d0e' : '#1e293b'};color:${active ? '#fef08a' : '#cbd5e1'};`;
+      btn.onclick = () => { onPick(k); refreshSubSelector(); };
+      pills.appendChild(btn);
+    });
+  };
+
   if (curTool === 'barrel') {
-    wrap.style.display = 'flex';
     label.textContent = '油桶样式:';
-    const items = Object.entries(PROP_CATALOG).filter(([, v]) => v.category === 'barrel');
-    sel.innerHTML = items.map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
-    sel.value = curBarrelVariant;
+    const items = Object.entries(PROP_CATALOG).filter(([, v]) => v.category === 'barrel').map(([k, v]) => [k, v.name]);
+    renderPills(items, curBarrelVariant, k => { curBarrelVariant = k; });
   } else if (curTool === 'prop') {
-    wrap.style.display = 'flex';
     label.textContent = '装饰物件:';
-    const items = Object.entries(PROP_CATALOG).filter(([, v]) => v.category === 'prop');
-    sel.innerHTML = items.map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
-    sel.value = curPropType;
+    const items = Object.entries(PROP_CATALOG).filter(([, v]) => v.category === 'prop').map(([k, v]) => [k, v.name]);
+    renderPills(items, curPropType, k => { curPropType = k; });
   } else if (curTool === 'light') {
-    wrap.style.display = 'flex';
-    label.textContent = '点光源类型:';
-    const items = Object.entries(PROP_CATALOG).filter(([, v]) => v.category === 'light');
-    sel.innerHTML = items.map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
-    sel.value = curLightType;
+    label.textContent = '点光源:';
+    const items = Object.entries(PROP_CATALOG).filter(([, v]) => v.category === 'light').map(([k, v]) => [k, v.name]);
+    renderPills(items, curLightType, k => { curLightType = k; });
   } else if (curTool === 'skyline') {
-    wrap.style.display = 'flex';
     label.textContent = '远景天际:';
-    const items = Object.entries(PROP_CATALOG).filter(([, v]) => v.category === 'skyline');
-    sel.innerHTML = items.map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
-    sel.value = curSkylineType;
+    const items = Object.entries(PROP_CATALOG).filter(([, v]) => v.category === 'skyline').map(([k, v]) => [k, v.name]);
+    renderPills(items, curSkylineType, k => { curSkylineType = k; });
+  } else if (curTool === 'room') {
+    label.textContent = '背景类型:';
+    renderPills(ROOM_TYPES.map(r => [r.id, r.label]), curRoomType, k => { curRoomType = k; });
   } else if (curTool === 'label') {
     wrap.style.display = 'flex';
     label.textContent = '喷漆文字:';
-    sel.style.display = 'none';
     inp.style.display = 'inline-block';
-  } else if (curTool === 'room') {
-    wrap.style.display = 'flex';
-    label.textContent = '背景类型:';
-    sel.innerHTML = ROOM_TYPES.map(r => `<option value="${r.id}">${r.label}</option>`).join('');
-    sel.value = curRoomType;
   } else {
     wrap.style.display = 'none';
   }
 }
 
 function placePointItem(tool, x, y) {
+  pushHistory();
   if (tool === 'door') {
     curMap.doors.push({ id: 'd_' + Date.now().toString(36).slice(-3), x, y, w: 18, h: 96 });
+    selectedRef = { kind: 'doors', index: curMap.doors.length - 1 };
   } else if (tool === 'barrel') {
     const meta = PROP_CATALOG[curBarrelVariant] || { defaultW: 24, defaultH: 44 };
     curMap.barrels.push({ x, y, w: meta.defaultW, h: meta.defaultH, variant: curBarrelVariant });
+    selectedRef = { kind: 'barrels', index: curMap.barrels.length - 1 };
   } else if (tool === 'prop') {
-    curMap.props = curMap.props || [];
-    curMap.props.push({ type: curPropType, x, y });
+    const meta = PROP_CATALOG[curPropType] || {};
+    const item = { type: curPropType, x, y };
+    if (curPropType === 'prop_steel_pillar') item.h = meta.defaultH || 180;
+    if (curPropType === 'prop_hazard_strip') item.w = meta.defaultW || 160;
+    curMap.props.push(item);
+    selectedRef = { kind: 'props', index: curMap.props.length - 1 };
   } else if (tool === 'light') {
-    curMap.lights = curMap.lights || [];
     curMap.lights.push({ type: curLightType, x, y });
+    selectedRef = { kind: 'lights', index: curMap.lights.length - 1 };
   } else if (tool === 'skyline') {
-    curMap.skyline = curMap.skyline || [];
     curMap.skyline.push({ type: curSkylineType, x, y, scale: 1 });
+    selectedRef = { kind: 'skyline', index: curMap.skyline.length - 1 };
   } else if (tool === 'label') {
-    curMap.labels = curMap.labels || [];
     curMap.labels.push({ text: curLabelText, x, y });
+    selectedRef = { kind: 'labels', index: curMap.labels.length - 1 };
   } else if (tool === 'supply') {
-    curMap.supplyPoint = { x, y, w: 36, h: 34 };
+    curMap.supplyPoints.push({ x, y, w: 36, h: 34 });
+    syncLegacySupply();
+    selectedRef = { kind: 'supplyPoints', index: curMap.supplyPoints.length - 1 };
   } else if (tool === 'spawnBlue') {
     curMap.spawns.blue.push({ x, y });
+    selectedRef = { kind: 'spawnBlue', index: curMap.spawns.blue.length - 1 };
   } else if (tool === 'spawnRed') {
     curMap.spawns.red.push({ x, y });
+    selectedRef = { kind: 'spawnRed', index: curMap.spawns.red.length - 1 };
   }
+}
+
+function selectAt(wx, wy) {
+  const hitPt = p => Math.hypot(wx - p.x, wy - p.y) <= 22;
+  const hitRect = r => wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h;
+
+  const ptChecks = ['lights', 'props', 'labels', 'skyline', 'spawnBlue', 'spawnRed'];
+  for (const kind of ptChecks) {
+    const col = getCollection(kind);
+    for (let i = col.length - 1; i >= 0; i--) {
+      if (hitPt(col[i])) { selectedRef = { kind, index: i }; return; }
+    }
+  }
+  const rectChecks = ['supplyPoints', 'barrels', 'doors', 'ladders', 'platforms', 'rooms'];
+  for (const kind of rectChecks) {
+    const col = getCollection(kind);
+    for (let i = col.length - 1; i >= 0; i--) {
+      if (hitRect(col[i])) { selectedRef = { kind, index: i }; return; }
+    }
+  }
+  selectedRef = null;
+}
+
+function deleteItem(kind, index) {
+  if (kind === 'platforms' && index < 4) return alert('前 4 块为地图外边界墙，不可删除。');
+  pushHistory();
+  const col = getCollection(kind);
+  col.splice(index, 1);
+  if (kind === 'supplyPoints') syncLegacySupply();
+  if (selectedRef && selectedRef.kind === kind && selectedRef.index === index) selectedRef = null;
+  refreshSidebar();
+  drawEditor();
 }
 
 function eraseAt(wx, wy) {
   const hitRect = r => wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h;
   const hitPt = p => Math.hypot(wx - p.x, wy - p.y) <= 24;
 
+  const before = JSON.stringify(curMap);
   curMap.spawns.blue = curMap.spawns.blue.filter(p => !hitPt(p));
   curMap.spawns.red = curMap.spawns.red.filter(p => !hitPt(p));
-  if (curMap.props) curMap.props = curMap.props.filter(p => !hitPt(p));
-  if (curMap.lights) curMap.lights = curMap.lights.filter(p => !hitPt(p));
-  if (curMap.skyline) curMap.skyline = curMap.skyline.filter(p => !hitPt(p));
-  if (curMap.labels) curMap.labels = curMap.labels.filter(p => !hitPt(p));
+  curMap.props = curMap.props.filter(p => !hitPt(p));
+  curMap.lights = curMap.lights.filter(p => !hitPt(p));
+  curMap.skyline = curMap.skyline.filter(p => !hitPt(p));
+  curMap.labels = curMap.labels.filter(p => !hitPt(p));
+  curMap.supplyPoints = curMap.supplyPoints.filter(r => !hitRect(r));
   curMap.barrels = curMap.barrels.filter(r => !hitRect(r));
   curMap.doors = curMap.doors.filter(r => !hitRect(r));
   curMap.ladders = curMap.ladders.filter(r => !hitRect(r));
@@ -386,12 +599,168 @@ function eraseAt(wx, wy) {
 
   if (curTool === 'room' && curMap.rooms.length > 1) {
     for (let i = curMap.rooms.length - 1; i >= 0; i--) {
-      if (hitRect(curMap.rooms[i])) {
-        curMap.rooms.splice(i, 1);
-        break;
-      }
+      if (hitRect(curMap.rooms[i])) { curMap.rooms.splice(i, 1); break; }
     }
   }
+  syncLegacySupply();
+  if (JSON.stringify(curMap) !== before) {
+    undoStack.push(before);
+    if (undoStack.length > 50) undoStack.shift();
+    redoStack = [];
+    selectedRef = null;
+    updateHistoryButtons();
+    refreshSidebar();
+  }
+}
+
+function focusItem(item) {
+  if (!item || !editorCanvas) return;
+  const cx = item.w ? item.x + item.w / 2 : item.x;
+  const cy = item.h ? item.y + item.h / 2 : item.y;
+  camX = cx - (editorCanvas.width / 2) / zoom;
+  camY = cy - (editorCanvas.height / 2) / zoom;
+}
+
+function renderInspector() {
+  const box = document.getElementById('ed-inspector');
+  const item = getSelectedItem();
+  if (!item || !selectedRef) {
+    box.innerHTML = '<div style="color:#94a3b8;font-size:11px;line-height:1.6;">在画布（使用 🖱️选中 工具）或下方列表中点击任意 Item，即可高亮、删除或精细微调坐标。</div>';
+    return;
+  }
+
+  const { kind, index } = selectedRef;
+  const title = describeItem(kind, item, index);
+  const hasWH = typeof item.w === 'number' || typeof item.h === 'number';
+  const hasText = typeof item.text === 'string';
+
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+      <b style="color:#38bdf8;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${title}</b>
+      <button id="ins-del" style="background:#dc2626;color:#fff;border:none;padding:2px 6px;border-radius:3px;cursor:pointer;font-size:11px;">删除</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px;">
+      <label>X <input id="ins-x" type="number" value="${Math.round(item.x)}" style="width:68px;background:#0f172a;color:#fff;border:1px solid #475569;padding:2px 4px;"></label>
+      <label>Y <input id="ins-y" type="number" value="${Math.round(item.y)}" style="width:68px;background:#0f172a;color:#fff;border:1px solid #475569;padding:2px 4px;"></label>
+      ${hasWH ? `<label>W <input id="ins-w" type="number" value="${Math.round(item.w || 0)}" style="width:68px;background:#0f172a;color:#fff;border:1px solid #475569;padding:2px 4px;"></label>
+      <label>H <input id="ins-h" type="number" value="${Math.round(item.h || 0)}" style="width:68px;background:#0f172a;color:#fff;border:1px solid #475569;padding:2px 4px;"></label>` : ''}
+    </div>
+    ${hasText ? `<div style="margin-bottom:6px;">文字 <input id="ins-txt" type="text" value="${item.text}" style="width:180px;background:#0f172a;color:#facc15;border:1px solid #475569;padding:2px 4px;"></div>` : ''}
+    <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+      <span style="color:#94a3b8;font-size:11px;">微调:</span>
+      <button class="nudge" data-dx="-1" data-dy="0">←1</button>
+      <button class="nudge" data-dx="1" data-dy="0">→1</button>
+      <button class="nudge" data-dx="0" data-dy="-1">↑1</button>
+      <button class="nudge" data-dx="0" data-dy="1">↓1</button>
+      <button class="nudge" data-dx="-10" data-dy="0">←10</button>
+      <button class="nudge" data-dx="10" data-dy="0">→10</button>
+      <button class="nudge" data-dx="0" data-dy="-10">↑10</button>
+      <button class="nudge" data-dx="0" data-dy="10">↓10</button>
+    </div>
+  `;
+
+  box.querySelectorAll('.nudge').forEach(b => {
+    b.style.cssText = 'background:#334155;color:#fff;border:none;padding:2px 5px;border-radius:3px;cursor:pointer;font-size:10px;';
+    b.onclick = () => {
+      pushHistory();
+      item.x += Number(b.dataset.dx);
+      item.y += Number(b.dataset.dy);
+      if (kind === 'supplyPoints') syncLegacySupply();
+      renderInspector();
+      refreshSidebarListOnly();
+      drawEditor();
+    };
+  });
+
+  box.querySelector('#ins-del').onclick = () => deleteItem(kind, index);
+  const bindNum = (id, prop) => {
+    const el = box.querySelector(id);
+    if (!el) return;
+    el.onchange = () => {
+      pushHistory();
+      item[prop] = Number(el.value) || 0;
+      if (kind === 'supplyPoints') syncLegacySupply();
+      refreshSidebarListOnly();
+      drawEditor();
+    };
+  };
+  bindNum('#ins-x', 'x');
+  bindNum('#ins-y', 'y');
+  bindNum('#ins-w', 'w');
+  bindNum('#ins-h', 'h');
+  const txtEl = box.querySelector('#ins-txt');
+  if (txtEl) {
+    txtEl.onchange = () => { pushHistory(); item.text = txtEl.value; refreshSidebarListOnly(); drawEditor(); };
+  }
+}
+
+function describeItem(kind, item, idx) {
+  if (kind === 'props') return `🌳 ${PROP_CATALOG[item.type]?.name || item.type}`;
+  if (kind === 'lights') return `💡 ${PROP_CATALOG[item.type]?.name || item.type}`;
+  if (kind === 'skyline') return `🏔️ ${PROP_CATALOG[item.type]?.name || item.type}`;
+  if (kind === 'barrels') return `🛢️ ${PROP_CATALOG[item.variant]?.name || '易爆油桶'}`;
+  if (kind === 'platforms') return item.type === 'solid' ? `🧱 实心墙 #${idx}` : `➖ 单向台 #${idx}`;
+  if (kind === 'ladders') return `🪜 梯子 #${idx}`;
+  if (kind === 'doors') return `🚪 防爆门 ${item.id || idx}`;
+  if (kind === 'supplyPoints') return `📦 补给箱 #${idx}`;
+  if (kind === 'labels') return `🏷️ ${item.text}`;
+  if (kind === 'rooms') return `🖼️ ${ROOM_TYPES.find(r => r.id === item.type)?.label || item.type}`;
+  if (kind === 'spawnBlue') return `🔵 蓝出生点 #${idx}`;
+  if (kind === 'spawnRed') return `🔴 红出生点 #${idx}`;
+  return `${kind} #${idx}`;
+}
+
+function refreshSidebarListOnly() {
+  const listEl = document.getElementById('ed-item-list');
+  if (!listEl || !curMap) return;
+  listEl.innerHTML = '';
+
+  const groups = [
+    ['props', curMap.props],
+    ['lights', curMap.lights],
+    ['barrels', curMap.barrels],
+    ['supplyPoints', curMap.supplyPoints],
+    ['doors', curMap.doors],
+    ['ladders', curMap.ladders],
+    ['skyline', curMap.skyline],
+    ['labels', curMap.labels],
+    ['platforms', curMap.platforms],
+    ['rooms', curMap.rooms],
+    ['spawnBlue', curMap.spawns.blue],
+    ['spawnRed', curMap.spawns.red]
+  ];
+
+  for (const [kind, arr] of groups) {
+    if (sidebarFilter !== 'all') {
+      if (sidebarFilter === 'spawns' && kind !== 'spawnBlue' && kind !== 'spawnRed') continue;
+      if (sidebarFilter !== 'spawns' && sidebarFilter !== kind) continue;
+    }
+    (arr || []).forEach((item, idx) => {
+      const isSel = selectedRef && selectedRef.kind === kind && selectedRef.index === idx;
+      const row = document.createElement('div');
+      row.style.cssText = `display:flex;align-items:center;justify-content:space-between;padding:4px 6px;border-radius:4px;cursor:pointer;background:${isSel ? '#1d4ed8' : '#1e293b'};border:1px solid ${isSel ? '#60a5fa' : '#334155'};`;
+      row.innerHTML = `
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${describeItem(kind, item, idx)} <span style="color:#94a3b8;font-size:10px;">(${Math.round(item.x)},${Math.round(item.y)})</span></span>
+        <button style="background:transparent;color:#f87171;border:none;cursor:pointer;font-size:12px;padding:0 4px;">✕</button>
+      `;
+      row.onclick = () => {
+        selectedRef = { kind, index: idx };
+        focusItem(item);
+        refreshSidebar();
+        drawEditor();
+      };
+      row.querySelector('button').onclick = (e) => {
+        e.stopPropagation();
+        deleteItem(kind, idx);
+      };
+      listEl.appendChild(row);
+    });
+  }
+}
+
+function refreshSidebar() {
+  renderInspector();
+  refreshSidebarListOnly();
 }
 
 function updateToolHighlight() {
@@ -410,16 +779,26 @@ function refreshMapSelect() {
 
 function loadIntoEditor(mapObj) {
   curMap = JSON.parse(JSON.stringify(mapObj));
+  lastMapId = curMap.id;
   curMap.props = curMap.props || [];
   curMap.lights = curMap.lights || [];
   curMap.skyline = curMap.skyline || [];
   curMap.labels = curMap.labels || [];
   curMap.rooms = curMap.rooms || [];
-  document.getElementById('ed-map-name').value = curMap.name || '';
-  document.getElementById('ed-theme').value = curMap.theme || 'indoor';
-  document.getElementById('ed-tod').value = curMap.timeOfDay || (curMap.theme === 'indoor' ? 'night' : 'day');
-  camX = -40; camY = -40; zoom = 0.65;
+  if (!curMap.supplyPoints) {
+    curMap.supplyPoints = curMap.supplyPoint ? [{ ...curMap.supplyPoint }] : [];
+  }
+  syncLegacySupply();
+
+  undoStack = [];
+  redoStack = [];
+  selectedRef = null;
+  syncTopFields();
+  updateHistoryButtons();
+
+  camX = -40; camY = -40; zoom = 0.62;
   refreshMapSelect();
+  refreshSidebar();
   drawEditor();
 }
 
@@ -461,69 +840,59 @@ function drawEditor() {
     ectx.beginPath(); ectx.moveTo(0, gy); ectx.lineTo(curMap.width, gy); ectx.stroke();
   }
 
-  // 远景天际线标记
+  // 远景天际线
   for (const sk of (curMap.skyline || [])) {
     const meta = PROP_CATALOG[sk.type];
     ectx.fillStyle = 'rgba(56, 189, 248, 0.35)';
     ectx.beginPath();
-    ectx.moveTo(sk.x, sk.y - 26);
-    ectx.lineTo(sk.x - 16, sk.y);
-    ectx.lineTo(sk.x + 16, sk.y);
-    ectx.closePath();
+    ectx.moveTo(sk.x, sk.y - 26); ectx.lineTo(sk.x - 16, sk.y); ectx.lineTo(sk.x + 16, sk.y); ectx.closePath();
     ectx.fill();
     ectx.strokeStyle = '#38bdf8'; ectx.lineWidth = 1.2; ectx.stroke();
     ectx.fillStyle = '#bae6fd'; ectx.font = 'bold 10px sans-serif'; ectx.textAlign = 'center';
     ectx.fillText(meta ? meta.name.slice(0, 4) : '远景', sk.x, sk.y - 30);
   }
 
-  // 墙面喷漆文字
+  // 喷漆文字
   for (const lb of (curMap.labels || [])) {
     ectx.fillStyle = 'rgba(241, 245, 249, 0.75)';
-    ectx.font = 'bold 16px sans-serif';
-    ectx.textAlign = 'center';
+    ectx.font = 'bold 16px sans-serif'; ectx.textAlign = 'center';
     ectx.fillText(lb.text, lb.x, lb.y);
-    ectx.fillStyle = '#ef4444';
-    ectx.fillRect(lb.x - 30, lb.y + 4, 60, 2);
+    ectx.fillStyle = '#ef4444'; ectx.fillRect(lb.x - 30, lb.y + 4, 60, 2);
   }
 
-  // 梯子
+  // 梯子、平台、防爆门、油桶、多补给箱
   for (const l of curMap.ladders) {
-    ectx.fillStyle = 'rgba(148,163,184,0.25)';
-    ectx.fillRect(l.x, l.y, l.w, l.h);
-    ectx.strokeStyle = '#94a3b8'; ectx.lineWidth = 2;
-    ectx.strokeRect(l.x, l.y, l.w, l.h);
+    ectx.fillStyle = 'rgba(148,163,184,0.25)'; ectx.fillRect(l.x, l.y, l.w, l.h);
+    ectx.strokeStyle = '#94a3b8'; ectx.lineWidth = 2; ectx.strokeRect(l.x, l.y, l.w, l.h);
   }
-  // 平台
   for (const p of curMap.platforms) {
     ectx.fillStyle = p.type === 'solid' ? '#334155' : '#f59e0b';
     ectx.fillRect(p.x, p.y, p.w, p.h);
-    ectx.strokeStyle = '#94a3b8'; ectx.lineWidth = 1;
-    ectx.strokeRect(p.x, p.y, p.w, p.h);
+    ectx.strokeStyle = '#94a3b8'; ectx.lineWidth = 1; ectx.strokeRect(p.x, p.y, p.w, p.h);
   }
-  // 防爆门
   for (const d of curMap.doors) {
-    ectx.fillStyle = '#eab308';
-    ectx.fillRect(d.x, d.y, d.w, d.h);
+    ectx.fillStyle = '#eab308'; ectx.fillRect(d.x, d.y, d.w, d.h);
   }
-  // 油桶
   const barrelColors = { barrel_explosive: '#dc2626', barrel_toxic: '#16a34a', barrel_oil: '#2563eb' };
   for (const b of curMap.barrels) {
-    ectx.fillStyle = barrelColors[b.variant] || '#dc2626';
-    ectx.fillRect(b.x, b.y, b.w, b.h);
-    ectx.strokeStyle = '#fef08a'; ectx.lineWidth = 1;
-    ectx.strokeRect(b.x, b.y, b.w, b.h);
+    ectx.fillStyle = barrelColors[b.variant] || '#dc2626'; ectx.fillRect(b.x, b.y, b.w, b.h);
+    ectx.strokeStyle = '#fef08a'; ectx.lineWidth = 1; ectx.strokeRect(b.x, b.y, b.w, b.h);
   }
-  // 场景装饰物（含钢柱、警示带、卡车、防爆门等）
+  for (const s of (curMap.supplyPoints || [])) {
+    ectx.fillStyle = '#16a34a'; ectx.fillRect(s.x, s.y, s.w, s.h);
+    ectx.strokeStyle = '#fff'; ectx.lineWidth = 1; ectx.strokeRect(s.x, s.y, s.w, s.h);
+  }
+
+  // 装饰物
   for (const pr of (curMap.props || [])) {
     const meta = PROP_CATALOG[pr.type];
-    ectx.fillStyle = 'rgba(168, 85, 247, 0.78)';
+    ectx.fillStyle = 'rgba(168, 85, 247, 0.8)';
     ectx.beginPath(); ectx.arc(pr.x, pr.y, 7, 0, Math.PI * 2); ectx.fill();
-    ectx.fillStyle = '#f3e8ff';
-    ectx.font = 'bold 10px sans-serif';
-    ectx.textAlign = 'center';
+    ectx.fillStyle = '#f3e8ff'; ectx.font = 'bold 10px sans-serif'; ectx.textAlign = 'center';
     ectx.fillText(meta ? meta.name.slice(0, 4) : pr.type, pr.x, pr.y - 10);
   }
-  // 独立点光源 Item
+
+  // 点光源
   for (const lt of (curMap.lights || [])) {
     const meta = PROP_CATALOG[lt.type];
     const hex = '#' + (meta?.color ?? 0xfbbf24).toString(16).padStart(6, '0');
@@ -531,17 +900,10 @@ function drawEditor() {
     ectx.beginPath(); ectx.arc(lt.x, lt.y, 18, 0, Math.PI * 2); ectx.stroke();
     ectx.fillStyle = hex;
     ectx.beginPath(); ectx.arc(lt.x, lt.y, 6, 0, Math.PI * 2); ectx.fill();
-    ectx.fillStyle = '#fef08a';
-    ectx.font = 'bold 10px sans-serif';
-    ectx.textAlign = 'center';
+    ectx.fillStyle = '#fef08a'; ectx.font = 'bold 10px sans-serif'; ectx.textAlign = 'center';
     ectx.fillText(meta ? meta.name.slice(0, 4) : '灯', lt.x, lt.y - 10);
   }
-  // 补给箱
-  if (curMap.supplyPoint) {
-    const s = curMap.supplyPoint;
-    ectx.fillStyle = '#16a34a';
-    ectx.fillRect(s.x, s.y, s.w, s.h);
-  }
+
   // 出生点
   const drawSpawn = (pt, col, txt) => {
     ectx.fillStyle = col;
@@ -551,6 +913,22 @@ function drawEditor() {
   };
   curMap.spawns.blue.forEach(p => drawSpawn(p, '#2563eb', 'B'));
   curMap.spawns.red.forEach(p => drawSpawn(p, '#ef4444', 'R'));
+
+  // 选中项高亮光框
+  const selItem = getSelectedItem();
+  if (selItem) {
+    ectx.strokeStyle = '#22d3ee';
+    ectx.lineWidth = 3 / zoom;
+    ectx.setLineDash([6 / zoom, 4 / zoom]);
+    if (selItem.w && selItem.h) {
+      ectx.strokeRect(selItem.x - 4, selItem.y - 4, selItem.w + 8, selItem.h + 8);
+    } else {
+      ectx.beginPath();
+      ectx.arc(selItem.x, selItem.y, 24, 0, Math.PI * 2);
+      ectx.stroke();
+    }
+    ectx.setLineDash([]);
+  }
 
   // 拖拽预览框
   if (isDragging && dragStart && dragCur) {
@@ -581,11 +959,15 @@ export function openMapEditor(onPlaytest) {
   overlayEl.style.display = 'flex';
   updateToolHighlight();
   refreshSubSelector();
-  if (!curMap) loadIntoEditor(MAPS_DB.port_s);
-  else refreshMapSelect();
+  // 每次打开均从已保存的 MAPS_DB 重新加载，绝不残留上次未保存的草稿
+  loadIntoEditor(MAPS_DB[lastMapId] || MAPS_DB.port_s);
   resizeCanvas();
 }
 
 export function closeMapEditor() {
   if (overlayEl) overlayEl.style.display = 'none';
+  curMap = null;
+  selectedRef = null;
+  undoStack = [];
+  redoStack = [];
 }

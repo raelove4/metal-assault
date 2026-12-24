@@ -10,9 +10,23 @@ import { playExplosion, playDoor, playRoundEnd, playShoot, playHit, playKill, pl
 import { currentRoom, sendPlayerSync, sendBotSync, sendHitEvent, sendPing, sendBarrelBoomEvent } from '../net/network.js';
 import { getCurrentAccount } from './authClient.js';
 
-
 let netSyncAccum = 0;
 let pingAccum = 0;
+
+// 统一初始化多补给箱（兼容旧版单 supplyPoint）
+function initSuppliesFromMap(map) {
+  const srcList = Array.isArray(map.supplyPoints) && map.supplyPoints.length > 0
+    ? map.supplyPoints
+    : (map.supplyPoint ? [map.supplyPoint] : []);
+  state.supplies = srcList.map((s, idx) => ({
+    ...s,
+    id: s.id || `sup_${idx}`,
+    active: true,
+    respawnTimer: 0
+  }));
+  // 保持 state.supply 指向第一个补给箱，兼容旧代码引用
+  state.supply = state.supplies[0] || { x: 0, y: 0, w: 36, h: 34, active: false, respawnTimer: 0 };
+}
 
 export function cycleSpectateTarget(dir = 1) {
   if (!state.player || state.player.alive) return;
@@ -45,7 +59,7 @@ export function initMatchState() {
 
   state.doors = map.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
   state.barrels = map.barrels.map(b => ({ ...b, hp: 40, alive: true, respawnTimer: 0 }));
-  state.supply = { ...map.supplyPoint, active: true, respawnTimer: 0 };
+  initSuppliesFromMap(map);
 
   const teamSize = mode.teamSize || 5;
   const blueBotNames = ['蓝队-突击', '蓝队-狙击', '蓝队-侦察', '蓝队-重炮'];
@@ -144,7 +158,7 @@ export function initOnlineMatchState(room) {
       const newMap = getMapData(state.currentMapId);
       state.doors = newMap.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
       state.barrels = newMap.barrels.map(b => ({ ...b, hp: 40, alive: true, respawnTimer: 0 }));
-      state.supply = { ...newMap.supplyPoint, active: true, respawnTimer: 0 };
+      initSuppliesFromMap(newMap);
       if (state.player) {
         state.player.respawn();
         sendLoadoutMeta(state.player);
@@ -285,9 +299,13 @@ export function initOnlineMatchState(room) {
     }
   });
 
-  room.onMessage('supply_taken', () => {
-    state.supply.active = false;
-    state.supply.respawnTimer = 14;
+  room.onMessage('supply_taken', (data) => {
+    const idx = typeof data?.idx === 'number' ? data.idx : 0;
+    const s = state.supplies?.[idx] || state.supply;
+    if (s) {
+      s.active = false;
+      s.respawnTimer = 14;
+    }
   });
 
   room.onMessage('round_end', ({ winner, reason }) => {
@@ -452,7 +470,7 @@ export function initOnlineMatchState(room) {
     state.deathReport = null;
     state.doors = map.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
     state.barrels = map.barrels.map(b => ({ ...b, hp: 40, alive: true, respawnTimer: 0 }));
-    state.supply = { ...map.supplyPoint, active: true, respawnTimer: 0 };
+    initSuppliesFromMap(map);
     state.roundNumber++;
     for (const f of state.fighters) {
       f.streak = 0;
@@ -479,7 +497,7 @@ function resetEliminationRound() {
 
   state.doors = map.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
   state.barrels = map.barrels.map(b => ({ ...b, hp: 40, alive: true, respawnTimer: 0 }));
-  state.supply = { ...map.supplyPoint, active: true, respawnTimer: 0 };
+  initSuppliesFromMap(map);
 
   for (const f of state.fighters) {
     if (!f.disconnected) f.respawn();
@@ -657,7 +675,13 @@ export function updateWorld(dt) {
   mouse.worldX = mouse.screenX / ZOOM + camera.x;
   mouse.worldY = mouse.screenY / ZOOM + camera.y;
 
-  if (!state.supply.active) { state.supply.respawnTimer -= dt; if (state.supply.respawnTimer <= 0) state.supply.active = true; }
+  // 多补给箱刷新倒计时
+  for (const s of (state.supplies || [])) {
+    if (!s.active) {
+      s.respawnTimer -= dt;
+      if (s.respawnTimer <= 0) s.active = true;
+    }
+  }
   for (const b of state.barrels) {
     if (!b.alive) { b.respawnTimer -= dt; if (b.respawnTimer <= 0) { b.alive = true; b.hp = 40; } }
   }
