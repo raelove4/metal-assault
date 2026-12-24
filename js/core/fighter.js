@@ -170,7 +170,7 @@ export class Fighter {
   get cy() { return this.y + (this.stance === 'prone' ? 10 : this.h * 0.42); }
   get weapon() { return this.weapons[this.weaponIdx] || this.weapons[0]; }
 
-  ggetHeadBox() {
+  getHeadBox() {
     if (this.stance === 'prone') {
       const headX = this.facing >= 0 ? this.x + this.w - 14 : this.x - 4;
       return { x: headX, y: this.y - 4, w: 18, h: 16 };
