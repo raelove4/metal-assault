@@ -5,8 +5,8 @@
 export const GAMEPLAY_CONFIG = {
   // ==================== 1. 手雷投掷与物理 ====================
   grenade: {
-    throwSpeed: 760,         // 基础投掷初速度 (px/s)
-    liftVy: -210,            // 额外向上抬升初速度 (负值向上)
+    throwSpeed: 580,         // 基础投掷初速度 (px/s)
+    liftVy: -280,            // 额外向上抬升初速度 (负值向上)
     inheritVx: 0.22,         // 继承角色水平移速比例
     gravityMult: 0.75,       // 重力倍率 (相对于 GRAVITY)
     fuse: 1.65,              // 引信爆炸时长 (秒)
@@ -14,12 +14,12 @@ export const GAMEPLAY_CONFIG = {
     bounceY: -0.45,          // 撞地/撞顶垂直反弹系数
     bounceFloorX: 0.72,      // 撞地水平摩擦保留系数
     bounceWallX: -0.55,      // 撞墙水平反弹系数
-    explosionRadius: 115,    // 爆炸半径 (px)
-    explosionDmg: 65,        // 中心最大伤害
+    explosionRadius: 120,    // 爆炸半径 (px)
+    explosionDmg: 100,        // 中心最大伤害
     explosionKnockback: 280, // 爆炸击退力度
     startCount: 2,           // 初始携带数量
     maxCount: 3,             // 最大携带上限
-    previewStepDt: 0.025     // 虚线抛物线模拟步长
+    previewStepDt: 0.03     // 虚线抛物线模拟步长
   },
 
   // ==================== 2. 角色移动与身体参数 ====================
@@ -58,13 +58,15 @@ export const GAMEPLAY_CONFIG = {
     combatExitTime: 4.0      // 脱战计时 (秒)
   },
 
-  // ==================== 3. 战斗伤害与判定 ====================
+ // ==================== 3. 战斗伤害与判定 ====================
   combat: {
-    headshotMult: 1.5,       // 爆头伤害倍率
-    apAbsorbRatio: 0.4,      // 护甲减伤吸收比例
-    maxBlastResist: 0.65,    // 爆炸抗性上限
-    assistWindowMs: 6000,    // 助攻有效时间窗口 (毫秒)
-    multiKillWindow: 4.5     // 连杀判定窗口 (秒)
+    headshotMult: 1.5,        // 爆头伤害倍率
+    bulletApAbsorbRatio: 0.4, // 护甲对弹药/近战的吸收比例
+    blastApAbsorbRatio: 0.15,  // 护甲对爆炸伤害的吸收比例
+    blastFalloffRatio: 0.25,   // 爆炸距离衰减系数（0.5 表示最边缘衰减 50%）
+    maxBlastResist: 0.5,     // 爆炸抗性上限
+    assistWindowMs: 6000,     // 助攻有效时间窗口 (毫秒)
+    multiKillWindow: 4.5      // 连杀判定窗口 (秒)
   },
 
   // ==================== 4. 场景交互物件 ====================
@@ -108,7 +110,7 @@ export const GAMEPLAY_CONFIG = {
 
   match: {
     countdownSec: 3.0,       // 开局倒计时
-    roundCountdownSec: 2.5,  // 歼灭回合倒计时
-    roundEndDelaySec: 2.8    // 回合结束展示时长
+    roundCountdownSec: 3.0,  // 歼灭回合倒计时
+    roundEndDelaySec: 3.0    // 回合结束展示时长
   }
 };

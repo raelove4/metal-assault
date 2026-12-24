@@ -369,7 +369,7 @@ export class Fighter {
             if (!this.isRemote) {
               sendHitEvent(f.id, w.dmg, w.short, false, null, 1.5, false);
               if (this === state.player) {
-                const estLoss = f.ap > 0 ? w.dmg - Math.min(f.ap, w.dmg * combatCfg.apAbsorbRatio) : w.dmg;
+                const estLoss = f.ap > 0 ? w.dmg - Math.min(f.ap, w.dmg * combatCfg.bulletApAbsorbRatio) : w.dmg;
                 state.hitmarker.timer = 0.16;
                 state.hitmarker.isHeadshot = false;
                 playHit(false);
@@ -465,7 +465,8 @@ export class Fighter {
 
     let hpLoss = rawDmg;
     if (!isHeadshot && this.ap > 0) {
-      const absorb = Math.min(this.ap, rawDmg * combatCfg.apAbsorbRatio);
+      const absorbRatio = isBlast ? combatCfg.blastApAbsorbRatio : combatCfg.bulletApAbsorbRatio;
+      const absorb = Math.min(this.ap, rawDmg * absorbRatio);
       this.ap = Math.max(0, this.ap - absorb * apDmgMult);
       hpLoss = rawDmg - absorb;
     }

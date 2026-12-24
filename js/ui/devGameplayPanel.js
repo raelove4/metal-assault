@@ -60,7 +60,9 @@ const FIELD_META = {
   // 战斗
   'combat.headshotMult':        { label: '爆头伤害倍率',   min: 1,    max: 4,    step: 0.1 },
   'combat.apAbsorbRatio':       { label: '护甲吸收比例',   min: 0,    max: 0.9,  step: 0.05 },
+  'combat.bulletApAbsorbRatio': { label: '护甲弹药吸收比', min: 0,    max: 0.9,  step: 0.05 },
   'combat.maxBlastResist':      { label: '爆炸抗性上限',   min: 0,    max: 0.95, step: 0.05 },
+  'combat.blastFalloffRatio':   { label: '爆炸距离衰减比', min: 0,    max: 1.0,  step: 0.05 },
   'combat.assistWindowMs':      { label: '助攻窗口(ms)',   min: 1000, max: 15000,step: 500 },
   'combat.multiKillWindow':     { label: '连杀窗口(s)',    min: 1,    max: 12,   step: 0.5 },
 

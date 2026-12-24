@@ -21,29 +21,13 @@ function getAttachmentsList() {
 }
 
 // 判断武器是否已解锁
-function isWeaponUnlocked(w, profile) {
-  if (typeof ProgMod.isWeaponUnlocked === 'function') {
-    return ProgMod.isWeaponUnlocked(w.id);
-  }
-  if (!profile) return true;
-  if (w.unlockedByDefault || w.free || w.cost === 0 || w.price === 0) return true;
-  const list = profile.unlockedWeapons || profile.weapons || [];
-  if (Array.isArray(list)) return list.includes(w.id);
-  if (list && typeof list === 'object') return !!list[w.id];
+// 靶场模式全解锁所有枪械
+function isWeaponUnlocked() {
   return true;
 }
 
-// 判断配件是否已解锁
-function isAttachmentUnlocked(att, weaponId, profile) {
-  if (typeof ProgMod.isAttachmentUnlocked === 'function') {
-    return ProgMod.isAttachmentUnlocked(weaponId, att.id);
-  }
-  if (!profile) return true;
-  if (att.unlockedByDefault || att.free || att.cost === 0 || att.price === 0 || att.unlockLevel === 0) return true;
-  const byWeapon = profile.unlockedAttachments?.[weaponId];
-  if (Array.isArray(byWeapon)) return byWeapon.includes(att.id);
-  const globalList = profile.unlockedAttachments;
-  if (Array.isArray(globalList)) return globalList.includes(att.id);
+// 靶场模式全解锁所有配件
+function isAttachmentUnlocked() {
   return true;
 }
 
@@ -146,11 +130,11 @@ export function initPracticePanel() {
     </div>
     <div style="flex:1;display:grid;grid-template-columns:1.15fr 1fr;overflow:hidden;">
       <div style="padding:10px 12px;border-right:1px solid #334155;overflow-y:auto;">
-        <div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">选择已解锁枪械</div>
+        <div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">选择枪械（靶场全解锁）</div>
         <div id="pr-weapon-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"></div>
       </div>
       <div style="padding:10px 12px;overflow-y:auto;">
-        <div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">调整当前枪械配件（仅已解锁）</div>
+        <div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">调整当前枪械配件（靶场全解锁）</div>
         <div id="pr-att-panel" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
     </div>

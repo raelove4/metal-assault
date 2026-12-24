@@ -545,12 +545,13 @@ function getPlayerInput() {
   return { moveX, up, jump, down, roll, aimAngle, shoot, scope: mouse.rightDown, grenadeHold };
 }
 
-function triggerOnlineHitFeedback(target, baseDmg, isHeadshot = false) {
+function triggerOnlineHitFeedback(target, baseDmg, isHeadshot = false, isBlast = false) {
   const combatCfg = GAMEPLAY_CONFIG.combat;
   const rawDmg = isHeadshot ? baseDmg * combatCfg.headshotMult : baseDmg;
   let estLoss = rawDmg;
   if (!isHeadshot && target.ap > 0) {
-    const absorb = Math.min(target.ap, rawDmg * combatCfg.apAbsorbRatio);
+    const absorbRatio = isBlast ? combatCfg.blastApAbsorbRatio : combatCfg.bulletApAbsorbRatio;
+    const absorb = Math.min(target.ap, rawDmg * absorbRatio);
     estLoss = rawDmg - absorb;
   }
 
@@ -598,18 +599,19 @@ export function triggerExplosion(x, y, radius, maxDmg, knockback, owner) {
     });
   }
   if (maxDmg <= 0) return;
+  const falloff = GAMEPLAY_CONFIG.combat.blastFalloffRatio;
   for (const f of state.fighters) {
     if (!f.alive || f.disconnected) continue;
     const d = Math.hypot(f.cx - x, f.cy - y);
     if (d <= radius) {
-      const factor = 1 - (d / radius) * 0.5;
+      const factor = 1 - (d / radius) * falloff;
       const angle = Math.atan2(f.cy - y, f.cx - x);
       const dmg = f === owner ? maxDmg * 0.35 * factor : maxDmg * factor;
       if (state.isOnline) {
         if (owner && !owner.isRemote) {
           sendHitEvent(f.id, dmg, '爆炸', false, owner.isBot ? owner.id : null, 1.0, true);
           if (owner === state.player && f !== state.player && f.team !== owner.team) {
-            triggerOnlineHitFeedback(f, dmg, false);
+            triggerOnlineHitFeedback(f, dmg, false, true);
           }
         }
       } else {
