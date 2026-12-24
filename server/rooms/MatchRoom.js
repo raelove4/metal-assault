@@ -1,7 +1,7 @@
 import colyseus from 'colyseus';
 import { Schema, MapSchema, defineTypes } from '@colyseus/schema';
 import { BotSimulation } from '../game/botSim.js';
-import { getMapData } from '../config/maps.js';
+import { getMapData } from '../../js/config/maps.js';
 import { GAMEPLAY_CONFIG } from '../../js/config/gameplay.js';
 
 const { Room } = colyseus;
@@ -112,9 +112,9 @@ export class MatchRoom extends Room {
             weaponId
           });
         },
-        onHit: (attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult, isBlast) => {
-          this.applyDamage(attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult, !!isBlast);
-        }
+       onHit: (attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult, isBlast, headshotMult) => {
+        this.applyDamage(attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult, !!isBlast, headshotMult);
+      }
       });
 
       if (this.pendingShoots.length > 0) {

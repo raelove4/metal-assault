@@ -1,5 +1,5 @@
-import { getMapData } from '../config/maps.js';
-import { DEFAULT_PRESETS, computeWeaponStats } from '../config/weapons.js';
+import { getMapData } from '../../js/config/maps.js';
+import { DEFAULT_PRESETS, computeWeaponStats } from '../../js/config/weapons.js';
 
 const GRAVITY = 1350;
 
@@ -574,7 +574,7 @@ export class BotSimulation {
         if (bodyT >= 0 && bodyT < bestT) { bestT = bodyT; bestTarget = f; bestHead = false; }
       }
 
-      if (w.explosive) {
+     if (w.explosive) {
         const impactX = mx + dx * bestT;
         const impactY = my + dy * bestT;
         const radius = w.splashRadius || 95;
@@ -588,7 +588,7 @@ export class BotSimulation {
           }
         }
       } else if (bestTarget) {
-        callbacks.onHit(pSchema, bestTarget, w.dmg, w.short, bestHead, w.apDmgMult || 1.0, false);
+        callbacks.onHit(pSchema, bestTarget, w.dmg, w.short, bestHead, w.apDmgMult || 1.0, false, w.headshotMult || 1);
       }
     }
   }
