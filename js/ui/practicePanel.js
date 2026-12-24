@@ -167,6 +167,7 @@ export function initPracticePanel() {
   let activeSlot = 0;
 
   const isInPractice = () =>
+    state.currentScreen === 'game' &&
     state.currentModeId === 'practice' &&
     state.player &&
     state.matchState === 'playing' &&

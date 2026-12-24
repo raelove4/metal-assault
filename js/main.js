@@ -5,6 +5,7 @@ import { drawTacticalMap } from './render/tacticalMap.js';
 import { initUI, setScreen, selectInGamePreset, syncInGameUI, togglePause } from './ui/gunsmith.js';
 import { bootstrapAuthSession } from './core/authClient.js';
 import { initDevGraphicsPanel } from './render/devGraphicsPanel.js';
+import { initDevGameplayPanel } from './ui/devGameplayPanel.js';
 import { initPracticePanel } from './ui/practicePanel.js';
 
 
@@ -13,7 +14,8 @@ const ctx = canvas.getContext('2d');
 let lastTime = performance.now();
 
 initDevGraphicsPanel();
-initPracticePanel();
+initDevGameplayPanel();
+initPracticePanel()
 
 window.addEventListener('keydown', e => {
   if (state.currentScreen !== 'game') return;
@@ -107,7 +109,7 @@ function loop(now) {
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
   if (state.currentScreen === 'game') {
-    const shouldFreeze = state.isPaused && state.isBotMatch;
+    const shouldFreeze = state.isPaused && (state.isBotMatch || state.currentModeId === 'practice');
     if (!shouldFreeze) {
       if (state.hitStopTimer > 0) state.hitStopTimer -= dt;
       else updateWorld(dt);
@@ -129,7 +131,7 @@ document.getElementById('btn-practice-range')?.addEventListener('click', () => {
   state.currentModeId = 'practice';
   state.currentMapId = 'range_practice';
   initMatchState();
-  // 调用你原本进入人机对局时隐藏大厅、显示游戏画布的函数（如 enterMatchUI()）
+  setScreen('game');
 });
 
 initUI();
