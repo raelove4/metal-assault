@@ -410,11 +410,12 @@ export function settleMatch(result, player) {
     profile.weaponStats = {};
   }
 
-  for (const wid of touchedWeapons) {
+  // 规则：单局内至少击杀过 1 人的武器，才记录该武器的击杀、爆头、使用场次与胜场
+  for (const [wid, delta] of Object.entries(matchStats.weaponStats)) {
+    if (!delta || delta.kills < 1) continue;
+
     const prev = getWeaponStats(wid);
-    const delta = matchStats.weaponStats[wid] || { kills: 0, headshots: 0 };
-    const matchDelta = (carriedIds.has(wid) || delta.kills > 0) ? 1 : 0;
-    const winDelta = (isWin && matchDelta > 0) ? 1 : 0;
+    const winDelta = isWin ? 1 : 0;
 
     // 结算前记录当前仍未解锁的配件
     const beforeLocked = new Set();
@@ -432,7 +433,7 @@ export function settleMatch(result, player) {
     profile.weaponStats[wid] = {
       kills: prev.kills + delta.kills,
       headshots: prev.headshots + delta.headshots,
-      matches: prev.matches + matchDelta,
+      matches: prev.matches + 1,
       wins: prev.wins + winDelta
     };
     profile.weaponKills[wid] = profile.weaponStats[wid].kills;
