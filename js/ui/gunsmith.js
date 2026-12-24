@@ -237,12 +237,21 @@ function renderModeSelection() {
     return;
   }
 
+  // 所有对战/人机/自定义模式统一屏蔽靶场
+  const selectableModes = Object.values(GAME_MODES).filter(
+    m => m.id !== 'practice' && !m.hiddenFromMatch
+  );
+  if (!selectableModes.some(m => m.id === state.currentModeId)) {
+    state.currentModeId = selectableModes[0]?.id || 'tdm';
+    selectedMapChoice = 'random';
+  }
+
   const modeSec = document.createElement('div');
   modeSec.innerHTML = `<div class="gs-title" style="margin-bottom:8px;">1. 选择模式</div>`;
   const modeGrid = document.createElement('div');
   modeGrid.className = 'option-grid';
   modeGrid.style.gridTemplateColumns = 'repeat(3, 1fr)';
-  Object.values(GAME_MODES).forEach(m => {
+  selectableModes.forEach(m => {
     const btn = document.createElement('button');
     btn.className = 'opt-btn' + (state.currentModeId === m.id ? ' selected' : '');
     btn.innerHTML = `${m.name}<small>${m.teamSize}v${m.teamSize} · ${m.isRoundBased ? `先胜 ${m.targetWins} 回合` : `目标 ${m.targetKills} 杀`}</small>`;
