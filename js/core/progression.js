@@ -1,7 +1,15 @@
-import { WEAPONS_DB, ATTACHMENTS, ATTACHMENT_SLOTS } from '../config/weapons.js';
+import { WEAPONS_DB, ATTACHMENT_SLOTS, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
 import { state } from '../state.js';
 
 const STORAGE_KEY = 'ma_h5_profile_v1';
+
+// 👇 玩家默认解锁的枪械（以后只需改这一个数组）
+export const DEFAULT_UNLOCKED_WEAPONS = ['m4a1', 'deagle', 'knife'];
+
+// 靶场模式判断（靶场下所有武器与配件默认全解锁）
+export function isPracticeMode() {
+  return !!(state.isPractice || state.currentModeId === 'practice');
+}
 
 export const WEAPON_COSTS = {
   m4a1: 0,
@@ -12,17 +20,6 @@ export const WEAPON_COSTS = {
   m870: 350,
   awp: 500,
   rpg: 650
-};
-
-export const ATTACHMENT_KILL_REQ = {
-  none: 0,
-  comp: 2,
-  laser: 2,
-  fast_mag: 3,
-  grip: 5,
-  suppressor: 6,
-  ext_mag: 6,
-  ap_rounds: 9
 };
 
 export const COSMETICS_DB = {
@@ -60,6 +57,7 @@ export const AVATARS_DB = [
   { id: 'viper',    name: '蝰蛇', tag: '爆破专家', color: '#fb923c' }
 ];
 
+
 function createMission(excludeTypes = []) {
   const candidates = MISSION_POOL.filter(m => !excludeTypes.includes(m.type));
   const tpl = candidates[Math.floor(Math.random() * candidates.length)] || MISSION_POOL[0];
@@ -88,8 +86,9 @@ function createDefaultProfile() {
     totalAssists: 0,
     totalWins: 0,
     totalMatches: 0,
-    unlockedWeapons: ['m4a1', 'deagle', 'knife'],
-    weaponKills: {},
+    unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
+    weaponStats: {}, // 结构: { [weaponId]: { kills: 0, headshots: 0, wins: 0 } }
+    weaponKills: {}, // 仅保留兼容旧存档，读取时自动合并
     unlockedTracers: ['default'],
     unlockedVisors: ['default'],
     equippedTracer: 'default',
@@ -213,16 +212,71 @@ export function getXpForNextLevel(lvl = profile.level) {
 }
 
 export function isWeaponUnlocked(weaponId) {
-  return (WEAPON_COSTS[weaponId] || 0) === 0 || profile.unlockedWeapons.includes(weaponId);
+  if (isPracticeMode()) return true;
+  return (
+    DEFAULT_UNLOCKED_WEAPONS.includes(weaponId) ||
+    (WEAPON_COSTS[weaponId] || 0) === 0 ||
+    profile.unlockedWeapons.includes(weaponId)
+  );
 }
 
 export function getWeaponKills(weaponId) {
-  return profile.weaponKills[weaponId] || 0;
+  return getWeaponStats(weaponId).kills;
 }
 
-export function isAttachmentUnlocked(weaponId, attId) {
-  const req = ATTACHMENT_KILL_REQ[attId] || 0;
-  return getWeaponKills(weaponId) >= req;
+export function getWeaponStats(weaponId) {
+  if (!profile.weaponStats || typeof profile.weaponStats !== 'object') {
+    profile.weaponStats = {};
+  }
+  const s = profile.weaponStats[weaponId] || {};
+  const legacyKills = profile.weaponKills?.[weaponId] || 0;
+  const kills = Math.max(Number(s.kills || 0), legacyKills);
+  const headshots = Math.min(kills, Math.max(0, Number(s.headshots || 0)));
+  const wins = Math.max(0, Number(s.wins || 0));
+  const matches = Math.max(wins, Number(s.matches || 0));
+
+  const headshotRate = kills > 0 ? `${Math.round((headshots / kills) * 100)}%` : '0%';
+  const winRate = matches > 0 ? `${Math.round((wins / matches) * 100)}%` : '0%';
+
+  return { kills, headshots, headshotRate, matches, wins, winRate };
+}
+
+// 核心：按单武器独立配件池检查是否解锁（支持 kills / headshots / wins）
+export function isAttachmentUnlocked(weaponId, attId, slotKey = null) {
+  if (isPracticeMode() || !attId || attId === 'none') return true;
+
+  let att = null;
+  if (slotKey) {
+    att = findWeaponAttachment(weaponId, slotKey, attId);
+  } else {
+    const pool = getWeaponAttachments(weaponId);
+    for (const list of Object.values(pool)) {
+      const hit = list.find(a => a.id === attId);
+      if (hit) { att = hit; break; }
+    }
+  }
+  if (!att) return false;
+  if (!att.unlock) return true;
+
+  const stats = getWeaponStats(weaponId);
+  const req = att.unlock;
+  if (req.kills && stats.kills < req.kills) return false;
+  if (req.headshots && stats.headshots < req.headshots) return false;
+  if (req.wins && stats.wins < req.wins) return false;
+  return true;
+}
+
+// 给军械库 UI 显示解锁进度用（例如："击杀 2/5 · 胜场 1/2"）
+export function getAttachmentUnlockText(weaponId, slotKey, attId) {
+  if (isPracticeMode()) return '靶场全解锁';
+  const att = findWeaponAttachment(weaponId, slotKey, attId);
+  if (!att?.unlock) return '';
+  const stats = getWeaponStats(weaponId);
+  const parts = [];
+  if (att.unlock.kills)     parts.push(`击杀 ${Math.min(stats.kills, att.unlock.kills)}/${att.unlock.kills}`);
+  if (att.unlock.headshots) parts.push(`爆头 ${Math.min(stats.headshots, att.unlock.headshots)}/${att.unlock.headshots}`);
+  if (att.unlock.wins)      parts.push(`胜场 ${Math.min(stats.wins, att.unlock.wins)}/${att.unlock.wins}`);
+  return parts.join(' · ');
 }
 
 export function buyWeapon(weaponId) {
@@ -242,6 +296,7 @@ export function sanitizePreset(preset) {
     attachments2: { ...(preset.attachments2 || {}) },
     perks: { ...(preset.perks || {}) }
   };
+  if (isPracticeMode()) return safe; // 👈 靶场不拦截任何武器和配件
   if (!isWeaponUnlocked(safe.primaryId)) safe.primaryId = 'm4a1';
   if (!isWeaponUnlocked(safe.secondaryId)) safe.secondaryId = 'deagle';
 
@@ -256,12 +311,12 @@ export function sanitizePreset(preset) {
   for (const slot of ATTACHMENT_SLOTS) {
     if (!slot.active) continue;
     const attId = safe.attachments[slot.key] || 'none';
-    if (!isAttachmentUnlocked(safe.primaryId, attId)) {
+    if (!isAttachmentUnlocked(safe.primaryId, attId, slot.key)) {
       safe.attachments[slot.key] = 'none';
     }
     if (safe.primary2Id) {
       const attId2 = safe.attachments2[slot.key] || 'none';
-      if (!isAttachmentUnlocked(safe.primary2Id, attId2)) {
+      if (!isAttachmentUnlocked(safe.primary2Id, attId2, slot.key)) {
         safe.attachments2[slot.key] = 'none';
       }
     }
@@ -274,23 +329,28 @@ let matchStats = {
   headshots: 0,
   blastKills: 0,
   meleeKills: 0,
-  weaponKills: {}
+  weaponStats: {} // { [weaponId]: { kills: 0, headshots: 0 } }
 };
 
 export function resetMatchStats() {
-  matchStats = { kills: 0, headshots: 0, blastKills: 0, meleeKills: 0, weaponKills: {} };
+  matchStats = { kills: 0, headshots: 0, blastKills: 0, meleeKills: 0, weaponStats: {} };
 }
 
 export function recordPlayerKill(primaryWeaponId, usedWeaponId, isHeadshot, isBlast) {
-  if (state.isPrivateRoom) return;
+  if (state.isPrivateRoom || isPracticeMode()) return;
   matchStats.kills++;
   if (isHeadshot) matchStats.headshots++;
   if (isBlast) matchStats.blastKills++;
   if (usedWeaponId === 'knife') matchStats.meleeKills++;
 
-  const trackId = WEAPONS_DB[usedWeaponId]?.slot === 'primary' ? usedWeaponId : primaryWeaponId;
+  // 精确记录实际击杀武器（如果是手雷/爆炸等非枪械击杀，回退计入主武器）
+  const trackId = WEAPONS_DB[usedWeaponId] ? usedWeaponId : primaryWeaponId;
   if (trackId) {
-    matchStats.weaponKills[trackId] = (matchStats.weaponKills[trackId] || 0) + 1;
+    if (!matchStats.weaponStats[trackId]) {
+      matchStats.weaponStats[trackId] = { kills: 0, headshots: 0 };
+    }
+    matchStats.weaponStats[trackId].kills += 1;
+    if (isHeadshot) matchStats.weaponStats[trackId].headshots += 1;
   }
 }
 
@@ -333,18 +393,56 @@ export function settleMatch(result, player) {
   const baseCredits = isWin ? 120 : (isDraw ? 80 : 50);
   const creditsGained = baseCredits + kills * 20 + assists * 8;
 
-  const newlyUnlockedAtts = [];
-  for (const [wid, delta] of Object.entries(matchStats.weaponKills)) {
-    const prevKills = getWeaponKills(wid);
-    const nextKills = prevKills + delta;
-    profile.weaponKills[wid] = nextKills;
+  // 收集本局涉及的武器（击杀过的武器 + 本局携带的武器，无论胜负均计入使用场次）
+  const touchedWeapons = new Set(Object.keys(matchStats.weaponStats));
+  const carriedIds = new Set();
+  if (Array.isArray(player?.weapons)) {
+    for (const w of player.weapons) {
+      if (w?.id && !w.isMelee) {
+        carriedIds.add(w.id);
+        touchedWeapons.add(w.id);
+      }
+    }
+  }
 
+  const newlyUnlockedAtts = [];
+  if (!profile.weaponStats || typeof profile.weaponStats !== 'object') {
+    profile.weaponStats = {};
+  }
+
+  for (const wid of touchedWeapons) {
+    const prev = getWeaponStats(wid);
+    const delta = matchStats.weaponStats[wid] || { kills: 0, headshots: 0 };
+    const matchDelta = (carriedIds.has(wid) || delta.kills > 0) ? 1 : 0;
+    const winDelta = (isWin && matchDelta > 0) ? 1 : 0;
+
+    // 结算前记录当前仍未解锁的配件
+    const beforeLocked = new Set();
+    const pool = getWeaponAttachments(wid);
     for (const slot of ATTACHMENT_SLOTS) {
       if (!slot.active) continue;
-      for (const att of (ATTACHMENTS[slot.key] || [])) {
-        const req = ATTACHMENT_KILL_REQ[att.id] || 0;
-        if (req > 0 && prevKills < req && nextKills >= req) {
-          newlyUnlockedAtts.push(`${WEAPONS_DB[wid].short}·${att.name}`);
+      for (const att of (pool[slot.key] || [])) {
+        if (!isAttachmentUnlocked(wid, att.id, slot.key)) {
+          beforeLocked.add(`${slot.key}:${att.id}`);
+        }
+      }
+    }
+
+    // 写入账号档案（随 syncAccountProfileToCloud 自动同步云端）
+    profile.weaponStats[wid] = {
+      kills: prev.kills + delta.kills,
+      headshots: prev.headshots + delta.headshots,
+      matches: prev.matches + matchDelta,
+      wins: prev.wins + winDelta
+    };
+    profile.weaponKills[wid] = profile.weaponStats[wid].kills;
+
+    // 对比本次新解锁的专属配件
+    for (const slot of ATTACHMENT_SLOTS) {
+      if (!slot.active) continue;
+      for (const att of (pool[slot.key] || [])) {
+        if (beforeLocked.has(`${slot.key}:${att.id}`) && isAttachmentUnlocked(wid, att.id, slot.key)) {
+          newlyUnlockedAtts.push(`${WEAPONS_DB[wid]?.short || wid}·${att.name}`);
         }
       }
     }
@@ -422,7 +520,6 @@ export function settleMatch(result, player) {
     missionsCompletedNow
   };
 }
-
 export function claimMission(missionId) {
   const idx = profile.missions.findIndex(m => m.id === missionId);
   if (idx === -1) return false;

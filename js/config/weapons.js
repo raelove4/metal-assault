@@ -8,27 +8,151 @@ export const ATTACHMENT_SLOTS = [
   { key: 'stock',       label: '枪托 (Stock)',        active: false }
 ];
 
-export const ATTACHMENTS = {
-  muzzle: [
-    { id: 'none',       name: '无配件',   desc: '原厂枪口', mods: {} },
-    { id: 'suppressor', name: '战术消音器', desc: '开火不露雷达 / 伤害-10%', mods: { dmgMult: 0.9, silentRadar: true } },
-    { id: 'comp',       name: '制退器',   desc: '连射扩散-20% / 后坐力-15%', mods: { bloomMult: 0.8, recoilMult: 0.85 } }
-  ],
-  underbarrel: [
-    { id: 'none',  name: '无配件',   desc: '标准护木', mods: {} },
-    { id: 'grip',  name: '垂直握把', desc: '基础散布-25% 连射稳 / 移速-3%', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.97 } },
-    { id: 'laser', name: '战术激光', desc: '腰射精准+20% 机动+3%', mods: { spreadMult: 0.8, moveMult: 1.03 } }
-  ],
-  magazine: [
-    { id: 'none',     name: '标准弹匣', desc: '均衡换弹', mods: {} },
-    { id: 'ext_mag',  name: '扩容弹匣', desc: '弹容+40% / 换弹+20%', mods: { magMult: 1.4, reloadMult: 1.2 } },
-    { id: 'fast_mag', name: '快拔弹匣', desc: '换弹-25% / 弹容-15%', mods: { magMult: 0.85, reloadMult: 0.75 } }
-  ],
-  ammo: [
-    { id: 'none',      name: '标准弹药', desc: '常规弹头', mods: {} },
-    { id: 'ap_rounds', name: '穿甲弹',   desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 } }
-  ]
+// 每把武器完全独立的配件池与解锁条件（互不通用）
+// unlock 支持任意组合：{ kills: 击杀数, headshots: 爆头数, wins: 携带胜场 }，不写则默认解锁
+export const WEAPON_ATTACHMENTS_DB = {
+  m4a1: {
+    muzzle: [
+      { id: 'none',       name: '原厂枪口',   desc: '无加成', mods: {} },
+      { id: 'comp',       name: '制退器',     desc: '连射扩散-20% / 后坐力-15%', mods: { bloomMult: 0.8, recoilMult: 0.85 }, unlock: { kills: 3 } },
+      { id: 'suppressor', name: '战术消音器', desc: '开火不露雷达 / 伤害-10%',   mods: { dmgMult: 0.9, silentRadar: true },  unlock: { headshots: 3 } }
+    ],
+    underbarrel: [
+      { id: 'none',  name: '标准护木', desc: '无加成', mods: {} },
+      { id: 'laser', name: '战术激光', desc: '腰射精准+20% / 移速+3%',     mods: { spreadMult: 0.8, moveMult: 1.03 },                  unlock: { kills: 5 } },
+      { id: 'grip',  name: '垂直握把', desc: '基础散布-25% 连射稳 / 移速-3%', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.97 }, unlock: { wins: 1 } }
+    ],
+    magazine: [
+      { id: 'none',     name: '标准弹匣', desc: '均衡换弹', mods: {} },
+      { id: 'fast_mag', name: '快拔弹匣', desc: '换弹-25% / 弹容-15%', mods: { magMult: 0.85, reloadMult: 0.75 }, unlock: { kills: 6 } },
+      { id: 'ext_mag',  name: '扩容弹匣', desc: '弹容+40% / 换弹+20%', mods: { magMult: 1.4, reloadMult: 1.2 },   unlock: { wins: 2 } }
+    ],
+    ammo: [
+      { id: 'none',      name: '标准弹药', desc: '常规弹头', mods: {} },
+      { id: 'ap_rounds', name: '穿甲弹',   desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock: { headshots: 5, wins: 2 } }
+    ]
+  },
+
+  mp5: {
+    muzzle: [
+      { id: 'none',       name: '原厂枪口',   desc: '无加成', mods: {} },
+      { id: 'comp',       name: '微冲制退器', desc: '连射扩散-20% / 后坐力-15%', mods: { bloomMult: 0.8, recoilMult: 0.85 }, unlock: { kills: 3 } },
+      { id: 'suppressor', name: '一体消音管', desc: '开火不露雷达 / 伤害-8%',    mods: { dmgMult: 0.92, silentRadar: true }, unlock: { kills: 6 } }
+    ],
+    underbarrel: [
+      { id: 'none',  name: '标准护木', desc: '无加成', mods: {} },
+      { id: 'laser', name: '近战激光', desc: '腰射精准+25% / 移速+4%', mods: { spreadMult: 0.75, moveMult: 1.04 }, unlock: { kills: 4 } }
+    ],
+    magazine: [
+      { id: 'none',     name: '标准弹匣', desc: '均衡换弹', mods: {} },
+      { id: 'fast_mag', name: '并联快拔', desc: '换弹-30% / 弹容-10%', mods: { magMult: 0.9, reloadMult: 0.7 },  unlock: { wins: 1 } },
+      { id: 'ext_mag',  name: '加长弹匣', desc: '弹容+35% / 换弹+15%', mods: { magMult: 1.35, reloadMult: 1.15 }, unlock: { kills: 8 } }
+    ],
+    ammo: [
+      { id: 'none',      name: '标准弹药', desc: '常规弹头', mods: {} },
+      { id: 'ap_rounds', name: '破甲弹',   desc: '对护甲 AP 造成 1.8 倍破坏', mods: { apDmgMult: 1.8, recoilMult: 1.1 }, unlock: { headshots: 4 } }
+    ]
+  },
+
+  m870: {
+    muzzle: [
+      { id: 'none', name: '原厂枪口', desc: '无加成', mods: {} },
+      { id: 'comp', name: '收束器',   desc: '基础散布-18% / 后坐力-10%', mods: { spreadMult: 0.82, recoilMult: 0.9 }, unlock: { kills: 4 } }
+    ],
+    underbarrel: [
+      { id: 'none',  name: '标准护木', desc: '无加成', mods: {} },
+      { id: 'laser', name: '战术激光', desc: '腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03 }, unlock: { kills: 3 } }
+    ],
+    magazine: [
+      { id: 'none',    name: '标准弹仓', desc: '6发弹仓', mods: {} },
+      { id: 'ext_mag', name: '加长弹仓', desc: '弹容+35% / 装填+15%', mods: { magMult: 1.35, reloadMult: 1.15 }, unlock: { wins: 1 } }
+    ],
+    ammo: [
+      { id: 'none',      name: '标准鹿弹', desc: '常规霰弹', mods: {} },
+      { id: 'ap_rounds', name: '重型独头弹', desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock: { kills: 8, wins: 1 } }
+    ]
+  },
+
+  lmg: {
+    muzzle: [
+      { id: 'none', name: '原厂枪口', desc: '无加成', mods: {} },
+      { id: 'comp', name: '重型制退器', desc: '连射扩散-25% / 后坐力-20%', mods: { bloomMult: 0.75, recoilMult: 0.8 }, unlock: { kills: 5 } }
+    ],
+    underbarrel: [
+      { id: 'none', name: '标准护木', desc: '无加成', mods: {} },
+      { id: 'grip', name: '重型握把', desc: '基础散布-25% / 连射稳', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.96 }, unlock: { kills: 6 } }
+    ],
+    magazine: [
+      { id: 'none',     name: '标准弹链箱', desc: '60发弹箱', mods: {} },
+      { id: 'fast_mag', name: '轻量化弹袋', desc: '换弹-25% / 弹容-20%', mods: { magMult: 0.8, reloadMult: 0.75 }, unlock: { wins: 1 } },
+      { id: 'ext_mag',  name: '扩容弹链箱', desc: '弹容+40% / 换弹+20%', mods: { magMult: 1.4, reloadMult: 1.2 },  unlock: { wins: 2 } }
+    ],
+    ammo: [
+      { id: 'none',      name: '标准弹药', desc: '常规弹头', mods: {} },
+      { id: 'ap_rounds', name: '穿甲弹链', desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock: { kills: 10 } }
+    ]
+  },
+
+  awp: {
+    muzzle: [
+      { id: 'none',       name: '原厂枪口',   desc: '无加成', mods: {} },
+      { id: 'comp',       name: '狙击制退器', desc: '后坐力-25%', mods: { recoilMult: 0.75 }, unlock: { headshots: 2 } },
+      { id: 'suppressor', name: '狙击消音器', desc: '开火不露雷达 / 伤害-8%', mods: { dmgMult: 0.92, silentRadar: true }, unlock: { headshots: 5 } }
+    ],
+    magazine: [
+      { id: 'none',     name: '标准弹匣', desc: '5发弹匣', mods: {} },
+      { id: 'fast_mag', name: '快拔弹匣', desc: '换弹-25%', mods: { reloadMult: 0.75 }, unlock: { kills: 5 } },
+      { id: 'ext_mag',  name: '扩容弹匣', desc: '弹容+40% / 换弹+15%', mods: { magMult: 1.4, reloadMult: 1.15 }, unlock: { headshots: 4 } }
+    ],
+    ammo: [
+      { id: 'none',      name: '标准弹药',   desc: '常规弹头', mods: {} },
+      { id: 'ap_rounds', name: '重型穿甲弹', desc: '对护甲 AP 造成 2.5 倍破坏', mods: { apDmgMult: 2.5 }, unlock: { wins: 2 } }
+    ]
+  },
+
+  rpg: {
+    magazine: [
+      { id: 'none',     name: '标准装填', desc: '常规装填速度', mods: {} },
+      { id: 'fast_mag', name: '快速装填器', desc: '换弹-20%', mods: { reloadMult: 0.8 }, unlock: { kills: 5, wins: 1 } }
+    ]
+  },
+
+  deagle: {
+    muzzle: [
+      { id: 'none', name: '原厂枪口', desc: '无加成', mods: {} },
+      { id: 'comp', name: '手枪制退器', desc: '后坐力-20%', mods: { recoilMult: 0.8 }, unlock: { headshots: 2 } }
+    ],
+    magazine: [
+      { id: 'none',    name: '标准弹匣', desc: '7发弹匣', mods: {} },
+      { id: 'ext_mag', name: '扩容弹匣', desc: '弹容+30% / 换弹+15%', mods: { magMult: 1.3, reloadMult: 1.15 }, unlock: { kills: 5 } }
+    ],
+    ammo: [
+      { id: 'none',      name: '标准弹药', desc: '常规弹头', mods: {} },
+      { id: 'ap_rounds', name: '穿甲弹',   desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock: { headshots: 4 } }
+    ]
+  },
+
+  g18: {
+    muzzle: [
+      { id: 'none',       name: '原厂枪口', desc: '无加成', mods: {} },
+      { id: 'suppressor', name: '手枪消音器', desc: '开火不露雷达 / 伤害-10%', mods: { dmgMult: 0.9, silentRadar: true }, unlock: { kills: 4 } }
+    ],
+    magazine: [
+      { id: 'none',    name: '标准弹匣', desc: '18发弹匣', mods: {} },
+      { id: 'ext_mag', name: '加长弹匣', desc: '弹容+40% / 换弹+20%', mods: { magMult: 1.4, reloadMult: 1.2 }, unlock: { kills: 6 } }
+    ]
+  }
 };
+
+export function getWeaponAttachments(weaponId, slotKey = null) {
+  const pool = WEAPON_ATTACHMENTS_DB[weaponId] || {};
+  if (slotKey) return pool[slotKey] || [];
+  return pool;
+}
+
+export function findWeaponAttachment(weaponId, slotKey, attId) {
+  return getWeaponAttachments(weaponId, slotKey).find(a => a.id === attId) || null;
+}
 
 export const WEAPONS_DB = {
   m4a1: {
@@ -50,11 +174,11 @@ export const WEAPONS_DB = {
     dmg: 10, fireRate: 0.78, mag: 6, maxReserve: 16, maxRange: 270, bulletLife: 0.38, headshotMult: 1.3,
     reload: 1.85, reloadType: 'shell', shellReload: 0.42, speed: 920,
     baseSpread: 0.14, bloomPerShot: 0.06, maxSpread: 0.28,
-    pellets: 6, auto: false, knockback: 140, shake: 6.5, color: '#ff9f1c', recoil: 8, len: 28, moveMult: 0.98, 
+    pellets: 6, auto: false, knockback: 140, shake: 6.5, color: '#ff9f1c', recoil: 8, len: 28, moveMult: 0.98,
   },
   lmg: {
     id: 'lmg', slot: 'primary', name: 'M249 轻机枪', short: '机枪',
-    dmg: 18, fireRate: 0.095, mag: 60, maxReserve: 120, maxRange: 550, bulletLife: 0.9,headshotMult: 1.4,
+    dmg: 18, fireRate: 0.095, mag: 60, maxReserve: 120, maxRange: 550, bulletLife: 0.9, headshotMult: 1.4,
     reload: 3.1, speed: 1100,
     baseSpread: 0.045, bloomPerShot: 0.012, maxSpread: 0.16,
     pellets: 1, auto: true, knockback: 45, shake: 2.8, color: '#f59e0b', recoil: 5, len: 28, moveMult: 0.82,
@@ -69,7 +193,7 @@ export const WEAPONS_DB = {
   },
   rpg: {
     id: 'rpg', slot: 'primary', name: 'RPG 火箭筒', short: '火箭筒',
-    dmg: 100, fireRate: 1.7, mag: 2, maxReserve: 4, maxRange: 1600, bulletLife: 2,  headshotMult: 1.0,
+    dmg: 100, fireRate: 1.7, mag: 2, maxReserve: 4, maxRange: 1600, bulletLife: 2, headshotMult: 1.0,
     reload: 2.5, speed: 1500,
     baseSpread: 0.01, bloomPerShot: 0.04, maxSpread: 0.08,
     pellets: 1, auto: false, knockback: 280, shake: 12, color: '#ff4d6d', recoil: 12, len: 34,
@@ -77,7 +201,7 @@ export const WEAPONS_DB = {
   },
   deagle: {
     id: 'deagle', slot: 'secondary', name: '沙漠之鹰', short: '沙鹰',
-    dmg: 22, fireRate: 0.36, mag: 7, maxReserve: 20, maxRange: 480, bulletLife: 0.75,  headshotMult: 1.5,
+    dmg: 22, fireRate: 0.36, mag: 7, maxReserve: 20, maxRange: 480, bulletLife: 0.75, headshotMult: 1.5,
     reload: 1.2, speed: 950,
     baseSpread: 0.014, bloomPerShot: 0.045, maxSpread: 0.14,
     pellets: 1, auto: false, knockback: 85, shake: 4.5, color: '#e2e8f0', recoil: 6, len: 18, moveMult: 1.05
@@ -85,7 +209,7 @@ export const WEAPONS_DB = {
   g18: {
     id: 'g18', slot: 'secondary', name: 'G18 连发手枪', short: 'G18',
     dmg: 7.5, fireRate: 0.095, mag: 18, maxReserve: 20, maxRange: 400, bulletLife: 0.725, headshotMult: 1.3,
-    reload: 1.15, speed:1000 ,
+    reload: 1.15, speed: 1000,
     baseSpread: 0.035, bloomPerShot: 0.022, maxSpread: 0.2,
     pellets: 1, auto: true, knockback: 25, shake: 1.4, color: '#cbd5e1', recoil: 2.5, len: 16, moveMult: 1.07
   },
@@ -149,7 +273,7 @@ export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp
   for (const slot of ATTACHMENT_SLOTS) {
     if (!slot.active) continue;
     const attId = attachmentIds[slot.key];
-    const att = (ATTACHMENTS[slot.key] || []).find(a => a.id === attId);
+    const att = findWeaponAttachment(weaponId, slot.key, attId);
     if (!att || !att.mods) continue;
     const m = att.mods;
     if (m.dmgMult) res.dmg *= m.dmgMult;

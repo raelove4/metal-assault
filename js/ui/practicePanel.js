@@ -15,53 +15,6 @@ function getWeaponsList() {
   return Object.values(db).filter(w => w && w.id && !w.isMelee);
 }
 
-function getAttachmentsList() {
-  // 自动查找 weapons.js 中任何包含 attachment/att 的导出对象
-  const candidates = [
-    WeaponsMod.ATTACHMENTS_DB,
-    WeaponsMod.ATTACHMENTS,
-    WeaponsMod.GUNSMITH_ATTACHMENTS,
-    WeaponsMod.ATT_DB
-  ];
-  for (const [k, v] of Object.entries(WeaponsMod)) {
-    if (/attach|att/i.test(k) && v && typeof v === 'object') candidates.push(v);
-  }
-
-  const out = [];
-  const seen = new Set();
-  const pushAtt = (item, fallbackId, fallbackSlot) => {
-    if (!item || typeof item !== 'object') return;
-    const id = item.id || fallbackId;
-    if (!id || seen.has(id)) return;
-    seen.add(id);
-    out.push({ ...item, id, slot: item.slot || item.type || fallbackSlot || 'other' });
-  };
-
-  for (const db of candidates) {
-    if (!db) continue;
-    if (Array.isArray(db)) {
-      db.forEach((a, i) => pushAtt(a, `att_${i}`, a?.slot));
-    } else {
-      for (const [k, v] of Object.entries(db)) {
-        if (!v || typeof v !== 'object') continue;
-        // 情况 A：直接是单个配件对象（含 name/id）
-        if (v.name || v.id || v.dmgMult !== undefined || v.spreadMult !== undefined) {
-          pushAtt(v, k, v.slot);
-        } else {
-          // 情况 B：按槽位分组（如 { muzzle: { comp: {...} }, optic: {...} }）
-          const subList = Array.isArray(v) ? v : Object.entries(v);
-          for (const entry of subList) {
-            if (Array.isArray(entry)) pushAtt(entry[1], entry[0], k);
-            else pushAtt(entry, entry?.id, k);
-          }
-        }
-      }
-    }
-    if (out.length > 0) break;
-  }
-  return out;
-}
-
 // 判断武器是否已解锁
 // 靶场模式全解锁所有枪械
 function isWeaponUnlocked() {
@@ -280,72 +233,43 @@ export function initPracticePanel() {
       gridEl.appendChild(card);
     });
 
-    // 3. 渲染配件调整区
+  // 3. 渲染配件调整区（直接读取当前武器的独立配件池，靶场全解锁）
     const attEl = modal.querySelector('#pr-att-panel');
     attEl.innerHTML = '';
-    if (!slotMeta.isPrimary || !curW) {
-      attEl.innerHTML = '<div style="color:#64748b;font-size:12px;">当前槽位无可用配件（请选择主武器 1 或主武器 2）。</div>';
+    if (!curW) {
+      attEl.innerHTML = '<div style="color:#64748b;font-size:12px;">请先选择一把武器。</div>';
       return;
     }
 
-    const allAtts = getAttachmentsList();
-    if (allAtts.length === 0) {
-      attEl.innerHTML = '<div style="color:#64748b;font-size:12px;">未检测到配件数据。</div>';
-      return;
-    }
-
-    // 按配件槽位分组（如 muzzle / optic / grip / mag / stock）
-    const bySlot = new Map();
-    allAtts.forEach(att => {
-      if (att.weapons && Array.isArray(att.weapons) && !att.weapons.includes(curW.id)) return;
-      const sKey = att.slot || att.type || 'other';
-      if (!bySlot.has(sKey)) bySlot.set(sKey, []);
-      bySlot.get(sKey).push(att);
-    });
-
+    const activeSlots = (WeaponsMod.ATTACHMENT_SLOTS || []).filter(s => s.active);
     const curAtts = p._practiceAtts[activeSlot] || {};
-    const slotNames = { muzzle: '枪口', optic: '瞄具', scope: '瞄具', grip: '握把', underbarrel: '下挂', mag: '弹匣', magazine: '弹匣', stock: '枪托', laser: '战术挂件' };
+    let renderedCount = 0;
 
-    for (const [sKey, items] of bySlot.entries()) {
+    for (const slot of activeSlots) {
+      const items = WeaponsMod.getWeaponAttachments(curW.id, slot.key);
+      if (!items.length) continue;
+      renderedCount++;
+
       const box = document.createElement('div');
       box.style.cssText = 'background:#1e293b;border:1px solid #334155;border-radius:5px;padding:7px 8px;';
-      box.innerHTML = `<div style="font-size:11px;color:#facc15;font-weight:bold;margin-bottom:5px;">${slotNames[sKey] || sKey}</div>`;
+      box.innerHTML = `<div style="font-size:11px;color:#facc15;font-weight:bold;margin-bottom:5px;">${slot.label}</div>`;
       const row = document.createElement('div');
       row.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;';
 
-      // “无配件”选项
-      const noneBtn = document.createElement('button');
-      const isNone = !curAtts[sKey];
-      noneBtn.textContent = '原厂';
-      noneBtn.style.cssText = `
-        padding: 3px 8px; border-radius: 4px; cursor: pointer; font-size: 11px;
-        background: ${isNone ? '#0284c7' : '#0f172a'}; color: ${isNone ? '#fff' : '#94a3b8'};
-        border: 1px solid ${isNone ? '#38bdf8' : '#475569'};
-      `;
-      noneBtn.onclick = () => {
-        const next = { ...curAtts };
-        delete next[sKey];
-        applyWeaponToPlayer(activeSlot, curW.id, next);
-        renderModalContent();
-      };
-      row.appendChild(noneBtn);
-
       items.forEach(att => {
-        const unlocked = isAttachmentUnlocked(att, curW.id, profile);
-        const selected = curAtts[sKey] === att.id;
+        const curId = curAtts[slot.key] || 'none';
+        const selected = curId === att.id;
         const btn = document.createElement('button');
-        btn.disabled = !unlocked;
-        btn.textContent = unlocked ? (att.name || att.id) : `🔒 ${att.name || att.id}`;
+        btn.title = att.desc || '';
+        btn.textContent = att.name || att.id;
         btn.style.cssText = `
-          padding: 3px 8px; border-radius: 4px; font-size: 11px;
-          cursor: ${unlocked ? 'pointer' : 'not-allowed'};
-          opacity: ${unlocked ? '1' : '0.4'};
+          padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;
           background: ${selected ? '#0284c7' : '#0f172a'};
           color: ${selected ? '#fff' : '#e2e8f0'};
           border: 1px solid ${selected ? '#38bdf8' : '#475569'};
         `;
         btn.onclick = () => {
-          const next = { ...curAtts, [sKey]: att.id };
+          const next = { ...curAtts, [slot.key]: att.id };
           applyWeaponToPlayer(activeSlot, curW.id, next);
           renderModalContent();
         };
@@ -355,13 +279,10 @@ export function initPracticePanel() {
       box.appendChild(row);
       attEl.appendChild(box);
     }
-  };
 
-  const toggleModal = () => {
-    if (!isInPractice()) return;
-    const show = modal.style.display === 'none';
-    modal.style.display = show ? 'flex' : 'none';
-    if (show) renderModalContent();
+    if (renderedCount === 0) {
+      attEl.innerHTML = '<div style="color:#64748b;font-size:12px;">当前武器暂无可用配件。</div>';
+    }
   };
 
   bar.querySelector('#pr-btn-armory').onclick = toggleModal;

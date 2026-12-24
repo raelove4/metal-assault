@@ -1,4 +1,4 @@
-import { ATTACHMENT_SLOTS, ATTACHMENTS, WEAPONS_DB, ARMORS_DB, computeWeaponStats } from '../config/weapons.js';
+import { ATTACHMENT_SLOTS, WEAPONS_DB, ARMORS_DB, computeWeaponStats, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
 import { PERK_SLOTS, PERKS_DB, GADGETS_DB, computePerksModifiers } from '../config/perks.js';
 import { GAME_MODES, PVE_MODES_STUB, resolveMapFromPool } from '../config/modes.js';
 import {
@@ -25,8 +25,8 @@ import { MAPS_DB } from '../config/maps.js';
 import { state, savePresets } from '../state.js';
 import { initMatchState, initOnlineMatchState } from '../core/world.js';
 import {
-  WEAPON_COSTS, ATTACHMENT_KILL_REQ, COSMETICS_DB, AVATARS_DB, getProfile, getXpForNextLevel,
-  isWeaponUnlocked, isAttachmentUnlocked, getWeaponKills,
+  WEAPON_COSTS, COSMETICS_DB, AVATARS_DB, getProfile, getXpForNextLevel,
+  isWeaponUnlocked, isAttachmentUnlocked, getWeaponKills, getWeaponStats, getAttachmentUnlockText,
   buyWeapon, sanitizePreset, claimMission,
   isCosmeticUnlocked, buyOrEquipCosmetic, updateProfileAvatar, getModeStats
 } from '../core/progression.js';
@@ -175,7 +175,7 @@ function renderLobby() {
   const gad = GADGETS_DB[p.gadgetId] || GADGETS_DB.stim;
   const pMods = computePerksModifiers(p.perks);
   const attNames = ATTACHMENT_SLOTS.filter(s => s.active).map(s => {
-    const a = (ATTACHMENTS[s.key] || []).find(x => x.id === p.attachments[s.key]);
+    const a = findWeaponAttachment(p.primaryId, s.key, p.attachments[s.key]);
     return (a && a.id !== 'none') ? a.name : null;
   }).filter(Boolean);
 
@@ -384,7 +384,7 @@ function renderGunsmith() {
     const btn = document.createElement('button');
     btn.className = 'opt-btn' + (unlocked ? (p.primaryId === w.id ? ' selected' : (usedInP2 ? ' locked' : '')) : (prof.credits >= cost ? ' buyable' : ' locked'));
     btn.innerHTML = unlocked
-      ? `${w.name}<small>${usedInP2 ? '已装备在主2' : `熟练度 ${kills} 杀 | 弹 ${w.mag}`}</small>`
+      ? `${w.name}<small>${usedInP2 ? '已装备在主2' : `熟练度 ${kills} 杀`}</small>`
       : `🔒 ${w.name}<small style="color:#facc15;">💰 ${cost} 点击解锁</small>`;
     btn.onclick = () => {
       if (usedInP2) return;
@@ -411,7 +411,7 @@ function renderGunsmith() {
       const btn = document.createElement('button');
       btn.className = 'opt-btn' + (unlocked ? (p.primary2Id === w.id ? ' selected' : (usedInP1 ? ' locked' : '')) : (prof.credits >= cost ? ' buyable' : ' locked'));
       btn.innerHTML = unlocked
-        ? `${w.name}<small>${usedInP1 ? '已装备在主1' : `熟练度 ${kills} 杀 | 弹 ${w.mag}`}</small>`
+        ? `${w.name}<small>${usedInP1 ? '已装备在主1' : `熟练度 ${kills} 杀`}</small>`
         : `🔒 ${w.name}<small style="color:#facc15;">💰 ${cost} 点击解锁</small>`;
       btn.onclick = () => {
         if (usedInP1) return;
@@ -433,10 +433,11 @@ function renderGunsmith() {
   Object.values(WEAPONS_DB).filter(w => w.slot === 'secondary').forEach(w => {
     const unlocked = isWeaponUnlocked(w.id);
     const cost = WEAPON_COSTS[w.id] || 0;
+    const kills = getWeaponKills(w.id);
     const btn = document.createElement('button');
     btn.className = 'opt-btn' + (unlocked ? (p.secondaryId === w.id ? ' selected' : '') : (prof.credits >= cost ? ' buyable' : ' locked'));
     btn.innerHTML = unlocked
-      ? `${w.name}<small>伤 ${w.dmg} | 弹 ${w.mag}</small>`
+      ? `${w.name}<small>熟练度 ${kills} 杀</small>`
       : `🔒 ${w.name}<small style="color:#facc15;">💰 ${cost} 点击解锁</small>`;
     btn.onclick = () => {
       if (unlocked) { p.secondaryId = w.id; commitPresetChanges(); }
@@ -475,7 +476,7 @@ function renderGunsmith() {
   perkContainer.style.display = state.gunsmithMidTab === 'perks' ? 'flex' : 'none';
   cosContainer.style.display = state.gunsmithMidTab === 'cosmetics' ? 'flex' : 'none';
 
-  const activeKills = getWeaponKills(activeWeaponId);
+  //const activeKills = getWeaponKills(activeWeaponId);
   attContainer.innerHTML = '';
 
   // 当前改装目标切换条（主武器1 / 主武器2）
@@ -504,26 +505,35 @@ function renderGunsmith() {
     row.innerHTML = `<div class="slot-label">${slot.label}${slot.active ? '' : ' — [预留槽位]'}</div>`;
     const grid = document.createElement('div');
     grid.className = 'option-grid';
+
     if (!slot.active) {
       const lockBtn = document.createElement('button');
       lockBtn.className = 'opt-btn locked'; lockBtn.style.gridColumn = 'span 2';
       lockBtn.innerHTML = '接口已预留<small>后续可直接挂载对应配件数据</small>';
       grid.appendChild(lockBtn);
     } else {
-      (ATTACHMENTS[slot.key] || []).forEach(att => {
-        const unlocked = isAttachmentUnlocked(activeWeaponId, att.id);
-        const req = ATTACHMENT_KILL_REQ[att.id] || 0;
-        const btn = document.createElement('button');
-        const cur = activeAtts[slot.key] || 'none';
-        btn.className = 'opt-btn' + (!unlocked ? ' locked' : (cur === att.id ? ' selected' : ''));
-        btn.innerHTML = unlocked
-          ? `${att.name}<small>${att.desc}</small>`
-          : `🔒 ${att.name}<small style="color:#facc15;">需该枪击杀 ${activeKills}/${req}</small>`;
-        if (unlocked) {
-          btn.onclick = () => { activeAtts[slot.key] = att.id; commitPresetChanges(); };
-        }
-        grid.appendChild(btn);
-      });
+      const list = getWeaponAttachments(activeWeaponId, slot.key);
+      if (!list.length) {
+        const emptyBtn = document.createElement('button');
+        emptyBtn.className = 'opt-btn locked'; emptyBtn.style.gridColumn = 'span 2';
+        emptyBtn.innerHTML = '该武器无此槽位配件<small>当前枪械未开放此改装项</small>';
+        grid.appendChild(emptyBtn);
+      } else {
+        list.forEach(att => {
+          const unlocked = isAttachmentUnlocked(activeWeaponId, att.id, slot.key);
+          const lockTip = unlocked ? '' : getAttachmentUnlockText(activeWeaponId, slot.key, att.id);
+          const btn = document.createElement('button');
+          const cur = activeAtts[slot.key] || 'none';
+          btn.className = 'opt-btn' + (!unlocked ? ' locked' : (cur === att.id ? ' selected' : ''));
+          btn.innerHTML = unlocked
+            ? `${att.name}<small>${att.desc}</small>`
+            : `🔒 ${att.name}<small style="color:#facc15;">解锁条件：${lockTip}</small>`;
+          if (unlocked) {
+            btn.onclick = () => { activeAtts[slot.key] = att.id; commitPresetChanges(); };
+          }
+          grid.appendChild(btn);
+        });
+      }
     }
     row.appendChild(grid);
     attContainer.appendChild(row);
@@ -605,12 +615,45 @@ function renderGunsmith() {
     { label: '有效护甲', val: `AP ${arm.ap + pMods.bonusAp}`, pct: Math.min(100, arm.ap + pMods.bonusAp), col: '#93c5fd' },
     { label: '弹匣 / 换弹', val: `${wStats.mag} 发 / ${finalReload.toFixed(2)}s`, pct: Math.min(100, wStats.mag * 2.5), col: '#fbbf24' }
   ];
+  const wCombat = getWeaponStats(activeWeaponId);
+  const activeWeaponName = WEAPONS_DB[activeWeaponId]?.name || activeWeaponId;
+
   document.getElementById('gunsmith-stats').innerHTML = statsList.map(s => `
     <div class="stat-row">
       <div class="stat-head"><span>${s.label}</span><b style="color:${s.col}">${s.val}</b></div>
       <div class="stat-bar-bg"><div class="stat-bar-fill" style="width:${s.pct}%; background:${s.col};"></div></div>
     </div>
-  `).join('');
+  `).join('') + `
+    <div style="margin-top:14px; padding-top:12px; border-top:1px solid #334155;">
+      <div class="gs-title" style="margin-bottom:8px; font-size:13px;">枪械参战数据 · ${activeWeaponName}</div>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;">
+        <div style="background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:4px; padding:6px 8px;">
+          <div style="font-size:11px; color:#94a3b8;">击杀数量</div>
+          <div style="font-size:15px; font-weight:bold; color:#f8fafc; margin-top:2px;">${wCombat.kills}</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:4px; padding:6px 8px;">
+          <div style="font-size:11px; color:#94a3b8;">爆头数量</div>
+          <div style="font-size:15px; font-weight:bold; color:#fb923c; margin-top:2px;">${wCombat.headshots}</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:4px; padding:6px 8px;">
+          <div style="font-size:11px; color:#94a3b8;">爆头率</div>
+          <div style="font-size:15px; font-weight:bold; color:#facc15; margin-top:2px;">${wCombat.headshotRate}</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:4px; padding:6px 8px;">
+          <div style="font-size:11px; color:#94a3b8;">使用场次</div>
+          <div style="font-size:15px; font-weight:bold; color:#e2e8f0; margin-top:2px;">${wCombat.matches}</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:4px; padding:6px 8px;">
+          <div style="font-size:11px; color:#94a3b8;">胜场</div>
+          <div style="font-size:15px; font-weight:bold; color:#4ade80; margin-top:2px;">${wCombat.wins}</div>
+        </div>
+        <div style="background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:4px; padding:6px 8px;">
+          <div style="font-size:11px; color:#94a3b8;">胜率</div>
+          <div style="font-size:15px; font-weight:bold; color:#38bdf8; margin-top:2px;">${wCombat.winRate}</div>
+        </div>
+      </div>
+    </div>
+  `;
 
   document.getElementById('gunsmith-perks-summary').innerHTML = [
     `<div class="perk-sum-item" style="border-color:${gad.color}"><b>[Q] ${gad.name}</b><span>${gad.desc} (CD ${(gad.cooldown * pMods.gadgetCdMult).toFixed(1)}s)</span></div>`,
