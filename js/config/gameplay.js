@@ -81,7 +81,7 @@ export const GAMEPLAY_CONFIG = {
       hp: 40,                // 油桶耐久
       respawnTime: 16,       // 油桶刷新时间 (秒)
       explosionRadius: 130,  // 油桶爆炸半径
-      explosionDmg: 75,      // 油桶爆炸伤害
+      explosionDmg: 80,      // 油桶爆炸伤害
       explosionKnockback: 320
     },
     supply: {
