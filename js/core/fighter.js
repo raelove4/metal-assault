@@ -179,7 +179,7 @@ export class Fighter {
       return { x: this.x, y: this.y - 8, w: this.w, h: 20 };
     }
     // 站立：y 向上延伸 10px 包住帽子/头盔，总高 22px 覆盖整个头部到下巴
-    return { x: this.x, y: this.y - 10, w: this.w, h: 22 };
+    return { x: this.x, y: this.y - 10, w: this.w, h: 20 };
   }
 
   setStance(newStance) {
