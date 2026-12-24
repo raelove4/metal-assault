@@ -285,6 +285,13 @@ export function initPracticePanel() {
     }
   };
 
+  const toggleModal = () => {
+    if (!isInPractice()) return;
+    const show = modal.style.display === 'none';
+    modal.style.display = show ? 'flex' : 'none';
+    if (show) renderModalContent();
+  };
+
   bar.querySelector('#pr-btn-armory').onclick = toggleModal;
   bar.querySelector('#pr-btn-refill').onclick = refillPlayerSupplies;
   modal.querySelector('#pr-close').onclick = () => { modal.style.display = 'none'; };
