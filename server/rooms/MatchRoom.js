@@ -32,6 +32,7 @@ class PlayerState extends Schema {
     this.x = 100; this.y = 500; this.vx = 0; this.vy = 0;
     this.aimAngle = 0; this.stance = 'stand';
     this.weaponIdx = 0; this.primaryId = 'm4a1'; this.activeWeaponId = 'm4a1';
+    this.hasLaser = false;
     this.hp = 100; this.ap = 50; this.alive = true;
     this.kills = 0; this.deaths = 0; this.assists = 0;
   }
@@ -41,6 +42,7 @@ defineTypes(PlayerState, {
   team: 'string', isBot: 'boolean', difficulty: 'string',
   x: 'number', y: 'number', vx: 'number', vy: 'number',
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
+  hasLaser: 'boolean',
   hp: 'number', ap: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number'
 });
 
@@ -220,6 +222,7 @@ export class MatchRoom extends Room {
       if (typeof data.weaponIdx === 'number') p.weaponIdx = data.weaponIdx;
       if (typeof data.primaryId === 'string') p.primaryId = data.primaryId;
       if (typeof data.activeWeaponId === 'string') p.activeWeaponId = data.activeWeaponId;
+      if (typeof data.hasLaser === 'boolean') p.hasLaser = data.hasLaser;
     });
 
     this.onMessage('heal', (client, data) => {

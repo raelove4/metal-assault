@@ -37,18 +37,13 @@ export class World3D {
     this.fxGroup = new THREE.Group();
     this.scene.add(this.mapGroup, this.mapEntityGroup, this.fighterGroup, this.fxGroup);
 
-    this.doorMeshes = new Map();
+   this.doorMeshes = new Map();
     this.barrelMeshes = new Map(); // idx -> { mesh, variant }
     this.fighterMeshes = new Map();
     this.supplyMesh = null;
 
-    // 玩家绿光战术激光
-    const laserGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]);
-    this.playerLaser = new THREE.Line(
-      laserGeo,
-      new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.72 })
-    );
-    this.scene.add(this.playerLaser);
+    // 所有角色的战术激光池（fighterId -> THREE.Line）
+    this.laserMeshes = new Map();
 
     // 开火动态火光点光源池
     this.seenBullets = new WeakSet();
@@ -366,31 +361,63 @@ export class World3D {
         this.fighterMeshes.set(id, rig);
       }
       rig.root.visible = f.alive && !f.disconnected;
-      if (!rig.root.visible) continue;
 
+      // 判定当前角色是否显示激光（联机远端读 f.hasLaser，本地/单机读 f.weapon.hasLaser）
+      const showLaser = rig.root.visible && (
+        f.isRemote
+          ? !!f.hasLaser
+          : !!(f.weapon && !f.weapon.isMelee && f.weapon.hasLaser)
+      );
+      let laser = this.laserMeshes.get(id);
+      if (showLaser) {
+        if (!laser) {
+          const isEnemy = localPlayer && f.team !== localPlayer.team;
+          const laserGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(),
+            new THREE.Vector3(1, 0, 0)
+          ]);
+          laser = new THREE.Line(
+            laserGeo,
+            new THREE.LineBasicMaterial({
+              color: isEnemy ? 0xf87171 : 0x34d399, // 敌人红光，自己/队友绿光
+              transparent: true,
+              opacity: 0.72
+            })
+          );
+          this.scene.add(laser);
+          this.laserMeshes.set(id, laser);
+        }
+        laser.visible = true;
+        const sx = toX(f.cx) + Math.cos(f.aimAngle) * 0.55;
+        const sy = toY(f.cy) - Math.sin(f.aimAngle) * 0.55 + 0.08;
+        const len = 11.5;
+        const ex = sx + Math.cos(f.aimAngle) * len;
+        const ey = sy - Math.sin(f.aimAngle) * len;
+        const pos = laser.geometry.attributes.position;
+        pos.setXYZ(0, sx, sy, 0.35);
+        pos.setXYZ(1, ex, ey, 0.35);
+        pos.needsUpdate = true;
+      } else if (laser) {
+        laser.visible = false;
+      }
+
+      if (!rig.root.visible) continue;
       rig.root.position.set(toX(f.cx), toY(f.cy), 0.25);
       rig.update(f, dt);
-    }
-
-    if (localPlayer && localPlayer.alive) {
-      this.playerLaser.visible = true;
-      const sx = toX(localPlayer.cx) + Math.cos(localPlayer.aimAngle) * 0.55;
-      const sy = toY(localPlayer.cy) - Math.sin(localPlayer.aimAngle) * 0.55 + 0.08;
-      const len = 11.5;
-      const ex = sx + Math.cos(localPlayer.aimAngle) * len;
-      const ey = sy - Math.sin(localPlayer.aimAngle) * len;
-      const pos = this.playerLaser.geometry.attributes.position;
-      pos.setXYZ(0, sx, sy, 0.35);
-      pos.setXYZ(1, ex, ey, 0.35);
-      pos.needsUpdate = true;
-    } else {
-      this.playerLaser.visible = false;
     }
 
     for (const [id, rig] of this.fighterMeshes.entries()) {
       if (!activeIds.has(id)) {
         this.fighterGroup.remove(rig.root);
         this.fighterMeshes.delete(id);
+      }
+    }
+    for (const [id, laser] of this.laserMeshes.entries()) {
+      if (!activeIds.has(id)) {
+        this.scene.remove(laser);
+        laser.geometry.dispose();
+        laser.material.dispose();
+        this.laserMeshes.delete(id);
       }
     }
   }

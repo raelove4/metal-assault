@@ -15,12 +15,14 @@ export const WEAPON_ATTACHMENTS_DB = {
     muzzle: [
       { id: 'none',       name: '原厂枪口',   desc: '无加成', mods: {} },
       { id: 'comp',       name: '制退器',     desc: '连射扩散-20% / 后坐力-15%', mods: { bloomMult: 0.8, recoilMult: 0.85 }, unlock: { kills: 3 } },
-      { id: 'suppressor', name: '战术消音器', desc: '开火不露雷达 / 伤害-10%',   mods: { dmgMult: 0.9, silentRadar: true },  unlock: { headshots: 3 } }
+      { id: 'suppressor', name: '战术消音器', desc: '开火不露雷达 / 伤害-10%',   mods: { dmgMult: 0.9, silentRadar: true },  unlock: { headshots: 3 } },
+      
     ],
     underbarrel: [
       { id: 'none',  name: '标准护木', desc: '无加成', mods: {} },
       { id: 'laser', name: '战术激光', desc: '腰射精准+20% / 移速+3%',     mods: { spreadMult: 0.8, moveMult: 1.03 },                  unlock: { kills: 5 } },
-      { id: 'grip',  name: '垂直握把', desc: '基础散布-25% 连射稳 / 移速-3%', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.97 }, unlock: { wins: 1 } }
+      { id: 'grip',  name: '垂直握把', desc: '基础散布-25% 连射稳 / 移速-3%', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.97 }, unlock: { wins: 1 } },
+      { id: 'laser', name: '战术激光', desc: '开启激光瞄准 / 腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03, hasLaser: true }, unlock: { kills: 5 } },
     ],
     magazine: [
       { id: 'none',     name: '标准弹匣', desc: '均衡换弹', mods: {} },
@@ -30,7 +32,7 @@ export const WEAPON_ATTACHMENTS_DB = {
     ammo: [
       { id: 'none',      name: '标准弹药', desc: '常规弹头', mods: {} },
       { id: 'ap_rounds', name: '穿甲弹',   desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock: { headshots: 5, wins: 2 } }
-    ]
+    ],
   },
 
   mp5: {
@@ -41,7 +43,8 @@ export const WEAPON_ATTACHMENTS_DB = {
     ],
     underbarrel: [
       { id: 'none',  name: '标准护木', desc: '无加成', mods: {} },
-      { id: 'laser', name: '近战激光', desc: '腰射精准+25% / 移速+4%', mods: { spreadMult: 0.75, moveMult: 1.04 }, unlock: { kills: 4 } }
+      { id: 'laser', name: '近战激光', desc: '腰射精准+25% / 移速+4%', mods: { spreadMult: 0.75, moveMult: 1.04 }, unlock: { kills: 4 } },
+      { id: 'laser', name: '战术激光', desc: '开启激光瞄准 / 腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03, hasLaser: true }, unlock: { kills: 5 } },
     ],
     magazine: [
       { id: 'none',     name: '标准弹匣', desc: '均衡换弹', mods: {} },
@@ -61,7 +64,8 @@ export const WEAPON_ATTACHMENTS_DB = {
     ],
     underbarrel: [
       { id: 'none',  name: '标准护木', desc: '无加成', mods: {} },
-      { id: 'laser', name: '战术激光', desc: '腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03 }, unlock: { kills: 3 } }
+      { id: 'laser', name: '战术激光', desc: '腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03 }, unlock: { kills: 3 } },
+      { id: 'laser', name: '战术激光', desc: '开启激光瞄准 / 腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03, hasLaser: true }, unlock: { kills: 5 } },
     ],
     magazine: [
       { id: 'none',    name: '标准弹仓', desc: '6发弹仓', mods: {} },
@@ -80,7 +84,8 @@ export const WEAPON_ATTACHMENTS_DB = {
     ],
     underbarrel: [
       { id: 'none', name: '标准护木', desc: '无加成', mods: {} },
-      { id: 'grip', name: '重型握把', desc: '基础散布-25% / 连射稳', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.96 }, unlock: { kills: 6 } }
+      { id: 'grip', name: '重型握把', desc: '基础散布-25% / 连射稳', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.96 }, unlock: { kills: 6 } },
+      { id: 'laser', name: '战术激光', desc: '开启激光瞄准 / 腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03, hasLaser: true }, unlock: { kills: 5 } },
     ],
     magazine: [
       { id: 'none',     name: '标准弹链箱', desc: '60发弹箱', mods: {} },
@@ -264,7 +269,8 @@ export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp
     reloadType: base.reloadType || 'mag',
     soundMult: 1.0,
     apDmgMult: 1.0,
-    silentRadar: false
+    silentRadar: false,
+    hasLaser: false,
   };
 
   let reserveMult = 1.0;
@@ -290,6 +296,7 @@ export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp
     if (m.moveMult) res.moveMult *= m.moveMult;
     if (m.recoilMult) res.recoil *= m.recoilMult;
     if (m.silentRadar) res.silentRadar = true;
+    if (m.hasLaser) res.hasLaser = true; // 👈 装配激光配件后开启
     // 配件备弹/射程扩展接口
     if (m.reserveMult) reserveMult *= m.reserveMult;
     if (m.reserveAdd) reserveAdd += m.reserveAdd;

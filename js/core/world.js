@@ -264,6 +264,7 @@ export function initOnlineMatchState(room) {
         f.netAimAngle = p.aimAngle;
 
         if (typeof p.weaponIdx === 'number') f.weaponIdx = p.weaponIdx;
+        f.hasLaser = !!p.hasLaser;
         if (p.activeWeaponId) {
           if (!f.weapons[f.weaponIdx] || f.weapons[f.weaponIdx].id !== p.activeWeaponId) {
             f.weapons[f.weaponIdx] = computeWeaponStats(p.activeWeaponId, {}, 'pvp');
