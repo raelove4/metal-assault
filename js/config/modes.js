@@ -1,4 +1,16 @@
 export const GAME_MODES = {
+  practice: {
+    id: 'practice',
+    name: '战术靶场',
+    short: '靶场',
+    isPractice: true,
+    isRoundBased: false,
+    teamSize: 1,
+    targetKills: 9999,
+    timeLimitSec: 3600,
+    checkVictory: () => null
+  },
+  
   tdm: {
     id: 'tdm',
     name: '团队死斗 (TDM)',

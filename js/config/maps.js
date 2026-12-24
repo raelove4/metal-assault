@@ -1,4 +1,60 @@
 export const MAPS_DB = {
+
+  range_practice: {
+    id: 'range_practice',
+    name: '战术靶场 / Firing Range',
+    tag: '练习 · 靶场',
+    desc: '独立测试靶场：6 个不同距离的满血满甲假人，击杀后 2.5 秒重生。',
+    hiddenFromMatch: true,
+    theme: 'indoor',
+    timeOfDay: 'day',
+    width: 2200,
+    height: 640,
+    groundY: 590,
+    navPoints: [400, 1100, 1800],
+    labels: [
+      { text: '20M',  x: 420,  y: 490 },
+      { text: '40M',  x: 680,  y: 490 },
+      { text: '60M',  x: 960,  y: 360 },
+      { text: '80M',  x: 1240, y: 490 },
+      { text: '100M', x: 1560, y: 300 },
+      { text: '125M', x: 1900, y: 490 }
+    ],
+    rooms: [
+      { x: 0, y: 36, w: 2200, h: 554, type: 'cargo1F' }
+    ],
+    platforms: [
+      { x: 0, y: 0, w: 2200, h: 36, type: 'solid' },
+      { x: 0, y: 590, w: 2200, h: 50, type: 'solid' },
+      { x: -40, y: 0, w: 40, h: 640, type: 'solid' },
+      { x: 2200, y: 0, w: 40, h: 640, type: 'solid' },
+      // 两个高低台，方便测试仰角射击与手雷抛物线
+      { x: 880,  y: 470, w: 180, h: 14, type: 'oneWay' },
+      { x: 1480, y: 410, w: 180, h: 14, type: 'oneWay' }
+    ],
+    doors: [],
+    ladders: [],
+    barrels: [
+      { x: 540, y: 546, w: 24, h: 44, variant: 'barrel_explosive' },
+      { x: 1100, y: 546, w: 24, h: 44, variant: 'barrel_explosive' }
+    ],
+    supplyPoint: { x: 200, y: 556, w: 36, h: 34 },
+    supplyPoints: [{ x: 200, y: 556, w: 36, h: 34 }],
+    spawns: {
+      blue: [{ x: 100, y: 540 }],
+      red:  [{ x: 1900, y: 540 }]
+    },
+    // 6 个固定假人点位（平地 + 高低台，由近到远）
+    dummySpawns: [
+      { x: 420,  y: 544, label: '假人 20M' },
+      { x: 680,  y: 544, label: '假人 40M' },
+      { x: 960,  y: 424, label: '假人 60M' },
+      { x: 1240, y: 544, label: '假人 80M' },
+      { x: 1560, y: 364, label: '假人 100M' },
+      { x: 1900, y: 544, label: '假人 125M' }
+    ]
+  },
+
   port_s: {
     id: 'port_s',
     name: '港口【小】 / 赫兹港 S',

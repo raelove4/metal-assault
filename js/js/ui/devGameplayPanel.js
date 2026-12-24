@@ -273,13 +273,13 @@ export function initDevGameplayPanel() {
   };
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'F8') {
+    if (e.key === 'F8' || e.key === 'F7') {
       e.preventDefault();
       const show = panel.style.display === 'none';
       panel.style.display = show ? 'flex' : 'none';
       if (show) { renderTabs(); renderFields(); }
     }
-  });
+  }, true);
 
   renderTabs();
   renderFields();

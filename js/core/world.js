@@ -71,11 +71,22 @@ export function initMatchState() {
   state.player = new Fighter('p1', '你 (蓝队)', 'blue', false);
   state.fighters = [state.player];
 
-  for (let i = 1; i < teamSize; i++) {
-    state.fighters.push(new Fighter(`b${i + 1}`, blueBotNames[i - 1] || `蓝队-${i + 1}`, 'blue', true));
-  }
-  for (let i = 0; i < teamSize; i++) {
-    state.fighters.push(new Fighter(`r${i + 1}`, redBotNames[i] || `红队-${i + 1}`, 'red', true));
+  if (mode.isPractice) {
+    const dummies = map.dummySpawns || [];
+    dummies.forEach((sp, idx) => {
+      const dummy = new Fighter(`dummy_${idx + 1}`, sp.label || `靶场假人 #${idx + 1}`, 'red', true);
+      dummy.isDummy = true;
+      dummy.dummySpawn = { x: sp.x, y: sp.y };
+      dummy.respawn();
+      state.fighters.push(dummy);
+    });
+  } else {
+    for (let i = 1; i < teamSize; i++) {
+      state.fighters.push(new Fighter(`b${i + 1}`, blueBotNames[i - 1] || `蓝队-${i + 1}`, 'blue', true));
+    }
+    for (let i = 0; i < teamSize; i++) {
+      state.fighters.push(new Fighter(`r${i + 1}`, redBotNames[i] || `红队-${i + 1}`, 'red', true));
+    }
   }
 
   const acc = getCurrentAccount();
@@ -87,7 +98,7 @@ export function initMatchState() {
   state.roundEndTimer = 0;
   state.roundEndText = '';
   state.roundResult = null;
-  state.matchState = 'countdown';
+  state.matchState = mode.isPractice ? 'playing' : 'countdown';
   state.countdownTimer = GAMEPLAY_CONFIG.match.countdownSec;
   state.goBannerTimer = 0;
   state.matchTimeLeft = mode.isRoundBased ? mode.roundTimeSec : mode.timeLimitSec;
@@ -703,7 +714,9 @@ export function updateWorld(dt) {
   }
 
   for (const f of state.fighters) {
-    const input = f.isRemote ? {} : (f.isBot ? getBotInput(f, dt) : getPlayerInput());
+    const input = f.isDummy
+      ? { moveX: 0, up: false, jump: false, down: false, roll: false, aimAngle: Math.PI, shoot: false, scope: false, grenadeHold: false }
+      : (f.isRemote ? {} : (f.isBot ? getBotInput(f, dt) : getPlayerInput()));
     f.update(dt, input, solids);
   }
   mouse.justPressed = false;

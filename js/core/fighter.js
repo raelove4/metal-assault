@@ -146,6 +146,15 @@ export class Fighter {
 
     this.aiThinkTimer = 0; this.aiMoveDir = this.team === 'blue' ? 1 : -1;
     this.aiJumpWant = false; this.aiDropWant = false; this.aiClimbDir = 0;
+
+    // 👇 放在这里（respawn 方法最末尾）
+    if (this.isDummy && this.dummySpawn) {
+      this.x = this.dummySpawn.x;
+      this.y = this.dummySpawn.y;
+      this.hp = this.maxHp;
+      this.ap = this.maxAp;
+      this.invulnTimer = 0; // 重生后立刻可打，无无敌等待
+    }
   }
 
   get cx() { return this.x + this.w / 2; }
@@ -504,7 +513,7 @@ export class Fighter {
     this.onLadder = false;
     this.gadgetCastTimer = 0;
     this.streak = 0; this.multiKill = 0; this.multiKillTimer = 0;
-    this.hp = 0; this.deaths++; this.respawnTimer = GAMEPLAY_CONFIG.fighter.respawnTime;
+    this.hp = 0; this.deaths++; this.respawnTimer = this.isDummy ? 2.5 : GAMEPLAY_CONFIG.fighter.respawnTime;
 
     const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
 
