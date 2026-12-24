@@ -570,8 +570,18 @@ export class BotSimulation {
       for (const f of allPlayers) {
         if (!f.alive || f.team === bot.team || f.id === bot.id) continue;
         const fh = f.stance === 'crouch' ? 32 : (f.stance === 'prone' ? 18 : 46);
-        const headT = rayIntersectRect(mx, my, dx, dy, bestT, { x: f.x + 3, y: f.y, w: 20, h: 14 });
-        if (headT >= 0 && headT < bestT) { bestT = headT; bestTarget = f; bestHead = true; }
+        const facing = Math.cos(f.aimAngle || 0) >= 0 ? 1 : -1;
+        const headBox = f.stance === 'prone'
+          ? { x: facing >= 0 ? f.x + 12 : f.x - 4, y: f.y - 4, w: 18, h: 16 }
+          : (f.stance === 'crouch'
+            ? { x: f.x, y: f.y - 8, w: 26, h: 20 }
+            : { x: f.x, y: f.y - 10, w: 26, h: 22 });
+
+        const headT = rayIntersectRect(mx, my, dx, dy, bestT, headBox);
+        if (headT >= 0 && headT < bestT) {
+          bestT = headT; bestTarget = f; bestHead = true;
+          continue; // 命中头部时直接优先算爆头，不被身体判定覆盖
+        }
         const bodyT = rayIntersectRect(mx, my, dx, dy, bestT, { x: f.x, y: f.y, w: 26, h: fh });
         if (bodyT >= 0 && bodyT < bestT) { bestT = bodyT; bestTarget = f; bestHead = false; }
       }

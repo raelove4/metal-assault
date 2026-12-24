@@ -170,12 +170,16 @@ export class Fighter {
   get cy() { return this.y + (this.stance === 'prone' ? 10 : this.h * 0.42); }
   get weapon() { return this.weapons[this.weaponIdx] || this.weapons[0]; }
 
-  getHeadBox() {
+  ggetHeadBox() {
     if (this.stance === 'prone') {
-      const hx = this.facing > 0 ? this.x + this.w - 14 : this.x;
-      return { x: hx, y: this.y, w: 14, h: 12 };
+      const headX = this.facing >= 0 ? this.x + this.w - 14 : this.x - 4;
+      return { x: headX, y: this.y - 4, w: 18, h: 16 };
     }
-    return { x: this.x + 3, y: this.y, w: this.w - 6, h: 14 };
+    if (this.stance === 'crouch') {
+      return { x: this.x, y: this.y - 8, w: this.w, h: 20 };
+    }
+    // 站立：y 向上延伸 10px 包住帽子/头盔，总高 22px 覆盖整个头部到下巴
+    return { x: this.x, y: this.y - 10, w: this.w, h: 22 };
   }
 
   setStance(newStance) {
