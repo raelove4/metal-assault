@@ -453,13 +453,13 @@ export class Fighter {
     if (this.ammo[this.weaponIdx] === 0 && this.reserveAmmo[this.weaponIdx] > 0) this.startReload();
   }
 
-  takeDamage(dmg, knockX, knockY, attacker, isHeadshot = false, apDmgMult = 1.0, isBlast = false, headshotMult = null) {
+ takeDamage(dmg, knockX, knockY, attacker, isHeadshot = false, apDmgMult = 1.0, isBlast = false, headshotMult = null) {
     if (!this.alive || this.rollTimer > 0 || this.invulnTimer > 0) return;
     if (attacker && attacker !== this && attacker.team === this.team) return;
 
     const combatCfg = GAMEPLAY_CONFIG.combat;
     this.combatTimer = GAMEPLAY_CONFIG.fighter.combatExitTime;
-    const hsMult = headshotMult ?? combatCfg.headshotMult;
+    const hsMult = headshotMult ?? 1;
     let rawDmg = isHeadshot ? dmg * hsMult : dmg;
     
     if (isBlast) {

@@ -316,10 +316,10 @@ export class MatchRoom extends Room {
     if (now < victimMeta.invulnUntil || now < victimMeta.rollUntil) return;
     victimMeta.lastDamageAt = now;
 
-    // 1. 武器专属爆头倍率（优先用传入值，未传则回退读取全局配置）
+    // 1. 武器专属爆头倍率
     const hsMult = typeof headshotMult === 'number'
       ? Math.max(1.0, Math.min(3.5, headshotMult))
-      : combatCfg.headshotMult;
+      : 1;
     let rawDmg = isHeadshot ? baseDmg * hsMult : baseDmg;
 
     // 2. 爆炸抗性减伤

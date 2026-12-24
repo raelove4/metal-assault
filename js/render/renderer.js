@@ -238,7 +238,36 @@ export function render(ctx) {
   }
 
   // 粒子与浮空伤害字保留在顶层（2D/3D 共用）
-  for (const p of state.particles) {
+ for (const p of state.particles) {
+    if (p.type === 'blastRing') {
+      const t = Math.max(0, p.life / (p.maxLife || 0.38)); // 1 -> 0 淡出
+      const progress = 1 - t;                              // 0 -> 1 扩散
+
+      ctx.save();
+      ctx.globalAlpha = 1;
+
+      // 1. 半透明填充，直观看出覆盖区域
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(251, 146, 60, ${(t * 0.14).toFixed(3)})`;
+      ctx.fill();
+
+      // 2. 精确判定外圈（真实 radius 边界）
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(255, 237, 213, ${(t * 0.85).toFixed(3)})`;
+      ctx.stroke();
+
+      // 3. 快速扩散的内圈冲击波
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * (0.25 + 0.75 * progress), 0, Math.PI * 2);
+      ctx.lineWidth = 2.5 * t;
+      ctx.strokeStyle = `rgba(249, 115, 22, ${(t * 0.9).toFixed(3)})`;
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
     ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
     ctx.fillStyle = p.color;
     ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);

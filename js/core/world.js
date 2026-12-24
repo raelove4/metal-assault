@@ -547,7 +547,7 @@ function getPlayerInput() {
 
 function triggerOnlineHitFeedback(target, baseDmg, isHeadshot = false, isBlast = false, headshotMult = null) {
   const combatCfg = GAMEPLAY_CONFIG.combat;
-  const hsMult = headshotMult ?? combatCfg.headshotMult;
+  const hsMult = headshotMult ?? 1;
   const rawDmg = isHeadshot ? baseDmg * hsMult : baseDmg;
   let estLoss = rawDmg;
   if (!isHeadshot && target.ap > 0) {
@@ -603,7 +603,10 @@ export function triggerExplosion(x, y, radius, maxDmg, knockback, owner) {
   const falloff = GAMEPLAY_CONFIG.combat.blastFalloffRatio;
   for (const f of state.fighters) {
     if (!f.alive || f.disconnected) continue;
-    const d = Math.hypot(f.cx - x, f.cy - y);
+    // 只要爆炸点落在角色身体矩形内，d 严格为 0（100% 吃满中心伤害，无衰减）
+    const closestX = Math.max(f.x, Math.min(x, f.x + f.w));
+    const closestY = Math.max(f.y, Math.min(y, f.y + f.h));
+    const d = Math.hypot(closestX - x, closestY - y);
     if (d <= radius) {
       const factor = 1 - (d / radius) * falloff;
       const angle = Math.atan2(f.cy - y, f.cx - x);
@@ -620,6 +623,17 @@ export function triggerExplosion(x, y, radius, maxDmg, knockback, owner) {
       }
     }
   }
+
+  // 爆炸精确判定范围圆环（外圈为真实伤害半径，内圈为扩散冲击波）
+  state.particles.push({
+    type: 'blastRing',
+    x, y,
+    vx: 0, vy: 0,
+    radius,
+    life: 0.38,
+    maxLife: 0.38,
+    color: '#fb923c'
+  });
 }
 
 export function updateWorld(dt) {
@@ -838,8 +852,17 @@ export function updateWorld(dt) {
     if (s.life <= 0) state.shells.splice(i, 1);
   }
   for (let i = state.particles.length - 1; i >= 0; i--) {
-    const p = state.particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
-    if (p.life <= 0) state.particles.splice(i, 1);
+    const p = state.particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      state.particles.splice(i, 1);
+      continue;
+    }
+    if (p.type === 'blastRing') continue;
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    if (p.gravity) p.vy += p.gravity * dt;
   }
   for (let i = state.floatTexts.length - 1; i >= 0; i--) {
     state.floatTexts[i].y += state.floatTexts[i].vy * dt; state.floatTexts[i].life -= dt;

@@ -60,8 +60,7 @@ export const GAMEPLAY_CONFIG = {
 
  // ==================== 3. 战斗伤害与判定 ====================
   combat: {
-    headshotMult: 1.5,        // 爆头伤害倍率
-    bulletApAbsorbRatio: 0.4, // 护甲对弹药/近战的吸收比例
+    bulletApAbsorbRatio: 0.15, // 护甲对弹药/近战的吸收比例
     blastApAbsorbRatio: 0.15,  // 护甲对爆炸伤害的吸收比例
     blastFalloffRatio: 0.25,   // 爆炸距离衰减系数（0.5 表示最边缘衰减 50%）
     maxBlastResist: 0.5,     // 爆炸抗性上限
