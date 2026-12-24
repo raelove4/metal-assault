@@ -1,5 +1,6 @@
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
+import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../config/weapons.js';
 import { GADGETS_DB, computePerksModifiers } from '../config/perks.js';
 import { state, GRAVITY } from '../state.js';
@@ -21,14 +22,15 @@ const BOT_STYLE_LABELS = {
 
 export class Fighter {
   constructor(id, name, team, isBot = false) {
+    const fc = GAMEPLAY_CONFIG.fighter;
     this.id = id;
     this.name = name;
     this.team = team;
     this.color = team === 'blue' ? '#3b82f6' : '#ef4444';
     this.isBot = isBot;
     this.isRemote = false;
-    this.w = 26;
-    this.h = 46;
+    this.w = fc.width;
+    this.h = fc.height.stand;
     this.kills = 0;
     this.deaths = 0;
     this.assists = 0;
@@ -72,10 +74,11 @@ export class Fighter {
     );
     this.reserveAmmo = [...this.maxReserve];
 
+    const gc = GAMEPLAY_CONFIG.grenade;
     this.maxAp = this.armor.ap + (this.perkMods.bonusAp || 0);
     this.ap = this.maxAp;
-    this.grenades = 2 + (this.perkMods.bonusGrenade || 0);
-    this.maxGrenades = 3 + (this.perkMods.bonusGrenade || 0);
+    this.grenades = gc.startCount + (this.perkMods.bonusGrenade || 0);
+    this.maxGrenades = gc.maxCount + (this.perkMods.bonusGrenade || 0);
 
     this.gadgetCharges = this.gadget.maxCharges;
     this.gadgetCd = 0;
@@ -106,12 +109,13 @@ export class Fighter {
 
   respawn() {
     const map = getMapData(state.currentMapId);
+    const fc = GAMEPLAY_CONFIG.fighter;
     const pool = map.spawns[this.team];
     const sp = pool[Math.floor(Math.random() * pool.length)];
     this.x = sp.x + (Math.random() * 20 - 10);
     this.y = sp.y;
     this.vx = 0; this.vy = 0;
-    this.hp = 100; this.maxHp = 100; this.stamina = 100;
+    this.hp = fc.maxHp; this.maxHp = fc.maxHp; this.stamina = fc.stamina.max;
     this.alive = true; this.respawnTimer = 0;
     this.combatTimer = 0;
     this.assistTimers.clear();
@@ -128,7 +132,7 @@ export class Fighter {
     this.onGround = false; this.onLadder = false;
     this.facing = this.team === 'blue' ? 1 : -1;
     this.aimAngle = this.facing > 0 ? 0 : Math.PI;
-    this.stance = 'stand'; this.h = 46; this.isScoped = false;
+    this.stance = 'stand'; this.h = fc.height.stand; this.isScoped = false;
 
     this.rollTimer = 0; this.rollDir = 1; this.dropThroughTimer = 0;
     this.afterimages = []; this.meleeSlashTimer = 0;
@@ -137,7 +141,7 @@ export class Fighter {
     this.isAimingGrenade = false;
     this.grenadeInterrupted = false;
     this.fireTimer = 0; this.reloadTimer = 0; this.reloadTotal = 0; this.recoilOffset = 0; this.bloom = 0;
-    this.hitFlash = 0; this.invulnTimer = 1.2; this.radarRevealTimer = 0;
+    this.hitFlash = 0; this.invulnTimer = fc.invulnTime; this.radarRevealTimer = 0;
     this.visAlpha = 1;
 
     this.aiThinkTimer = 0; this.aiMoveDir = this.team === 'blue' ? 1 : -1;
@@ -159,7 +163,8 @@ export class Fighter {
   setStance(newStance) {
     if (this.stance === newStance) return;
     const map = getMapData(state.currentMapId);
-    const targetH = newStance === 'stand' ? 46 : (newStance === 'crouch' ? 32 : 18);
+    const hMap = GAMEPLAY_CONFIG.fighter.height;
+    const targetH = hMap[newStance] ?? hMap.stand;
     const newY = this.y + this.h - targetH;
     if (targetH > this.h) {
       for (const p of map.platforms) {
@@ -218,11 +223,12 @@ export class Fighter {
 
   triggerRoll(dir) {
     const cost = this.perkMods.rollCost;
+    const rollCfg = GAMEPLAY_CONFIG.fighter.roll;
     if (!this.alive || this.rollTimer > 0 || this.stamina < cost || this.onLadder) return;
     this.cancelGrenadeAim();
     this.stamina -= cost; this.isScoped = false; this.gadgetCastTimer = 0; this.setStance('stand');
-    this.rollTimer = 0.25; this.rollDir = dir || this.facing;
-    this.vx = this.rollDir * 360; this.vy = Math.min(this.vy, 0);
+    this.rollTimer = rollCfg.duration; this.rollDir = dir || this.facing;
+    this.vx = this.rollDir * rollCfg.speed; this.vy = Math.min(this.vy, 0);
     if (state.isOnline && !this.isRemote) {
       sendRollEvent();
     }
@@ -237,11 +243,12 @@ export class Fighter {
 
   throwGrenade() {
     if (!this.alive || this.grenades <= 0 || this.grenadeCd > 0) return;
-    this.grenades--; this.grenadeCd = 0.8;
+    const gc = GAMEPLAY_CONFIG.grenade;
+    this.grenades--; this.grenadeCd = gc.cooldown;
     const gx = this.cx, gy = this.cy;
-    const gvx = Math.cos(this.aimAngle) * 580 + this.vx * 0.22;
-    const gvy = Math.sin(this.aimAngle) * 580 - 110;
-    state.grenades.push({ owner: this, x: gx, y: gy, vx: gvx, vy: gvy, fuse: 1.45 });
+    const gvx = Math.cos(this.aimAngle) * gc.throwSpeed + this.vx * gc.inheritVx;
+    const gvy = Math.sin(this.aimAngle) * gc.throwSpeed + gc.liftVy;
+    state.grenades.push({ owner: this, x: gx, y: gy, vx: gvx, vy: gvy, fuse: gc.fuse });
 
     if (state.isOnline && !this.isRemote) {
       sendGrenadeEvent({
@@ -269,21 +276,22 @@ export class Fighter {
 
   finishGadgetCast() {
     const g = this.gadget;
+    const gdCfg = GAMEPLAY_CONFIG.gadgets;
     if (g.id === 'stim') {
       if (state.isOnline) {
-        if (this === state.player) sendHealEvent(40, 0, this.maxHp, this.maxAp);
+        if (this === state.player) sendHealEvent(gdCfg.stimHeal, 0, this.maxHp, this.maxAp);
       } else {
-        this.hp = Math.min(this.maxHp, this.hp + 40);
+        this.hp = Math.min(this.maxHp, this.hp + gdCfg.stimHeal);
       }
-      this.stamina = 100;
-      state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '+40 HP 急救针', color: '#4ade80', life: 1.0 });
+      this.stamina = GAMEPLAY_CONFIG.fighter.stamina.max;
+      state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: `+${gdCfg.stimHeal} HP 急救针`, color: '#4ade80', life: 1.0 });
     } else if (g.id === 'armor_plate') {
       if (state.isOnline) {
-        if (this === state.player) sendHealEvent(0, 35, this.maxHp, this.maxAp);
+        if (this === state.player) sendHealEvent(0, gdCfg.armorPlateAp, this.maxHp, this.maxAp);
       } else {
-        this.ap = Math.min(this.maxAp, this.ap + 35);
+        this.ap = Math.min(this.maxAp, this.ap + gdCfg.armorPlateAp);
       }
-      state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '+35 AP 插板', color: '#60a5fa', life: 1.0 });
+      state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: `+${gdCfg.armorPlateAp} AP 插板`, color: '#60a5fa', life: 1.0 });
     } else if (g.id === 'ammo_pack') {
       this.ammo = this.weapons.map(w => w ? w.mag : 0);
       this.reserveAmmo = [...this.maxReserve];
@@ -294,8 +302,8 @@ export class Fighter {
     } else if (g.id === 'sonar_pulse') {
       let spotted = 0;
       for (const f of state.fighters) {
-        if (f.team !== this.team && f.alive && Math.hypot(f.cx - this.cx, f.cy - this.cy) <= 650) {
-          f.radarRevealTimer = Math.max(f.radarRevealTimer, 4.5 * f.perkMods.radarRevealMult);
+        if (f.team !== this.team && f.alive && Math.hypot(f.cx - this.cx, f.cy - this.cy) <= gdCfg.sonarRadius) {
+          f.radarRevealTimer = Math.max(f.radarRevealTimer, gdCfg.sonarDuration * f.perkMods.radarRevealMult);
           spotted++;
         }
       }
@@ -340,6 +348,7 @@ export class Fighter {
     }
 
     if (w.isMelee) {
+      const combatCfg = GAMEPLAY_CONFIG.combat;
       this.fireTimer = w.fireRate; this.meleeSlashTimer = 0.14;
       playShoot(w.id, false, this.isBot ? calcDistVolume(this.cx, this.cy) * 0.65 : 1.0);
       const rx = this.cx + Math.cos(this.aimAngle) * 32;
@@ -351,7 +360,7 @@ export class Fighter {
             if (!this.isRemote) {
               sendHitEvent(f.id, w.dmg, w.short, false, null, 1.5, false);
               if (this === state.player) {
-                const estLoss = f.ap > 0 ? w.dmg - Math.min(f.ap, w.dmg * 0.4) : w.dmg;
+                const estLoss = f.ap > 0 ? w.dmg - Math.min(f.ap, w.dmg * combatCfg.apAbsorbRatio) : w.dmg;
                 state.hitmarker.timer = 0.16;
                 state.hitmarker.isHeadshot = false;
                 playHit(false);
@@ -437,16 +446,17 @@ export class Fighter {
     if (!this.alive || this.rollTimer > 0 || this.invulnTimer > 0) return;
     if (attacker && attacker !== this && attacker.team === this.team) return;
 
-    this.combatTimer = 4.0;
-    let rawDmg = isHeadshot ? dmg * 1.5 : dmg;
+    const combatCfg = GAMEPLAY_CONFIG.combat;
+    this.combatTimer = GAMEPLAY_CONFIG.fighter.combatExitTime;
+    let rawDmg = isHeadshot ? dmg * combatCfg.headshotMult : dmg;
     if (isBlast) {
-      const totalResist = Math.min(0.65, (this.armor.blastResist || 0) + (this.perkMods.blastResistAdd || 0));
+      const totalResist = Math.min(combatCfg.maxBlastResist, (this.armor.blastResist || 0) + (this.perkMods.blastResistAdd || 0));
       rawDmg *= (1 - totalResist);
     }
 
     let hpLoss = rawDmg;
     if (!isHeadshot && this.ap > 0) {
-      const absorb = Math.min(this.ap, rawDmg * 0.4);
+      const absorb = Math.min(this.ap, rawDmg * combatCfg.apAbsorbRatio);
       this.ap = Math.max(0, this.ap - absorb * apDmgMult);
       hpLoss = rawDmg - absorb;
     }
@@ -489,11 +499,12 @@ export class Fighter {
   }
 
   die(attacker, isHeadshot = false, isBlast = false, finalDmg = 0) {
+    const combatCfg = GAMEPLAY_CONFIG.combat;
     this.alive = false; this.isScoped = false; this.cancelGrenadeAim();
     this.onLadder = false;
     this.gadgetCastTimer = 0;
     this.streak = 0; this.multiKill = 0; this.multiKillTimer = 0;
-    this.hp = 0; this.deaths++; this.respawnTimer = 4.8;
+    this.hp = 0; this.deaths++; this.respawnTimer = GAMEPLAY_CONFIG.fighter.respawnTime;
 
     const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
 
@@ -551,7 +562,7 @@ export class Fighter {
 
         attacker.streak++;
         attacker.multiKill++;
-        attacker.multiKillTimer = 4.5;
+        attacker.multiKillTimer = combatCfg.multiKillWindow;
 
         if (attacker.multiKill === 2) {
           state.announcements.push({ title: '双杀 DOUBLE KILL!', sub: '势不可挡', color: '#38bdf8', life: 1.9, maxLife: 1.9 });
@@ -573,7 +584,7 @@ export class Fighter {
 
       const now = performance.now();
       for (const [aid, ts] of this.assistTimers.entries()) {
-        if (aid !== attacker.id && now - ts <= 6000) {
+        if (aid !== attacker.id && now - ts <= combatCfg.assistWindowMs) {
           const helper = state.fighters.find(f => f.id === aid);
           if (helper && helper.team === attacker.team) helper.assists++;
         }
@@ -660,6 +671,8 @@ export class Fighter {
     }
 
     const map = getMapData(state.currentMapId);
+    const fc = GAMEPLAY_CONFIG.fighter;
+    const supplyCfg = GAMEPLAY_CONFIG.interactables.supply;
 
     if (this.swapToastTimer > 0) this.swapToastTimer = Math.max(0, this.swapToastTimer - dt);
     if (this.multiKillTimer > 0) {
@@ -686,7 +699,7 @@ export class Fighter {
     this.bloom = Math.max(0, this.bloom - dt * 0.22);
 
     if (this.rollTimer <= 0) {
-      this.stamina = Math.min(100, this.stamina + dt * 15 * this.perkMods.staminaRegenMult);
+      this.stamina = Math.min(fc.stamina.max, this.stamina + dt * fc.stamina.regenPerSec * this.perkMods.staminaRegenMult);
     }
 
     if (this.perkMods.quickFix && this.combatTimer <= 0 && this.hp < this.maxHp) {
@@ -748,25 +761,24 @@ export class Fighter {
     } else if (!touchingLadder) this.onLadder = false;
 
     if (this.onLadder) {
-      this.vx = input.moveX * 110;
-      this.vy = (input.down ? 1 : 0) * 150 - (input.up ? 1 : 0) * 150;
+      this.vx = input.moveX * fc.speed.ladderX;
+      this.vy = (input.down ? 1 : 0) * fc.speed.ladderY - (input.up ? 1 : 0) * fc.speed.ladderY;
       if (input.down) this.dropThroughTimer = 0.2;
-      if (input.jump && !input.up) { this.onLadder = false; this.vy = -480; }
+      if (input.jump && !input.up) { this.onLadder = false; this.vy = fc.ladderJumpVy; }
     } else {
       if (this.rollTimer <= 0) {
         if (input.down && this.onGround && this.stance !== 'prone') this.setStance('crouch');
         else if (!input.down && this.stance === 'crouch') this.setStance('stand');
       }
       if (this.rollTimer > 0) {
-        this.rollTimer -= dt; this.vx = this.rollDir * 360;
+        this.rollTimer -= dt; this.vx = this.rollDir * fc.roll.speed;
         if (Math.random() < 0.6) this.afterimages.push({ x: this.x, y: this.y, h: this.h, alpha: 0.4 });
       } else {
-        const speedMap = { stand: 210, crouch: 115, prone: 55 };
         const castMult = this.gadgetCastTimer > 0 ? 0.35 : 1.0;
         const stealthMult = this.stance !== 'stand' ? this.perkMods.stealthMoveMult : 1.0;
-        const moveSpeed = speedMap[this.stance] * stealthMult * (this.isScoped ? 0.45 : 1.0) * castMult * (this.weapon.moveMult || 1.0) * (this.armor.moveMult || 1.0) * this.perkMods.moveMult;
+        const moveSpeed = fc.speed[this.stance] * stealthMult * (this.isScoped ? 0.45 : 1.0) * castMult * (this.weapon.moveMult || 1.0) * (this.armor.moveMult || 1.0) * this.perkMods.moveMult;
         const targetVx = input.moveX * moveSpeed;
-        const accel = this.onGround ? 1850 : 1050;
+        const accel = this.onGround ? fc.accel.ground : fc.accel.air;
         if (this.vx < targetVx) this.vx = Math.min(targetVx, this.vx + accel * dt);
         else if (this.vx > targetVx) this.vx = Math.max(targetVx, this.vx - accel * dt);
 
@@ -785,12 +797,12 @@ export class Fighter {
             }
           } else {
             this.setStance('stand');
-            this.vy = -585;
+            this.vy = fc.jumpVy;
             this.onGround = false;
           }
         }
       }
-      this.vy += GRAVITY * dt; this.vy = Math.min(this.vy, 920);
+      this.vy += GRAVITY * dt; this.vy = Math.min(this.vy, fc.maxFallSpeed);
     }
 
     if (input.shoot) this.shoot();
@@ -844,22 +856,30 @@ export class Fighter {
     this.x = Math.max(0, Math.min(map.width - this.w, this.x));
     this.y = Math.max(36, Math.min(map.groundY - this.h, this.y));
 
-    if (state.supply.active && rectOverlap(this.x, this.y, this.w, this.h, state.supply.x, state.supply.y, state.supply.w, state.supply.h)) {
-      if (state.isOnline) {
-        if (this === state.player) {
-          sendSupplyTakenEvent();
-          sendHealEvent(55, Math.max(0, this.maxAp - this.ap), this.maxHp, this.maxAp);
+    // 支持多补给箱拾取（兼容旧版单 state.supply）
+    const supplies = (state.supplies && state.supplies.length > 0) ? state.supplies : (state.supply ? [state.supply] : []);
+    for (let sIdx = 0; sIdx < supplies.length; sIdx++) {
+      const sup = supplies[sIdx];
+      if (!sup.active) continue;
+      if (rectOverlap(this.x, this.y, this.w, this.h, sup.x, sup.y, sup.w, sup.h)) {
+        if (state.isOnline) {
+          if (this === state.player) {
+            sendSupplyTakenEvent(sIdx);
+            sendHealEvent(supplyCfg.healHp, Math.max(0, this.maxAp - this.ap), this.maxHp, this.maxAp);
+          }
+        } else {
+          this.hp = Math.min(this.maxHp, this.hp + supplyCfg.healHp);
+          this.ap = this.maxAp;
         }
-      } else {
-        this.hp = Math.min(this.maxHp, this.hp + 55);
-        this.ap = this.maxAp;
+        this.ammo = this.weapons.map(w => w ? w.mag : 0);
+        this.reserveAmmo = [...this.maxReserve];
+        this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
+        this.gadgetCharges = Math.min(this.gadget.maxCharges, this.gadgetCharges + 1);
+        sup.active = false;
+        sup.respawnTimer = supplyCfg.respawnTime;
+        state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -45, text: '+补给 (血/甲/弹/道具)', color: '#4ade80', life: 1.1 });
+        break;
       }
-      this.ammo = this.weapons.map(w => w ? w.mag : 0);
-      this.reserveAmmo = [...this.maxReserve];
-      this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
-      this.gadgetCharges = Math.min(this.gadget.maxCharges, this.gadgetCharges + 1);
-      state.supply.active = false; state.supply.respawnTimer = 14;
-      state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -45, text: '+补给 (血/甲/弹/道具)', color: '#4ade80', life: 1.1 });
     }
   }
 

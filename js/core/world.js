@@ -1,5 +1,6 @@
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
+import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { computeWeaponStats } from '../config/weapons.js';
 import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H, GRAVITY } from '../state.js';
 import { Fighter } from './fighter.js';
@@ -24,7 +25,6 @@ function initSuppliesFromMap(map) {
     active: true,
     respawnTimer: 0
   }));
-  // 保持 state.supply 指向第一个补给箱，兼容旧代码引用
   state.supply = state.supplies[0] || { x: 0, y: 0, w: 36, h: 34, active: false, respawnTimer: 0 };
 }
 
@@ -47,6 +47,7 @@ export function cycleSpectateTarget(dir = 1) {
 export function initMatchState() {
   const map = getMapData(state.currentMapId);
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
+  const barrelCfg = GAMEPLAY_CONFIG.interactables.barrel;
 
   state.isPrivateRoom = false;
 
@@ -58,7 +59,7 @@ export function initMatchState() {
   state.nemesisId = null;
 
   state.doors = map.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
-  state.barrels = map.barrels.map(b => ({ ...b, hp: 40, alive: true, respawnTimer: 0 }));
+  state.barrels = map.barrels.map(b => ({ ...b, hp: barrelCfg.hp, alive: true, respawnTimer: 0 }));
   initSuppliesFromMap(map);
 
   const teamSize = mode.teamSize || 5;
@@ -87,7 +88,7 @@ export function initMatchState() {
   state.roundEndText = '';
   state.roundResult = null;
   state.matchState = 'countdown';
-  state.countdownTimer = 3.0;
+  state.countdownTimer = GAMEPLAY_CONFIG.match.countdownSec;
   state.goBannerTimer = 0;
   state.matchTimeLeft = mode.isRoundBased ? mode.roundTimeSec : mode.timeLimitSec;
   state.matchResult = null;
@@ -109,9 +110,15 @@ export function initOnlineMatchState(room) {
   state.isPrivateRoom = !!room.state.isPrivate;
   state.fighters = [];
 
+  const barrelCfg = GAMEPLAY_CONFIG.interactables.barrel;
+  const supplyCfg = GAMEPLAY_CONFIG.interactables.supply;
+  const combatCfg = GAMEPLAY_CONFIG.combat;
+  const fighterCfg = GAMEPLAY_CONFIG.fighter;
+  const grenadeCfg = GAMEPLAY_CONFIG.grenade;
+
   const sendLoadoutMeta = (f) => {
     if (!f) return;
-    const blastResist = Math.min(0.65, (f.armor?.blastResist || 0) + (f.perkMods?.blastResistAdd || 0));
+    const blastResist = Math.min(combatCfg.maxBlastResist, (f.armor?.blastResist || 0) + (f.perkMods?.blastResistAdd || 0));
     room.send('set_loadout', { maxAp: f.maxAp, blastResist });
   };
 
@@ -157,7 +164,7 @@ export function initOnlineMatchState(room) {
       state.currentMapId = st.resolvedMapId;
       const newMap = getMapData(state.currentMapId);
       state.doors = newMap.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
-      state.barrels = newMap.barrels.map(b => ({ ...b, hp: 40, alive: true, respawnTimer: 0 }));
+      state.barrels = newMap.barrels.map(b => ({ ...b, hp: barrelCfg.hp, alive: true, respawnTimer: 0 }));
       initSuppliesFromMap(newMap);
       if (state.player) {
         state.player.respawn();
@@ -224,7 +231,7 @@ export function initOnlineMatchState(room) {
       if (!isMe) f.ping = p.isBot ? -1 : (p.ping ?? 0);
 
       if (isMe && wasAlive && f.alive && (f.hp < prevHp - 0.1 || f.ap < prevAp - 0.1)) {
-        f.combatTimer = 4.0;
+        f.combatTimer = fighterCfg.combatExitTime;
         f.hitFlash = 0.12;
         f._onlineRegenAccum = 0;
       }
@@ -294,8 +301,8 @@ export function initOnlineMatchState(room) {
     const br = state.barrels[idx];
     if (br && br.alive) {
       br.alive = false;
-      br.respawnTimer = 16;
-      triggerExplosion(x || (br.x + br.w / 2), y || (br.y + br.h / 2), 130, 0, 0, null);
+      br.respawnTimer = barrelCfg.respawnTime;
+      triggerExplosion(x || (br.x + br.w / 2), y || (br.y + br.h / 2), barrelCfg.explosionRadius, 0, 0, null);
     }
   });
 
@@ -304,7 +311,7 @@ export function initOnlineMatchState(room) {
     const s = state.supplies?.[idx] || state.supply;
     if (s) {
       s.active = false;
-      s.respawnTimer = 14;
+      s.respawnTimer = supplyCfg.respawnTime;
     }
   });
 
@@ -340,7 +347,7 @@ export function initOnlineMatchState(room) {
     if (!owner) return;
     state.grenades.push({
       owner, x: data.x, y: data.y, vx: data.vx, vy: data.vy,
-      fuse: 1.45, isRemoteVisual: true
+      fuse: grenadeCfg.fuse, isRemoteVisual: true
     });
   });
 
@@ -392,7 +399,7 @@ export function initOnlineMatchState(room) {
 
       me.streak++;
       me.multiKill++;
-      me.multiKillTimer = 4.5;
+      me.multiKillTimer = combatCfg.multiKillWindow;
 
       if (me.multiKill === 2) {
         state.announcements.push({ title: '双杀 DOUBLE KILL!', sub: '势不可挡', color: '#38bdf8', life: 1.9, maxLife: 1.9 });
@@ -469,7 +476,7 @@ export function initOnlineMatchState(room) {
     state.grenades.length = 0;
     state.deathReport = null;
     state.doors = map.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
-    state.barrels = map.barrels.map(b => ({ ...b, hp: 40, alive: true, respawnTimer: 0 }));
+    state.barrels = map.barrels.map(b => ({ ...b, hp: barrelCfg.hp, alive: true, respawnTimer: 0 }));
     initSuppliesFromMap(map);
     state.roundNumber++;
     for (const f of state.fighters) {
@@ -490,13 +497,14 @@ export function initOnlineMatchState(room) {
 function resetEliminationRound() {
   const map = getMapData(state.currentMapId);
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.elimination;
+  const barrelCfg = GAMEPLAY_CONFIG.interactables.barrel;
 
   state.bullets.length = 0; state.grenades.length = 0; state.particles.length = 0;
   state.shells.length = 0; state.floatTexts.length = 0; state.damageIndicators.length = 0;
   state.deathReport = null;
 
   state.doors = map.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
-  state.barrels = map.barrels.map(b => ({ ...b, hp: 40, alive: true, respawnTimer: 0 }));
+  state.barrels = map.barrels.map(b => ({ ...b, hp: barrelCfg.hp, alive: true, respawnTimer: 0 }));
   initSuppliesFromMap(map);
 
   for (const f of state.fighters) {
@@ -505,7 +513,7 @@ function resetEliminationRound() {
 
   state.roundNumber++;
   state.matchState = 'countdown';
-  state.countdownTimer = 2.5;
+  state.countdownTimer = GAMEPLAY_CONFIG.match.roundCountdownSec;
   state.goBannerTimer = 0;
   state.matchTimeLeft = mode.roundTimeSec;
 }
@@ -527,10 +535,11 @@ function getPlayerInput() {
 }
 
 function triggerOnlineHitFeedback(target, baseDmg, isHeadshot = false) {
-  const rawDmg = isHeadshot ? baseDmg * 1.5 : baseDmg;
+  const combatCfg = GAMEPLAY_CONFIG.combat;
+  const rawDmg = isHeadshot ? baseDmg * combatCfg.headshotMult : baseDmg;
   let estLoss = rawDmg;
   if (!isHeadshot && target.ap > 0) {
-    const absorb = Math.min(target.ap, rawDmg * 0.4);
+    const absorb = Math.min(target.ap, rawDmg * combatCfg.apAbsorbRatio);
     estLoss = rawDmg - absorb;
   }
 
@@ -611,6 +620,10 @@ export function updateWorld(dt) {
 
   const map = getMapData(state.currentMapId);
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
+  const doorCfg = GAMEPLAY_CONFIG.interactables.door;
+  const barrelCfg = GAMEPLAY_CONFIG.interactables.barrel;
+  const camCfg = GAMEPLAY_CONFIG.camera;
+  const gc = GAMEPLAY_CONFIG.grenade;
 
   for (let i = state.damageIndicators.length - 1; i >= 0; i--) {
     state.damageIndicators[i].alpha -= dt * 1.4;
@@ -634,18 +647,20 @@ export function updateWorld(dt) {
     let triggered = false;
     for (const f of state.fighters) {
       if (!f.alive || f.disconnected) continue;
-      if (Math.abs(f.cx - (d.x + d.w / 2)) < 82 && f.y + f.h > d.y && f.y < d.y + d.h) {
+      if (Math.abs(f.cx - (d.x + d.w / 2)) < doorCfg.triggerDist && f.y + f.h > d.y && f.y < d.y + d.h) {
         triggered = true;
         break;
       }
     }
     if (triggered) {
       if (d.openAmount < 0.05) playDoor(calcDistVolume(d.x + d.w / 2, d.y + d.h / 2, 750));
-      d.holdTimer = 1.15;
+      d.holdTimer = doorCfg.holdTime;
     } else if (d.holdTimer > 0) {
       d.holdTimer -= dt;
     }
-    d.openAmount = d.holdTimer > 0 ? Math.min(1, d.openAmount + dt * 4.2) : Math.max(0, d.openAmount - dt * 2.6);
+    d.openAmount = d.holdTimer > 0
+      ? Math.min(1, d.openAmount + dt * doorCfg.openSpeed)
+      : Math.max(0, d.openAmount - dt * doorCfg.closeSpeed);
   }
 
   const solids = getActiveSolidRects();
@@ -665,12 +680,13 @@ export function updateWorld(dt) {
     state.spectateTargetId = null;
   }
   state.spectateTarget = camTarget;
-  const leadX = (camTarget === player) ? (mouse.screenX - VIEW_W / 2) / ZOOM * (player.isScoped ? 1.45 : 0.34) : 0;
-  const leadY = (camTarget === player) ? (mouse.screenY - VIEW_H / 2) / ZOOM * (player.isScoped ? 0.65 : 0.22) : 0;
+  const leadX = (camTarget === player) ? (mouse.screenX - VIEW_W / 2) / ZOOM * (player.isScoped ? camCfg.scopedLeadX : camCfg.leadX) : 0;
+  const leadY = (camTarget === player) ? (mouse.screenY - VIEW_H / 2) / ZOOM * (player.isScoped ? camCfg.scopedLeadY : camCfg.leadY) : 0;
   const targetCamX = Math.max(0, Math.min(map.width - WORLD_VIEW_W, camTarget.cx - WORLD_VIEW_W / 2 + leadX));
   const targetCamY = Math.max(0, Math.min(map.height - WORLD_VIEW_H, camTarget.cy - WORLD_VIEW_H / 2 + leadY));
-  camera.x += (targetCamX - camera.x) * Math.min(1, dt * (player.isScoped ? 6.5 : 8.5));
-  camera.y += (targetCamY - camera.y) * Math.min(1, dt * (player.isScoped ? 6.5 : 8.5));
+  const camSmooth = player.isScoped ? camCfg.scopedSmooth : camCfg.smooth;
+  camera.x += (targetCamX - camera.x) * Math.min(1, dt * camSmooth);
+  camera.y += (targetCamY - camera.y) * Math.min(1, dt * camSmooth);
 
   mouse.worldX = mouse.screenX / ZOOM + camera.x;
   mouse.worldY = mouse.screenY / ZOOM + camera.y;
@@ -683,7 +699,7 @@ export function updateWorld(dt) {
     }
   }
   for (const b of state.barrels) {
-    if (!b.alive) { b.respawnTimer -= dt; if (b.respawnTimer <= 0) { b.alive = true; b.hp = 40; } }
+    if (!b.alive) { b.respawnTimer -= dt; if (b.respawnTimer <= 0) { b.alive = true; b.hp = barrelCfg.hp; } }
   }
 
   for (const f of state.fighters) {
@@ -710,20 +726,23 @@ export function updateWorld(dt) {
 
   for (let i = state.grenades.length - 1; i >= 0; i--) {
     const g = state.grenades[i];
-    g.fuse -= dt; g.vy += GRAVITY * 0.85 * dt; g.x += g.vx * dt; g.y += g.vy * dt;
+    g.fuse -= dt; g.vy += GRAVITY * gc.gravityMult * dt; g.x += g.vx * dt; g.y += g.vy * dt;
     for (const p of solids) {
       if (g.x > p.x && g.x < p.x + p.w && g.y > p.y && g.y < p.y + p.h) {
-        if (g.y - g.vy * dt <= p.y) { g.y = p.y; g.vy *= -0.45; g.vx *= 0.72; }
-        else if (g.y - g.vy * dt >= p.y + p.h) { g.y = p.y + p.h; g.vy *= -0.45; }
-        else g.vx *= -0.55;
+        if (g.y - g.vy * dt <= p.y) { g.y = p.y; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX; }
+        else if (g.y - g.vy * dt >= p.y + p.h) { g.y = p.y + p.h; g.vy *= gc.bounceY; }
+        else g.vx *= gc.bounceWallX;
       }
     }
     for (const p of map.platforms) {
       if (p.type === 'oneWay' && g.vy > 0 && g.x > p.x && g.x < p.x + p.w && g.y > p.y && g.y - g.vy * dt <= p.y + 4) {
-        g.y = p.y; g.vy *= -0.45; g.vx *= 0.72;
+        g.y = p.y; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX;
       }
     }
-    if (g.fuse <= 0) { triggerExplosion(g.x, g.y, 115, 65, 280, g.owner); state.grenades.splice(i, 1); }
+    if (g.fuse <= 0) {
+      triggerExplosion(g.x, g.y, gc.explosionRadius, gc.explosionDmg, gc.explosionKnockback, g.owner);
+      state.grenades.splice(i, 1);
+    }
   }
 
   for (let i = state.bullets.length - 1; i >= 0; i--) {
@@ -759,11 +778,11 @@ export function updateWorld(dt) {
           br.hp -= b.dmg;
           if (br.hp <= 0) {
             const bx = br.x + br.w / 2, by = br.y + br.h / 2;
-            br.alive = false; br.respawnTimer = 16;
+            br.alive = false; br.respawnTimer = barrelCfg.respawnTime;
             if (state.isOnline && b.owner && !b.owner.isRemote) {
               sendBarrelBoomEvent(brIdx, bx, by);
             }
-            triggerExplosion(bx, by, 130, 75, 320, b.owner);
+            triggerExplosion(bx, by, barrelCfg.explosionRadius, barrelCfg.explosionDmg, barrelCfg.explosionKnockback, b.owner);
           }
           remove = true; break;
         }
@@ -863,7 +882,7 @@ export function updateWorld(dt) {
           state.matchSettlement = settleMatch(matchRes, player);
         } else {
           state.matchState = 'round_end';
-          state.roundEndTimer = 2.8;
+          state.roundEndTimer = GAMEPLAY_CONFIG.match.roundEndDelaySec;
           state.roundResult = { winner: roundWinner, reason: roundReason };
           state.roundEndText = roundReason;
           state.roundEndColor = roundWinner === 'blue' ? '#60a5fa' : (roundWinner === 'red' ? '#f87171' : '#facc15');

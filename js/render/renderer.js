@@ -4,6 +4,7 @@ import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H, GRAVITY } from
 import { AVATARS_DB } from '../core/progression.js';
 import { renderConfig } from './renderConfig.js';
 import { world3d } from './world3d.js';
+import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 
 const avatarImgCache = new Map();
 
@@ -176,11 +177,12 @@ export function render(ctx) {
 
   // 手雷预备投掷虚线抛物线（2D/3D 模式均叠加在顶层显示）
   if (player.alive && player.isAimingGrenade && state.matchState === 'playing') {
+    const gc = GAMEPLAY_CONFIG.grenade;
     let px = player.cx;
     let py = player.cy;
-    let pvx = Math.cos(player.aimAngle) * 580 + player.vx * 0.22;
-    let pvy = Math.sin(player.aimAngle) * 580 - 110;
-    const stepDt = 0.025;
+    let pvx = Math.cos(player.aimAngle) * gc.throwSpeed + player.vx * gc.inheritVx;
+    let pvy = Math.sin(player.aimAngle) * gc.throwSpeed + gc.liftVy;
+    const stepDt = gc.previewStepDt;
 
     ctx.save();
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
@@ -189,21 +191,21 @@ export function render(ctx) {
     ctx.beginPath();
     ctx.moveTo(px, py);
 
-    for (let t = 0; t < 1.45; t += stepDt) {
-      pvy += GRAVITY * 0.85 * stepDt;
+    for (let t = 0; t < gc.fuse; t += stepDt) {
+      pvy += GRAVITY * gc.gravityMult * stepDt;
       px += pvx * stepDt;
       py += pvy * stepDt;
       let bounced = false;
       for (const p of map.platforms) {
         if (p.type === 'solid' && px > p.x && px < p.x + p.w && py > p.y && py < p.y + p.h) {
-          if (py - pvy * stepDt <= p.y) { py = p.y; pvy *= -0.45; pvx *= 0.72; }
-          else if (py - pvy * stepDt >= p.y + p.h) { py = p.y + p.h; pvy *= -0.45; }
-          else pvx *= -0.55;
+          if (py - pvy * stepDt <= p.y) { py = p.y; pvy *= gc.bounceY; pvx *= gc.bounceFloorX; }
+          else if (py - pvy * stepDt >= p.y + p.h) { py = p.y + p.h; pvy *= gc.bounceY; }
+          else pvx *= gc.bounceWallX;
           bounced = true;
           break;
         }
         if (p.type === 'oneWay' && pvy > 0 && px > p.x && px < p.x + p.w && py > p.y && py - pvy * stepDt <= p.y + 4) {
-          py = p.y; pvy *= -0.45; pvx *= 0.72;
+          py = p.y; pvy *= gc.bounceY; pvx *= gc.bounceFloorX;
           bounced = true;
           break;
         }

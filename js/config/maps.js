@@ -279,90 +279,512 @@ export const MAPS_DB = {
     }
   },
 
-  maginot_m: {
-    id: 'maginot_m',
-    name: '马奇诺防线 M / Maginot Line M',
-    tag: '原版复刻 · 雪山据点攻防',
-    desc: '雪山松林背景，中央为双层混凝土据点建筑，侧翼阶梯直通屋顶沙袋阵地。',
-    theme: 'outdoor',
-    timeOfDay: 'day',
-    width: 2800,
-    height: 680,
-    groundY: 630,
-    navPoints: [460, 820, 1400, 1980, 2340],
-    labels: [
-      { text: '1F 混凝土据点大厅', x: 1400, y: 555 },
-      { text: '2F 屋顶沙袋阵地', x: 1400, y: 360 },
-      { text: '3F 据点指挥顶台', x: 1400, y: 190 }
-    ],
-    rooms: [
-      { x: 0, y: 36, w: 2800, h: 594, type: 'sky' },
-      { x: 880, y: 446, w: 1040, h: 184, type: 'cargo1F' },
-      { x: 0, y: 446, w: 340, h: 184, type: 'blueBase' },
-      { x: 2460, y: 446, w: 340, h: 184, type: 'redBase' }
-    ],
-    platforms: [
-      // 边界与雪地地面
-      { x: 0, y: 0, w: 2800, h: 36, type: 'solid' },
-      { x: 0, y: 630, w: 2800, h: 50, type: 'solid' },
-      { x: -40, y: 0, w: 40, h: 680, type: 'solid' },
-      { x: 2800, y: 0, w: 40, h: 680, type: 'solid' },
-
-      // 中央混凝土据点 2F 屋顶 (y = 430)
-      { x: 880, y: 430, w: 340, h: 16, type: 'solid' },
-      { x: 1220, y: 430, w: 60, h: 10, type: 'oneWay' },
-      { x: 1280, y: 430, w: 240, h: 16, type: 'solid' },
-      { x: 1520, y: 430, w: 60, h: 10, type: 'oneWay' },
-      { x: 1580, y: 430, w: 340, h: 16, type: 'solid' },
-
-      // 据点左右两侧防爆门上梁
-      { x: 880, y: 446, w: 18, h: 88, type: 'solid' },
-      { x: 1902, y: 446, w: 18, h: 88, type: 'solid' },
-
-      // 左右外侧通往屋顶的阶梯跳台
-      { x: 640, y: 565, w: 90, h: 10, type: 'oneWay' },
-      { x: 750, y: 500, w: 90, h: 10, type: 'oneWay' },
-      { x: 2070, y: 565, w: 90, h: 10, type: 'oneWay' },
-      { x: 1960, y: 500, w: 90, h: 10, type: 'oneWay' },
-
-      // 3F 中央指挥高台 (y = 260)
-      { x: 1200, y: 260, w: 400, h: 14, type: 'oneWay' },
-      { x: 1200, y: 228, w: 26, h: 32, type: 'solid' },
-      { x: 1574, y: 228, w: 26, h: 32, type: 'solid' },
-
-      // 2F 屋顶沙袋掩体
-      { x: 900, y: 396, w: 32, h: 34, type: 'solid' },
-      { x: 1868, y: 396, w: 32, h: 34, type: 'solid' },
-
-      // 1F 据点内部木箱与雪地外场掩体
-      { x: 460, y: 586, w: 46, h: 44, type: 'solid' },
-      { x: 1120, y: 586, w: 48, h: 44, type: 'solid' },
-      { x: 1376, y: 586, w: 48, h: 44, type: 'solid' },
-      { x: 1632, y: 586, w: 48, h: 44, type: 'solid' },
-      { x: 2294, y: 586, w: 46, h: 44, type: 'solid' }
-    ],
-    doors: [
-      { id: 'mm_d1', x: 880, y: 534, w: 18, h: 96 },
-      { id: 'mm_d2', x: 1902, y: 534, w: 18, h: 96 }
-    ],
-    ladders: [
-      { x: 1235, y: 430, w: 30, h: 200 },
-      { x: 1535, y: 430, w: 30, h: 200 },
-      { x: 1215, y: 260, w: 30, h: 170 },
-      { x: 1555, y: 260, w: 30, h: 170 }
-    ],
-    barrels: [
-      { x: 1020, y: 586, w: 24, h: 44 },
-      { x: 1756, y: 586, w: 24, h: 44 },
-      { x: 1120, y: 386, w: 24, h: 44 },
-      { x: 1656, y: 386, w: 24, h: 44 }
-    ],
-    supplyPoint: { x: 1382, y: 396, w: 36, h: 34 },
-    spawns: {
-      blue: [{ x: 90, y: 575 }, { x: 190, y: 575 }, { x: 290, y: 575 }],
-      red:  [{ x: 2690, y: 575 }, { x: 2590, y: 575 }, { x: 2490, y: 575 }]
+    maginot_m: {
+  "id": "maginot_m",
+  "name": "马奇诺防线 M / Maginot Line M",
+  "tag": "原版复刻 · 雪山据点攻防",
+  "desc": "雪山松林背景，中央为双层混凝土据点建筑，侧翼阶梯直通屋顶沙袋阵地。",
+  "theme": "outdoor",
+  "timeOfDay": "day",
+  "width": 2800,
+  "height": 680,
+  "groundY": 630,
+  "navPoints": [
+    460,
+    820,
+    1400,
+    1980,
+    2340
+  ],
+  "labels": [
+    {
+      "text": "1F 混凝土据点大厅",
+      "x": 1400,
+      "y": 555
+    },
+    {
+      "text": "2F 屋顶沙袋阵地",
+      "x": 1400,
+      "y": 360
+    },
+    {
+      "text": "3F 据点指挥顶台",
+      "x": 1400,
+      "y": 190
     }
+  ],
+  "rooms": [
+    {
+      "x": 0,
+      "y": 36,
+      "w": 2800,
+      "h": 594,
+      "type": "sky"
+    },
+    {
+      "x": 880,
+      "y": 446,
+      "w": 1040,
+      "h": 184,
+      "type": "cargo1F"
+    },
+    {
+      "x": 0,
+      "y": 446,
+      "w": 340,
+      "h": 184,
+      "type": "blueBase"
+    },
+    {
+      "x": 2460,
+      "y": 446,
+      "w": 340,
+      "h": 184,
+      "type": "redBase"
+    }
+  ],
+  "platforms": [
+    {
+      "x": 0,
+      "y": 0,
+      "w": 2800,
+      "h": 36,
+      "type": "solid"
+    },
+    {
+      "x": 0,
+      "y": 630,
+      "w": 2800,
+      "h": 50,
+      "type": "solid"
+    },
+    {
+      "x": -40,
+      "y": 0,
+      "w": 40,
+      "h": 680,
+      "type": "solid"
+    },
+    {
+      "x": 2800,
+      "y": 0,
+      "w": 40,
+      "h": 680,
+      "type": "solid"
+    },
+    {
+      "x": 880,
+      "y": 430,
+      "w": 340,
+      "h": 16,
+      "type": "solid"
+    },
+    {
+      "x": 1220,
+      "y": 430,
+      "w": 60,
+      "h": 10,
+      "type": "oneWay"
+    },
+    {
+      "x": 1280,
+      "y": 430,
+      "w": 240,
+      "h": 16,
+      "type": "solid"
+    },
+    {
+      "x": 1520,
+      "y": 430,
+      "w": 60,
+      "h": 10,
+      "type": "oneWay"
+    },
+    {
+      "x": 1580,
+      "y": 430,
+      "w": 340,
+      "h": 16,
+      "type": "solid"
+    },
+    {
+      "x": 880,
+      "y": 446,
+      "w": 18,
+      "h": 88,
+      "type": "solid"
+    },
+    {
+      "x": 1902,
+      "y": 446,
+      "w": 18,
+      "h": 88,
+      "type": "solid"
+    },
+    {
+      "x": 640,
+      "y": 565,
+      "w": 90,
+      "h": 10,
+      "type": "oneWay"
+    },
+    {
+      "x": 750,
+      "y": 500,
+      "w": 90,
+      "h": 10,
+      "type": "oneWay"
+    },
+    {
+      "x": 2070,
+      "y": 565,
+      "w": 90,
+      "h": 10,
+      "type": "oneWay"
+    },
+    {
+      "x": 1960,
+      "y": 500,
+      "w": 90,
+      "h": 10,
+      "type": "oneWay"
+    },
+    {
+      "x": 1200,
+      "y": 260,
+      "w": 400,
+      "h": 14,
+      "type": "oneWay"
+    },
+    {
+      "x": 1200,
+      "y": 228,
+      "w": 26,
+      "h": 32,
+      "type": "solid"
+    },
+    {
+      "x": 1574,
+      "y": 228,
+      "w": 26,
+      "h": 32,
+      "type": "solid"
+    },
+    {
+      "x": 900,
+      "y": 396,
+      "w": 32,
+      "h": 34,
+      "type": "solid"
+    },
+    {
+      "x": 1868,
+      "y": 396,
+      "w": 32,
+      "h": 34,
+      "type": "solid"
+    },
+    {
+      "x": 460,
+      "y": 586,
+      "w": 46,
+      "h": 44,
+      "type": "solid"
+    },
+    {
+      "x": 1120,
+      "y": 586,
+      "w": 48,
+      "h": 44,
+      "type": "solid"
+    },
+    {
+      "x": 1376,
+      "y": 586,
+      "w": 48,
+      "h": 44,
+      "type": "solid"
+    },
+    {
+      "x": 1632,
+      "y": 586,
+      "w": 48,
+      "h": 44,
+      "type": "solid"
+    },
+    {
+      "x": 2294,
+      "y": 586,
+      "w": 46,
+      "h": 44,
+      "type": "solid"
+    }
+  ],
+  "doors": [
+    {
+      "id": "mm_d1",
+      "x": 880,
+      "y": 534,
+      "w": 18,
+      "h": 96
+    },
+    {
+      "id": "mm_d2",
+      "x": 1902,
+      "y": 534,
+      "w": 18,
+      "h": 96
+    }
+  ],
+  "ladders": [
+    {
+      "x": 1235,
+      "y": 430,
+      "w": 30,
+      "h": 200
+    },
+    {
+      "x": 1535,
+      "y": 430,
+      "w": 30,
+      "h": 200
+    },
+    {
+      "x": 1215,
+      "y": 260,
+      "w": 30,
+      "h": 170
+    },
+    {
+      "x": 1555,
+      "y": 260,
+      "w": 30,
+      "h": 170
+    }
+  ],
+  "barrels": [
+    {
+      "x": 1020,
+      "y": 586,
+      "w": 24,
+      "h": 44,
+      "variant": "barrel_toxic"
+    },
+    {
+      "x": 1120,
+      "y": 386,
+      "w": 24,
+      "h": 44,
+      "variant": "barrel_toxic"
+    },
+    {
+      "x": 1656,
+      "y": 386,
+      "w": 24,
+      "h": 44,
+      "variant": "barrel_toxic"
+    },
+    {
+      "x": 1756,
+      "y": 586,
+      "w": 24,
+      "h": 44,
+      "variant": "barrel_toxic"
+    }
+  ],
+  "supplyPoint": {
+    "x": 1382,
+    "y": 396,
+    "w": 36,
+    "h": 34
   },
+  "spawns": {
+    "blue": [
+      {
+        "x": 90,
+        "y": 575
+      },
+      {
+        "x": 190,
+        "y": 575
+      },
+      {
+        "x": 290,
+        "y": 575
+      }
+    ],
+    "red": [
+      {
+        "x": 2690,
+        "y": 575
+      },
+      {
+        "x": 2590,
+        "y": 575
+      },
+      {
+        "x": 2490,
+        "y": 575
+      }
+    ]
+  },
+  "skyline": [
+    {
+      "type": "sky_snow_peak",
+      "x": 150,
+      "y": 630,
+      "scale": 0.9
+    },
+    {
+      "type": "sky_snow_peak",
+      "x": 570,
+      "y": 630,
+      "scale": 0.9
+    },
+    {
+      "type": "sky_snow_peak",
+      "x": 990,
+      "y": 630,
+      "scale": 0.9
+    },
+    {
+      "type": "sky_snow_peak",
+      "x": 1410,
+      "y": 630,
+      "scale": 0.9
+    },
+    {
+      "type": "sky_snow_peak",
+      "x": 1830,
+      "y": 630,
+      "scale": 0.9
+    },
+    {
+      "type": "sky_snow_peak",
+      "x": 2250,
+      "y": 630,
+      "scale": 0.9
+    },
+    {
+      "type": "sky_snow_peak",
+      "x": 2670,
+      "y": 630,
+      "scale": 0.9
+    }
+  ],
+  "props": [
+    {
+      "type": "prop_steel_pillar",
+      "x": 1020,
+      "y": 630,
+      "h": 184
+    },
+    {
+      "type": "prop_steel_pillar",
+      "x": 1300,
+      "y": 630,
+      "h": 184
+    },
+    {
+      "type": "prop_steel_pillar",
+      "x": 1580,
+      "y": 630,
+      "h": 184
+    },
+    {
+      "type": "prop_steel_pillar",
+      "x": 140,
+      "y": 630,
+      "h": 184
+    },
+    {
+      "type": "prop_steel_pillar",
+      "x": 2600,
+      "y": 630,
+      "h": 184
+    },
+    {
+      "type": "prop_snow_pine",
+      "x": 130,
+      "y": 630
+    },
+    {
+      "type": "prop_mil_truck",
+      "x": 530,
+      "y": 630
+    },
+    {
+      "type": "prop_sandbag",
+      "x": 930,
+      "y": 630
+    },
+    {
+      "type": "prop_crate_mil",
+      "x": 1330,
+      "y": 630
+    },
+    {
+      "type": "prop_snow_pine",
+      "x": 1730,
+      "y": 630
+    },
+    {
+      "type": "prop_mil_truck",
+      "x": 2130,
+      "y": 630
+    },
+    {
+      "type": "prop_sandbag",
+      "x": 2530,
+      "y": 630
+    },
+    {
+      "type": "prop_crate_mil",
+      "x": 1010,
+      "y": 430
+    },
+    {
+      "type": "prop_snow_pine",
+      "x": 1710,
+      "y": 430
+    }
+  ],
+  "lights": [
+    {
+      "type": "light_moon_fill",
+      "x": 260,
+      "y": 470
+    },
+    {
+      "type": "light_moon_fill",
+      "x": 820,
+      "y": 470
+    },
+    {
+      "type": "light_moon_fill",
+      "x": 1380,
+      "y": 470
+    },
+    {
+      "type": "light_moon_fill",
+      "x": 1940,
+      "y": 470
+    },
+    {
+      "type": "light_moon_fill",
+      "x": 2500,
+      "y": 470
+    }
+  ],
+  "supplyPoints": [
+    {
+      "x": 1382,
+      "y": 396,
+      "w": 36,
+      "h": 34
+    }
+  ]
+},
 
   memory_forest: {
     id: 'memory_forest',

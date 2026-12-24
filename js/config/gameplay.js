@@ -1,0 +1,114 @@
+/**
+ * 全局玩法、物理与战斗数值配置表（单一数据源）
+ * 供 fighter.js / world.js / renderer.js 共同读取
+ */
+export const GAMEPLAY_CONFIG = {
+  // ==================== 1. 手雷投掷与物理 ====================
+  grenade: {
+    throwSpeed: 760,         // 基础投掷初速度 (px/s)
+    liftVy: -210,            // 额外向上抬升初速度 (负值向上)
+    inheritVx: 0.22,         // 继承角色水平移速比例
+    gravityMult: 0.75,       // 重力倍率 (相对于 GRAVITY)
+    fuse: 1.65,              // 引信爆炸时长 (秒)
+    cooldown: 0.8,           // 投掷冷却 (秒)
+    bounceY: -0.45,          // 撞地/撞顶垂直反弹系数
+    bounceFloorX: 0.72,      // 撞地水平摩擦保留系数
+    bounceWallX: -0.55,      // 撞墙水平反弹系数
+    explosionRadius: 115,    // 爆炸半径 (px)
+    explosionDmg: 65,        // 中心最大伤害
+    explosionKnockback: 280, // 爆炸击退力度
+    startCount: 2,           // 初始携带数量
+    maxCount: 3,             // 最大携带上限
+    previewStepDt: 0.025     // 虚线抛物线模拟步长
+  },
+
+  // ==================== 2. 角色移动与身体参数 ====================
+  fighter: {
+    width: 26,
+    height: {
+      stand: 46,
+      crouch: 32,
+      prone: 18
+    },
+    speed: {
+      stand: 210,
+      crouch: 115,
+      prone: 55,
+      ladderX: 110,
+      ladderY: 150
+    },
+    jumpVy: -585,            // 正常跳跃初速度
+    ladderJumpVy: -480,      // 爬梯跳离初速度
+    maxFallSpeed: 920,       // 最大下落速度
+    accel: {
+      ground: 1850,          // 地面加速度
+      air: 1050              // 空中加速度
+    },
+    roll: {
+      duration: 0.25,        // 翻滚无敌时长 (秒)
+      speed: 360             // 翻滚速度
+    },
+    stamina: {
+      max: 100,
+      regenPerSec: 15        // 每秒耐力恢复
+    },
+    maxHp: 100,
+    respawnTime: 4.8,        // 阵亡重生等待时间 (秒)
+    invulnTime: 1.2,         // 重生无敌时间 (秒)
+    combatExitTime: 4.0      // 脱战计时 (秒)
+  },
+
+  // ==================== 3. 战斗伤害与判定 ====================
+  combat: {
+    headshotMult: 1.5,       // 爆头伤害倍率
+    apAbsorbRatio: 0.4,      // 护甲减伤吸收比例
+    maxBlastResist: 0.65,    // 爆炸抗性上限
+    assistWindowMs: 6000,    // 助攻有效时间窗口 (毫秒)
+    multiKillWindow: 4.5     // 连杀判定窗口 (秒)
+  },
+
+  // ==================== 4. 场景交互物件 ====================
+  interactables: {
+    door: {
+      triggerDist: 82,       // 自动门感应距离 (px)
+      holdTime: 1.15,        // 开启后保持时间 (秒)
+      openSpeed: 4.2,        // 开门速度
+      closeSpeed: 2.6        // 关门速度
+    },
+    barrel: {
+      hp: 40,                // 油桶耐久
+      respawnTime: 16,       // 油桶刷新时间 (秒)
+      explosionRadius: 130,  // 油桶爆炸半径
+      explosionDmg: 75,      // 油桶爆炸伤害
+      explosionKnockback: 320
+    },
+    supply: {
+      respawnTime: 14,       // 补给箱刷新时间 (秒)
+      healHp: 55             // 拾取回复血量
+    }
+  },
+
+  // ==================== 5. 战术道具效果 ====================
+  gadgets: {
+    stimHeal: 40,            // 急救针回血量
+    armorPlateAp: 35,        // 护甲插板回复量
+    sonarRadius: 650,        // 声呐脉冲侦测半径
+    sonarDuration: 4.5       // 声呐显形时长 (秒)
+  },
+
+  // ==================== 6. 相机与对局节奏 ====================
+  camera: {
+    leadX: 0.34,             // 普通视野水平前瞻系数
+    leadY: 0.22,             // 普通视野垂直前瞻系数
+    scopedLeadX: 1.45,       // 开镜水平前瞻系数
+    scopedLeadY: 0.65,       // 开镜垂直前瞻系数
+    smooth: 8.5,             // 正常跟随平滑度
+    scopedSmooth: 6.5        // 开镜跟随平滑度
+  },
+
+  match: {
+    countdownSec: 3.0,       // 开局倒计时
+    roundCountdownSec: 2.5,  // 歼灭回合倒计时
+    roundEndDelaySec: 2.8    // 回合结束展示时长
+  }
+};
