@@ -545,9 +545,10 @@ function getPlayerInput() {
   return { moveX, up, jump, down, roll, aimAngle, shoot, scope: mouse.rightDown, grenadeHold };
 }
 
-function triggerOnlineHitFeedback(target, baseDmg, isHeadshot = false, isBlast = false) {
+function triggerOnlineHitFeedback(target, baseDmg, isHeadshot = false, isBlast = false, headshotMult = null) {
   const combatCfg = GAMEPLAY_CONFIG.combat;
-  const rawDmg = isHeadshot ? baseDmg * combatCfg.headshotMult : baseDmg;
+  const hsMult = headshotMult ?? combatCfg.headshotMult;
+  const rawDmg = isHeadshot ? baseDmg * hsMult : baseDmg;
   let estLoss = rawDmg;
   if (!isHeadshot && target.ap > 0) {
     const absorbRatio = isBlast ? combatCfg.blastApAbsorbRatio : combatCfg.bulletApAbsorbRatio;
@@ -812,15 +813,15 @@ export function updateWorld(dt) {
         if (hitHead || hitBody) {
           if (b.explosive) { triggerExplosion(b.x, b.y, b.splashRadius, b.dmg, b.knockback, b.owner); remove = true; break; }
           const angle = Math.atan2(b.vy, b.vx);
-          if (state.isOnline) {
+         if (state.isOnline) {
             if (!b.owner.isRemote && b.dmg > 0) {
-              sendHitEvent(f.id, b.dmg, b.owner.weapon.short, hitHead, b.owner.isBot ? b.owner.id : null, b.apDmgMult || 1.0, false);
+              sendHitEvent(f.id, b.dmg, b.owner.weapon.short, hitHead, b.owner.isBot ? b.owner.id : null, b.apDmgMult || 1.0, false, b.headshotMult);
               if (b.owner === state.player) {
-                triggerOnlineHitFeedback(f, b.dmg, hitHead);
+                triggerOnlineHitFeedback(f, b.dmg, hitHead, false, b.headshotMult);
               }
             }
           } else {
-            f.takeDamage(b.dmg, Math.cos(angle) * b.knockback, Math.sin(angle) * b.knockback - 35, b.owner, hitHead, b.apDmgMult, false);
+            f.takeDamage(b.dmg, Math.cos(angle) * b.knockback, Math.sin(angle) * b.knockback - 35, b.owner, hitHead, b.apDmgMult, false, b.headshotMult);
           }
           b.hitIds.add(f.id);
           if (!b.pierce) { remove = true; break; }

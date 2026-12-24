@@ -2,6 +2,7 @@ import colyseus from 'colyseus';
 import { Schema, MapSchema, defineTypes } from '@colyseus/schema';
 import { BotSimulation } from '../game/botSim.js';
 import { getMapData } from '../config/maps.js';
+import { GAMEPLAY_CONFIG } from '../../js/config/gameplay.js';
 
 const { Room } = colyseus;
 
@@ -267,6 +268,10 @@ export class MatchRoom extends Room {
       const attacker = this.state.players.get(client.sessionId);
       const victim = this.state.players.get(data.targetId);
       if (!attacker || !victim) return;
+      const hsMult = typeof data.headshotMult === 'number'
+        ? Math.max(1.0, Math.min(3.5, data.headshotMult))
+        : null;
+
       this.applyDamage(
         attacker,
         victim,
@@ -274,7 +279,8 @@ export class MatchRoom extends Room {
         data.weapon || '步枪',
         !!data.isHeadshot,
         Math.max(0.5, Math.min(3.0, Number(data.apDmgMult) || 1.0)),
-        !!data.isBlast
+        !!data.isBlast,
+        hsMult
       );
     });
   }
@@ -298,23 +304,34 @@ export class MatchRoom extends Room {
     };
   }
 
-  applyDamage(attacker, victim, baseDmg, weaponShort, isHeadshot, apDmgMult = 1.0, isBlast = false) {
+  applyDamage(attacker, victim, baseDmg, weaponShort, isHeadshot, apDmgMult = 1.0, isBlast = false, headshotMult = null) {
     if (this.state.matchState !== 'playing') return;
     if (!attacker || !victim || !victim.alive || attacker.team === victim.team) return;
+
+    const combatCfg = GAMEPLAY_CONFIG.combat;
+    const fighterCfg = GAMEPLAY_CONFIG.fighter;
 
     const now = Date.now();
     const victimMeta = this.getMeta(victim.id);
     if (now < victimMeta.invulnUntil || now < victimMeta.rollUntil) return;
     victimMeta.lastDamageAt = now;
 
-    let rawDmg = isHeadshot ? baseDmg * 1.5 : baseDmg;
+    // 1. 武器专属爆头倍率（优先用传入值，未传则回退读取全局配置）
+    const hsMult = typeof headshotMult === 'number'
+      ? Math.max(1.0, Math.min(3.5, headshotMult))
+      : combatCfg.headshotMult;
+    let rawDmg = isHeadshot ? baseDmg * hsMult : baseDmg;
+
+    // 2. 爆炸抗性减伤
     if (isBlast && victimMeta.blastResist > 0) {
-      rawDmg *= (1 - Math.min(0.65, victimMeta.blastResist));
+      rawDmg *= (1 - Math.min(combatCfg.maxBlastResist, victimMeta.blastResist));
     }
 
+    // 3. 护甲吸收（直接读取配置的弹药/爆炸吸收比例）
     let hpLoss = rawDmg;
     if (!isHeadshot && victim.ap > 0) {
-      const absorb = Math.min(victim.ap, rawDmg * 0.4);
+      const absorbRatio = isBlast ? combatCfg.blastApAbsorbRatio : combatCfg.bulletApAbsorbRatio;
+      const absorb = Math.min(victim.ap, rawDmg * absorbRatio);
       victim.ap = Math.max(0, Number((victim.ap - absorb * apDmgMult).toFixed(1)));
       hpLoss = rawDmg - absorb;
     }
@@ -342,7 +359,7 @@ export class MatchRoom extends Room {
       attacker.kills++;
 
       for (const [aid, ts] of victimMeta.assistTimers.entries()) {
-        if (aid !== attacker.id && now - ts <= 6000) {
+        if (aid !== attacker.id && now - ts <= combatCfg.assistWindowMs) {
           const helper = this.state.players.get(aid);
           if (helper && helper.team === attacker.team) helper.assists++;
         }
@@ -375,10 +392,10 @@ export class MatchRoom extends Room {
         this.clock.setTimeout(() => {
           if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
           const meta = this.getMeta(victim.id);
-          victim.hp = 100;
+          victim.hp = fighterCfg.maxHp;
           victim.ap = meta.maxAp || 50;
           victim.alive = true;
-          meta.invulnUntil = Date.now() + 1500;
+          meta.invulnUntil = Date.now() + Math.round(fighterCfg.invulnTime * 1000);
           meta.lastDamageAt = 0;
           meta.rollUntil = 0;
           meta.assistTimers.clear();
@@ -394,7 +411,7 @@ export class MatchRoom extends Room {
             this.broadcastPatch();
             this.broadcast('respawn', { id: victim.id, x: sp.x, y: sp.y });
           }
-        }, 4500);
+        }, Math.round(fighterCfg.respawnTime * 1000));
       } else {
         this.checkRoundElimination();
       }

@@ -419,6 +419,8 @@ export class Fighter {
         owner: this, x: muzzleX, y: muzzleY,
         vx: Math.cos(angle) * w.speed, vy: Math.sin(angle) * w.speed,
         dmg: w.dmg, apDmgMult: w.apDmgMult || 1.0, knockback: w.knockback,
+        headshotMult: w.headshotMult, // 👈 新增：携带武器专属爆头倍率
+        knockback: w.knockback,
         color: customTracer || w.color, isCustomTracer: !!customTracer,
         explosive: !!w.explosive, splashRadius: w.splashRadius || 0,
         pierce: !!w.pierce, hitIds: new Set(),
@@ -451,13 +453,15 @@ export class Fighter {
     if (this.ammo[this.weaponIdx] === 0 && this.reserveAmmo[this.weaponIdx] > 0) this.startReload();
   }
 
-  takeDamage(dmg, knockX, knockY, attacker, isHeadshot = false, apDmgMult = 1.0, isBlast = false) {
+  takeDamage(dmg, knockX, knockY, attacker, isHeadshot = false, apDmgMult = 1.0, isBlast = false, headshotMult = null) {
     if (!this.alive || this.rollTimer > 0 || this.invulnTimer > 0) return;
     if (attacker && attacker !== this && attacker.team === this.team) return;
 
     const combatCfg = GAMEPLAY_CONFIG.combat;
     this.combatTimer = GAMEPLAY_CONFIG.fighter.combatExitTime;
-    let rawDmg = isHeadshot ? dmg * combatCfg.headshotMult : dmg;
+    const hsMult = headshotMult ?? combatCfg.headshotMult;
+    let rawDmg = isHeadshot ? dmg * hsMult : dmg;
+    
     if (isBlast) {
       const totalResist = Math.min(combatCfg.maxBlastResist, (this.armor.blastResist || 0) + (this.perkMods.blastResistAdd || 0));
       rawDmg *= (1 - totalResist);

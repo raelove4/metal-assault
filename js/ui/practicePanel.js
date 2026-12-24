@@ -16,8 +16,50 @@ function getWeaponsList() {
 }
 
 function getAttachmentsList() {
-  const db = WeaponsMod.ATTACHMENTS_DB || WeaponsMod.ATTACHMENTS || {};
-  return Object.values(db).filter(a => a && a.id);
+  // 自动查找 weapons.js 中任何包含 attachment/att 的导出对象
+  const candidates = [
+    WeaponsMod.ATTACHMENTS_DB,
+    WeaponsMod.ATTACHMENTS,
+    WeaponsMod.GUNSMITH_ATTACHMENTS,
+    WeaponsMod.ATT_DB
+  ];
+  for (const [k, v] of Object.entries(WeaponsMod)) {
+    if (/attach|att/i.test(k) && v && typeof v === 'object') candidates.push(v);
+  }
+
+  const out = [];
+  const seen = new Set();
+  const pushAtt = (item, fallbackId, fallbackSlot) => {
+    if (!item || typeof item !== 'object') return;
+    const id = item.id || fallbackId;
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    out.push({ ...item, id, slot: item.slot || item.type || fallbackSlot || 'other' });
+  };
+
+  for (const db of candidates) {
+    if (!db) continue;
+    if (Array.isArray(db)) {
+      db.forEach((a, i) => pushAtt(a, `att_${i}`, a?.slot));
+    } else {
+      for (const [k, v] of Object.entries(db)) {
+        if (!v || typeof v !== 'object') continue;
+        // 情况 A：直接是单个配件对象（含 name/id）
+        if (v.name || v.id || v.dmgMult !== undefined || v.spreadMult !== undefined) {
+          pushAtt(v, k, v.slot);
+        } else {
+          // 情况 B：按槽位分组（如 { muzzle: { comp: {...} }, optic: {...} }）
+          const subList = Array.isArray(v) ? v : Object.entries(v);
+          for (const entry of subList) {
+            if (Array.isArray(entry)) pushAtt(entry[1], entry[0], k);
+            else pushAtt(entry, entry?.id, k);
+          }
+        }
+      }
+    }
+    if (out.length > 0) break;
+  }
+  return out;
 }
 
 // 判断武器是否已解锁
@@ -85,6 +127,18 @@ function applyWeaponToPlayer(slotIdx, weaponId, attachments) {
 }
 
 export function initPracticePanel() {
+  // 自动同步主菜单「靶场」按钮样式，与下方「军械库」按钮保持一致
+  const rangeBtn = document.getElementById('btn-practice-range');
+  if (rangeBtn) {
+    const sibling = rangeBtn.nextElementSibling;
+    if (sibling && sibling.tagName === 'BUTTON' && sibling.className) {
+      rangeBtn.className = sibling.className;
+      rangeBtn.removeAttribute('style');
+    } else {
+      rangeBtn.style.cssText = 'width:100%;padding:14px 18px;background:#161e2e;color:#e2e8f0;border:1px solid #334155;border-radius:6px;font-size:15px;font-weight:bold;text-align:left;cursor:pointer;';
+    }
+  }
+
   if (document.getElementById('practice-hud-bar')) return;
 
   // 1. 靶场顶部快捷栏

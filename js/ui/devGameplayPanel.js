@@ -1,5 +1,6 @@
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { state } from '../state.js';
+import * as WeaponsMod from '../config/weapons.js';
 
 // 启动时深拷贝一份出厂默认值，用于一键还原
 const DEFAULT_SNAPSHOT = JSON.parse(JSON.stringify(GAMEPLAY_CONFIG));
@@ -11,7 +12,8 @@ const SECTION_LABELS = {
   interactables: '🚪 交互',
   gadgets:       '💉 道具',
   camera:        '🎥 相机',
-  match:         '⏱️ 节奏'
+  match:         '⏱️ 节奏',
+  weapons:       '🔫 武器'
 };
 
 // 字段中文名与推荐微调步长（未列出的新增字段会自动回退显示键名）
@@ -58,7 +60,6 @@ const FIELD_META = {
   'fighter.combatExitTime':     { label: '脱战计时(s)',    min: 0.5,  max: 10,   step: 0.5 },
 
   // 战斗
-  'combat.headshotMult':        { label: '爆头伤害倍率',   min: 1,    max: 4,    step: 0.1 },
   'combat.apAbsorbRatio':       { label: '护甲吸收比例',   min: 0,    max: 0.9,  step: 0.05 },
   'combat.bulletApAbsorbRatio': { label: '护甲弹药吸收比', min: 0,    max: 0.9,  step: 0.05 },
   'combat.maxBlastResist':      { label: '爆炸抗性上限',   min: 0,    max: 0.95, step: 0.05 },
@@ -95,6 +96,30 @@ const FIELD_META = {
   'match.countdownSec':         { label: '开局倒计时(s)',  min: 0,    max: 10,   step: 0.5 },
   'match.roundCountdownSec':    { label: '回合倒计时(s)',  min: 0,    max: 10,   step: 0.5 },
   'match.roundEndDelaySec':     { label: '回合结束展示(s)',min: 0.5,  max: 8,    step: 0.2 }
+};
+
+const WEAPON_FIELD_META = {
+  dmg:          { label: '单发伤害',     min: 1,    max: 200,  step: 0.5 },
+  fireRate:     { label: '射击间隔(s)',  min: 0.03, max: 2.0,  step: 0.01 },
+  mag:          { label: '弹匣容量',     min: 1,    max: 150,  step: 1 },
+  maxReserve:   { label: '最大备弹',     min: 0,    max: 600,  step: 5 },
+  reload:       { label: '换弹时间(s)',  min: 0.2,  max: 5.0,  step: 0.05 },
+  shellReload:  { label: '单发装填(s)',  min: 0.1,  max: 1.5,  step: 0.02 },
+  speed:        { label: '子弹初速',     min: 200,  max: 2600, step: 20 },
+  maxRange:     { label: '最大射程(px)', min: 150,  max: 2500, step: 25 },
+  bulletLife:   { label: '子弹存活(s)',  min: 0.2,  max: 4.0,  step: 0.1 },
+  baseSpread:   { label: '基础散布',     min: 0,    max: 0.3,  step: 0.005 },
+  maxSpread:    { label: '最大散布',     min: 0,    max: 0.5,  step: 0.005 },
+  bloomPerShot: { label: '单发扩散',     min: 0,    max: 0.1,  step: 0.002 },
+  recoil:       { label: '视觉后坐力',   min: 0,    max: 20,   step: 0.5 },
+  shake:        { label: '屏幕震动',     min: 0,    max: 15,   step: 0.5 },
+  knockback:    { label: '命中击退',     min: 0,    max: 500,  step: 10 },
+  moveMult:     { label: '持枪移速倍率', min: 0.4,  max: 1.4,  step: 0.02 },
+  apDmgMult:    { label: '破甲倍率',     min: 0.5,  max: 3.0,  step: 0.1 },
+  pellets:      { label: '单发弹丸数',   min: 1,    max: 16,   step: 1 },
+  splashRadius: { label: '爆炸溅射半径', min: 20,   max: 300,  step: 5 },
+  meleeRange:   { label: '近战攻击距离', min: 20,   max: 120,  step: 2 },
+  headshotMult: { label: '爆头伤害倍率', min: 1.0,  max: 3.5,  step: 0.05 },
 };
 
 function assignDeep(target, source) {
@@ -171,7 +196,11 @@ export function initDevGameplayPanel() {
     box-shadow: 4px 4px 0 #000; font: 12px/1.5 monospace; user-select: none;
   `;
 
-  const sections = Object.keys(GAMEPLAY_CONFIG);
+  const weaponsDB = WeaponsMod.WEAPONS_DB || WeaponsMod.WEAPONS || {};
+  const weaponIds = Object.keys(weaponsDB);
+  let activeWeaponId = weaponIds[0] || '';
+
+  const sections = [...Object.keys(GAMEPLAY_CONFIG), 'weapons'];
   let activeSection = sections[0];
 
   panel.innerHTML = `
@@ -220,6 +249,74 @@ export function initDevGameplayPanel() {
 
   const renderFields = () => {
     bodyEl.innerHTML = '';
+
+    if (activeSection === 'weapons') {
+      if (!weaponIds.length) {
+        bodyEl.innerHTML = '<div style="color:#94a3b8;">未检测到武器库数据</div>';
+        return;
+      }
+      // 优先选中玩家当前手持武器
+      const curHeld = state.player?.weapon?.id;
+      if (curHeld && weaponsDB[curHeld] && !activeWeaponId) activeWeaponId = curHeld;
+
+      const selRow = document.createElement('div');
+      selRow.style.cssText = 'display:flex;align-items:center;gap:6px;padding-bottom:6px;border-bottom:1px solid #334155;';
+      selRow.innerHTML = `
+        <span style="color:#facc15;font-weight:bold;">武器:</span>
+        <select id="gp-weapon-sel" style="flex:1;background:#1e293b;color:#fff;border:1px solid #475569;padding:3px 6px;border-radius:3px;font-size:12px;">
+          ${weaponIds.map(id => `<option value="${id}" ${id === activeWeaponId ? 'selected' : ''}>${weaponsDB[id].name || id} (${id})</option>`).join('')}
+        </select>
+      `;
+      selRow.querySelector('#gp-weapon-sel').onchange = (e) => {
+        activeWeaponId = e.target.value;
+        renderFields();
+      };
+      bodyEl.appendChild(selRow);
+
+      const wObj = weaponsDB[activeWeaponId];
+      for (const [k, val] of Object.entries(wObj)) {
+        if (typeof val !== 'number') continue;
+        const meta = WEAPON_FIELD_META[k] || {};
+        const label = meta.label || k;
+        const step = meta.step ?? (Math.abs(val) < 2 ? 0.05 : 1);
+        const min = meta.min ?? 0;
+        const max = meta.max ?? Math.max(10, val * 2.5);
+
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;flex-direction:column;gap:2px;padding-bottom:5px;border-bottom:1px dashed #1e293b;';
+        row.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span title="${k}" style="color:#e2e8f0;font-size:11.5px;">${label}</span>
+            <input class="gp-num" type="number" step="${step}" value="${val}"
+              style="width:74px;background:#1e293b;color:#facc15;border:1px solid #475569;padding:1px 4px;font:bold 11.5px monospace;text-align:right;">
+          </div>
+          <input class="gp-rng" type="range" min="${min}" max="${max}" step="${step}" value="${val}" style="width:100%;margin:0;cursor:pointer;">
+        `;
+        const numEl = row.querySelector('.gp-num');
+        const rngEl = row.querySelector('.gp-rng');
+        const applyW = (raw) => {
+          const num = parseFloat(raw);
+          if (Number.isNaN(num)) return;
+          wObj[k] = num;
+          numEl.value = num;
+          rngEl.value = Math.min(max, Math.max(min, num));
+          // 实时同步到场上所有装备了该武器的角色
+          for (const f of (state.fighters || [])) {
+            f.weapons?.forEach((w, idx) => {
+              if (w && w.id === activeWeaponId) {
+                w[k] = num;
+                if (k === 'mag' && f.ammo[idx] > num) f.ammo[idx] = num;
+              }
+            });
+          }
+        };
+        rngEl.oninput = (e) => applyW(e.target.value);
+        numEl.onchange = (e) => applyW(e.target.value);
+        bodyEl.appendChild(row);
+      }
+      return;
+    }
+
     const fields = collectNumericFields(GAMEPLAY_CONFIG[activeSection], activeSection);
 
     for (const f of fields) {
@@ -269,6 +366,12 @@ export function initDevGameplayPanel() {
   };
 
   panel.querySelector('#gp-export').onclick = () => {
+    if (activeSection === 'weapons' && weaponsDB[activeWeaponId]) {
+      const code = `${activeWeaponId}: ${JSON.stringify(weaponsDB[activeWeaponId], null, 2)}`;
+      navigator.clipboard?.writeText(code).catch(() => {});
+      alert(`已复制武器【${weaponsDB[activeWeaponId].name || activeWeaponId}】配置代码到剪贴板！`);
+      return;
+    }
     const code = `export const GAMEPLAY_CONFIG = ${JSON.stringify(GAMEPLAY_CONFIG, null, 2)};`;
     navigator.clipboard?.writeText(code).catch(() => {});
     alert('已复制当前 GAMEPLAY_CONFIG 配置代码到剪贴板！\n可直接覆盖粘贴进 js/config/gameplay.js。');

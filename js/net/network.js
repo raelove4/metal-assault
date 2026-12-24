@@ -161,16 +161,26 @@ export function sendHealEvent(hpAdd = 0, apAdd = 0, maxHp = 100, maxAp = 50) {
   }
 }
 
-export function sendHitEvent(targetId, dmg, weapon, isHeadshot = false, attackerId = null, apDmgMult = 1.0, isBlast = false) {
+export function sendHitEvent(
+  targetId,
+  dmg,
+  weaponName,
+  isHeadshot = false,
+  botId = null,
+  apDmgMult = 1.0,
+  isBlast = false,
+  headshotMult = null
+) {
   if (!currentRoom) return;
   currentRoom.send('hit', {
     targetId,
     dmg,
-    weapon,
-    isHeadshot: !!isHeadshot,
-    attackerId,
+    weaponName,
+    isHeadshot,
+    botId,
     apDmgMult,
-    isBlast: !!isBlast
+    isBlast,
+    headshotMult 
   });
 }
 
