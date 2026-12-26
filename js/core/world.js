@@ -1,3 +1,4 @@
+import {roomLook} from '../shared/roomLook.js';
 import {loadLook,ownerKey} from './localLook.js';
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
 import { cameraTarget, screenToWorld } from '../render/viewGeometry.js';
@@ -248,6 +249,8 @@ export function initOnlineMatchState(room) {
         }
         state.fighters.push(f);
       }
+
+      if (!p.isBot && (isRemote || p.appearance)) f.appearance=roomLook(p);
 
       if (f.team !== p.team) {
         f.team = p.team;

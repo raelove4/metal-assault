@@ -1,15 +1,17 @@
 import { GAME_MODES, MATCHMAKING } from '../config/modes.js';
 import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
 import { NETWORK_CONFIG, resolveMatchEndpoint } from '../config/networkConfig.js';
+import { loadLook, ownerKey } from '../core/localLook.js';
 import { getUserIdentity } from './authAdapter.js';
 import { getCurrentAccount } from '../core/authClient.js';
 import { getProfile } from '../core/progression.js';
 
 
-function getActiveAvatarPayload() {
+function getJoinVisuals(user) {
   const acc = getCurrentAccount();
   const prof = getProfile();
   return {
+    appearance: loadLook(ownerKey(user.provider==='account'?user:null)),
     avatarId: acc?.avatarId || prof?.avatarId || 'vanguard',
     avatarUrl: acc ? (acc.avatarUrl || '') : (prof?.avatarUrl || '')
   };
@@ -53,11 +55,11 @@ export async function quickMatch(modeId, mapId, fillBots = MATCHMAKING.defaultFi
   return withConnectLock(async () => {
     await leaveRoom();
     const user = await getUserIdentity(fallbackName);
-    const avatar = getActiveAvatarPayload();
+    const visuals = getJoinVisuals(user);
     return adoptRoom(await getClient().joinOrCreate('match', {
       modeId, mapId, isPrivate: false, fillBots: GAME_MODES[modeId]?.teamSize === 1 ? false : !!fillBots,
       uid: user.uid, provider: user.provider, name: user.name,
-      ...avatar
+      ...visuals
     }));
   });
 }
@@ -66,11 +68,11 @@ export async function createPrivateRoom(modeId, mapId, password = '', fallbackNa
   return withConnectLock(async () => {
     await leaveRoom();
     const user = await getUserIdentity(fallbackName);
-    const avatar = getActiveAvatarPayload();
+    const visuals = getJoinVisuals(user);
     return adoptRoom(await getClient().create('match', {
       modeId, mapId, isPrivate: true, password: password.trim(),
       uid: user.uid, provider: user.provider, name: user.name,
-      ...avatar
+      ...visuals
     }));
   });
 }
@@ -79,11 +81,11 @@ export async function joinRoomById(roomId, fallbackName = '挑战者', password 
   return withConnectLock(async () => {
     await leaveRoom();
     const user = await getUserIdentity(fallbackName);
-    const avatar = getActiveAvatarPayload();
+    const visuals = getJoinVisuals(user);
     try {
       return adoptRoom(await getClient().joinById(roomId.trim(), {
         uid: user.uid, provider: user.provider, name: user.name, password,
-        ...avatar
+        ...visuals
       }));
     } catch (err) {
       const msg = String(err?.message || err);

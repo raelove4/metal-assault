@@ -8,6 +8,7 @@ on:
       - 'server/**'
       - 'js/config/**'
       - 'js/shared/**'
+      - 'js/render/assets/wardrobe.js'
   workflow_dispatch: # 允许在 GitHub 网页上手动点按钮触发
 
 jobs:
@@ -21,6 +22,7 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
+            set -e
             cd /opt/metal-assault
             git fetch origin main
             git reset --hard origin/main

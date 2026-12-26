@@ -1,4 +1,5 @@
 import { NETWORK_CONFIG, NETWORK_CLOSE_CODE } from '../../js/config/networkConfig.js';
+import { encodeRoomLook } from '../../js/shared/roomLook.js';
 import { killSource } from '../../js/shared/killSource.js';
 import { GAME_MODES, MATCHMAKING, getMapPool, resolveMapFromPool, isMatchMode,
   matchResult, roundResult, bothTeamsPresent } from '../../js/config/modes.js';
@@ -17,6 +18,7 @@ class PlayerState extends Schema {
     super();
     this.id = '';
     this.name = '战术兵';
+    this.appearance = '';
     this.avatarId = 'vanguard';
     this.avatarUrl = '';
     this.team = 'blue';
@@ -37,7 +39,8 @@ defineTypes(PlayerState, {
   x: 'number', y: 'number', vx: 'number', vy: 'number',
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
   hasLaser: 'boolean',
-  hp: 'number', ap: 'number', maxAp: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number'
+  hp: 'number', ap: 'number', maxAp: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number',
+  appearance: 'string'
 });
 
 class MatchState extends Schema {
@@ -516,6 +519,7 @@ export class MatchRoom extends Room {
       : '';
     p.team = team;
     p.isBot = false;
+    p.appearance = encodeRoomLook(options.appearance);
     p.x = team === 'blue' ? 120 : 2200;
     p.y = 520;
     this.state.players.set(client.sessionId, p);

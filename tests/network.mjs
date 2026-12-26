@@ -27,6 +27,9 @@ if (process.argv[2] === '--client') {
     return next(s,c);
   }});
   const store=new Map([['ma_player_uid','task12-'+name]]);
+  store.set('ma_h5_look_v1:guest',JSON.stringify(name==='甲'
+    ? {preset:'ridge',pack:'radio',hairColor:'silver',pending:true}
+    : {preset:'field',hat:'cap',mark:'paint'}));
   let lost=[];
   globalThis.window={location:{hostname:'localhost',protocol:'http:',port:'',search:'?server='+encodeURIComponent(endpoint)},dispatchEvent(e){
     if(e.type==='ma:room-disconnected'){
@@ -46,8 +49,8 @@ if (process.argv[2] === '--client') {
     return {me:state.player?.id, sid:room?.sessionId, isOnline:state.isOnline,
       room:room?.roomId, connected:net.currentRoom===room, booted, first,
       result:state.matchResult?.winner, screenState:state.matchState, lost,
-      rows:state.fighters.map(f=>({id:f.id,name:f.name,remote:f.isRemote,x:f.x,y:f.y,netX:f.netX,netY:f.netY,team:f.team,alive:f.alive})),
-      players:room&&net.currentRoom===room?[...(room.state.players||[])].map(([sid,p])=>({sid,x:p.x,y:p.y,name:p.name,team:p.team,ping:p.ping})):[]};
+      rows:state.fighters.map(f=>({id:f.id,name:f.name,look:f.appearance,remote:f.isRemote,x:f.x,y:f.y,netX:f.netX,netY:f.netY,team:f.team,alive:f.alive})),
+      players:room&&net.currentRoom===room?[...(room.state.players||[])].map(([sid,p])=>({sid,appearance:p.appearance,x:p.x,y:p.y,name:p.name,team:p.team,ping:p.ping})):[]};
   };
   async function enter(type,args) {
     lost=[];booted=0;first=null;state.isOnline=false;
@@ -78,6 +81,9 @@ if (process.argv[2] === '--client') {
       const {cmd,args}=m;
       let data;
       if(cmd==='enter')data=await enter(args.kind,args);
+      else if(cmd==='hitTest'){
+        for(let i=0;i<3;i++)attached.send('hit',{targetId:args.id,dmg:150,weaponId:'m4a1'});
+      }
       else if(cmd==='start')net.sendStartPrivate();
       else if(cmd==='snapshot')data=snapshot();
       else if(cmd==='move'){
@@ -171,13 +177,24 @@ if (process.argv[2] === '--client') {
       const f=await first.call('enter',{kind:custom?'create':'public'});
       const s=await second.call('enter',{kind:custom?'join':'public',room:f.room});
       assert.equal(f.room,s.room);assert.notEqual(f.sid,s.sid);
-      if(custom)await first.call('start');
+      if(custom){
+        await until(async()=> (await second.call('snapshot')).players.some(p=>p.sid===f.sid && p.appearance),'后入房玩家收到房主搭配');
+        await first.call('start');
+      }
       const started=client=>until(async()=>{
         const snap=await client.call('snapshot');
         return snap.isOnline&&snap.booted===1&&snap.screenState==='playing'&&snap.rows.length===2?snap:null;
       },client.name+' 实际开局');
       const [left,right]=await Promise.all([started(first),started(second)]);
       for(const [snap,other] of [[left,right],[right,left]]){
+        for(const row of snap.rows){
+          const otherView=other.rows.find(r=>r.id===row.id);
+          assert.deepEqual(row.look,otherView.look);
+          assert.equal(row.look.preset,row.name==='甲'?'ridge':'field');
+          assert.equal(row.look.pack,row.name==='甲'?'radio':'none');
+          assert.equal(row.look.hat,row.name==='甲'?'beret':'cap');
+          assert.equal('pending' in row.look,false);
+        }
         assert.equal(snap.sid,snap.me);
         assert.equal(snap.booted,1);
         assert.equal(new Set(snap.rows.map(r=>r.id)).size,2);
@@ -194,6 +211,16 @@ if (process.argv[2] === '--client') {
         await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.netX===target.x&&r.netY===target.y),'远端移动包');
         const visual=await receive.call('interpolate',{sid:id});
         assert(Math.abs(visual.v-target.x)<1.5,JSON.stringify(visual));
+      }
+      if(custom&&first===A){
+        await sleep(1500);
+        const victim=async()=> (await first.call('snapshot')).rows.find(r=>r.id===s.sid);
+        const before=(await victim()).look;
+        await first.call('hitTest',{id:s.sid});
+        await until(async()=>!(await victim()).alive,'阵亡');
+        await until(async()=>(await victim()).alive,'复活',8500);
+        assert.deepEqual((await victim()).look,before);
+        console.log('PASS 双端外观一致，后加入与复活保留搭配');
       }
       await first.call('ping');
       await until(async()=> (await second.call('snapshot')).players.some(p=>p.sid===f.sid&&p.ping===73),'RTT 上报');

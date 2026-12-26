@@ -1,3 +1,4 @@
+import {roomLook} from '../shared/roomLook.js';
 import { initCloset, refreshCloset, leaveCloset } from './closet.js';
 import { initAudioControls } from './audioControls.js';
 import { NETWORK_CLOSE_CODE } from '../config/networkConfig.js';
@@ -839,6 +840,12 @@ export function initUI() {
             const label = `${p.name}${p.id === room.sessionId ? ' (你)' : ''}${p.id === st.hostId ? ' 👑' : ''}`;
             row.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px;">${avatarBox}<span>${label}</span></span>`;
 
+            if (!p.isBot) {
+              const tag=document.createElement('small');
+              tag.style.cssText='color:#a9bfd0;white-space:nowrap;margin-left:6px';
+              tag.textContent=p.appearance?(roomLook(p).preset==='ridge'?'山地侦察':'野战突击'):'外观未同步';
+              row.appendChild(tag);
+            }
             if (p.isBot && st.isPrivate && isHost) {
               const ctrl = document.createElement('div');
               ctrl.style.cssText = 'display:flex; gap:6px; align-items:center;';

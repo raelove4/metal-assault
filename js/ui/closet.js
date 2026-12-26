@@ -30,7 +30,7 @@ function paint(){
       $('kit-fallback').hidden=!lost;
     }catch(error){
       failed=!draw;
-      console.warn('[01E] 大厅预览不可用',error);
+      console.warn('[01F] 大厅预览不可用',error);
       $('kit-fallback').hidden=false;
     }
   });
