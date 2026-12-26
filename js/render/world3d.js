@@ -1,9 +1,10 @@
+import { getEquippedCosmetics } from '../core/progression.js';
 import * as THREE from 'three';
 import { renderConfig } from './renderConfig.js';
 import { StylePipeline, applyWorldUV } from './stylePipeline.js';
 import { LightingRig } from './lightingRig.js';
 import { decorateMap } from './mapDecorator.js';
-import { createTacticalFighter } from './assets/primitiveFactory.js';
+import { createRig, modelFor, syncAppearance } from './assets/fighterFactory.js';
 import { buildBarrelMesh, buildSupplyMesh } from './assets/propLibrary.js';
 import { VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
@@ -375,13 +376,24 @@ export class World3D {
       const id = f.id || f.name;
       activeIds.add(id);
       let rig = this.fighterMeshes.get(id);
+      if (rig && (rig.team !== f.team || rig.model !== modelFor(f))) {
+        this.fighterGroup.remove(rig.root);
+        this.style.releaseTree(rig.root);
+        rig = null;
+      }
       if (!rig) {
-        rig = createTacticalFighter(this.style, f.team);
-        rig.root.traverse(obj => { if (obj.isMesh) obj.castShadow = true; });
+        rig = createRig(this.style, f);
+        rig.root.traverse(obj => { if (obj.isMesh && obj.material !== this.style.outlineMat) obj.castShadow = true; });
         this.fighterGroup.add(rig.root);
         this.fighterMeshes.set(id, rig);
       }
+      syncAppearance(rig,f);
       rig.root.visible = f.alive && !f.disconnected;
+
+      if (rig.root.visible) {
+        rig.root.position.set(toX(f.cx), toY(f.cy), 0.25);
+        rig.update(f, dt, f === localPlayer ? getEquippedCosmetics().visorColor : null);
+      }
 
       // 判定当前角色是否显示激光（联机远端读 f.hasLaser，本地/单机读 f.weapon.hasLaser）
       const showLaser = rig.root.visible && (
@@ -409,8 +421,10 @@ export class World3D {
           this.laserMeshes.set(id, laser);
         }
         laser.visible = true;
-        const sx = toX(f.cx) + Math.cos(f.aimAngle) * 0.55;
-        const sy = toY(f.cy) - Math.sin(f.aimAngle) * 0.55 + 0.08;
+        laser.material.color.setHex(localPlayer && f.team !== localPlayer.team ? 0xf87171 : 0x34d399);
+        const tip = rig.muzzle;
+        const sx = rig.root.position.x + tip.x;
+        const sy = rig.root.position.y + tip.y;
         const len = 11.5;
         const ex = sx + Math.cos(f.aimAngle) * len;
         const ey = sy - Math.sin(f.aimAngle) * len;
@@ -422,9 +436,7 @@ export class World3D {
         laser.visible = false;
       }
 
-      if (!rig.root.visible) continue;
-      rig.root.position.set(toX(f.cx), toY(f.cy), 0.25);
-      rig.update(f, dt);
+
     }
 
     for (const [id, rig] of this.fighterMeshes.entries()) {
