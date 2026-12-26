@@ -1,3 +1,4 @@
+import { normalizeLook, presets, options } from '../../js/render/assets/wardrobe.js';
 import crypto from 'crypto';
 import { MongoClient } from 'mongodb';
 import { loadProfile, saveProfile } from './db.js';
@@ -69,6 +70,7 @@ function sanitizeAccount(acc) {
   return {
     uid: acc.uid,
     username: acc.username,
+    appearance: acc.appearance ? normalizeLook(acc.appearance) : null,
     nickname: acc.nickname,
     avatarId: acc.avatarId || 'vanguard',
     avatarUrl: acc.avatarUrl || '',
@@ -190,6 +192,25 @@ export async function getSessionByToken(token) {
   if (!acc) return null;
   const profile = await loadProfile(uid);
   return { account: sanitizeAccount(acc), profile };
+}
+
+// 独立于战绩同步，避免旧客户端及结算请求覆盖衣柜。
+export async function updateAccountAppearance(uid, input) {
+  if (!input || typeof input.preset !== 'string' || !Object.hasOwn(presets, input.preset) ||
+      Object.entries(options).some(([slot, [, ...ids]]) => !ids.includes(input[slot]))) {
+    return { ok: false, error: '外观数据不完整或部件无效' };
+  }
+  const appearance = normalizeLook(input);
+  if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
+    const col = await getAccountsCollection();
+    const result = await col.updateOne({ uid }, { $set: { appearance } });
+    if (!result.matchedCount) return { ok: false, error: '账号不存在' };
+  } else {
+    const acc = [...memoryAccounts.values()].find(a => a.uid === uid);
+    if (!acc) return { ok: false, error: '账号不存在' };
+    acc.appearance = appearance;
+  }
+  return { ok: true, appearance };
 }
 
 export async function updateAccountNickname(uid, nickname) {

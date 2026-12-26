@@ -15,6 +15,40 @@ import { DEFAULT_PRESETS } from '../config/weapons.js';
 
 
 
+import {ownerKey, saveLook} from './localLook.js';
+
+function characterReady() {
+  if (!isGuestSession() && currentAccount?.appearance) {
+    saveLook(ownerKey(currentAccount), currentAccount.appearance);
+  }
+  window.dispatchEvent(new CustomEvent('ma:character-ready'));
+}
+
+export async function saveAccountLook(appearance) {
+  const uid=currentAccount?.uid;
+  const token=getAuthToken();
+  if(!uid || !token || isGuestMode) throw new Error('请重新登录');
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(), 10000);
+  try {
+    const response=await fetch(API_BASE+'/api/account/appearance',{
+      method:'POST',headers:{'Content-Type':'application/json',...getAuthHeaders()},
+      body:JSON.stringify({uid,appearance}),signal:controller.signal
+    });
+    if(response.status===401 || response.status===409) throw new Error('登录已变更，请刷新重登');
+    if(response.status===404) throw new Error('服务器尚未更新，请稍后重试');
+    const data=await response.json();
+    if(!response.ok || !data.ok || !data.appearance) throw new Error('保存失败，请重试');
+    if(currentAccount?.uid!==uid || getAuthToken()!==token) throw new Error('账号已切换，请刷新');
+    currentAccount.appearance=data.appearance;
+    return data.appearance;
+  } catch(error) {
+    if(error.name==='AbortError'||error instanceof TypeError||error instanceof SyntaxError)
+      throw new Error('未确认保存，请检查网络后重试');
+    throw error;
+  } finally { clearTimeout(timeout); }
+}
+
 let syncTimer = null;
 let currentAccount = getSavedAccount();
 let isGuestMode = false;
@@ -110,6 +144,7 @@ function applyCloudProfileToState(profile) {
 export async function bootstrapAuthSession() {
   const token = getAuthToken();
   if (!token) {
+    currentAccount = null;
     isGuestMode = true;
     openAuthModal('login');
     return { authenticated: false };
@@ -125,6 +160,7 @@ export async function bootstrapAuthSession() {
       setSavedNickname(data.account.nickname);
       applyCloudProfileToState(data.profile);
       closeAuthModal();
+      characterReady();
       return { authenticated: true, account: currentAccount };
     }
   } catch {
@@ -154,6 +190,7 @@ export async function loginAccountClient(username, password) {
   }
 
   closeAuthModal();
+  characterReady();
   return data;
 }
 
@@ -163,8 +200,9 @@ export async function registerAccountClient(username, password, nickname) {
   isGuestMode = false;
   currentAccount = data.account;
   applyCloudProfileToState(data.profile);
-  await syncAccountProfileToCloud({ immediate: true });
+  // 注册响应已包含初始档案，无需再次覆盖服务器数据。
   closeAuthModal();
+  characterReady();
   return data;
 }
 
@@ -183,6 +221,7 @@ export function logoutAccountClient() {
 export function continueAsGuest() {
   isGuestMode = true;
   closeAuthModal();
+  characterReady();
   window.dispatchEvent(new CustomEvent('ma:profile-synced'));
 }
 

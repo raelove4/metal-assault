@@ -46,7 +46,7 @@ export function initDevGraphicsPanel() {
 
   panel.innerHTML = `
     <div style="font-weight:bold; margin-bottom:8px; color:#f59e0b; border-bottom:1px solid #334155; padding-bottom:4px;">
-      DEV GRAPHICS (F9 显隐) · 01D
+      DEV GRAPHICS (F9 显隐) · 01E
     </div>
 
     <div style="margin-bottom:6px;">

@@ -82,3 +82,7 @@
  #lobby-screen .profile-badge{max-width:100%}
  #kit-choices>div,.kit-actions{flex-wrap:wrap}
 }
+#kit-intro{color:#b9ccdd;font-size:13px;margin-top:6px;overflow-wrap:anywhere}
+#kit-note.error{color:#ff9b8c}
+#closet[inert]{opacity:.78}
+#kit-cancel,#kit-apply{white-space:nowrap}

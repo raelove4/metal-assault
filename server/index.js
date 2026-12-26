@@ -9,6 +9,7 @@ import {
   registerAccount,
   loginAccount,
   getSessionByToken,
+  updateAccountAppearance,
   updateAccountNickname,
   updateAccountAvatar,
   syncAccountProfile,
@@ -74,6 +75,13 @@ app.post('/api/auth/login', route(async (req, res) => {
 app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ ok: true, account: req.session.account, profile: req.session.profile });
 });
+
+app.post('/api/account/appearance', requireAuth, route(async (req, res) => {
+  const uid = req.session.account.uid;
+  if (req.body?.uid !== uid) return res.status(409).json({ ok: false, error: '账号已切换，请刷新' });
+  const result = await updateAccountAppearance(uid, req.body.appearance);
+  res.status(result.ok ? 200 : 400).json(result);
+}));
 
 app.post('/api/account/nickname', requireAuth, route(async (req, res) => {
   const nickname = await updateAccountNickname(req.session.account.uid, req.body?.nickname);
