@@ -14,16 +14,8 @@ import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progre
 import { playShoot, playHit, playKill, playStreak, playRevenge, playReload, playGadget, calcDistVolume } from './audio.js';
 import { sendShootEvent, sendGrenadeEvent, sendHealEvent, sendHitEvent, sendRollEvent, sendSupplyTakenEvent } from '../net/network.js';
 
-export const BOT_DEBUG_CONFIG = {
-  showStyleTag: true
-};
-
-const BOT_STYLE_LABELS = {
-  aggressive: '好战',
-  steady: '稳健',
-  sneaky: '阴险',
-  skirmisher: '游击'
-};
+import { BOT_DEBUG_CONFIG, BOT_STYLES } from '../config/botConfig.js';
+export { BOT_DEBUG_CONFIG };
 
 export class Fighter {
   constructor(id, name, team, isBot = false) {
@@ -158,7 +150,7 @@ export class Fighter {
     this.hitFlash = 0; this.invulnTimer = fc.invulnTime; this.radarRevealTimer = 0;
     this.visAlpha = 1;
 
-    this.aiThinkTimer = 0; this.aiMoveDir = this.team === 'blue' ? 1 : -1;
+    this.aiWasAlive = false; this.aiThinkTimer = 0; this.aiMoveDir = this.team === 'blue' ? 1 : -1;
     this.aiJumpWant = false; this.aiDropWant = false; this.aiClimbDir = 0;
 
     // 👇 放在这里（respawn 方法最末尾）
@@ -932,7 +924,7 @@ export class Fighter {
     let displayName = (isNemesis ? '🔥 ' : '') + this.name;
     if (this.isBot && BOT_DEBUG_CONFIG.showStyleTag && this.aiStyle) {
       const isVet = (this.difficulty || state.botDifficulty) === 'veteran';
-      const styleName = BOT_STYLE_LABELS[this.aiStyle] || this.aiStyle;
+      const styleName = BOT_STYLES[this.aiStyle]?.name || this.aiStyle;
       displayName += isVet ? ` [老兵·${styleName}]` : ` [${styleName}]`;
     }
     ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
