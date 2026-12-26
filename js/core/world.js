@@ -1,3 +1,4 @@
+import {loadLook,ownerKey} from './localLook.js';
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
 import { cameraTarget, screenToWorld } from '../render/viewGeometry.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
@@ -18,7 +19,7 @@ import { AUDIO_CONFIG as audio } from '../config/audioConfig.js';
 import { notifyPlayerKill } from './killFeedback.js';
 import { playExplosion, playDoor, playRoundEnd, playWeaponSound, playHit, calcDistVolume } from './audio.js';
 import { currentRoom, sendPlayerSync, sendHitEvent, sendPing, sendBlastEvent, sendBarrelBoomEvent } from '../net/network.js';
-import { getCurrentAccount } from './authClient.js';
+import { getCurrentAccount, isGuestSession } from './authClient.js';
 
 let netSyncAccum = 0;
 let pingAccum = 0;
@@ -82,6 +83,7 @@ export function initMatchState() {
     : ['红队-先锋', '红队-猎鹰', '红队-重炮', '红队-幽灵', '红队-死神'];
 
   state.player = new Fighter('p1', '你 (蓝队)', 'blue', false);
+  state.player.appearance = loadLook(ownerKey(isGuestSession()?null:getCurrentAccount()));
   state.fighters = [state.player];
 
   if (mode.isPractice) {
@@ -239,6 +241,7 @@ export function initOnlineMatchState(room) {
         if (isRemote) {
           f.lastNetTime = nowMs;
         } else if (isMe) {
+          f.appearance = loadLook(ownerKey(isGuestSession()?null:getCurrentAccount()));
           state.player = f;
           sendLoadoutMeta(f);
           sendPlayerSync(f);

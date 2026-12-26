@@ -14,6 +14,7 @@
     }
   }
   </script>
+  <link rel="stylesheet" href="./css/closet.css">
 </head>
 
 <div id="game-wrap">
@@ -51,29 +52,55 @@
     <div class="lobby-top-bar">
       <div class="lobby-header">
         <h1>METAL ASSAULT H5</h1>
-        <div class="sub">弹头奇兵 · 2D 室内战术横版射击</div>
+        <div class="sub">弹头奇兵　 /　 战术大厅</div>
       </div>
       <div class="profile-badge" id="lobby-profile-badge"></div>
     </div>
 
     <div class="lobby-main">
       <div class="lobby-menu">
-        <button class="btn-primary" id="btn-open-modes">▶ 开始游戏（选择地图与模式）</button>
-        <button id="btn-practice-range" style="width:100%;padding:14px 18px;background:#161e2e;color
-        :#e2e8f0;border:1px solid #334155;border-radius:6px;font-size:15px;font-weight:bold;text-align:left;cursor:pointer;transition:background 0.15s;
-        " onmouseover="this.style.background='#1e293b'" onmouseout="this.style.background='#161e2e'">🎯 靶场</button>
-        <button class="btn-secondary" id="btn-open-loadout">⚙ 军械库 / 解锁、配装与外观</button>
-        <button class="btn-secondary" id="btn-open-editor" style="display:none;">🛠️ 地图编辑器</button>
-        <button class="btn-disabled" disabled>🔒 PvE 生化/闯关模式（后续更新）</button>
+        <small class="kit-kicker">01　 /　作战中心</small>
+        <button class="btn-primary" id="btn-open-modes">开始游戏 <span>→</span></button>
+        <button class="btn-secondary" id="btn-practice-range">靶场 <span>练习</span></button>
+        <button class="btn-secondary" id="btn-open-closet">个人衣柜 <span>换装</span></button>
+        <button class="btn-secondary" id="btn-open-loadout">军械库 <span>配装与解锁</span></button>
+        <button class="btn-secondary" id="btn-open-editor" style="display:none;">地图编辑器</button>
+        <button class="btn-disabled" disabled>PvE <span>暂未开放</span></button>
       </div>
+      <section id="operator-stage" aria-label="角色展示">
+        <div class="kit-stage-title"><span id="kit-title"></span><small id="kit-tag"></small></div>
+        <button id="kit-stage-btn" type="button" aria-label="进入个人衣柜">
+          <canvas id="kit-canvas"></canvas>
+          <span id="kit-fallback" hidden>3D 预览暂不可用，仍可选择外观</span>
+        </button>
+        <div id="kit-status" role="status">点击角色换装</div>
+        <div class="kit-controls">
+          <button id="kit-zoom">面部特写</button><button id="kit-turn">转身</button>
+          <button id="kit-arm">收起武器</button><button id="kit-side">蓝队预览</button>
+        </div>
+      </section>
+      <section id="closet" aria-label="个人衣柜">
+        <div class="kit-heading"><h2>个人衣柜</h2><button id="kit-cancel">取消　Esc</button></div>
+        <div class="kit-presets">
+          <button data-kit="field">01　野战突击</button>
+          <button data-kit="ridge">02　山地侦察</button>
+        </div>
+        <div id="kit-tabs"></div>
+        <div id="kit-choices"></div>
+        <div class="kit-actions">
+          <small id="kit-note"></small>
+          <button id="kit-undo">还原</button>
+          <button id="kit-apply">应用并返回</button>
+        </div>
+      </section>
 
       <div class="lobby-right-col">
         <div class="lobby-card">
-          <h3>当前出击配置预览</h3>
+          <h3>出击配置</h3>
           <div id="lobby-loadout-summary"></div>
         </div>
         <div class="lobby-card">
-          <h3>每日悬赏任务（完成领取 💰 与 XP）</h3>
+          <h3>每日悬赏</h3>
           <div id="lobby-missions-list" class="missions-list"></div>
         </div>
       </div>

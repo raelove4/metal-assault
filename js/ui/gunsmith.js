@@ -1,3 +1,4 @@
+import { initCloset, refreshCloset, leaveCloset } from './closet.js';
 import { initAudioControls } from './audioControls.js';
 import { NETWORK_CLOSE_CODE } from '../config/networkConfig.js';
 import { refreshTuningScope } from '../core/gameplayTuning.js';
@@ -79,6 +80,7 @@ export function togglePause() {
 }
 
 export function setScreen(scr) {
+  if(scr!=='lobby') leaveCloset();
   state.currentScreen = scr;
   refreshTuningScope();
   lobbyEl.classList.toggle('active', scr === 'lobby');
@@ -133,6 +135,7 @@ export function syncInGameUI() {
 }
 
 function renderLobby() {
+  if(state.currentScreen==='lobby') refreshCloset();
   const prof = getProfile();
   const nextXp = getXpForNextLevel(prof.level);
   const xpPct = Math.min(100, (prof.xp / nextXp) * 100);
@@ -706,6 +709,7 @@ function launchMatch() {
 }
 
 export function initUI() {
+  initCloset();
   document.getElementById('btn-open-modes').onclick = () => setScreen('mode');
   document.getElementById('btn-mode-back').onclick = () => setScreen('lobby');
   document.getElementById('btn-open-loadout').onclick = () => setScreen('loadout');

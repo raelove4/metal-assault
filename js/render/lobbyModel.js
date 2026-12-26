@@ -1,0 +1,50 @@
+import * as T from 'three';
+import {StylePipeline} from './stylePipeline.js';
+import {createRig} from './assets/fighterFactory.js';
+
+// 大厅与衣柜复用同一个画布。仅外观、视角和尺寸变化时绘制。
+export function makeLobbyModel(canvas){
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  const scene=new T.Scene(),style=new StylePipeline();
+  const key=new T.DirectionalLight(0xfff8ea,2);
+  key.position.set(4,8,5);
+  scene.add(key,new T.HemisphereLight(0xffffff,0xe4e9ff,1.7));
+  const camera=new T.OrthographicCamera(-1,1,1,-1,.1,12);
+  let rig,last;
+  return (appearance,{team,left,armed,zoom},tint)=>{
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h||renderer.getContext().isContextLost())return;
+    if(!rig||rig.team!==team){
+      if(rig){scene.remove(rig.root);style.releaseTree(rig.root);rig=null;}
+      rig=createRig(style,{team,appearance});
+      scene.add(rig.root);
+      for(const {hand} of rig.arms)hand.userData.grip=hand.position.clone();
+    }else if(last!==appearance)rig.setAppearance(appearance);
+    last=appearance;
+    rig.update({stance:'stand',aimAngle:left?Math.PI:0},0,tint);
+    rig.weapon.visible=armed;
+    for(const {upper,lower,hand,near} of rig.arms){
+      if(armed){
+        if(hand.parent!==rig.gun)rig.gun.add(hand);
+        hand.position.copy(hand.userData.grip);
+      }else{
+        const x=near?-.062:.074,z=near ? .206:-.206;
+        if(hand.parent!==rig.head.parent)rig.head.parent.add(hand);
+        upper.position.set(x,.14,z);
+        lower.position.set(x,-.06,z);
+        hand.position.set(x,-.249,z);
+        upper.quaternion.identity();
+        lower.quaternion.identity();
+        upper.scale.y=lower.scale.y=1;
+      }
+    }
+    const height=zoom?Math.max(.56,.56*h/w):Math.max(1.30,(armed?1.46:.88)*h/w);
+    camera.top=height/2;camera.bottom=-camera.top;
+    camera.right=camera.top*w/h;camera.left=-camera.right;
+    camera.position.set((left?-1:1)*(zoom ? .023 : armed ? .30 : 0),zoom ? .38:.012,6);
+    camera.updateProjectionMatrix();
+    renderer.setSize(w,h,false);
+    renderer.render(scene,camera);
+  };
+}

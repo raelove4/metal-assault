@@ -1,3 +1,4 @@
+import { names } from './assets/wardrobeLabels.js';
 import * as T from 'three';
 import { StylePipeline } from './stylePipeline.js';
 import { createRig } from './assets/fighterFactory.js';
@@ -15,10 +16,6 @@ key.position.set(4,8,5);
 scene.add(key,new T.HemisphereLight(0xffffff,0xe4e9ff,1.7));
 let team='blue',rig,run=false,left=false,gun=true,closeup=false;
 const controls=new Map();
-const names={broad:'宽肩',lean:'轻型',honey:'小麦',ivory:'象牙',umber:'深棕',square:'方脸',sharp:'尖脸',
-  spike:'短刺',bob:'齐颈短发',crop:'短碎发',black:'黑色',chestnut:'栗色',silver:'银灰',none:'无',beret:'贝雷帽',
-  cap:'军帽',tape:'创可贴',paint:'油彩',amber:'琥珀',smoke:'烟灰',tank:'背心',jacket:'立领夹克',
-  rig:'双袋胸挂',sling:'斜挎包',radio:'电台',field:'行军包',tan:'棕褐',sand:'沙色',olive:'军绿',guard:'硬壳',brown:'棕色'};
 for(const [slot,[title,...values]] of Object.entries(options)){
   const label=document.createElement('label'),select=document.createElement('select');
   label.textContent=title;
