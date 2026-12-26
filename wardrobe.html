@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>角色试装 · P02-01B</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10161b;color:#edf2ed;font:15px system-ui,sans-serif}
+main{max-width:1220px;margin:auto;padding:4vh 3vw}
+header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid #39434a;margin-bottom:22px}
+h1{font-size:23px}small,strong{color:#f0bc61;letter-spacing:2px}
+section{display:grid;grid-template-columns:1.45fr 1fr;gap:20px}
+article,aside{background:#192229;padding:18px;border-radius:10px}
+figure{margin:18px 0;background:radial-gradient(#53636c,#29353d);border-radius:6px;overflow:hidden}
+canvas{display:block;width:100%;height:clamp(340px,52vh,590px)}
+button,select{font:inherit;color:inherit;padding:9px 12px;border:1px solid #45535d;border-radius:5px;background:#26323c;cursor:pointer}
+button[aria-pressed=true]{background:#edbb66;color:#161d22;border-color:#edbb66}
+button:hover,select:hover{border-color:#edbb66}
+#slots{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:15px 0}
+label,p{font-size:13px;color:#b6c6cc}label select{display:block;margin-top:4px;width:100%}
+input{accent-color:#edbb66;width:120px;vertical-align:middle}
+footer{margin-top:16px}
+@media(max-width:820px){section{grid-template-columns:1fr}canvas{height:330px}article{position:sticky;top:0;z-index:1;padding:8px}figure{margin:6px 0}button,select{font-size:13px;padding:6px}}
+@media(max-height:700px){article{position:static}}
+</style>
+<main>
+<header><h1>角色试装室</h1><small>P02-01B　 /　 PLAYER KIT</small></header>
+<section>
+<article>
+<nav><button id="field">01　野战突击</button><button id="ridge">02　山地侦察</button>
+<button id="team">蓝队</button></nav>
+<figure><canvas></canvas></figure>
+<nav><select id="stance" aria-label="姿态"><option value="stand">站立</option><option value="crouch">下蹲</option><option value="prone">卧倒</option></select>
+<button id="run">移动</button><button id="flip">转身</button><button id="gun">显示武器</button></nav>
+<footer><label>瞄准 <input type="range" id="angle" min="-85" max="85" value="0"></label><button id="reset">重置姿态</button></footer>
+</article>
+<aside><strong>装备与外观</strong><div id="slots"></div>
+<p>点击上方角色名可恢复整套搭配。试装仅在本页生效，刷新后重置。</p></aside>
+</section></main>
+<script type="module" src="./js/render/wardrobePreview.js"></script>
+</html>

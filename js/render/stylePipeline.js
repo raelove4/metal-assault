@@ -303,16 +303,17 @@ export class StylePipeline {
 
   _buildMat(hexColor, texType = 'generic') {
     const mode = renderConfig.get('shading');
+    const vertexColors = texType === 'operator';
     const map = this.textures[texType] || null;
     const color = texType === 'hazard' ? 0xffffff : hexColor;
 
     if (mode === 'toon') {
-      return new THREE.MeshToonMaterial({ color, gradientMap: this.toonGradient, map });
+      return new THREE.MeshToonMaterial({ vertexColors, color, gradientMap: this.toonGradient, map });
     }
     if (mode === 'flat') {
-      return new THREE.MeshBasicMaterial({ color, map });
+      return new THREE.MeshBasicMaterial({ vertexColors, color, map });
     }
-    return new THREE.MeshStandardMaterial({ color, roughness: materialCfg.roughness, metalness: texType === 'metal' ? materialCfg.metalnessMetal : materialCfg.metalnessOther, map });
+    return new THREE.MeshStandardMaterial({ vertexColors, color, roughness: materialCfg.roughness, metalness: texType === 'metal' ? materialCfg.metalnessMetal : materialCfg.metalnessOther, map });
   }
 
   createMesh(geo, matName, hexColor, { outline = true, edges = true, texType = 'generic' } = {}) {

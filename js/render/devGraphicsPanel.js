@@ -1,3 +1,4 @@
+import { renderIssues } from './renderIssues.js';
 import { GRAPHICS_SLIDERS, VISUAL_CONFIG } from '../config/visualConfig.js';
 import { renderConfig } from './renderConfig.js';
 
@@ -45,10 +46,15 @@ export function initDevGraphicsPanel() {
 
   panel.innerHTML = `
     <div style="font-weight:bold; margin-bottom:8px; color:#f59e0b; border-bottom:1px solid #334155; padding-bottom:4px;">
-      DEV GRAPHICS (F9 显隐)
+      DEV GRAPHICS (F9 显隐) · 01B.1
     </div>
 
     <div style="margin-bottom:6px;">
+      <div id="g-issue" hidden>
+        <strong style="color:#fbbf24">最近一次 3D 异常</strong>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:155px;overflow:auto;user-select:text"></pre>
+        <button id="g-retry" type="button">重试 3D 和角色模型</button>
+      </div>
       图像等级:
       <select id="g-quality" style="background:#1e293b; color:#facc15; font-weight:bold; border:1px solid #475569;">
         <option value="low">低 (Low · 极速)</option>
@@ -119,6 +125,14 @@ export function initDevGraphicsPanel() {
   document.body.appendChild(panel);
 
   const $ = (id) => panel.querySelector(id);
+  renderIssues.addEventListener('issue',({detail})=>{
+    $('#g-issue').hidden=false;
+    $('#g-issue pre').textContent=detail;
+  });
+  $('#g-retry').onclick=()=>{
+    renderIssues.dispatchEvent(new Event('retry'));
+    renderConfig.set('renderBackend','3d');
+  };
   const syncUI = () => {
     $('#g-quality').value   = renderConfig.get('qualityPreset');
     $('#g-backend').value   = renderConfig.get('renderBackend');

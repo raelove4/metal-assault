@@ -1,3 +1,4 @@
+import { renderIssues, reportRenderIssue } from './renderIssues.js';
 import { getEquippedCosmetics } from '../core/progression.js';
 import * as THREE from 'three';
 import { renderConfig } from './renderConfig.js';
@@ -96,8 +97,14 @@ export class World3D {
       if (changed.has('pointLightsEnabled') && !data.pointLightsEnabled)
         for (const slot of this.flashPool) slot.light.intensity=0;
     });
+    renderIssues.addEventListener('retry',()=>{
+      for(const [id,rig] of this.fighterMeshes){
+        if(rig.degraded || rig.warnedMuzzle) this._dropRig(id,rig);
+      }
+    });
     this.renderer.domElement.addEventListener('webglcontextlost',e=>{
       e.preventDefault();
+      reportRenderIssue('WebGL 上下文丢失',new Error(e.statusMessage || 'context lost'),'已切换到 2D');
       this.setVisible(false);
       renderConfig.set('renderBackend','2d');
     });
@@ -140,8 +147,8 @@ export class World3D {
     this.barrelMeshes.clear();
     this.supplyMeshes.clear();
 
-    this.currentMapId = map.id;
-    this.currentMapRef = map;
+    // 构建中断后下次仍需完整重建，不能复用半成品。
+    this.currentMapId = this.currentMapRef = null;
 
     const tod = this.lighting.resolveTimeOfDay(map);
     const isDay = tod === 'day';
@@ -218,6 +225,8 @@ export class World3D {
     }
 
     decorateMap(this.mapGroup, map, this.style, tod);
+    this.currentMapId = map.id;
+    this.currentMapRef = map;
   }
 
   _spawnMuzzleFlash(x, y) {
@@ -231,10 +240,12 @@ export class World3D {
   }
 
   syncAndRender(canvas2d, state, map, origin = visualOrigin(state.camera,state.screenShake)) {
+    this.stage = '画布挂载';
     if (this.renderer.getContext().isContextLost()) throw Error('WebGL context lost');
     this.mountBehind(canvas2d);
     this.setVisible(true);
 
+    this.stage = '地图构建';
     if (this.currentMapId !== map.id || this.currentMapRef !== map) {
       this.buildMap(map);
     }
@@ -243,6 +254,7 @@ export class World3D {
     const dt = Math.min(settings.maxFrameStepSec, (now - this._lastTime) / 1000);
     this._lastTime = now;
 
+    this.stage = '镜头与灯光';
     const camCenterX = toX(origin.x + WORLD_VIEW_W/2);
     const camCenterY = toY(origin.y + WORLD_VIEW_H/2);
 
@@ -265,6 +277,7 @@ export class World3D {
     this.camera.updateProjectionMatrix();
 
     // 空气微粒漂移（兼容未更新 renderConfig.js 的情况）
+    this.stage = '沙尘粒子';
     this.dustPoints.visible = renderConfig.get('dustParticles') !== false;
     if (this.dustPoints.visible) {
       this.dustPoints.position.set(camCenterX, camCenterY, 0);
@@ -279,12 +292,18 @@ export class World3D {
       pos.needsUpdate = true;
     }
 
+    this.stage = '门';
     this._syncDoors(state.doors || [], map);
+    this.stage = '油桶';
     this._syncBarrels(state.barrels || [], map);
+    this.stage = '补给点';
     this._syncSupplies(state.supplies || [state.supply]);
+    this.stage = '角色';
     this._syncFighters(state.fighters || [], state.player, dt);
+    this.stage = '弹道';
     this._syncProjectiles(state.bullets || [], state.grenades || [], dt);
 
+    this.stage = 'Three.js 绘制';
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -370,29 +389,54 @@ export class World3D {
     }
   }
 
+  _dropRig(id,rig) {
+    this.fighterMeshes.delete(id);
+    this.fighterGroup.remove(rig.root);
+    this.style.releaseTree(rig.root);
+  }
+
+  _attachRig(id,rig) {
+    rig.root.traverse(obj=>{
+      if (obj.isMesh && obj.material !== this.style.outlineMat) obj.castShadow=true;
+    });
+    this.fighterGroup.add(rig.root);
+    this.fighterMeshes.set(id,rig);
+    return rig;
+  }
+
+  _pose(rig,f,dt,tint) {
+    rig.root.visible = f.alive && !f.disconnected;
+    if (!rig.root.visible) return;
+    rig.root.position.set(toX(f.cx),toY(f.cy),0.25);
+    rig.update(f,dt,tint);
+  }
+
   _syncFighters(fighters, localPlayer, dt) {
     const activeIds = new Set();
     for (const f of fighters) {
       const id = f.id || f.name;
       activeIds.add(id);
       let rig = this.fighterMeshes.get(id);
-      if (rig && (rig.team !== f.team || rig.model !== modelFor(f))) {
-        this.fighterGroup.remove(rig.root);
-        this.style.releaseTree(rig.root);
-        rig = null;
+      const model=modelFor(f);
+      if (rig && (rig.team!==f.team || rig.model!==model ||
+          (rig.degraded && rig.source!==f.appearance))) {
+        this._dropRig(id,rig);
+        rig=null;
       }
-      if (!rig) {
-        rig = createRig(this.style, f);
-        rig.root.traverse(obj => { if (obj.isMesh && obj.material !== this.style.outlineMat) obj.castShadow = true; });
-        this.fighterGroup.add(rig.root);
-        this.fighterMeshes.set(id, rig);
-      }
-      syncAppearance(rig,f);
-      rig.root.visible = f.alive && !f.disconnected;
-
-      if (rig.root.visible) {
-        rig.root.position.set(toX(f.cx), toY(f.cy), 0.25);
-        rig.update(f, dt, f === localPlayer ? getEquippedCosmetics().visorColor : null);
+      try {
+        if (!rig) rig=this._attachRig(id,createRig(this.style,f));
+        if (!rig.degraded) syncAppearance(rig,f);
+        const tint=!rig.degraded && f===localPlayer ? getEquippedCosmetics().visorColor : null;
+        this._pose(rig,f,dt,tint);
+      } catch(error) {
+        // 只替换出错的玩家外观。制式模型本身失败时保留全局安全回退。
+        if (f.isBot || rig?.degraded) throw error;
+        reportRenderIssue('玩家模型 '+model,error,'改用制式兵');
+        if (rig) this._dropRig(id,rig);
+        rig=createRig(this.style,{team:f.team,isBot:true});
+        Object.assign(rig,{model,source:f.appearance,degraded:true});
+        this._attachRig(id,rig);
+        this._pose(rig,f,dt,null);
       }
 
       // 判定当前角色是否显示激光（联机远端读 f.hasLaser，本地/单机读 f.weapon.hasLaser）
@@ -402,6 +446,14 @@ export class World3D {
           : !!(f.weapon && !f.weapon.isMelee && f.weapon.hasLaser)
       );
       let laser = this.laserMeshes.get(id);
+      if (showLaser && (!Number.isFinite(rig.muzzle?.x) || !Number.isFinite(rig.muzzle?.y))) {
+        if (laser) laser.visible=false;
+        if (!rig.warnedMuzzle) {
+          rig.warnedMuzzle=true;
+          reportRenderIssue('激光挂点 '+model,new Error('无有效 muzzle 坐标'),'仅隐藏该角色激光');
+        }
+        continue;
+      }
       if (showLaser) {
         if (!laser) {
           const isEnemy = localPlayer && f.team !== localPlayer.team;
@@ -441,9 +493,7 @@ export class World3D {
 
     for (const [id, rig] of this.fighterMeshes.entries()) {
       if (!activeIds.has(id)) {
-        this.fighterGroup.remove(rig.root);
-        this.style.releaseTree(rig.root);
-        this.fighterMeshes.delete(id);
+        this._dropRig(id,rig);
       }
     }
     for (const [id, laser] of this.laserMeshes.entries()) {

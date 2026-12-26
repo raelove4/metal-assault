@@ -15,6 +15,7 @@
     "mongodb": "^7.10.1"
   },
   "devDependencies": {
-    "colyseus.js": "0.15.28"
+    "colyseus.js": "0.15.28",
+    "three": "0.160.0"
   }
 }

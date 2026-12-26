@@ -1,3 +1,4 @@
+import { reportRenderIssue } from './renderIssues.js';
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES, modeGoal } from '../config/modes.js';
 import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
@@ -74,7 +75,7 @@ export function render(ctx) {
       ctx.clearRect(0, 0, VIEW_W, VIEW_H);
       getWorld3D().syncAndRender(ctx.canvas, state, map, origin);
     } catch (error) {
-      console.warn('WebGL 不可用，已切换到 2D：', error.message);
+      reportRenderIssue(world3d?.stage || '3D 初始化',error,'已切换到 2D');
       renderConfig.set('renderBackend','2d');
       use3D = false;
     }
