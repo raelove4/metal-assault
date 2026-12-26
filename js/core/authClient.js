@@ -15,10 +15,10 @@ import { DEFAULT_PRESETS } from '../config/weapons.js';
 
 
 
-import {ownerKey, saveLook} from './localLook.js';
+import {ownerKey, saveLook, pendingLook} from './localLook.js';
 
 function characterReady() {
-  if (!isGuestSession() && currentAccount?.appearance) {
+  if (!isGuestSession() && currentAccount?.appearance && !pendingLook(ownerKey(currentAccount))) {
     saveLook(ownerKey(currentAccount), currentAccount.appearance);
   }
   window.dispatchEvent(new CustomEvent('ma:character-ready'));
@@ -36,7 +36,10 @@ export async function saveAccountLook(appearance) {
       body:JSON.stringify({uid,appearance}),signal:controller.signal
     });
     if(response.status===401 || response.status===409) throw new Error('登录已变更，请刷新重登');
-    if(response.status===404) throw new Error('服务器尚未更新，请稍后重试');
+    if(response.status===404) {
+      if(currentAccount?.uid!==uid || getAuthToken()!==token) throw new Error('账号已切换，请刷新');
+      return null; // 仅接口缺失时允许本地保存
+    }
     const data=await response.json();
     if(!response.ok || !data.ok || !data.appearance) throw new Error('保存失败，请重试');
     if(currentAccount?.uid!==uid || getAuthToken()!==token) throw new Error('账号已切换，请刷新');

@@ -3,7 +3,7 @@ import {names} from '../render/assets/wardrobeLabels.js';
 import {makeLobbyModel} from '../render/lobbyModel.js';
 import {getCurrentAccount,isGuestSession,saveAccountLook} from '../core/authClient.js';
 import {getEquippedCosmetics} from '../core/progression.js';
-import {hasLook,loadLook,ownerKey,saveLook} from '../core/localLook.js';
+import {pendingLook,hasLook,loadLook,ownerKey,saveLook} from '../core/localLook.js';
 import {renderConfig} from '../render/renderConfig.js';
 
 const groups={
@@ -38,7 +38,7 @@ function paint(){
 let lost=false,failed=false,creating=false,saving=false;
 export function enterCharacter(){
   refreshCloset();
-  if(isGuestSession()? !hasLook(owner()) : !getCurrentAccount()?.appearance){
+  if(isGuestSession()? !hasLook(owner()) : !getCurrentAccount()?.appearance && !pendingLook(owner())){
     open({currentTarget:$('btn-open-closet')},true);
   }
 }
@@ -50,7 +50,8 @@ function refresh(){
   $('kit-title').textContent=draft.preset==='field'?'野战突击':'山地侦察';
   $('kit-tag').textContent=(draft.preset==='field'?'01 / FIELD':'02 / RIDGE')+(custom?'　改装':'');
   $('kit-stage-btn').setAttribute('aria-label',editing?'切换面部特写':'进入个人衣柜');
-  $('kit-status').textContent=editing?(changed?'正在试穿 · 尚未应用':'当前搭配'):'点击角色换装';
+  const pending=!isGuestSession()&&pendingLook(identity);
+  $('kit-status').textContent=pending&&!editing?'仅本机 · 点击角色重试同步':editing?(changed?'正在试穿 · 尚未应用':'当前搭配'):'点击角色换装';
   $('kit-side').textContent=view.team==='blue'?'蓝队 ⇄':'红队 ⇄';
   $('kit-side').style.color=view.team==='blue'?'#80c8ff':'#ff9081';
   $('kit-arm').textContent=view.armed?'收起武器':'持枪';
@@ -63,8 +64,11 @@ function refresh(){
   }
   $('kit-cancel').textContent=creating?'稍后创建':'取消　Esc';
   $('kit-apply').textContent=creating?'创建并进入大厅':'应用并返回';
+  const cloud=getCurrentAccount()?.appearance;
+  $('kit-cloud').hidden=!(pending&&cloud);
+  if(pending)$('kit-apply').textContent=cloud?'用当前搭配覆盖云端':'重试同步';
   $('kit-note').classList.remove('error');
-  $('kit-note').textContent=isGuestSession()?'游客 · 仅保存在此浏览器':'账号 · 保存到云端';
+  $('kit-note').textContent=isGuestSession()?'游客 · 仅保存在此浏览器':pending?'本机搭配尚未同步':'账号 · 保存到云端';
   $('kit-undo').disabled=!changed;
   document.querySelectorAll('[data-kit]').forEach(b=>b.setAttribute('aria-pressed',!custom&&b.dataset.kit===draft.preset));
   document.querySelectorAll('[data-slot]').forEach(b=>b.setAttribute('aria-pressed',draft[b.dataset.slot]===b.value));
@@ -125,7 +129,7 @@ export function leaveCloset(){
 }
 async function close(commit){
   if(saving||!editing)return;
-  let message='';
+  let message='',pending=false;
   if(commit&&owner()===identity){
     if(!isGuestSession()){
       saving=true;
@@ -133,8 +137,10 @@ async function close(commit){
       $('operator-stage').inert=true;
       $('kit-note').textContent='正在保存到账号…';
       try{
-        draft=await saveAccountLook(draft);
-        message='已保存到账号';
+        const result=await saveAccountLook(draft);
+        pending=result===null;
+        if(!pending)draft=result;
+        message=pending?'接口 404 · 已存本机，稍后在衣柜同步':'已保存到账号';
       }catch(error){
         $('kit-note').textContent=error.message;
         $('kit-note').classList.add('error');
@@ -145,7 +151,7 @@ async function close(commit){
         $('operator-stage').inert=false;
       }
     }
-    if(!saveLook(identity,draft))message=message?'已同步账号 · 本机缓存不可用':'已应用 · 刷新后失效';
+    if(!saveLook(identity,draft,pending))message=message&&!pending?'已同步账号 · 本机缓存不可用':'已应用 · 刷新后失效';
     applied=draft;
     message ||= '已应用 · 本机生效';
   }
@@ -165,6 +171,13 @@ export function initCloset(){
   window.addEventListener('ma:character-ready',enterCharacter);
   $('btn-open-closet').onclick=open;
   $('kit-stage-btn').onclick=e=>editing?$('kit-zoom').click():open(e);
+  $('kit-cloud').onclick=()=>{
+    const cloud=getCurrentAccount()?.appearance;
+    if(!saving&&owner()===identity&&cloud){
+      draft=normalizeLook(cloud);
+      refresh();
+    }
+  };
   $('kit-apply').onclick=()=>close(true);
   $('kit-cancel').onclick=()=>close(false);
   $('kit-undo').onclick=()=>{draft=applied;refresh();};

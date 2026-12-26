@@ -11,18 +11,23 @@ export function hasLook(owner){
   }catch{return false;}
 }
 export function loadLook(owner){
-  if(volatile.has(owner)) return volatile.get(owner);
+  if(volatile.has(owner)) return volatile.get(owner).look;
   try{return normalizeLook(JSON.parse(localStorage.getItem(owner)));}
   catch{return normalizeLook();}
 }
-export function saveLook(owner,input){
+export function pendingLook(owner){
+  if(volatile.has(owner))return volatile.get(owner).pending;
+  try{return JSON.parse(localStorage.getItem(owner))?.pending===true && hasLook(owner);}
+  catch{return false;}
+}
+export function saveLook(owner,input,pending=false){
   const look=normalizeLook(input);
   try{
-    localStorage.setItem(owner,JSON.stringify(look));
+    localStorage.setItem(owner,JSON.stringify(pending?{...look,pending:true}:look));
     volatile.delete(owner);
     return true;
   }catch{
-    volatile.set(owner,look);
+    volatile.set(owner,{look,pending});
     return false;
   }
 }
