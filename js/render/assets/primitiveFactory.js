@@ -176,8 +176,10 @@ export function createTacticalFighter(style, team) {
       // 姿态适配（站立 / 蹲下 / 趴下）
       if (f.stance === 'prone') {
         bodyRoot.rotation.z = facing * -1.35;
-        bodyRoot.position.y = -0.34;
-        gunPivot.position.y = -0.26;
+        // 固定卧姿缩放，避免继承蹲姿缩放；枪口与瞄准轴对齐。
+        bodyRoot.scale.y = 0.58;
+        bodyRoot.position.y = 0.04;
+        gunPivot.position.y = 0;
       } else if (f.stance === 'crouch') {
         bodyRoot.rotation.z = 0;
         bodyRoot.scale.y = 0.76;

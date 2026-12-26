@@ -1,3 +1,4 @@
+import { traceShot } from '../shared/hitbox.js';
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
@@ -778,72 +779,55 @@ export function updateWorld(dt) {
 
   for (let i = state.bullets.length - 1; i >= 0; i--) {
     const b = state.bullets[i];
-    const stepX = b.vx * dt;
-    const stepY = b.vy * dt;
-    b.x += stepX;
-    b.y += stepY;
-    b.traveled = (b.traveled || 0) + Math.hypot(stepX, stepY);
-    b.life -= dt;
-
-    let remove = b.life <= 0 ||
-      (b.maxRange && b.traveled >= b.maxRange) ||
-      b.x < 0 || b.x > map.width || b.y < 0 || b.y > map.height;
-
-    if (!remove) {
-      for (const p of solids) {
-        if (b.x > p.x && b.x < p.x + p.w && b.y > p.y && b.y < p.y + p.h) {
-          if (b.explosive) triggerExplosion(b.x, b.y, b.splashRadius, b.dmg, b.knockback, b.owner);
-          else {
-            for (let k = 0; k < 3; k++) {
-              state.particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 140, vy: (Math.random() - 0.5) * 140, life: 0.14, maxLife: 0.14, size: 2.5, color: '#cbd5e1' });
-            }
-          }
-          remove = true; break;
+    const x = b.x, y = b.y;
+    const speed = Math.hypot(b.vx, b.vy);
+    const remaining = b.maxRange ? b.maxRange - (b.traveled || 0) : Infinity;
+    const time = Math.min(dt, b.life, remaining / speed);
+    if (!(time > 0) || !speed) { state.bullets.splice(i, 1); continue; }
+    const dx = b.vx * time, dy = b.vy * time;
+    const hits = traceShot(x, y, dx, dy, b.owner, state.fighters, solids, state.barrels, b.hitIds);
+    let stopped = false;
+    for (const hit of hits) {
+      b.x = x + dx * hit.t;
+      b.y = y + dy * hit.t;
+      if (hit.kind === 'barrel') {
+        const br = state.barrels[hit.index];
+        br.hp -= b.dmg;
+        if (br.hp <= 0) {
+          const bx = br.x + br.w / 2, by = br.y + br.h / 2;
+          br.alive = false; br.respawnTimer = barrelCfg.respawnTime;
+          if (state.isOnline && !b.owner.isRemote) sendBarrelBoomEvent(hit.index, bx, by);
+          triggerExplosion(bx, by, barrelCfg.explosionRadius, barrelCfg.explosionDmg, barrelCfg.explosionKnockback, b.owner);
         }
-      }
-    }
-    if (!remove) {
-      for (let brIdx = 0; brIdx < state.barrels.length; brIdx++) {
-        const br = state.barrels[brIdx];
-        if (br.alive && b.x > br.x && b.x < br.x + br.w && b.y > br.y && b.y < br.y + br.h) {
-          br.hp -= b.dmg;
-          if (br.hp <= 0) {
-            const bx = br.x + br.w / 2, by = br.y + br.h / 2;
-            br.alive = false; br.respawnTimer = barrelCfg.respawnTime;
-            if (state.isOnline && b.owner && !b.owner.isRemote) {
-              sendBarrelBoomEvent(brIdx, bx, by);
-            }
-            triggerExplosion(bx, by, barrelCfg.explosionRadius, barrelCfg.explosionDmg, barrelCfg.explosionKnockback, b.owner);
-          }
-          remove = true; break;
+      } else if (b.explosive) {
+        triggerExplosion(b.x, b.y, b.splashRadius, b.dmg, b.knockback, b.owner);
+      } else if (hit.kind === 'wall') {
+        for (let k = 0; k < 3; k++) {
+          state.particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 140, vy: (Math.random() - 0.5) * 140, life: 0.14, maxLife: 0.14, size: 2.5, color: '#cbd5e1' });
         }
-      }
-    }
-    if (!remove) {
-      for (const f of state.fighters) {
-        if (f === b.owner || !f.alive || f.disconnected || f.team === b.owner.team || b.hitIds.has(f.id)) continue;
-        const hb = f.getHeadBox();
-        const hitHead = b.x > hb.x && b.x < hb.x + hb.w && b.y > hb.y && b.y < hb.y + hb.h;
-        const hitBody = b.x > f.x && b.x < f.x + f.w && b.y > f.y && b.y < f.y + f.h;
-        if (hitHead || hitBody) {
-          if (b.explosive) { triggerExplosion(b.x, b.y, b.splashRadius, b.dmg, b.knockback, b.owner); remove = true; break; }
-          const angle = Math.atan2(b.vy, b.vx);
-         if (state.isOnline) {
-            if (!b.owner.isRemote && b.dmg > 0) {
-              sendHitEvent(f.id, b.dmg, b.owner.weapon.short, hitHead, b.owner.isBot ? b.owner.id : null, b.apDmgMult || 1.0, false, b.headshotMult);
-              if (b.owner === state.player) {
-                triggerOnlineHitFeedback(f, b.dmg, hitHead, false, b.headshotMult);
-              }
-            }
-          } else {
-            f.takeDamage(b.dmg, Math.cos(angle) * b.knockback, Math.sin(angle) * b.knockback - 35, b.owner, hitHead, b.apDmgMult, false, b.headshotMult);
+      } else {
+        const f = hit.target;
+        if (state.isOnline) {
+          if (!b.owner.isRemote && b.dmg > 0) {
+            sendHitEvent(f.id, b.dmg, b.owner.weapon.short, hit.head, b.owner.isBot ? b.owner.id : null, b.apDmgMult || 1.0, false, b.headshotMult);
+            if (b.owner === state.player) triggerOnlineHitFeedback(f, b.dmg, hit.head, false, b.headshotMult);
           }
-          b.hitIds.add(f.id);
-          if (!b.pierce) { remove = true; break; }
+        } else {
+          f.takeDamage(b.dmg, b.vx / speed * b.knockback, b.vy / speed * b.knockback - 35, b.owner, hit.head, b.apDmgMult, false, b.headshotMult);
         }
+        b.hitIds.add(f.id);
+        if (b.pierce) continue;
       }
+      stopped = true;
+      break;
     }
-    if (remove) state.bullets.splice(i, 1);
+    if (!stopped) {
+      b.x = x + dx; b.y = y + dy;
+      b.traveled = (b.traveled || 0) + speed * time;
+      b.life -= dt;
+    }
+    if (stopped || b.life <= 0 || time >= remaining / speed ||
+        b.x < 0 || b.x > map.width || b.y < 0 || b.y > map.height) state.bullets.splice(i, 1);
   }
 
   for (let i = state.shells.length - 1; i >= 0; i--) {

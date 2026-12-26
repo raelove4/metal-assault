@@ -65,6 +65,12 @@ export const GAMEPLAY_CONFIG = {
 
  // ==================== 3. 战斗伤害与判定 ====================
   combat: {
+    // 相对身体顶部上移 rise 像素。站立和蹲伏沿用身体宽度。
+    headBox: {
+      stand: { rise: 12, height: 24 },
+      crouch: { rise: 8, height: 20 },
+      prone: { rise: 4, height: 16, width: 18, overhang: 4 }
+    },
     bulletApAbsorbRatio: 0.15, // 护甲对弹药/近战的吸收比例
     blastApAbsorbRatio: 0.15,  // 护甲对爆炸伤害的吸收比例
     blastFalloffRatio: 0.25,   // 爆炸距离衰减系数（0.5 表示最边缘衰减 50%）

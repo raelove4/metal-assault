@@ -1,3 +1,4 @@
+import { traceShot, muzzlePoint } from '../../js/shared/hitbox.js';
 import { rectOverlap, stepLadder, accelerate, jump, applyGravity, moveBody } from '../../js/shared/movement.js';
 import { GAMEPLAY_CONFIG } from '../../js/config/gameplay.js';
 import { getMapData } from '../../js/config/maps.js';
@@ -33,24 +34,6 @@ function raycastSolid(x0, y0, angle, maxDist, solids) {
     if (tmax >= tmin && tmin > 0 && tmin < minT) minT = tmin;
   }
   return { x: x0 + dx * minT, y: y0 + dy * minT, dist: minT };
-}
-
-// 射线与矩形相交（用于 Bot 子弹命中判定）
-function rayIntersectRect(x0, y0, dx, dy, maxDist, r) {
-  let tmin = 0, tmax = maxDist;
-  if (Math.abs(dx) < 1e-6) { if (x0 < r.x || x0 > r.x + r.w) return -1; }
-  else {
-    let tx1 = (r.x - x0) / dx, tx2 = (r.x + r.w - x0) / dx;
-    if (tx1 > tx2) [tx1, tx2] = [tx2, tx1];
-    tmin = Math.max(tmin, tx1); tmax = Math.min(tmax, tx2);
-  }
-  if (Math.abs(dy) < 1e-6) { if (y0 < r.y || y0 > r.y + r.h) return -1; }
-  else {
-    let ty1 = (r.y - y0) / dy, ty2 = (r.y + r.h - y0) / dy;
-    if (ty1 > ty2) [ty1, ty2] = [ty2, ty1];
-    tmin = Math.max(tmin, ty1); tmax = Math.min(tmax, ty2);
-  }
-  return (tmax >= tmin && tmin >= 0) ? tmin : -1;
 }
 
 function isNearLadderMouth(x, y, map, padX = 52) {
@@ -499,8 +482,7 @@ export class BotSimulation {
     bot.fireTimer = w.fireRate;
     if (bot.ammo <= 0) bot.reloadTimer = w.reload;
 
-    const mx = bot.cx + Math.cos(bot.aimAngle) * (w.len + 6);
-    const my = bot.cy + Math.sin(bot.aimAngle) * (w.len + 6);
+    const { x: mx, y: my } = muzzlePoint(bot, w.len + 6, this.solids);
     callbacks.onShoot(bot.id, mx, my, bot.aimAngle, w.id);
 
     const pellets = w.pellets || 1;
@@ -509,30 +491,10 @@ export class BotSimulation {
 
     for (let i = 0; i < pellets; i++) {
       const ang = bot.aimAngle + (Math.random() - 0.5) * spread * 2;
-      const wallHit = raycastSolid(mx, my, ang, maxRange, this.solids);
       const dx = Math.cos(ang), dy = Math.sin(ang);
-
-      let bestTarget = null, bestT = wallHit.dist, bestHead = false;
-      for (const f of allPlayers) {
-        if (!f.alive || f.team === bot.team || f.id === bot.id) continue;
-        const fh = fc.height[f.stance] ?? fc.height.stand;
-        const facing = Math.cos(f.aimAngle || 0) >= 0 ? 1 : -1;
-        const headBox = f.stance === 'prone'
-          ? { x: facing >= 0 ? f.x + fc.width - 14 : f.x - 4, y: f.y - 4, w: 18, h: 16 }
-          : (f.stance === 'crouch'
-            ? { x: f.x, y: f.y - 8, w: fc.width, h: 20 }
-            : { x: f.x, y: f.y - 10, w: fc.width, h: 22 });
-
-        const headT = rayIntersectRect(mx, my, dx, dy, bestT, headBox);
-        if (headT >= 0 && headT < bestT) {
-          bestT = headT; bestTarget = f; bestHead = true;
-          continue; // 命中头部时直接优先算爆头，不被身体判定覆盖
-        }
-        const bodyT = rayIntersectRect(mx, my, dx, dy, bestT, { x: f.x, y: f.y, w: fc.width, h: fh });
-        if (bodyT >= 0 && bodyT < bestT) { bestT = bodyT; bestTarget = f; bestHead = false; }
-      }
-
-     if (w.explosive) {
+      const hits = traceShot(mx, my, dx * maxRange, dy * maxRange, bot, allPlayers, this.solids);
+      if (w.explosive) {
+        const bestT = (hits[0]?.t ?? 1) * maxRange;
         const impactX = mx + dx * bestT;
         const impactY = my + dy * bestT;
         const radius = w.splashRadius || 95;
@@ -545,8 +507,12 @@ export class BotSimulation {
             callbacks.onHit(pSchema, f, w.dmg * factor, w.short, false, 1.0, true);
           }
         }
-      } else if (bestTarget) {
-        callbacks.onHit(pSchema, bestTarget, w.dmg, w.short, bestHead, w.apDmgMult || 1.0, false, w.headshotMult || 1);
+      } else {
+        for (const hit of hits) {
+          if (hit.kind !== 'fighter') break;
+          callbacks.onHit(pSchema, hit.target, w.dmg, w.short, hit.head, w.apDmgMult || 1.0, false, w.headshotMult || 1);
+          if (!w.pierce) break;
+        }
       }
     }
   }

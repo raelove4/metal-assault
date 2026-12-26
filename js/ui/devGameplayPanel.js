@@ -65,6 +65,14 @@ const FIELD_META = {
   'fighter.combatExitTime':     { label: '脱战计时(s)',    min: 0.5,  max: 10,   step: 0.5 },
 
   // 战斗
+  'combat.headBox.stand.rise': { label: '站立头框上移(px)', min: 0, max: 40, step: 1 },
+  'combat.headBox.stand.height': { label: '站立头框高度(px)', min: 1, max: 40, step: 1 },
+  'combat.headBox.crouch.rise': { label: '蹲伏头框上移(px)', min: 0, max: 40, step: 1 },
+  'combat.headBox.crouch.height': { label: '蹲伏头框高度(px)', min: 1, max: 40, step: 1 },
+  'combat.headBox.prone.rise': { label: '卧倒头框上移(px)', min: 0, max: 40, step: 1 },
+  'combat.headBox.prone.height': { label: '卧倒头框高度(px)', min: 1, max: 40, step: 1 },
+  'combat.headBox.prone.width': { label: '卧倒头框宽度(px)', min: 1, max: 40, step: 1 },
+  'combat.headBox.prone.overhang': { label: '卧倒头框外伸(px)', min: 0, max: 40, step: 1 },
   'combat.bulletApAbsorbRatio': { label: '护甲弹药吸收比', min: 0,    max: 0.9,  step: 0.05 },
   'combat.blastApAbsorbRatio':  { label: '护甲爆炸吸收比', min: 0,    max: 0.9,  step: 0.05 },
   'combat.blastFalloffRatio':   { label: '爆炸距离衰减比', min: 0,    max: 1.0,  step: 0.05 },

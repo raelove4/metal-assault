@@ -1,3 +1,4 @@
+import { getHeadBox, muzzlePoint } from '../shared/hitbox.js';
 import { stepLadder, accelerate, jump, applyGravity, moveBody } from '../shared/movement.js';
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
@@ -5,7 +6,7 @@ import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../config/weapons.js';
 import { GADGETS_DB, computePerksModifiers } from '../config/perks.js';
 import { state } from '../state.js';
-import { rectOverlap, raycastSolid } from './physics.js';
+import { rectOverlap, raycastSolid, getActiveSolidRects } from './physics.js';
 import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progression.js';
 import { playShoot, playHit, playKill, playStreak, playRevenge, playReload, playGadget, calcDistVolume } from './audio.js';
 import { sendShootEvent, sendGrenadeEvent, sendHealEvent, sendHitEvent, sendRollEvent, sendSupplyTakenEvent } from '../net/network.js';
@@ -172,15 +173,7 @@ export class Fighter {
   get weapon() { return this.weapons[this.weaponIdx] || this.weapons[0]; }
 
   getHeadBox() {
-    if (this.stance === 'prone') {
-      const headX = this.facing >= 0 ? this.x + this.w - 14 : this.x - 4;
-      return { x: headX, y: this.y - 4, w: 18, h: 16 };
-    }
-    if (this.stance === 'crouch') {
-      return { x: this.x, y: this.y - 8, w: this.w, h: 20 };
-    }
-    // 站立：y 向上延伸 10px 包住帽子/头盔，总高 22px 覆盖整个头部到下巴
-    return { x: this.x, y: this.y - 10, w: this.w, h: 18 };
+    return getHeadBox(this);
   }
 
   setStance(newStance) {
@@ -423,8 +416,7 @@ export class Fighter {
 
     const spread = this.getCurrentSpread();
     this.bloom = Math.min(w.maxSpread, this.bloom + w.bloomPerShot * this.perkMods.bloomMult);
-    const muzzleX = this.cx + Math.cos(this.aimAngle) * (w.len + 6);
-    const muzzleY = this.cy + Math.sin(this.aimAngle) * (w.len + 6);
+    const { x: muzzleX, y: muzzleY } = muzzlePoint(this, w.len + 6, getActiveSolidRects());
     const customTracer = (!this.isBot && !this.isRemote) ? getEquippedCosmetics().tracerColor : null;
 
     for (let i = 0; i < w.pellets; i++) {
