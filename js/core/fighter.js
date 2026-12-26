@@ -1,7 +1,8 @@
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
 import { killSource } from '../shared/killSource.js';
-import { blastResistance, resolveDamage, damageText } from '../shared/damage.js';
+import {pushDamageFloat} from './damageFloats.js';
+import { blastResistance, resolveDamage } from '../shared/damage.js';
 
 let launchSeq = 0;
 import { getHeadBox, muzzlePoint } from '../shared/hitbox.js';
@@ -493,11 +494,7 @@ export class Fighter {
       playHit(isHeadshot);
     }
 
-    state.floatTexts.push({
-      x: this.cx + (Math.random() * 14 - 7), y: this.y - 8, vy: -55,
-      text: damageText(hpLoss, isHeadshot),
-      color: isHeadshot ? '#ff4d6d' : (this.ap > 0 ? '#93c5fd' : '#ffffff'), life: 0.75
-    });
+    pushDamageFloat(state.floatTexts,this,hpLoss,this.ap,isHeadshot);
 
     for (let i = 0; i < (isHeadshot ? 10 : 5); i++) {
       state.particles.push({

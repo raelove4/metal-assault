@@ -1,5 +1,5 @@
 import { NETWORK_CONFIG, NETWORK_CLOSE_CODE } from '../../js/config/networkConfig.js';
-import { encodeRoomLook } from '../../js/shared/roomLook.js';
+import { encodeRoomLook, unpackAvatar } from '../../js/shared/roomLook.js';
 import { killSource } from '../../js/shared/killSource.js';
 import { GAME_MODES, MATCHMAKING, getMapPool, resolveMapFromPool, isMatchMode,
   matchResult, roundResult, bothTeamsPresent } from '../../js/config/modes.js';
@@ -60,6 +60,7 @@ class MatchState extends Schema {
     this.matchTimeLeft = GAME_MODES.tdm.timeLimitSec;
     this.blueScore = 0;
     this.redScore = 0;
+    this.damageFeed = 2;
     this.players = new MapSchema();
   }
 }
@@ -70,7 +71,7 @@ defineTypes(MatchState, {
   matchState: 'string', waitCountdown: 'number',
   countdownTimer: 'number', matchTimeLeft: 'number',
   blueScore: 'number', redScore: 'number',
-  players: { map: PlayerState }
+  players: { map: PlayerState }, damageFeed:'number'
 });
 
 export class MatchRoom extends Room {
@@ -520,7 +521,9 @@ export class MatchRoom extends Room {
       : '';
     p.team = team;
     p.isBot = false;
-    p.appearance = encodeRoomLook(options.appearance);
+    const packed=unpackAvatar(p.avatarId);
+    if(packed)p.avatarId=packed.avatar;
+    p.appearance = encodeRoomLook(options.appearance??packed?.look,packed?.visor);
     p.x = team === 'blue' ? 120 : 2200;
     p.y = 520;
     this.state.players.set(client.sessionId, p);

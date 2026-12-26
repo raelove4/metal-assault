@@ -426,7 +426,7 @@ export class World3D {
       try {
         if (!rig) rig=this._attachRig(id,createRig(this.style,f));
         if (!rig.degraded) syncAppearance(rig,f);
-        const tint=!rig.degraded && f===localPlayer ? getEquippedCosmetics().visorColor : null;
+        const tint=rig.degraded ? null : f===localPlayer ? getEquippedCosmetics().visorColor : f.visorTint??null;
         this._pose(rig,f,dt,tint);
       } catch(error) {
         // 只替换出错的玩家外观。制式模型本身失败时保留全局安全回退。

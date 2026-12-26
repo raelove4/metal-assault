@@ -129,3 +129,8 @@ room.applyDamage(a,v,12,'bot',false)
 room.applyDamage(v,a,20,'player',true)
 assert.deepEqual(broadcast.map(r=>[r.targetId,r.hpLoss,r.isHeadshot]),[[v.id,12,false],[a.id,20,true]])
 console.log('PASS 联机真人与 Bot 双向伤害通知')
+const {pushDamageFloat}=await import('../js/core/damageFloats.js')
+const list=[]
+for(const amount of [11.7,11.7,6.6])pushDamageFloat(list,{id:'a',cx:40,y:100},amount,4,amount===11.7)
+assert.deepEqual(list.map(f=>f.text),['爆头 -11.7!','爆头 -11.7!','-6.6'])
+assert.equal(new Set(list.map(f=>f.y)).size,3)

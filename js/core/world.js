@@ -1,11 +1,12 @@
-import {roomLook} from '../shared/roomLook.js';
+import {pushDamageFloat} from './damageFloats.js';
+import {roomVisual} from '../shared/roomLook.js';
 import {loadLook,ownerKey} from './localLook.js';
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
 import { cameraTarget, screenToWorld } from '../render/viewGeometry.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
 import { refreshTuningScope } from './gameplayTuning.js';
 import { killSource } from '../shared/killSource.js';
-import { blastFactor, blastResistance, damageText } from '../shared/damage.js';
+import { blastFactor, blastResistance } from '../shared/damage.js';
 import { traceShot } from '../shared/hitbox.js';
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES, matchResult, roundResult } from '../config/modes.js';
@@ -195,14 +196,9 @@ export function initOnlineMatchState(room) {
   // 只比较服务端连续快照，不读本地预测血量。逐击回执先于同一连接的状态补丁抵达。
   const lastHealth = new Map();
   const reportedLoss = new Map();
-  const showLoss = (target, amount, ap, head = false) => {
-    if (!Number.isFinite(amount) || amount < 0.05) return;
-    state.floatTexts.push({
-      x: target.cx + Math.random() * 14 - 7, y: target.y - 8, vy: -55,
-      text: damageText(amount, head),
-      color: head ? '#ff4d6d' : (ap > 0 ? '#93c5fd' : '#ffffff'), life: 0.75
-    });
-  };
+  let receivedHits=0, receivedHead=false;
+  const showLoss = (target, amount, ap, head = false) =>
+    pushDamageFloat(state.floatTexts,target,amount,ap,head);
   const syncPlayersFromState = (st) => {
     if (!isActiveRoom()) return;
     if (st.resolvedMapId && st.resolvedMapId !== state.currentMapId) {
@@ -245,7 +241,7 @@ export function initOnlineMatchState(room) {
         f = new Fighter(id, p.name, p.team, p.isBot);
         f.difficulty = p.difficulty || 'normal';
         f.isRemote = isRemote;
-        f.avatarId = p.avatarId || 'vanguard';
+        f.avatarId = roomVisual(p).avatar;
         f.avatarUrl = p.avatarUrl || '';
         // 第一帧按服务端已分配位置入场；后续自身位置仍由原本地模拟负责。
         f.x = p.x;
@@ -261,7 +257,11 @@ export function initOnlineMatchState(room) {
         state.fighters.push(f);
       }
 
-      if (!p.isBot && (isRemote || p.appearance)) f.appearance=roomLook(p);
+      if (!p.isBot) {
+        const visualState=roomVisual(p);
+        if(isRemote||visualState.source!=='missing')f.appearance=visualState.look;
+        f.visorTint=visualState.tint;
+      }
 
       if (f.team !== p.team) {
         f.team = p.team;
@@ -272,8 +272,9 @@ export function initOnlineMatchState(room) {
       if (prev?.alive && (st.matchState === 'playing' || st.matchState === 'ended')) {
         // 旧房间可能只通知攻击者或不发回执，同一网络帧仅补剩余扣血。
         const missing = prev.hp - p.hp - (reportedLoss.get(id) || 0);
-        showLoss(f, missing, p.ap);
+        showLoss(f, missing, p.ap, isMe && receivedHits===1 && receivedHead);
       }
+      if(isMe){receivedHits=0;receivedHead=false;}
       reportedLoss.delete(id);
       lastHealth.set(id, {hp:p.hp, alive:p.alive});
       const wasAlive = f.alive;
@@ -360,6 +361,8 @@ export function initOnlineMatchState(room) {
   });
 
   listen('damaged', ({ attackerX, attackerY, isHeadshot }) => {
+    receivedHits++;
+    receivedHead=!!isHeadshot;
     if (!state.player || !state.player.alive) return;
     state.damageIndicators.push({
       angle: Math.atan2(attackerY - state.player.cy, attackerX - state.player.cx),

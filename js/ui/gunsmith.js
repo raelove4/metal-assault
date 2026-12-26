@@ -1,4 +1,4 @@
-import {roomLook} from '../shared/roomLook.js';
+import {roomVisual} from '../shared/roomLook.js';
 import { initCloset, refreshCloset, leaveCloset } from './closet.js';
 import { initAudioControls } from './audioControls.js';
 import { NETWORK_CLOSE_CODE } from '../config/networkConfig.js';
@@ -808,6 +808,7 @@ export function initUI() {
       if (copyIdBtn) copyIdBtn.style.display = st.isPrivate ? 'block' : 'none';
       document.getElementById('btn-wait-copy').style.display = st.isPrivate ? 'block' : 'none';
       document.getElementById('btn-wait-invite').style.display = st.isPrivate ? 'block' : 'none';
+      if(st.damageFeed!==2)subEl.textContent+=' · 旧版房间，逐击信息可能不完整';
       document.getElementById('btn-wait-pwd').style.display = (st.isPrivate && isHost) ? 'block' : 'none';
       document.getElementById('btn-wait-switch').style.display = st.isPrivate ? 'block' : 'none';
       const startBtn = document.getElementById('btn-wait-start');
@@ -830,7 +831,8 @@ export function initUI() {
           row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:rgba(30,41,59,0.75); border:1px solid #334155; border-radius:4px; font-size:13px;';
 
           if (p) {
-            const av = AVATARS_DB.find(a => a.id === (p.avatarId || 'vanguard')) || AVATARS_DB[0];
+            const info=roomVisual(p);
+            const av = AVATARS_DB.find(a => a.id === info.avatar) || AVATARS_DB[0];
             const avatarInner = p.isBot
               ? `<span style="font-size:13px;">🤖</span>`
               : (p.avatarUrl
@@ -843,7 +845,8 @@ export function initUI() {
             if (!p.isBot) {
               const tag=document.createElement('small');
               tag.style.cssText='color:#a9bfd0;white-space:nowrap;margin-left:6px';
-              tag.textContent=p.appearance?(roomLook(p).preset==='ridge'?'山地侦察':'野战突击'):'外观未同步';
+              tag.textContent=info.source==='missing'?'外观未同步':
+                (info.look.preset==='ridge'?'山地侦察':'野战突击')+(info.source==='legacy'?' · 兼容':'');
               row.appendChild(tag);
             }
             if (p.isBot && st.isPrivate && isHost) {
