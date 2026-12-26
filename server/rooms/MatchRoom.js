@@ -1,3 +1,5 @@
+import { GAME_MODES, MATCHMAKING, getMapPool, resolveMapFromPool, isMatchMode,
+  matchResult, roundResult, bothTeamsPresent } from '../../js/config/modes.js';
 import { blastFactor, resolveDamage } from '../../js/shared/damage.js';
 import { WEAPONS_DB } from '../../js/config/weapons.js';
 import colyseus from 'colyseus';
@@ -7,18 +9,6 @@ import { getMapData } from '../../js/config/maps.js';
 import { GAMEPLAY_CONFIG } from '../../js/config/gameplay.js';
 
 const { Room } = colyseus;
-
-const MODE_MAP_POOLS = {
-  tdm: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'],
-  elimination: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'],
-  solo: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest']
-};
-
-const MODE_RULES = {
-  tdm: { isRoundBased: false, targetScore: 25, timeSec: 300 },
-  elimination: { isRoundBased: true, targetScore: 4, timeSec: 90 },
-  solo: { isRoundBased: true, targetScore: 5, timeSec: 60 }
-};
 
 class PlayerState extends Schema {
   constructor() {
@@ -35,7 +25,7 @@ class PlayerState extends Schema {
     this.aimAngle = 0; this.stance = 'stand';
     this.weaponIdx = 0; this.primaryId = 'm4a1'; this.activeWeaponId = 'm4a1';
     this.hasLaser = false;
-    this.hp = 100; this.ap = 50; this.maxAp = 50; this.alive = true;
+    this.hp = GAMEPLAY_CONFIG.fighter.maxHp; this.ap = 50; this.maxAp = 50; this.alive = true;
     this.kills = 0; this.deaths = 0; this.assists = 0;
   }
 }
@@ -53,16 +43,16 @@ class MatchState extends Schema {
     super();
     this.modeId = 'tdm';
     this.mapId = 'random';
-    this.resolvedMapId = 'port_s';
+    this.resolvedMapId = '';
     this.isPrivate = false;
-    this.fillBots = true;
+    this.fillBots = MATCHMAKING.defaultFillBots;
     this.hasPassword = false;
     this.hostId = '';
-    this.teamSize = 5;
+    this.teamSize = GAME_MODES.tdm.teamSize;
     this.matchState = 'waiting';
     this.waitCountdown = -1;
-    this.countdownTimer = 3.0;
-    this.matchTimeLeft = 300;
+    this.countdownTimer = GAMEPLAY_CONFIG.match.countdownSec;
+    this.matchTimeLeft = GAME_MODES.tdm.timeLimitSec;
     this.blueScore = 0;
     this.redScore = 0;
     this.players = new MapSchema();
@@ -90,11 +80,19 @@ export class MatchRoom extends Room {
     this.lastShootFlush = 0;
     this.botSim = new BotSimulation();
 
-    this.state.modeId = options.modeId || 'tdm';
-    this.state.mapId = options.mapId || 'random';
+    const modeId = options.modeId ?? 'tdm';
+    const mode = Object.hasOwn(GAME_MODES, modeId) && GAME_MODES[modeId];
+    if (!isMatchMode(mode)) throw new Error('INVALID_MODE');
+    const pool = getMapPool(mode);
+    const mapId = options.mapId ?? 'random';
+    if (!pool.length || (mapId !== 'random' && !pool.includes(mapId))) throw new Error('INVALID_MAP');
+    if (!Number.isInteger(mode.teamSize) || mode.teamSize < 1) throw new Error('INVALID_TEAM_SIZE');
+    this.state.modeId = mode.id;
+    this.state.mapId = mapId;
     this.state.isPrivate = !!options.isPrivate;
-    this.state.fillBots = options.fillBots !== false;
-    this.state.teamSize = this.state.modeId === 'solo' ? 1 : 5;
+    this.state.fillBots = options.fillBots ?? MATCHMAKING.defaultFillBots;
+    this.state.teamSize = mode.teamSize;
+    this.state.matchTimeLeft = mode.timeLimitSec;
     this.maxClients = this.state.teamSize * 2;
 
     this.roomPassword = (options.password || '').trim();
@@ -168,7 +166,7 @@ export class MatchRoom extends Room {
 
     this.onMessage('start_private', (client) => {
       if (!this.state.isPrivate || client.sessionId !== this.state.hostId || this.state.matchState !== 'waiting') return;
-      if (this.state.players.size < 2) return;
+      if (!bothTeamsPresent(this.state.players)) return;
       this.startMatch(false);
     });
 
@@ -334,21 +332,16 @@ export class MatchRoom extends Room {
       const factor = blastFactor(x, y, radius, victim);
       if (factor > 0) this.applyDamage(attacker, victim, damage * factor, weapon, false, 1, true);
     });
-    const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
+    const rule = GAME_MODES[this.state.modeId];
     if (rule.isRoundBased) this.checkRoundElimination();
-    else this.checkKillLimit(rule);
+    else this.checkMatchVictory(rule);
   }
 
-  checkKillLimit(rule) {
-    if (this.state.blueScore >= rule.targetScore) {
-      this.endMatch('blue', `蓝队率先达成 ${rule.targetScore} 次击杀`);
-      return true;
-    }
-    if (this.state.redScore >= rule.targetScore) {
-      this.endMatch('red', `红队率先达成 ${rule.targetScore} 次击杀`);
-      return true;
-    }
-    return false;
+  checkMatchVictory(rule) {
+    const result = matchResult(rule, this.state.blueScore, this.state.redScore, this.state.matchTimeLeft);
+    if (!result) return false;
+    this.endMatch(result.winner, result.reason);
+    return true;
   }
 
   getMeta(id) {
@@ -427,7 +420,7 @@ export class MatchRoom extends Room {
       }
       victimMeta.assistTimers.clear();
 
-      const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
+      const rule = GAME_MODES[this.state.modeId];
       this.broadcast('kill', {
         self, isBlast, killerId: self ? null : attacker.id,
         killerName: self ? '意外阵亡' : attacker.name, killerTeam: self ? 'neutral' : attacker.team,
@@ -444,7 +437,7 @@ export class MatchRoom extends Room {
           else this.state.redScore++;
         }
 
-        if (!isBlast && this.checkKillLimit(rule)) return;
+        if (!isBlast && this.checkMatchVictory(rule)) return;
 
         this.clock.setTimeout(() => {
           if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
@@ -477,6 +470,7 @@ export class MatchRoom extends Room {
   }
 
   onAuth(client, options) {
+    if (this.state.matchState !== 'waiting' || this.state.players.size >= this.maxClients) throw new Error('ROOM_FULL');
     if (this.state.isPrivate && this.roomPassword && this.clients.length > 0) {
       if (!options.password) throw new Error('PASSWORD_REQUIRED');
       if (options.password !== this.roomPassword) throw new Error('WRONG_PASSWORD');
@@ -485,6 +479,7 @@ export class MatchRoom extends Room {
   }
 
   onJoin(client, options) {
+    if (this.state.matchState !== 'waiting' || this.state.players.size >= this.maxClients) throw new Error('ROOM_FULL');
     const uid = typeof options.uid === 'string' ? options.uid.trim() : '';
     if (uid && this.uidToSession.has(uid)) {
       const oldSid = this.uidToSession.get(uid);
@@ -550,13 +545,23 @@ export class MatchRoom extends Room {
   }
 
   checkQuickMatchStart(resetOnJoin = false) {
+    if (this.state.isPrivate || this.state.matchState !== 'waiting') return;
     let blueH = 0, redH = 0;
     this.state.players.forEach(pl => { if (!pl.isBot) pl.team === 'blue' ? blueH++ : redH++; });
+    // 等待期间有人离开后，避免两名剩余真人都在同一队。
+    if (blueH + redH >= 2 && (!blueH || !redH)) {
+      const player = Array.from(this.state.players.values()).find(p => !p.isBot);
+      player.team = blueH ? 'red' : 'blue';
+      blueH += player.team === 'blue' ? 1 : -1;
+      redH += player.team === 'red' ? 1 : -1;
+    }
     if (blueH + redH >= this.maxClients) { this.startMatch(false); return; }
     if (!this.state.fillBots) { this.cancelMatchTimer(); return; }
 
     if (blueH >= 1 && redH >= 1) {
-      if (resetOnJoin || !this.matchTimer) this.state.waitCountdown = 8;
+      if (resetOnJoin) this.cancelMatchTimer();
+      if (!this.matchTimer) this.state.waitCountdown = MATCHMAKING.fillDelaySec;
+      if (this.state.waitCountdown <= 0) return this.startMatch(true);
       if (!this.matchTimer) {
         this.matchTimer = this.clock.setInterval(() => {
           this.state.waitCountdown--;
@@ -573,44 +578,51 @@ export class MatchRoom extends Room {
     this.state.waitCountdown = -1;
   }
 
+  beginCountdown(seconds) {
+    this.state.countdownTimer = Math.max(0, seconds);
+    this.state.matchTimeLeft = GAME_MODES[this.state.modeId].timeLimitSec;
+    this.state.matchState = 'countdown';
+    if (!this.state.countdownTimer) this.beginPlay();
+  }
+
+  beginPlay() {
+    const until = Date.now() + Math.round(GAMEPLAY_CONFIG.fighter.invulnTime * 1000);
+    this.state.players.forEach(p => { this.getMeta(p.id).invulnUntil = until; });
+    this.state.matchState = 'playing';
+  }
+
   startMatch(autoFillRemainingBots = false) {
+    if (this.state.matchState !== 'waiting' || !bothTeamsPresent(this.state.players)) return;
     this.cancelMatchTimer();
     this.barrelCooldowns.clear();
     this.supplyReadyAt = 0;
 
     if (autoFillRemainingBots) {
-      while (this.getTeamCount('blue') < this.state.teamSize) this.spawnBot('blue', 'veteran');
-      while (this.getTeamCount('red') < this.state.teamSize) this.spawnBot('red', 'veteran');
+      while (this.getTeamCount('blue') < this.state.teamSize) this.spawnBot('blue', MATCHMAKING.botDifficulty);
+      while (this.getTeamCount('red') < this.state.teamSize) this.spawnBot('red', MATCHMAKING.botDifficulty);
     }
 
-    const pool = MODE_MAP_POOLS[this.state.modeId] || ['port_s'];
-    this.state.resolvedMapId = (this.state.mapId !== 'random' && pool.includes(this.state.mapId))
-      ? this.state.mapId
-      : pool[Math.floor(Math.random() * pool.length)];
-
+    this.state.resolvedMapId = resolveMapFromPool(this.state.modeId, this.state.mapId);
     this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
 
     this.state.players.forEach(p => {
       const meta = this.getMeta(p.id);
-      meta.invulnUntil = Date.now() + 4500;
+      meta.invulnUntil = 0;
       meta.lastDamageAt = 0;
       meta.rollUntil = 0;
       meta.assistTimers.clear();
+      p.hp = GAMEPLAY_CONFIG.fighter.maxHp;
+      p.alive = true;
       if (p.isBot) return this.resetBotArmor(p);
       const sp = this.getSpawnPos(p.team);
       p.x = sp.x;
       p.y = sp.y;
       p.vx = 0;
       p.vy = 0;
-      p.hp = 100;
       p.ap = meta.maxAp || 50;
-      p.alive = true;
     });
 
-    const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
-    this.state.matchState = 'countdown';
-    this.state.countdownTimer = 3.0;
-    this.state.matchTimeLeft = rule.timeSec;
+    this.beginCountdown(GAMEPLAY_CONFIG.match.countdownSec);
 
     this.lock();
     this.broadcastPatch();
@@ -620,7 +632,7 @@ export class MatchRoom extends Room {
     this.gameTickTimer = this.clock.setInterval(() => {
       if (this.state.matchState === 'countdown') {
         this.state.countdownTimer = Math.max(0, Number((this.state.countdownTimer - 0.1).toFixed(1)));
-        if (this.state.countdownTimer <= 0) this.state.matchState = 'playing';
+        if (this.state.countdownTimer <= 0) this.beginPlay();
       } else if (this.state.matchState === 'playing') {
         this.state.matchTimeLeft = Math.max(0, Number((this.state.matchTimeLeft - 0.1).toFixed(1)));
         if (this.state.matchTimeLeft <= 0) this.handleTimeUp();
@@ -628,45 +640,26 @@ export class MatchRoom extends Room {
     }, 100);
   }
   handleTimeUp() {
-    const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
-    if (!rule.isRoundBased) {
-      if (this.state.blueScore > this.state.redScore) this.endMatch('blue', '时间结束，蓝队击杀数领先');
-      else if (this.state.redScore > this.state.blueScore) this.endMatch('red', '时间结束，红队击杀数领先');
-      else this.endMatch('draw', '时间结束，双方击杀数持平');
-    } else {
-      const bAlive = this.getAliveCount('blue');
-      const rAlive = this.getAliveCount('red');
-      if (bAlive > rAlive) this.finishRound('blue', '回合时间结束，蓝队存活人数占优');
-      else if (rAlive > bAlive) this.finishRound('red', '回合时间结束，红队存活人数占优');
-      else this.finishRound('draw', '回合时间结束，双方平局');
-    }
+    const mode = GAME_MODES[this.state.modeId];
+    if (mode.isRoundBased) this.checkRoundElimination();
+    else this.checkMatchVictory(mode);
   }
 
   checkRoundElimination() {
     if (this.state.matchState !== 'playing') return;
-    const bAlive = this.getAliveCount('blue');
-    const rAlive = this.getAliveCount('red');
-    if (bAlive === 0 && rAlive === 0) this.finishRound('draw', '双方同归于尽，本回合平局');
-    else if (bAlive === 0) this.finishRound('red', '红队全歼对手，赢得本回合');
-    else if (rAlive === 0) this.finishRound('blue', '蓝队全歼对手，赢得本回合');
+    const result = roundResult(this.getAliveCount('blue'), this.getAliveCount('red'), this.state.matchTimeLeft);
+    if (result) this.finishRound(result.winner, result.reason);
   }
 
- finishRound(winner, reason) {
+  finishRound(winner, reason) {
     if (this.state.matchState !== 'playing') return;
     this.state.matchState = 'round_end';
 
     if (winner === 'blue') this.state.blueScore++;
     else if (winner === 'red') this.state.redScore++;
 
-    const rule = MODE_RULES[this.state.modeId] || MODE_RULES.elimination;
-    if (this.state.blueScore >= rule.targetScore) {
-      this.endMatch('blue', `蓝队率先赢得 ${rule.targetScore} 个回合`);
-      return;
-    }
-    if (this.state.redScore >= rule.targetScore) {
-      this.endMatch('red', `红队率先赢得 ${rule.targetScore} 个回合`);
-      return;
-    }
+    const rule = GAME_MODES[this.state.modeId];
+    if (this.checkMatchVictory(rule)) return;
 
     this.broadcast('round_end', { winner, reason, blueScore: this.state.blueScore, redScore: this.state.redScore });
 
@@ -677,10 +670,10 @@ export class MatchRoom extends Room {
       this.state.players.forEach(p => {
         const meta = this.getMeta(p.id);
         meta.launches.clear();
-        p.hp = 100;
+        p.hp = GAMEPLAY_CONFIG.fighter.maxHp;
         p.ap = meta.maxAp || 50;
         p.alive = true;
-        meta.invulnUntil = Date.now() + 4500;
+        meta.invulnUntil = 0;
         meta.lastDamageAt = 0;
         meta.rollUntil = 0;
         meta.assistTimers.clear();
@@ -694,19 +687,20 @@ export class MatchRoom extends Room {
       });
       this.botSim.respawnAllBots(this.state.players);
       this.state.players.forEach(p => { if (p.isBot) this.resetBotArmor(p); });
-      this.state.matchState = 'countdown';
-      this.state.countdownTimer = 3.0;
-      this.state.matchTimeLeft = rule.timeSec;
+      this.beginCountdown(GAMEPLAY_CONFIG.match.roundCountdownSec);
       this.broadcastPatch();
       this.broadcast('round_start', { blueScore: this.state.blueScore, redScore: this.state.redScore });
-    }, 2500);
+    }, GAMEPLAY_CONFIG.match.roundEndDelaySec * 1000);
   }
 
   endMatch(winner, reason) {
     if (this.state.matchState === 'ended') return;
     this.state.matchState = 'ended';
     if (this.gameTickTimer) { this.gameTickTimer.clear(); this.gameTickTimer = null; }
-    this.broadcast('match_ended', { winner, reason });
+    this.broadcastPatch();
+    this.broadcast('match_ended', { winner, reason, teamScore: {
+      blue: this.state.blueScore, red: this.state.redScore
+    } });
   }
 
   onLeave(client) {
@@ -729,8 +723,7 @@ export class MatchRoom extends Room {
     }
 
     if (
-      this.state.modeId === 'solo' &&
-      leavingPlayer && !leavingPlayer.isBot &&
+      leavingPlayer && !leavingPlayer.isBot && this.getTeamCount(leavingPlayer.team) === 0 &&
       (this.state.matchState === 'countdown' || this.state.matchState === 'playing' || this.state.matchState === 'round_end')
     ) {
       const winner = leavingPlayer.team === 'blue' ? 'red' : 'blue';

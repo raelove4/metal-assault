@@ -1,3 +1,4 @@
+import { GAME_MODES, MATCHMAKING } from '../config/modes.js';
 import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
 import { getSavedNickname, setSavedNickname, getUserIdentity } from './authAdapter.js';
 import { getCurrentAccount } from '../core/authClient.js';
@@ -47,13 +48,13 @@ async function withConnectLock(task) {
   }
 }
 
-export async function quickMatch(modeId, mapId, fillBots = true, fallbackName = '战术兵') {
+export async function quickMatch(modeId, mapId, fillBots = MATCHMAKING.defaultFillBots, fallbackName = '战术兵') {
   return withConnectLock(async () => {
     await leaveRoom();
     const user = await getUserIdentity(fallbackName);
     const avatar = getActiveAvatarPayload();
     currentRoom = await getClient().joinOrCreate('match', {
-      modeId, mapId, isPrivate: false, fillBots: !!fillBots,
+      modeId, mapId, isPrivate: false, fillBots: GAME_MODES[modeId]?.teamSize === 1 ? false : !!fillBots,
       uid: user.uid, provider: user.provider, name: user.name,
       ...avatar
     });

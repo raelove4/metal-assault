@@ -1,6 +1,6 @@
 import { ATTACHMENT_SLOTS, WEAPONS_DB, ARMORS_DB, computeWeaponStats, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
 import { PERK_SLOTS, PERKS_DB, GADGETS_DB, computePerksModifiers } from '../config/perks.js';
-import { GAME_MODES, PVE_MODES_STUB, resolveMapFromPool } from '../config/modes.js';
+import { GAME_MODES, PVE_MODES_STUB, resolveMapFromPool, getMapPool, isMatchMode, MATCHMAKING, bothTeamsPresent, modeGoal } from '../config/modes.js';
 import {
   quickMatch, createPrivateRoom, joinRoomById, leaveRoom, getRoomInviteLink,
   inviteFriendStub, sendUpdatePassword, sendAddBot, sendRemoveBot,
@@ -49,7 +49,7 @@ const canvas = document.getElementById('gameCanvas');
 let lastRenderedDR = null;
 let playTab = 'pvp_match'; // 'pvp_match' | 'bot_practice' | 'custom_room' | 'pve'
 let selectedMapChoice = 'random'; // 'random' | mapId
-let matchFillBots = true;
+let matchFillBots = MATCHMAKING.defaultFillBots;
 let editingPrimarySlot = 1; // 1 = 主武器1, 2 = 主武器2
 
 function commitPresetChanges() {
@@ -238,9 +238,7 @@ function renderModeSelection() {
   }
 
   // 所有对战/人机/自定义模式统一屏蔽靶场
-  const selectableModes = Object.values(GAME_MODES).filter(
-    m => m.id !== 'practice' && !m.hiddenFromMatch
-  );
+  const selectableModes = Object.values(GAME_MODES).filter(m => isMatchMode(m) && getMapPool(m).length);
   if (!selectableModes.some(m => m.id === state.currentModeId)) {
     state.currentModeId = selectableModes[0]?.id || 'tdm';
     selectedMapChoice = 'random';
@@ -254,10 +252,10 @@ function renderModeSelection() {
   selectableModes.forEach(m => {
     const btn = document.createElement('button');
     btn.className = 'opt-btn' + (state.currentModeId === m.id ? ' selected' : '');
-    btn.innerHTML = `${m.name}<small>${m.teamSize}v${m.teamSize} · ${m.isRoundBased ? `先胜 ${m.targetWins} 回合` : `目标 ${m.targetKills} 杀`}</small>`;
+    btn.innerHTML = `${m.name}<small>${m.teamSize}v${m.teamSize} · ${modeGoal(m)}</small>`;
     btn.onclick = () => {
       state.currentModeId = m.id;
-      if (selectedMapChoice !== 'random' && !m.mapPool.includes(selectedMapChoice)) selectedMapChoice = 'random';
+      if (selectedMapChoice !== 'random' && !getMapPool(m).includes(selectedMapChoice)) selectedMapChoice = 'random';
       renderModeSelection();
     };
     modeGrid.appendChild(btn);
@@ -266,11 +264,13 @@ function renderModeSelection() {
   box.appendChild(modeSec);
 
   const curMode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
+  const pool = getMapPool(curMode);
+  if (!pool.includes(selectedMapChoice)) selectedMapChoice = 'random';
   const mapSec = document.createElement('div');
   mapSec.innerHTML = `<div class="gs-title" style="margin-bottom:8px;">2. 选择地图（${curMode.short} 专属地图池）</div>`;
   const mapRow = document.createElement('div');
   mapRow.className = 'map-selector-row';
-  mapRow.style.gridTemplateColumns = `repeat(${curMode.mapPool.length + 1}, 1fr)`;
+  mapRow.style.gridTemplateColumns = `repeat(${pool.length + 1}, 1fr)`;
 
   const randCard = document.createElement('div');
   randCard.className = 'map-pick-card' + (selectedMapChoice === 'random' ? ' selected' : '');
@@ -278,7 +278,7 @@ function renderModeSelection() {
   randCard.onclick = () => { selectedMapChoice = 'random'; renderModeSelection(); };
   mapRow.appendChild(randCard);
 
-  curMode.mapPool.forEach(mid => {
+  pool.forEach(mid => {
     const m = MAPS_DB[mid];
     if (!m) return;
     const el = document.createElement('div');
@@ -298,12 +298,14 @@ function renderModeSelection() {
       <div class="gs-title">3. 对战匹配规则</div>
       <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:#e2e8f0; cursor:pointer;">
         <input type="checkbox" id="chk-fill-bots" ${matchFillBots ? 'checked' : ''} style="width:16px; height:16px;">
-        <span>超时自动填充人机（需至少匹配到 1 名对方队伍的真人，8 秒后补齐剩余 Bot；不勾选则一直等待真人满员）</span>
+        <span>超时自动填充人机（需至少匹配到 1 名对方队伍的真人，新玩家加入后重新计时，${MATCHMAKING.fillDelaySec} 秒后补齐空位；不勾选则等待真人满员）</span>
       </label>
       <button class="btn-primary" id="btn-start-pvp-match" style="width:240px; text-align:center;">🌐 开始在线匹配</button>
     `;
     box.appendChild(actionSec);
-    document.getElementById('chk-fill-bots').onchange = (e) => { matchFillBots = e.target.checked; };
+    if (curMode.teamSize === 1) {
+      document.getElementById('chk-fill-bots').closest('label').textContent = '匹配到一名真人对手后立即开局，不填充人机。';
+    } else document.getElementById('chk-fill-bots').onchange = (e) => { matchFillBots = e.target.checked; };
     document.getElementById('btn-start-pvp-match').onclick = async () => {
       try {
         const room = await quickMatch(state.currentModeId, selectedMapChoice, matchFillBots, '战士');
@@ -767,7 +769,16 @@ export function initUI() {
   window.enterWaitRoom = enterWaitRoom;
   function enterWaitRoom(room) {
     setScreen('wait');
+    let started = false;
+    const start = () => {
+      if (started || state.currentScreen !== 'wait' || !room.state.players?.has(room.sessionId)) return;
+      started = true;
+      initOnlineMatchState(room);
+      setScreen('game');
+      renderRespawnPresets();
+    };
     const renderWait = (st) => {
+      if (st.matchState === 'countdown' || st.matchState === 'playing') return start();
       if (state.currentScreen !== 'wait') return;
       const isHost = st.hostId === room.sessionId;
       const modeName = GAME_MODES[st.modeId]?.name || st.modeId;
@@ -779,7 +790,7 @@ export function initUI() {
 
       const subEl = document.getElementById('wait-sub');
       if (st.isPrivate) {
-        subEl.textContent = isHost ? '你是房主：可自由添加/移除人机、修改人机难度与房间密码，随时开始游戏' : '等待房主调整阵容并开始游戏...';
+        subEl.textContent = isHost ? '你是房主：可自由添加/移除人机、修改人机难度与房间密码，双方均有成员后即可开局' : '等待房主调整阵容并开始游戏...';
       } else if (!st.fillBots) {
         subEl.textContent = `纯真人匹配中（${st.players.size} / ${st.teamSize * 2}），人满自动开局...`;
       } else {
@@ -796,11 +807,11 @@ export function initUI() {
       document.getElementById('btn-wait-switch').style.display = st.isPrivate ? 'block' : 'none';
       const startBtn = document.getElementById('btn-wait-start');
       startBtn.style.display = (st.isPrivate && isHost) ? 'block' : 'none';
-      const canStart = st.players.size >= 2;
+      const canStart = bothTeamsPresent(st);
       startBtn.disabled = !canStart;
       startBtn.style.opacity = canStart ? '1' : '0.45';
       startBtn.style.cursor = canStart ? 'pointer' : 'not-allowed';
-      startBtn.textContent = canStart ? '▶ 开始游戏' : '请先添加人机或等待玩家';
+      startBtn.textContent = canStart ? '▶ 开始游戏' : '双方各需至少一名玩家或人机';
 
      const renderTeamSlots = (team, containerId) => {
         const list = [];
@@ -861,11 +872,8 @@ export function initUI() {
     };
 
     room.onStateChange(renderWait);
-    room.onMessage('match_start', () => {
-      initOnlineMatchState(room);
-      setScreen('game');
-      renderRespawnPresets();
-    });
+    room.onMessage('match_start', start);
+    if (room.state?.players?.has(room.sessionId)) renderWait(room.state);
 
     const copyIdBtn = document.getElementById('btn-wait-copy-id');
     if (copyIdBtn) {

@@ -112,7 +112,7 @@ const FIELD_META = {
   'camera.scopedSmooth':        { label: '开镜跟随平滑',   min: 1,    max: 20,   step: 0.5 },
   'match.countdownSec':         { label: '开局倒计时(s)',  min: 0,    max: 10,   step: 0.5 },
   'match.roundCountdownSec':    { label: '回合倒计时(s)',  min: 0,    max: 10,   step: 0.5 },
-  'match.roundEndDelaySec':     { label: '回合结束展示(s)',min: 0.5,  max: 8,    step: 0.2 }
+  'match.roundEndDelaySec':     { label: '回合结束展示(s)',min: 0.5,  max: 8,    step: 0.1 }
 };
 
 const WEAPON_FIELD_META = {

@@ -1,3 +1,4 @@
+import { GAME_MODES } from '../../js/config/modes.js';
 import { blastResistance } from '../../js/shared/damage.js';
 import { ARMORS_DB } from '../../js/config/weapons.js';
 import { computePerksModifiers } from '../../js/config/perks.js';
@@ -308,7 +309,7 @@ export class BotSimulation {
     }
     bot.aiNoLosTimer = hasLOS ? 0 : (bot.aiNoLosTimer + dt);
 
-    const isElim = modeId === 'elimination' || modeId === 'solo';
+    const isElim = GAME_MODES[modeId]?.isRoundBased;
     const huntThreshold = !hasAliveHuman ? 0.6 : (isElim ? 3.5 : 5.5);
     const isHunting = Boolean(target && !hasLOS && bot.aiNoLosTimer > huntThreshold);
 

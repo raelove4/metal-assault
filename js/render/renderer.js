@@ -1,5 +1,5 @@
 import { getMapData } from '../config/maps.js';
-import { GAME_MODES } from '../config/modes.js';
+import { GAME_MODES, modeGoal } from '../config/modes.js';
 import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { AVATARS_DB } from '../core/progression.js';
 import { renderConfig } from './renderConfig.js';
@@ -312,7 +312,7 @@ export function render(ctx) {
   ctx.fillText(`${state.teamScore.red} 红队`, VIEW_W / 2 + 78, 34);
   ctx.fillStyle = '#94a3b8';
   ctx.font = '11px sans-serif';
-  const goalText = mode.isRoundBased ? `先胜 ${mode.targetWins} 回合` : `目标 ${mode.targetKills} 杀`;
+  const goalText = modeGoal(mode);
   ctx.fillText(`${mode.short} · ${goalText} · 配置 ${state.activePresetIdx + 1}`, VIEW_W / 2, 54);
 
   // ==================== 4. 右上角雷达小地图 & 击杀播报 ====================

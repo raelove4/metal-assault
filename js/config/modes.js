@@ -1,71 +1,93 @@
+import { MAPS_DB } from './maps.js';
+
+// 每个模式保留独立地图池。新增地图后在对应模式的 mapPool 中登记。
+const standardMaps = ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'];
+export const MATCHMAKING = {
+  fillDelaySec: 8,           // 双方都有真人后，每次加入重新计时
+  botDifficulty: 'veteran',
+  defaultFillBots: true
+};
+
 export const GAME_MODES = {
   practice: {
-    id: 'practice',
-    name: '战术靶场',
-    short: '靶场',
-    isPractice: true,
-    isRoundBased: false,
-    teamSize: 1,
-    targetKills: 9999,
-    timeLimitSec: 3600,
-    checkVictory: () => null
+    id: 'practice', name: '战术靶场', short: '靶场', isPractice: true,
+    teamSize: 1, isRoundBased: false, timeLimitSec: 3600,
+    mapPool: ['range_practice']
   },
-  
   tdm: {
-    id: 'tdm',
-    name: '团队死斗 (TDM)',
-    short: '团队死斗',
-    teamSize: 5,
-    isRoundBased: false,
-    targetKills: 25,
-    timeLimitSec: 300,
-   mapPool: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'],
-    checkVictory(state) {
-      if (state.teamScore.blue >= this.targetKills) return { winner: 'blue', reason: `蓝队率先达成 ${this.targetKills} 次击杀` };
-      if (state.teamScore.red >= this.targetKills) return { winner: 'red', reason: `红队率先达成 ${this.targetKills} 次击杀` };
-      if (state.matchTimeLeft <= 0) {
-        if (state.teamScore.blue > state.teamScore.red) return { winner: 'blue', reason: '时间结束，蓝队击杀数领先' };
-        if (state.teamScore.red > state.teamScore.blue) return { winner: 'red', reason: '时间结束，红队击杀数领先' };
-        return { winner: 'draw', reason: '时间结束，双方击杀数持平' };
-      }
-      return null;
-    }
+    id: 'tdm', name: '团队死斗 (TDM)', short: '团队死斗',
+    teamSize: 5, isRoundBased: false, targetKills: 25, timeLimitSec: 300,
+    mapPool: [...standardMaps]
   },
-
   elimination: {
-    id: 'elimination',
-    name: '歼灭模式 (5v5)',
-    short: '歼灭模式',
-    teamSize: 5,
-    isRoundBased: true,
-    targetWins: 4,
-    roundTimeSec: 90,
-    timeLimitSec: 90,
-    mapPool: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'],
-    checkVictory(state) {
-      if (state.teamScore.blue >= this.targetWins) return { winner: 'blue', reason: `蓝队率先赢得 ${this.targetWins} 个回合` };
-      if (state.teamScore.red >= this.targetWins) return { winner: 'red', reason: `红队率先赢得 ${this.targetWins} 个回合` };
-      return null;
-    }
+    id: 'elimination', name: '歼灭模式', short: '歼灭模式',
+    teamSize: 5, isRoundBased: true, targetWins: 4, timeLimitSec: 90,
+    mapPool: [...standardMaps]
   },
-
   solo: {
-    id: 'solo',
-    name: 'SOLO 决斗 (1v1)',
-    short: 'SOLO 1v1',
-    teamSize: 1,
-    isRoundBased: true,
-    targetWins: 5,
-    roundTimeSec: 60,
-    timeLimitSec: 60,
-    mapPool: ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'],
-    checkVictory(state) {
-      if (state.teamScore.blue >= this.targetWins) return { winner: 'blue', reason: `你在 1v1 决斗中率先赢得 ${this.targetWins} 个回合` };
-      if (state.teamScore.red >= this.targetWins) return { winner: 'red', reason: `对手率先赢得 ${this.targetWins} 个回合` };
-      return null;
-    }
+    id: 'solo', name: 'SOLO 决斗', short: 'SOLO',
+    teamSize: 1, isRoundBased: true, targetWins: 5, timeLimitSec: 60,
+    mapPool: [...standardMaps]
   }
 };
+
+export function isMatchMode(mode) {
+  return !!mode && !mode.isPractice && !mode.hiddenFromMatch && mode.enabled !== false;
+}
+
+export function getMapPool(mode) {
+  return mode.mapPool.filter(id => Object.hasOwn(MAPS_DB, id) &&
+    (mode.isPractice || !MAPS_DB[id].hiddenFromMatch));
+}
+
+export function resolveMapFromPool(modeId, selectedMapId) {
+  const mode = Object.hasOwn(GAME_MODES, modeId) && GAME_MODES[modeId];
+  if (!mode) throw new Error('未知模式');
+  const pool = getMapPool(mode);
+  if (!pool.length) throw new Error('该模式没有可用地图');
+  if (!selectedMapId || selectedMapId === 'random') return pool[Math.floor(Math.random() * pool.length)];
+  if (!pool.includes(selectedMapId)) throw new Error('该地图不在当前模式的地图池内');
+  return selectedMapId;
+}
+
+export function modeGoal(mode) {
+  if (mode.isPractice) return '自由练习';
+  return mode.isRoundBased ? `先胜 ${mode.targetWins} 回合` : `目标 ${mode.targetKills} 杀`;
+}
+
+export function matchResult(mode, blue, red, remaining) {
+  if (mode.isPractice) return null;
+  const target = mode.isRoundBased ? mode.targetWins : mode.targetKills;
+  if (blue >= target || red >= target) {
+    const winner = blue >= target ? 'blue' : 'red';
+    const team = winner === 'blue' ? '蓝队' : '红队';
+    const reason = mode.isRoundBased ? `${team}率先赢得 ${target} 个回合` : `${team}率先达成 ${target} 次击杀`;
+    return { winner, reason };
+  }
+  if (mode.isRoundBased || remaining > 0) return null;
+  if (blue === red) return { winner: 'draw', reason: '时间结束，双方击杀数持平' };
+  return blue > red ? { winner: 'blue', reason: '时间结束，蓝队击杀数领先' }
+    : { winner: 'red', reason: '时间结束，红队击杀数领先' };
+}
+
+export function roundResult(blueAlive, redAlive, remaining) {
+  if (!blueAlive && !redAlive) return { winner: 'draw', reason: '双方同归于尽，本回合平局' };
+  if (!redAlive) return { winner: 'blue', reason: '蓝队全歼对手，赢得本回合' };
+  if (!blueAlive) return { winner: 'red', reason: '红队全歼对手，赢得本回合' };
+  if (remaining > 0) return null;
+  if (blueAlive === redAlive) return { winner: 'draw', reason: '回合时间结束，双方平局' };
+  return blueAlive > redAlive ? { winner: 'blue', reason: '回合时间结束，蓝队存活人数占优' }
+    : { winner: 'red', reason: '回合时间结束，红队存活人数占优' };
+}
+
+export function bothTeamsPresent(players) {
+  let blue = false, red = false;
+  players.forEach(p => {
+    if (p.team === 'blue') blue = true;
+    if (p.team === 'red') red = true;
+  });
+  return blue && red;
+}
 
 // PvE 独立接口预留（后续直接在此扩展关卡与房间逻辑）
 export const PVE_MODES_STUB = {
@@ -77,11 +99,3 @@ export const PVE_MODES_STUB = {
   }
 };
 
-export function resolveMapFromPool(modeId, selectedMapId) {
-  const mode = GAME_MODES[modeId] || GAME_MODES.tdm;
-  const pool = mode.mapPool || ['port_s'];
-  if (selectedMapId && selectedMapId !== 'random' && pool.includes(selectedMapId)) {
-    return selectedMapId;
-  }
-  return pool[Math.floor(Math.random() * pool.length)];
-}

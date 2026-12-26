@@ -1,3 +1,4 @@
+import { GAME_MODES } from '../config/modes.js';
 import { getMapData } from '../config/maps.js';
 import { state } from '../state.js';
 import { raycastSolid } from './physics.js';
@@ -337,7 +338,7 @@ export function getBotInput(bot, dt) {
 
   // ==================== 5. 僵局破冰 & 无真人存活时全员狂暴搜敌 ====================
   const hasAliveHuman = state.fighters.some(f => !f.isBot && f.alive && !f.disconnected);
-  const isElimination = state.currentModeId === 'elimination' || state.currentModeId === 'solo';
+  const isElimination = GAME_MODES[state.currentModeId]?.isRoundBased;
   const huntThreshold = !hasAliveHuman ? 0.6 : (isElimination ? 3.5 : 5.5);
   const isHunting = Boolean(target && !hasLOS && bot.aiNoLosTimer > huntThreshold);
 

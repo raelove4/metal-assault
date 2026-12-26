@@ -1,7 +1,7 @@
 import { blastFactor, blastResistance, damageText } from '../shared/damage.js';
 import { traceShot } from '../shared/hitbox.js';
 import { getMapData } from '../config/maps.js';
-import { GAME_MODES } from '../config/modes.js';
+import { GAME_MODES, matchResult, roundResult } from '../config/modes.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { computeWeaponStats } from '../config/weapons.js';
 import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
@@ -64,7 +64,7 @@ export function initMatchState() {
   state.barrels = map.barrels.map(b => ({ ...b, hp: barrelCfg.hp, alive: true, respawnTimer: 0 }));
   initSuppliesFromMap(map);
 
-  const teamSize = mode.teamSize || 5;
+  const teamSize = mode.teamSize;
   const blueBotNames = ['蓝队-突击', '蓝队-狙击', '蓝队-侦察', '蓝队-重炮'];
   const redBotNames = teamSize === 1
     ? ['红队-决斗者']
@@ -103,7 +103,7 @@ export function initMatchState() {
   state.matchState = mode.isPractice ? 'playing' : 'countdown';
   state.countdownTimer = GAMEPLAY_CONFIG.match.countdownSec;
   state.goBannerTimer = 0;
-  state.matchTimeLeft = mode.isRoundBased ? mode.roundTimeSec : mode.timeLimitSec;
+  state.matchTimeLeft = mode.timeLimitSec;
   state.matchResult = null;
   state.matchSettlement = null;
   resetMatchStats();
@@ -251,7 +251,7 @@ export function initOnlineMatchState(room) {
       }
 
       if (wasAlive && !f.alive) {
-        f.respawnTimer = 4.5;
+        f.respawnTimer = fighterCfg.respawnTime;
       }
 
       if (f.isRemote) {
@@ -343,7 +343,7 @@ export function initOnlineMatchState(room) {
 
   room.onMessage('round_end', ({ winner, reason }) => {
     state.matchState = 'round_end';
-    state.roundEndTimer = 2.5;
+    state.roundEndTimer = GAMEPLAY_CONFIG.match.roundEndDelaySec;
     state.roundResult = { winner, reason: reason || '本回合已结束' };
     state.roundEndText = winner === 'blue' ? '蓝队赢得本回合' : (winner === 'red' ? '红队赢得本回合' : '本回合平局');
     state.roundEndColor = winner === 'blue' ? '#60a5fa' : (winner === 'red' ? '#f87171' : '#facc15');
@@ -357,6 +357,8 @@ export function initOnlineMatchState(room) {
   });
 
   room.onMessage('match_ended', (res) => {
+    if (state.matchState === 'ended') return;
+    if (res.teamScore) state.teamScore = res.teamScore;
     state.matchState = 'ended';
     state.matchResult = res;
     state.matchSettlement = settleMatch(res, state.player);
@@ -541,7 +543,7 @@ function resetEliminationRound() {
   state.matchState = 'countdown';
   state.countdownTimer = GAMEPLAY_CONFIG.match.roundCountdownSec;
   state.goBannerTimer = 0;
-  state.matchTimeLeft = mode.roundTimeSec;
+  state.matchTimeLeft = mode.timeLimitSec;
 }
 
 function getPlayerInput() {
@@ -849,63 +851,25 @@ export function updateWorld(dt) {
   if (state.hitmarker.timer > 0) state.hitmarker.timer -= dt;
   if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 38);
 
-  if (state.matchState === 'playing' && !state.isOnline) {
-    if (mode.isRoundBased) {
-      const blueAlive = state.fighters.filter(f => f.team === 'blue' && f.alive && !f.disconnected).length;
-      const redAlive = state.fighters.filter(f => f.team === 'red' && f.alive && !f.disconnected).length;
-      if (blueAlive === 0 || redAlive === 0 || state.matchTimeLeft <= 0) {
-        let roundWinner = 'draw';
-        let roundReason = `第 ${state.roundNumber} 回合时间结束，双方平局`;
-
-        if (redAlive === 0 && blueAlive > 0) {
-          roundWinner = 'blue';
-          roundReason = `第 ${state.roundNumber} 回合 · 蓝队全歼对手`;
-        } else if (blueAlive === 0 && redAlive > 0) {
-          roundWinner = 'red';
-          roundReason = `第 ${state.roundNumber} 回合 · 红队全歼对手`;
-        } else if (blueAlive === 0 && redAlive === 0) {
-          roundWinner = 'draw';
-          roundReason = `第 ${state.roundNumber} 回合 · 双方同归于尽`;
-        } else if (blueAlive > redAlive) {
-          roundWinner = 'blue';
-          roundReason = `第 ${state.roundNumber} 回合时间结束 · 蓝队存活人数占优`;
-        } else if (redAlive > blueAlive) {
-          roundWinner = 'red';
-          roundReason = `第 ${state.roundNumber} 回合时间结束 · 红队存活人数占优`;
-        }
-
-        if (roundWinner !== 'draw') state.teamScore[roundWinner]++;
-        playRoundEnd(roundWinner === player.team);
-
-        const targetWins = mode.targetWins || 4;
-        let matchRes = null;
-        if (state.teamScore.blue >= targetWins) {
-          matchRes = { winner: 'blue', reason: `蓝队率先赢得 ${targetWins} 个回合` };
-        } else if (state.teamScore.red >= targetWins) {
-          matchRes = { winner: 'red', reason: `红队率先赢得 ${targetWins} 个回合` };
-        } else if (typeof mode.checkVictory === 'function') {
-          matchRes = mode.checkVictory(state);
-        }
-
-        if (matchRes) {
-          state.matchState = 'ended';
-          state.matchResult = matchRes;
-          state.matchSettlement = settleMatch(matchRes, player);
-        } else {
-          state.matchState = 'round_end';
-          state.roundEndTimer = GAMEPLAY_CONFIG.match.roundEndDelaySec;
-          state.roundResult = { winner: roundWinner, reason: roundReason };
-          state.roundEndText = roundReason;
-          state.roundEndColor = roundWinner === 'blue' ? '#60a5fa' : (roundWinner === 'red' ? '#f87171' : '#facc15');
-        }
-      }
-    } else {
-      const result = mode.checkVictory(state);
-      if (result) {
-        state.matchState = 'ended';
-        state.matchResult = result;
-        state.matchSettlement = settleMatch(result, player);
-      }
-    }
+  if (state.matchState !== 'playing' || state.isOnline || mode.isPractice) return;
+  let round;
+  if (mode.isRoundBased) {
+    const alive = team => state.fighters.filter(f => f.team === team && f.alive && !f.disconnected).length;
+    round = roundResult(alive('blue'), alive('red'), state.matchTimeLeft);
+    if (!round) return;
+    if (round.winner !== 'draw') state.teamScore[round.winner]++;
+    playRoundEnd(round.winner === player.team);
+  }
+  const result = matchResult(mode, state.teamScore.blue, state.teamScore.red, state.matchTimeLeft);
+  if (result) {
+    state.matchState = 'ended';
+    state.matchResult = result;
+    state.matchSettlement = settleMatch(result, player);
+  } else if (round) {
+    state.matchState = 'round_end';
+    state.roundEndTimer = GAMEPLAY_CONFIG.match.roundEndDelaySec;
+    state.roundResult = round;
+    state.roundEndText = `第 ${state.roundNumber} 回合 · ${round.reason}`;
+    state.roundEndColor = round.winner === 'blue' ? '#60a5fa' : (round.winner === 'red' ? '#f87171' : '#facc15');
   }
 }

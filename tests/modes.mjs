@@ -1,0 +1,142 @@
+// 项目根目录运行 node tests/modes.mjs。使用真实房间逻辑，替换网络和时钟。
+import assert from 'node:assert/strict';
+import { MatchRoom } from '../server/rooms/MatchRoom.js';
+import { GAME_MODES, MATCHMAKING, getMapPool, matchResult, roundResult, resolveMapFromPool } from '../js/config/modes.js';
+import { GAMEPLAY_CONFIG as cfg } from '../js/config/gameplay.js';
+
+function make(options = {}) {
+  const r = Object.create(MatchRoom.prototype);
+  const schedule = (fn, ms) => ({ fn, ms, clear() { this.stopped = true; } });
+  Object.assign(r, {
+    clients: [], handlers: {}, sent: [], setState(s) { this.state = s; },
+    setPatchRate() {}, setSimulationInterval() {}, broadcastPatch() {}, lock() {},
+    broadcast(name, payload) { this.sent.push({ name, payload }); },
+    onMessage(name, handler) { this.handlers[name] = handler; },
+    clock: { setInterval: schedule, setTimeout(fn, ms) { r.next = schedule(fn, ms); } }
+  });
+  r.onCreate(options);
+  r.join = sessionId => {
+    const client = { sessionId };
+    r.onAuth(client, {});
+    r.onJoin(client, {});
+    r.clients.push(client);
+    return client;
+  };
+  return r;
+}
+const {tdm, solo, elimination, practice} = GAME_MODES;
+for (const mode of [tdm, solo, elimination]) {
+  assert(!getMapPool(mode).includes('range_practice'));
+  for (const id of mode.mapPool) assert.equal(resolveMapFromPool(mode.id,id),id);
+  assert(mode.mapPool.includes(resolveMapFromPool(mode.id,'random')));
+  const room = make({modeId:mode.id});
+  assert.equal(room.maxClients, mode.teamSize*2);
+  assert.equal(room.state.matchTimeLeft,mode.timeLimitSec);
+}
+assert.equal(resolveMapFromPool('practice','random'),'range_practice');
+assert.throws(()=>make({modeId:'practice'}),/INVALID_MODE/);
+assert.throws(()=>make({modeId:'invalid'}),/INVALID_MODE/);
+assert.throws(()=>make({mapId:'range_practice'}),/INVALID_MAP/);
+assert.equal(matchResult(practice,9999,0,0),null);
+assert.equal(matchResult(tdm,25,12,50).winner,'blue');
+assert.equal(matchResult(tdm,12,13,0).winner,'red');
+assert.equal(matchResult(tdm,12,12,0).winner,'draw');
+assert.equal(roundResult(1,1,5),null);
+assert.equal(roundResult(2,1,0).winner,'blue');
+assert.equal(roundResult(0,0,10).winner,'draw');
+assert.equal(roundResult(1,1,0).winner,'draw');
+
+const r = make({mapId:'twin_towers'});
+r.join('a');
+assert.equal(r.matchTimer,null);
+const opponent = r.join('b');
+const timer = r.matchTimer;
+timer.fn();
+assert.equal(r.state.waitCountdown, MATCHMAKING.fillDelaySec-1);
+r.join('c');
+assert(timer.stopped);
+assert.equal(r.state.waitCountdown, MATCHMAKING.fillDelaySec);
+r.onLeave(opponent);
+assert.equal(r.getTeamCount('red'),1);
+const tick = r.matchTimer;
+for(let i=0;i<MATCHMAKING.fillDelaySec;i++) tick.fn();
+assert.equal(r.state.matchState,'countdown');
+assert.equal(r.state.resolvedMapId,'twin_towers');
+assert.equal(r.state.players.size,10);
+for (const p of r.state.players.values()) if (p.isBot) assert.equal(p.difficulty,MATCHMAKING.botDifficulty);
+assert.throws(()=>r.join('late'),/ROOM_FULL/);
+const wait = make();
+wait.join('a');
+wait.onLeave(wait.join('b'));
+assert.equal(wait.matchTimer,null);
+assert.equal(wait.state.waitCountdown,-1);
+
+const full = make({fillBots:false});
+for(let i=0;i<9;i++) full.join(String(i));
+assert.equal(full.matchTimer,null);
+assert.equal(full.state.matchState,'waiting');
+full.join('last');
+assert.equal(full.state.matchState,'countdown');
+assert.equal([...full.state.players.values()].filter(p=>p.isBot).length,0);
+
+const custom = make({isPrivate:true});
+const host = custom.join('host');
+custom.handlers.add_bot(host,{team:'blue'});
+custom.handlers.start_private(host);
+assert.equal(custom.state.matchState,'waiting');
+custom.handlers.add_bot(host,{team:'red'});
+custom.handlers.start_private(host);
+assert.equal(custom.state.players.size,3);
+assert.equal(custom.state.matchState,'countdown');
+
+for (const mode of [solo,elimination]) {
+  const game = make({modeId:mode.id,isPrivate:true});
+  const h = game.join('host');
+  game.join('other');
+  game.handlers.start_private(h);
+  for(let n=0;n<mode.targetWins;n++) {
+    const seconds = n ? cfg.match.roundCountdownSec : cfg.match.countdownSec;
+    assert.equal(game.state.countdownTimer,seconds);
+    for(let i=0;i<seconds*10;i++) game.gameTickTimer.fn();
+    assert.equal(game.state.matchState,'playing');
+    assert.equal(game.state.matchTimeLeft,mode.timeLimitSec);
+    game.state.players.get('other').alive=false;
+    game.checkRoundElimination();
+    if(n+1<mode.targetWins) {
+      assert.equal(game.state.matchState,'round_end');
+      assert.equal(game.next.ms, cfg.match.roundEndDelaySec*1000);
+      game.next.fn();
+    }
+  }
+  assert.equal(game.state.matchState,'ended');
+  assert.equal(game.sent.at(-1).payload.teamScore.blue,mode.targetWins);
+}
+const duel=make({modeId:'solo',fillBots:false});
+duel.join('a');
+const b=duel.join('b');
+assert.equal(duel.state.matchState,'countdown');
+duel.onLeave(b);
+assert.equal(duel.sent.at(-1).payload.winner,'blue');
+console.log('PASS modes, map pools, countdown, matchmaking, private rooms and settlement');
+
+// 验证修改单一模式配置即可影响实际房间，测试结束恢复内存值。
+const saved = {...elimination};
+const savedMatch = {...cfg.match};
+try {
+  Object.assign(elimination,{teamSize:2,timeLimitSec:17,targetWins:1,mapPool:['port_s']});
+  cfg.match.countdownSec=0;
+  assert.throws(()=>make({modeId:'elimination',mapId:'twin_towers'}),/INVALID_MAP/);
+  const small = make({modeId:'elimination',fillBots:false});
+  for(let i=0;i<4;i++) small.join('player'+i);
+  assert.equal(small.state.matchState,'playing');
+  assert.equal(small.state.matchTimeLeft,17);
+  assert.equal(small.state.resolvedMapId,'port_s');
+  small.state.players.get('player1').alive=false;
+  for(let i=0;i<170;i++) small.gameTickTimer.fn();
+  assert.equal(small.state.matchState,'ended');
+  assert.equal(small.sent.at(-1).payload.winner,'blue');
+} finally {
+  Object.assign(elimination,saved);
+  Object.assign(cfg.match,savedMatch);
+}
+console.log('PASS overridden mode and timer settings');

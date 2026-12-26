@@ -87,7 +87,7 @@ app.post('/api/account/avatar', async (req, res) => {
 const httpServer = http.createServer(app);
 const gameServer = new Server({ server: httpServer });
 
-gameServer.define('match', MatchRoom);
+gameServer.define('match', MatchRoom).filterBy(['isPrivate', 'modeId', 'mapId', 'fillBots']);
 
 ensureAuthIndexes().catch(err => console.error('[Auth] 索引初始化失败:', err.message));
 

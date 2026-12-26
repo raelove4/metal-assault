@@ -1,3 +1,5 @@
+import { GAME_MODES } from './config/modes.js';
+import { GAMEPLAY_CONFIG } from './config/gameplay.js';
 import { DEFAULT_PRESETS } from './config/weapons.js';
 
 export const VIEW_W = 1180;
@@ -46,9 +48,9 @@ export const state = {
   isPaused: false,
 
   matchState: 'countdown', // 'countdown' | 'playing' | 'round_end' | 'ended'
-  countdownTimer: 3.0,
+  countdownTimer: GAMEPLAY_CONFIG.match.countdownSec,
   goBannerTimer: 0,
-  matchTimeLeft: 300,
+  matchTimeLeft: GAME_MODES.tdm.timeLimitSec,
   roundNumber: 1,
   roundEndTimer: 0,
   roundEndText: '',
