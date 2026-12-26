@@ -1,3 +1,4 @@
+import { blastFactor, blastResistance, damageText } from '../shared/damage.js';
 import { traceShot } from '../shared/hitbox.js';
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
@@ -9,7 +10,7 @@ import { getBotInput } from './bot.js';
 import { getActiveSolidRects } from './physics.js';
 import { resetMatchStats, settleMatch, recordPlayerKill, getProfile } from './progression.js';
 import { playExplosion, playDoor, playRoundEnd, playShoot, playHit, playKill, playStreak, playRevenge, calcDistVolume } from './audio.js';
-import { currentRoom, sendPlayerSync, sendBotSync, sendHitEvent, sendPing, sendBarrelBoomEvent } from '../net/network.js';
+import { currentRoom, sendPlayerSync, sendBotSync, sendHitEvent, sendPing, sendBlastEvent, sendBarrelBoomEvent } from '../net/network.js';
 import { getCurrentAccount } from './authClient.js';
 
 let netSyncAccum = 0;
@@ -130,7 +131,7 @@ export function initOnlineMatchState(room) {
 
   const sendLoadoutMeta = (f) => {
     if (!f) return;
-    const blastResist = Math.min(combatCfg.maxBlastResist, (f.armor?.blastResist || 0) + (f.perkMods?.blastResistAdd || 0));
+    const blastResist = blastResistance(f.armor, f.perkMods);
     room.send('set_loadout', { maxAp: f.maxAp, blastResist });
   };
 
@@ -235,6 +236,7 @@ export function initOnlineMatchState(room) {
       const prevHp = f.hp;
       const prevAp = f.ap;
       f.hp = Math.min(p.hp, f.maxHp);
+      if (isRemote && p.maxAp > 0) f.maxAp = p.maxAp;
       f.ap = Math.min(p.ap, f.maxAp);
       f.alive = p.alive;
       f.kills = p.kills; f.deaths = p.deaths;
@@ -300,6 +302,17 @@ export function initOnlineMatchState(room) {
     }
   });
   sendPing(Date.now(), 0);
+
+  // 命中提示即时播放，数字等服务器确认，免伤和过量伤害不会产生虚假扣血。
+  room.onMessage('damage_result', ({ targetId, hpLoss, ap, isHeadshot }) => {
+    const target = state.fighters.find(f => f.id === targetId);
+    if (!target) return;
+    state.floatTexts.push({
+      x: target.cx + Math.random() * 14 - 7, y: target.y - 8, vy: -55,
+      text: damageText(hpLoss, isHeadshot),
+      color: isHeadshot ? '#ff4d6d' : (ap > 0 ? '#93c5fd' : '#ffffff'), life: 0.75
+    });
+  });
 
   room.onMessage('damaged', ({ attackerX, attackerY, isHeadshot }) => {
     if (!state.player || !state.player.alive) return;
@@ -379,9 +392,9 @@ export function initOnlineMatchState(room) {
       }
     }
 
-    if (k.killerId === room.sessionId && state.player) {
+    if (!k.self && k.killerId === room.sessionId && state.player) {
       const me = state.player;
-      const isBlast = k.weapon === '爆炸';
+      const isBlast = !!k.isBlast || k.weapon === '爆炸';
       recordPlayerKill(me.weapons[0].id, me.weapon.id, !!k.isHeadshot, isBlast);
       playKill();
       state.screenShake = Math.max(state.screenShake, 7);
@@ -453,13 +466,13 @@ export function initOnlineMatchState(room) {
       const distM = killer
         ? Math.max(1, Math.round(Math.hypot(state.player.cx - killer.cx, state.player.cy - killer.cy) / 14))
         : 0;
-      state.nemesisId = k.killerId;
+      state.nemesisId = k.self ? null : k.killerId;
       state.deathReport = {
         killerName: k.killerName,
         killerTeam: k.killerTeam,
         weaponName: k.weapon || '步枪',
         isHeadshot: !!k.isHeadshot,
-        isBlast: k.weapon === '爆炸',
+        isBlast: !!k.isBlast || k.weapon === '爆炸',
         damage: k.dmg || 0,
         dist: distM,
         killerHp: k.killerHp ?? (killer ? Math.max(0, Math.ceil(killer.hp)) : 0),
@@ -547,30 +560,11 @@ function getPlayerInput() {
   return { moveX, up, jump, down, roll, aimAngle, shoot, scope: mouse.rightDown, grenadeHold };
 }
 
-function triggerOnlineHitFeedback(target, baseDmg, isHeadshot = false, isBlast = false, headshotMult = null) {
-  const combatCfg = GAMEPLAY_CONFIG.combat;
-  const hsMult = headshotMult ?? 1;
-  const rawDmg = isHeadshot ? baseDmg * hsMult : baseDmg;
-  let estLoss = rawDmg;
-  if (!isHeadshot && target.ap > 0) {
-    const absorbRatio = isBlast ? combatCfg.blastApAbsorbRatio : combatCfg.bulletApAbsorbRatio;
-    const absorb = Math.min(target.ap, rawDmg * absorbRatio);
-    estLoss = rawDmg - absorb;
-  }
-
+function triggerOnlineHitFeedback(target, isHeadshot = false) {
   state.hitmarker.timer = 0.16;
   state.hitmarker.isHeadshot = isHeadshot;
   playHit(isHeadshot);
   target.hitFlash = 0.12;
-
-  state.floatTexts.push({
-    x: target.cx + (Math.random() * 14 - 7),
-    y: target.y - 8,
-    vy: -55,
-    text: isHeadshot ? `爆头 -${Math.round(estLoss)}!` : `-${Math.round(estLoss)}`,
-    color: isHeadshot ? '#ff4d6d' : (target.ap > 0 ? '#93c5fd' : '#ffffff'),
-    life: 0.75
-  });
 
   for (let i = 0; i < (isHeadshot ? 10 : 5); i++) {
     state.particles.push({
@@ -586,7 +580,7 @@ function triggerOnlineHitFeedback(target, baseDmg, isHeadshot = false, isBlast =
   }
 }
 
-export function triggerExplosion(x, y, radius, maxDmg, knockback, owner) {
+export function triggerExplosion(x, y, radius, maxDmg, knockback, owner, launchId = null) {
   playExplosion(calcDistVolume(x, y, 1100));
   const distToPlayer = Math.hypot(state.player.cx - x, state.player.cy - y);
   if (distToPlayer < 650) {
@@ -601,27 +595,20 @@ export function triggerExplosion(x, y, radius, maxDmg, knockback, owner) {
       size: 4 + Math.random() * 7, color: i % 2 === 0 ? '#ff6b35' : '#ffd166'
     });
   }
-  if (maxDmg <= 0) return;
-  const falloff = GAMEPLAY_CONFIG.combat.blastFalloffRatio;
-  for (const f of state.fighters) {
-    if (!f.alive || f.disconnected) continue;
-    // 只要爆炸点落在角色身体矩形内，d 严格为 0（100% 吃满中心伤害，无衰减）
-    const closestX = Math.max(f.x, Math.min(x, f.x + f.w));
-    const closestY = Math.max(f.y, Math.min(y, f.y + f.h));
-    const d = Math.hypot(closestX - x, closestY - y);
-    if (d <= radius) {
-      const factor = 1 - (d / radius) * falloff;
-      const angle = Math.atan2(f.cy - y, f.cx - x);
-      const dmg = f === owner ? maxDmg * 0.35 * factor : maxDmg * factor;
+  if (state.isOnline && owner === state.player && launchId != null) {
+    sendBlastEvent(launchId, x, y);
+  }
+  if (maxDmg > 0 && (!state.isOnline || owner === state.player)) {
+    for (const f of state.fighters) {
+      if (!f.alive || f.disconnected || (owner && f !== owner && f.team === owner.team)) continue;
+      const factor = blastFactor(x, y, radius, f);
+      if (!factor) continue;
       if (state.isOnline) {
-        if (owner && !owner.isRemote) {
-          sendHitEvent(f.id, dmg, '爆炸', false, owner.isBot ? owner.id : null, 1.0, true);
-          if (owner === state.player && f !== state.player && f.team !== owner.team) {
-            triggerOnlineHitFeedback(f, dmg, false, true);
-          }
-        }
+        if (f !== owner) triggerOnlineHitFeedback(f);
       } else {
-        f.takeDamage(dmg, Math.cos(angle) * knockback * factor, Math.sin(angle) * knockback * factor - 110, owner, false, 1.0, true);
+        const angle = Math.atan2(f.cy - y, f.cx - x);
+        f.takeDamage(maxDmg * factor, Math.cos(angle) * knockback * factor,
+          Math.sin(angle) * knockback * factor - 110, owner, false, 1, true);
       }
     }
   }
@@ -772,7 +759,7 @@ export function updateWorld(dt) {
       }
     }
     if (g.fuse <= 0) {
-      triggerExplosion(g.x, g.y, gc.explosionRadius, gc.explosionDmg, gc.explosionKnockback, g.owner);
+      triggerExplosion(g.x, g.y, gc.explosionRadius, gc.explosionDmg, gc.explosionKnockback, g.owner, g.launchId);
       state.grenades.splice(i, 1);
     }
   }
@@ -800,7 +787,7 @@ export function updateWorld(dt) {
           triggerExplosion(bx, by, barrelCfg.explosionRadius, barrelCfg.explosionDmg, barrelCfg.explosionKnockback, b.owner);
         }
       } else if (b.explosive) {
-        triggerExplosion(b.x, b.y, b.splashRadius, b.dmg, b.knockback, b.owner);
+        triggerExplosion(b.x, b.y, b.splashRadius, b.dmg, b.knockback, b.owner, b.launchId);
       } else if (hit.kind === 'wall') {
         for (let k = 0; k < 3; k++) {
           state.particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 140, vy: (Math.random() - 0.5) * 140, life: 0.14, maxLife: 0.14, size: 2.5, color: '#cbd5e1' });
@@ -810,7 +797,7 @@ export function updateWorld(dt) {
         if (state.isOnline) {
           if (!b.owner.isRemote && b.dmg > 0) {
             sendHitEvent(f.id, b.dmg, b.owner.weapon.short, hit.head, b.owner.isBot ? b.owner.id : null, b.apDmgMult || 1.0, false, b.headshotMult);
-            if (b.owner === state.player) triggerOnlineHitFeedback(f, b.dmg, hit.head, false, b.headshotMult);
+            if (b.owner === state.player) triggerOnlineHitFeedback(f, hit.head);
           }
         } else {
           f.takeDamage(b.dmg, b.vx / speed * b.knockback, b.vy / speed * b.knockback - 35, b.owner, hit.head, b.apDmgMult, false, b.headshotMult);

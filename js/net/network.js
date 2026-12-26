@@ -176,7 +176,7 @@ export function sendHitEvent(
   currentRoom.send('hit', {
     targetId,
     dmg,
-    weaponName,
+    weapon: weaponName,
     isHeadshot,
     botId,
     apDmgMult,
@@ -196,4 +196,8 @@ export function sendBarrelBoomEvent(idx, x, y) {
 }
 export function sendSupplyTakenEvent() {
   if (currentRoom) currentRoom.send('supply_taken');
+}
+
+export function sendBlastEvent(launchId, x, y) {
+  if (currentRoom) currentRoom.send('blast', { launchId, x, y });
 }

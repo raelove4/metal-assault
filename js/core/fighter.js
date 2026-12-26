@@ -1,3 +1,6 @@
+import { blastResistance, resolveDamage, damageText } from '../shared/damage.js';
+
+let launchSeq = 0;
 import { getHeadBox, muzzlePoint } from '../shared/hitbox.js';
 import { stepLadder, accelerate, jump, applyGravity, moveBody } from '../shared/movement.js';
 import { getMapData } from '../config/maps.js';
@@ -264,10 +267,11 @@ export class Fighter {
     const gx = this.cx, gy = this.cy;
     const gvx = Math.cos(this.aimAngle) * gc.throwSpeed + this.vx * gc.inheritVx;
     const gvy = Math.sin(this.aimAngle) * gc.throwSpeed + gc.liftVy;
-    state.grenades.push({ owner: this, x: gx, y: gy, vx: gvx, vy: gvy, fuse: gc.fuse });
+    const launchId = ++launchSeq;
+    state.grenades.push({ owner: this, launchId, x: gx, y: gy, vx: gvx, vy: gvy, fuse: gc.fuse });
 
     if (state.isOnline && !this.isRemote) {
-      sendGrenadeEvent({
+      sendGrenadeEvent({ launchId,
         x: Math.round(gx), y: Math.round(gy),
         vx: Math.round(gvx), vy: Math.round(gvy),
         botId: this.isBot ? this.id : null
@@ -374,18 +378,12 @@ export class Fighter {
         if (Math.hypot(f.cx - rx, f.cy - ry) <= w.meleeRange) {
           if (state.isOnline) {
             if (!this.isRemote) {
-              sendHitEvent(f.id, w.dmg, w.short, false, null, 1.5, false);
+              sendHitEvent(f.id, w.dmg, w.short, false, null, combatCfg.meleeApDmgMult, false);
               if (this === state.player) {
-                const estLoss = f.ap > 0 ? w.dmg - Math.min(f.ap, w.dmg * combatCfg.bulletApAbsorbRatio) : w.dmg;
                 state.hitmarker.timer = 0.16;
                 state.hitmarker.isHeadshot = false;
                 playHit(false);
                 f.hitFlash = 0.12;
-                state.floatTexts.push({
-                  x: f.cx + (Math.random() * 14 - 7), y: f.y - 8, vy: -55,
-                  text: `-${Math.round(estLoss)}`,
-                  color: f.ap > 0 ? '#93c5fd' : '#ffffff', life: 0.75
-                });
                 for (let i = 0; i < 5; i++) {
                   state.particles.push({
                     x: f.cx, y: f.cy,
@@ -396,7 +394,7 @@ export class Fighter {
               }
             }
           } else {
-            f.takeDamage(w.dmg, Math.cos(this.aimAngle) * w.knockback, -80, this, false, 1.5, false);
+            f.takeDamage(w.dmg, Math.cos(this.aimAngle) * w.knockback, -80, this, false, combatCfg.meleeApDmgMult, false);
           }
         }
       }
@@ -419,10 +417,11 @@ export class Fighter {
     const { x: muzzleX, y: muzzleY } = muzzlePoint(this, w.len + 6, getActiveSolidRects());
     const customTracer = (!this.isBot && !this.isRemote) ? getEquippedCosmetics().tracerColor : null;
 
+    const launchId = w.explosive ? ++launchSeq : null;
     for (let i = 0; i < w.pellets; i++) {
       const angle = this.aimAngle + (Math.random() - 0.5) * spread * 2;
       state.bullets.push({
-        owner: this, x: muzzleX, y: muzzleY,
+        owner: this, launchId, x: muzzleX, y: muzzleY,
         vx: Math.cos(angle) * w.speed, vy: Math.sin(angle) * w.speed,
         dmg: w.dmg, apDmgMult: w.apDmgMult || 1.0, knockback: w.knockback,
         headshotMult: w.headshotMult, // 👈 新增：携带武器专属爆头倍率
@@ -437,7 +436,7 @@ export class Fighter {
     }
 
     if (state.isOnline && !this.isRemote) {
-      sendShootEvent({
+      sendShootEvent({ launchId,
         botId: null,
         x: muzzleX, y: muzzleY, angle: this.aimAngle, weaponId: w.id
       });
@@ -463,23 +462,15 @@ export class Fighter {
     if (!this.alive || this.rollTimer > 0 || this.invulnTimer > 0) return;
     if (attacker && attacker !== this && attacker.team === this.team) return;
 
-    const combatCfg = GAMEPLAY_CONFIG.combat;
+    const result = resolveDamage({
+      hp: this.hp, ap: this.ap, baseDmg: dmg, self: attacker === this,
+      blastResist: blastResistance(this.armor, this.perkMods),
+      isHeadshot, isBlast, apDmgMult, headshotMult
+    });
+    if (!result) return;
+    const { hpLoss } = result;
     this.combatTimer = GAMEPLAY_CONFIG.fighter.combatExitTime;
-    const hsMult = headshotMult ?? 1;
-    let rawDmg = isHeadshot ? dmg * hsMult : dmg;
-    
-    if (isBlast) {
-      const totalResist = Math.min(combatCfg.maxBlastResist, (this.armor.blastResist || 0) + (this.perkMods.blastResistAdd || 0));
-      rawDmg *= (1 - totalResist);
-    }
-
-    let hpLoss = rawDmg;
-    if (!isHeadshot && this.ap > 0) {
-      const absorbRatio = isBlast ? combatCfg.blastApAbsorbRatio : combatCfg.bulletApAbsorbRatio;
-      const absorb = Math.min(this.ap, rawDmg * absorbRatio);
-      this.ap = Math.max(0, this.ap - absorb * apDmgMult);
-      hpLoss = rawDmg - absorb;
-    }
+    this.ap = result.ap;
 
     if (attacker && attacker !== this && attacker.team !== this.team) {
       this.assistTimers.set(attacker.id, performance.now());
@@ -493,7 +484,7 @@ export class Fighter {
       });
     }
 
-    this.hp -= hpLoss; this.hitFlash = 0.12;
+    this.hp = result.hp; this.hitFlash = 0.12;
     this.vx += knockX; this.vy += knockY;
 
     if (attacker === state.player && this !== state.player) {
@@ -503,7 +494,7 @@ export class Fighter {
 
     state.floatTexts.push({
       x: this.cx + (Math.random() * 14 - 7), y: this.y - 8, vy: -55,
-      text: isHeadshot ? `爆头 -${Math.round(hpLoss)}!` : `-${Math.round(hpLoss)}`,
+      text: damageText(hpLoss, isHeadshot),
       color: isHeadshot ? '#ff4d6d' : (this.ap > 0 ? '#93c5fd' : '#ffffff'), life: 0.75
     });
 
@@ -538,7 +529,7 @@ export class Fighter {
           weaponName: isBlast && !attacker.weapon.explosive ? '爆炸伤害 (手雷/油桶)' : attacker.weapon.name,
           isHeadshot,
           isBlast,
-          damage: Math.round(finalDmg),
+          damage: finalDmg,
           dist: distM,
           killerHp: Math.max(0, Math.ceil(attacker.hp)),
           killerAp: Math.max(0, Math.ceil(attacker.ap))
@@ -551,7 +542,7 @@ export class Fighter {
           weaponName: '爆炸物 / 环境',
           isHeadshot: false,
           isBlast,
-          damage: Math.round(finalDmg),
+          damage: finalDmg,
           dist: 0,
           killerHp: 0,
           killerAp: 0

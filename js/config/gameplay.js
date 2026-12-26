@@ -71,6 +71,10 @@ export const GAMEPLAY_CONFIG = {
       crouch: { rise: 8, height: 20 },
       prone: { rise: 4, height: 16, width: 18, overhang: 4 }
     },
+    selfBlastRatio: 0.35,    // 自身爆炸伤害倍率
+    meleeApDmgMult: 1.5,     // 近战破甲倍率
+    maxHeadshotMult: 3.5,
+    maxApDmgMult: 3,
     bulletApAbsorbRatio: 0.15, // 护甲对弹药/近战的吸收比例
     blastApAbsorbRatio: 0.15,  // 护甲对爆炸伤害的吸收比例
     blastFalloffRatio: 0.25,   // 爆炸距离衰减系数（0.5 表示最边缘衰减 50%）

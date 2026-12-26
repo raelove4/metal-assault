@@ -1,3 +1,6 @@
+import { blastResistance } from '../../js/shared/damage.js';
+import { ARMORS_DB } from '../../js/config/weapons.js';
+import { computePerksModifiers } from '../../js/config/perks.js';
 import { traceShot, muzzlePoint } from '../../js/shared/hitbox.js';
 import { rectOverlap, stepLadder, accelerate, jump, applyGravity, moveBody } from '../../js/shared/movement.js';
 import { GAMEPLAY_CONFIG } from '../../js/config/gameplay.js';
@@ -94,6 +97,10 @@ class ServerBot {
 
   reset(map) {
     const preset = DEFAULT_PRESETS[Math.floor(Math.random() * DEFAULT_PRESETS.length)];
+    const armor = ARMORS_DB[preset.armorId] || ARMORS_DB.standard;
+    const perks = computePerksModifiers(preset.perks || {});
+    this.maxAp = armor.ap + (perks.bonusAp || 0);
+    this.blastResist = blastResistance(armor, perks);
     this.primaryId = preset.primaryId;
     this.weapon = computeWeaponStats(preset.primaryId, preset.attachments || {}, 'pvp');
     this.ammo = this.weapon.mag;
@@ -494,19 +501,11 @@ export class BotSimulation {
       const dx = Math.cos(ang), dy = Math.sin(ang);
       const hits = traceShot(mx, my, dx * maxRange, dy * maxRange, bot, allPlayers, this.solids);
       if (w.explosive) {
-        const bestT = (hits[0]?.t ?? 1) * maxRange;
+        if (!hits.length) continue; // 与客户端一致，射程耗尽不引爆
+        const bestT = hits[0].t * maxRange;
         const impactX = mx + dx * bestT;
         const impactY = my + dy * bestT;
-        const radius = w.splashRadius || 95;
-        for (const f of allPlayers) {
-          if (!f.alive || f.team === bot.team || f.id === bot.id) continue;
-          const fh = fc.height[f.stance] ?? fc.height.stand;
-          const d = Math.hypot((f.x + fc.width / 2) - impactX, (f.y + fh * 0.42) - impactY);
-          if (d <= radius) {
-            const factor = 1 - (d / radius) * 0.5;
-            callbacks.onHit(pSchema, f, w.dmg * factor, w.short, false, 1.0, true);
-          }
-        }
+        callbacks.onBlast(pSchema, impactX, impactY, w.splashRadius, w.dmg, w.short);
       } else {
         for (const hit of hits) {
           if (hit.kind !== 'fighter') break;

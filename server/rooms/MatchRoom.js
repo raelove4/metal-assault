@@ -1,3 +1,5 @@
+import { blastFactor, resolveDamage } from '../../js/shared/damage.js';
+import { WEAPONS_DB } from '../../js/config/weapons.js';
 import colyseus from 'colyseus';
 import { Schema, MapSchema, defineTypes } from '@colyseus/schema';
 import { BotSimulation } from '../game/botSim.js';
@@ -33,7 +35,7 @@ class PlayerState extends Schema {
     this.aimAngle = 0; this.stance = 'stand';
     this.weaponIdx = 0; this.primaryId = 'm4a1'; this.activeWeaponId = 'm4a1';
     this.hasLaser = false;
-    this.hp = 100; this.ap = 50; this.alive = true;
+    this.hp = 100; this.ap = 50; this.maxAp = 50; this.alive = true;
     this.kills = 0; this.deaths = 0; this.assists = 0;
   }
 }
@@ -43,7 +45,7 @@ defineTypes(PlayerState, {
   x: 'number', y: 'number', vx: 'number', vy: 'number',
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
   hasLaser: 'boolean',
-  hp: 'number', ap: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number'
+  hp: 'number', ap: 'number', maxAp: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number'
 });
 
 class MatchState extends Schema {
@@ -114,9 +116,8 @@ export class MatchRoom extends Room {
             weaponId
           });
         },
-       onHit: (attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult, isBlast, headshotMult) => {
-        this.applyDamage(attacker, victim, dmg, weaponShort, isHeadshot, apDmgMult, !!isBlast, headshotMult);
-      }
+        onHit: (...args) => this.applyDamage(...args),
+        onBlast: (...args) => this.applyBlast(...args)
       });
 
       if (this.pendingShoots.length > 0) {
@@ -175,9 +176,9 @@ export class MatchRoom extends Room {
       const p = this.state.players.get(client.sessionId);
       if (!p || !data) return;
       const maxAp = Math.max(25, Math.min(100, Math.round(Number(data.maxAp) || 50)));
-      const blastResist = Math.max(0, Math.min(0.65, Number(data.blastResist) || 0));
+      const blastResist = Math.max(0, Math.min(GAMEPLAY_CONFIG.combat.maxBlastResist, Number(data.blastResist) || 0));
       const meta = this.getMeta(client.sessionId);
-      meta.maxAp = maxAp;
+      p.maxAp = meta.maxAp = maxAp;
       meta.blastResist = blastResist;
       if (this.state.matchState === 'countdown' || Date.now() < meta.invulnUntil) {
         p.ap = maxAp;
@@ -195,11 +196,17 @@ export class MatchRoom extends Room {
     this.onMessage('barrel_boom', (client, data) => {
       if (this.state.matchState !== 'playing' || !data) return;
       const idx = Number(data.idx);
-      if (!Number.isInteger(idx) || idx < 0 || idx > 32) return;
+      if (!Number.isInteger(idx) || idx < 0) return;
+      const br = getMapData(this.state.resolvedMapId).barrels?.[idx];
+      const attacker = this.state.players.get(client.sessionId);
+      if (!attacker || !br) return;
       const now = Date.now();
       if ((this.barrelCooldowns.get(idx) || 0) > now) return;
-      this.barrelCooldowns.set(idx, now + 15000);
-      this.broadcast('barrel_boom', { idx, x: Number(data.x) || 0, y: Number(data.y) || 0 }, { except: client });
+      const cfg = GAMEPLAY_CONFIG.interactables.barrel;
+      this.barrelCooldowns.set(idx, now + cfg.respawnTime * 1000);
+      const x = br.x + br.w / 2, y = br.y + br.h / 2;
+      this.broadcast('barrel_boom', { idx, x, y }, { except: client });
+      this.applyBlast(attacker, x, y, cfg.explosionRadius, cfg.explosionDmg, '油桶');
     });
 
     this.onMessage('supply_taken', (client) => {
@@ -255,11 +262,32 @@ export class MatchRoom extends Room {
     });
 
     this.onMessage('shoot', (client, data) => {
-      this.broadcast('shoot', { senderId: client.sessionId, ...data }, { except: client });
+      if (data?.weaponId === 'rpg') this.rememberLaunch(client.sessionId, data.launchId, 'rpg');
+      this.broadcast('shoot', { ...data, senderId: client.sessionId }, { except: client });
     });
 
     this.onMessage('grenade', (client, data) => {
-      this.broadcast('grenade', { senderId: client.sessionId, ...data }, { except: client });
+      this.rememberLaunch(client.sessionId, data?.launchId, 'grenade');
+      this.broadcast('grenade', { ...data, senderId: client.sessionId }, { except: client });
+    });
+
+    this.onMessage('blast', (client, data) => {
+      if (this.state.matchState !== 'playing' || !data) return;
+      const attacker = this.state.players.get(client.sessionId);
+      const { launchId, x, y } = data;
+      if (!attacker || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      const pending = this.getMeta(attacker.id).launches;
+      const shot = pending.get(launchId);
+      if (!shot) return;
+      pending.delete(launchId);
+      if (shot.expires < Date.now()) return;
+      if (shot.type === 'grenade') {
+        const g = GAMEPLAY_CONFIG.grenade;
+        this.applyBlast(attacker, x, y, g.explosionRadius, g.explosionDmg, '手雷');
+      } else {
+        const w = WEAPONS_DB.rpg;
+        this.applyBlast(attacker, x, y, w.splashRadius, w.dmg, w.short);
+      }
     });
 
     this.onMessage('door_toggle', (client, data) => {
@@ -267,31 +295,66 @@ export class MatchRoom extends Room {
     });
 
     this.onMessage('hit', (client, data) => {
-      if (this.state.matchState !== 'playing') return;
+      if (this.state.matchState !== 'playing' || !data || data.isBlast) return;
       const attacker = this.state.players.get(client.sessionId);
       const victim = this.state.players.get(data.targetId);
       if (!attacker || !victim) return;
-      const hsMult = typeof data.headshotMult === 'number'
-        ? Math.max(1.0, Math.min(3.5, data.headshotMult))
-        : null;
-
-      this.applyDamage(
-        attacker,
-        victim,
-        Math.max(0, Math.min(150, Number(data.dmg) || 0)),
-        data.weapon || '步枪',
-        !!data.isHeadshot,
-        Math.max(0.5, Math.min(3.0, Number(data.apDmgMult) || 1.0)),
-        !!data.isBlast,
-        hsMult
-      );
+      this.applyDamage(attacker, victim, Math.min(150, Number(data.dmg) || 0),
+        data.weapon || data.weaponName || '步枪', !!data.isHeadshot,
+        Number(data.apDmgMult) || 1, false, Number(data.headshotMult) || 1);
     });
+  }
+
+  rememberLaunch(id, launchId, type) {
+    if (this.state.matchState !== 'playing' || !this.state.players.get(id)?.alive ||
+        !Number.isSafeInteger(launchId)) return;
+    const meta = this.getMeta(id);
+    if (launchId <= meta.lastLaunchId) return;
+    meta.lastLaunchId = launchId;
+    const now = Date.now();
+    for (const [key, shot] of meta.launches) if (shot.expires < now) meta.launches.delete(key);
+    if (meta.launches.size >= 32) return;
+    const lifetime = type === 'grenade' ? GAMEPLAY_CONFIG.grenade.fuse : WEAPONS_DB.rpg.bulletLife;
+    meta.launches.set(launchId, { type, expires: now + lifetime * 1000 + 3000 });
+  }
+
+  resetBotArmor(p) {
+    const bot = this.botSim.bots.get(p.id);
+    const meta = this.getMeta(p.id);
+    p.maxAp = meta.maxAp = bot.maxAp;
+    meta.blastResist = bot.blastResist;
+    p.ap = meta.maxAp;
+  }
+
+  // 同一爆炸的所有受害者结算完成后再判定回合，允许双方同归于尽。
+  applyBlast(attacker, x, y, radius, damage, weapon) {
+    if (this.state.matchState !== 'playing') return;
+    this.state.players.forEach(victim => {
+      if (!victim.alive || (victim.team === attacker.team && victim.id !== attacker.id)) return;
+      const factor = blastFactor(x, y, radius, victim);
+      if (factor > 0) this.applyDamage(attacker, victim, damage * factor, weapon, false, 1, true);
+    });
+    const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
+    if (rule.isRoundBased) this.checkRoundElimination();
+    else this.checkKillLimit(rule);
+  }
+
+  checkKillLimit(rule) {
+    if (this.state.blueScore >= rule.targetScore) {
+      this.endMatch('blue', `蓝队率先达成 ${rule.targetScore} 次击杀`);
+      return true;
+    }
+    if (this.state.redScore >= rule.targetScore) {
+      this.endMatch('red', `红队率先达成 ${rule.targetScore} 次击杀`);
+      return true;
+    }
+    return false;
   }
 
   getMeta(id) {
     let meta = this.playerMeta.get(id);
     if (!meta) {
-      meta = { invulnUntil: 0, lastDamageAt: 0, maxAp: 50, blastResist: 0, rollUntil: 0, assistTimers: new Map() };
+      meta = { launches: new Map(), lastLaunchId: 0, invulnUntil: 0, lastDamageAt: 0, maxAp: 50, blastResist: 0, rollUntil: 0, assistTimers: new Map() };
       this.playerMeta.set(id, meta);
     }
     return meta;
@@ -309,7 +372,9 @@ export class MatchRoom extends Room {
 
   applyDamage(attacker, victim, baseDmg, weaponShort, isHeadshot, apDmgMult = 1.0, isBlast = false, headshotMult = null) {
     if (this.state.matchState !== 'playing') return;
-    if (!attacker || !victim || !victim.alive || attacker.team === victim.team) return;
+    if (!attacker || !victim?.alive) return;
+    const self = attacker.id === victim.id;
+    if (attacker.team === victim.team && !(self && isBlast)) return;
 
     const combatCfg = GAMEPLAY_CONFIG.combat;
     const fighterCfg = GAMEPLAY_CONFIG.fighter;
@@ -317,33 +382,26 @@ export class MatchRoom extends Room {
     const now = Date.now();
     const victimMeta = this.getMeta(victim.id);
     if (now < victimMeta.invulnUntil || now < victimMeta.rollUntil) return;
+    const result = resolveDamage({
+      hp: victim.hp, ap: victim.ap, baseDmg, self, isBlast, isHeadshot,
+      headshotMult, apDmgMult, blastResist: victimMeta.blastResist
+    });
+    if (!result) return;
     victimMeta.lastDamageAt = now;
-
-    // 1. 武器专属爆头倍率
-    const hsMult = typeof headshotMult === 'number'
-      ? Math.max(1.0, Math.min(3.5, headshotMult))
-      : 1;
-    let rawDmg = isHeadshot ? baseDmg * hsMult : baseDmg;
-
-    // 2. 爆炸抗性减伤
-    if (isBlast && victimMeta.blastResist > 0) {
-      rawDmg *= (1 - Math.min(combatCfg.maxBlastResist, victimMeta.blastResist));
-    }
-
-    // 3. 护甲吸收（直接读取配置的弹药/爆炸吸收比例）
-    let hpLoss = rawDmg;
-    if (!isHeadshot && victim.ap > 0) {
-      const absorbRatio = isBlast ? combatCfg.blastApAbsorbRatio : combatCfg.bulletApAbsorbRatio;
-      const absorb = Math.min(victim.ap, rawDmg * absorbRatio);
-      victim.ap = Math.max(0, Number((victim.ap - absorb * apDmgMult).toFixed(1)));
-      hpLoss = rawDmg - absorb;
+    const { hpLoss } = result;
+    victim.hp = result.hp;
+    victim.ap = result.ap;
+    if (!attacker.isBot) {
+      this.clients.find(c => c.sessionId === attacker.id)?.send('damage_result', {
+        targetId: victim.id, hpLoss, ap: result.ap, isHeadshot
+      });
     }
 
     if (attacker.id !== victim.id && attacker.team !== victim.team) {
       victimMeta.assistTimers.set(attacker.id, now);
     }
 
-    if (!victim.isBot) {
+    if (!self && !victim.isBot) {
       const victimClient = this.clients.find(c => c.sessionId === victim.id);
       if (victimClient) {
         victimClient.send('damaged', {
@@ -354,15 +412,15 @@ export class MatchRoom extends Room {
       }
     }
 
-    victim.hp = Math.max(0, Number((victim.hp - hpLoss).toFixed(1)));
+
 
     if (victim.hp <= 0) {
       victim.alive = false;
       victim.deaths++;
-      attacker.kills++;
+      if (!self) attacker.kills++;
 
       for (const [aid, ts] of victimMeta.assistTimers.entries()) {
-        if (aid !== attacker.id && now - ts <= combatCfg.assistWindowMs) {
+        if (!self && aid !== attacker.id && now - ts <= combatCfg.assistWindowMs) {
           const helper = this.state.players.get(aid);
           if (helper && helper.team === attacker.team) helper.assists++;
         }
@@ -371,26 +429,22 @@ export class MatchRoom extends Room {
 
       const rule = MODE_RULES[this.state.modeId] || MODE_RULES.tdm;
       this.broadcast('kill', {
-        killerId: attacker.id, killerName: attacker.name, killerTeam: attacker.team,
+        self, isBlast, killerId: self ? null : attacker.id,
+        killerName: self ? '意外阵亡' : attacker.name, killerTeam: self ? 'neutral' : attacker.team,
         victimId: victim.id, victimName: victim.name, victimTeam: victim.team,
         weapon: weaponShort || '步枪', isHeadshot: !!isHeadshot,
-        dmg: Math.round(hpLoss),
+        dmg: hpLoss,
         killerHp: Math.max(0, Math.ceil(attacker.hp)),
         killerAp: Math.max(0, Math.ceil(attacker.ap))
       });
 
       if (!rule.isRoundBased) {
-        if (attacker.team === 'blue') this.state.blueScore++;
-        else this.state.redScore++;
+        if (!self) {
+          if (attacker.team === 'blue') this.state.blueScore++;
+          else this.state.redScore++;
+        }
 
-        if (this.state.blueScore >= rule.targetScore) {
-          this.endMatch('blue', `蓝队率先达成 ${rule.targetScore} 次击杀`);
-          return;
-        }
-        if (this.state.redScore >= rule.targetScore) {
-          this.endMatch('red', `红队率先达成 ${rule.targetScore} 次击杀`);
-          return;
-        }
+        if (!isBlast && this.checkKillLimit(rule)) return;
 
         this.clock.setTimeout(() => {
           if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
@@ -405,6 +459,7 @@ export class MatchRoom extends Room {
 
           if (victim.isBot) {
             this.botSim.respawnBot(victim.id, this.state.players);
+            this.resetBotArmor(victim);
           } else {
             const sp = this.getSpawnPos(victim.team);
             victim.x = sp.x;
@@ -415,7 +470,7 @@ export class MatchRoom extends Room {
             this.broadcast('respawn', { id: victim.id, x: sp.x, y: sp.y });
           }
         }, Math.round(fighterCfg.respawnTime * 1000));
-      } else {
+      } else if (!isBlast) {
         this.checkRoundElimination();
       }
     }
@@ -541,7 +596,7 @@ export class MatchRoom extends Room {
       meta.lastDamageAt = 0;
       meta.rollUntil = 0;
       meta.assistTimers.clear();
-      if (p.isBot) return;
+      if (p.isBot) return this.resetBotArmor(p);
       const sp = this.getSpawnPos(p.team);
       p.x = sp.x;
       p.y = sp.y;
@@ -621,6 +676,7 @@ export class MatchRoom extends Room {
       this.supplyReadyAt = 0;
       this.state.players.forEach(p => {
         const meta = this.getMeta(p.id);
+        meta.launches.clear();
         p.hp = 100;
         p.ap = meta.maxAp || 50;
         p.alive = true;
@@ -637,6 +693,7 @@ export class MatchRoom extends Room {
         }
       });
       this.botSim.respawnAllBots(this.state.players);
+      this.state.players.forEach(p => { if (p.isBot) this.resetBotArmor(p); });
       this.state.matchState = 'countdown';
       this.state.countdownTimer = 3.0;
       this.state.matchTimeLeft = rule.timeSec;
