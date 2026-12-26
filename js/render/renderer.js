@@ -1,6 +1,6 @@
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
-import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H, GRAVITY } from '../state.js';
+import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { AVATARS_DB } from '../core/progression.js';
 import { renderConfig } from './renderConfig.js';
 import { world3d } from './world3d.js';
@@ -192,7 +192,7 @@ export function render(ctx) {
     ctx.moveTo(px, py);
 
     for (let t = 0; t < gc.fuse; t += stepDt) {
-      pvy += GRAVITY * gc.gravityMult * stepDt;
+      pvy += GAMEPLAY_CONFIG.fighter.gravity * gc.gravityMult * stepDt;
       px += pvx * stepDt;
       py += pvy * stepDt;
       let bounced = false;

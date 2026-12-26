@@ -8,7 +8,7 @@ export const GAMEPLAY_CONFIG = {
     throwSpeed: 580,         // 基础投掷初速度 (px/s)
     liftVy: -280,            // 额外向上抬升初速度 (负值向上)
     inheritVx: 0.22,         // 继承角色水平移速比例
-    gravityMult: 0.75,       // 重力倍率 (相对于 GRAVITY)
+    gravityMult: 0.75,       // 重力倍率 (相对于 fighter.gravity)
     fuse: 1.65,              // 引信爆炸时长 (秒)
     cooldown: 0.8,           // 投掷冷却 (秒)
     bounceY: -0.45,          // 撞地/撞顶垂直反弹系数
@@ -24,6 +24,11 @@ export const GAMEPLAY_CONFIG = {
 
   // ==================== 2. 角色移动与身体参数 ====================
   fighter: {
+    gravity: 1580,          // px/s²，角色和投掷物共用
+    scopedMoveMult: 0.45,
+    castingMoveMult: 0.35,
+    ladderDropSec: 0.20,    // 向下爬梯时保持穿过单向平台
+    platformDropSec: 0.22,  // 下蹲跳主动穿过单向平台
     width: 26,
     height: {
       stand: 46,

@@ -5,7 +5,6 @@ export const VIEW_H = 664;
 export const ZOOM = 1.48;
 export const WORLD_VIEW_W = VIEW_W / ZOOM;
 export const WORLD_VIEW_H = VIEW_H / ZOOM;
-export const GRAVITY = 1580;
 
 function loadPresets() {
   try {

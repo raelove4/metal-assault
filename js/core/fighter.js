@@ -1,9 +1,10 @@
+import { stepLadder, accelerate, jump, applyGravity, moveBody } from '../shared/movement.js';
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../config/weapons.js';
 import { GADGETS_DB, computePerksModifiers } from '../config/perks.js';
-import { state, GRAVITY } from '../state.js';
+import { state } from '../state.js';
 import { rectOverlap, raycastSolid } from './physics.js';
 import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progression.js';
 import { playShoot, playHit, playKill, playStreak, playRevenge, playReload, playGadget, calcDistVolume } from './audio.js';
@@ -779,19 +780,8 @@ export class Fighter {
     this.aimAngle = input.aimAngle;
     this.facing = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
 
-    let touchingLadder = null;
-    for (const l of map.ladders) {
-      if (rectOverlap(this.x, this.y, this.w, this.h + 4, l.x, l.y - 6, l.w, l.h + 6)) { touchingLadder = l; break; }
-    }
-    if (touchingLadder && (input.up || (input.down && !this.onGround) || (input.down && this.y + this.h <= touchingLadder.y + 12))) {
-      this.onLadder = true; this.setStance('stand'); this.rollTimer = 0;
-    } else if (!touchingLadder) this.onLadder = false;
-
-    if (this.onLadder) {
-      this.vx = input.moveX * fc.speed.ladderX;
-      this.vy = (input.down ? 1 : 0) * fc.speed.ladderY - (input.up ? 1 : 0) * fc.speed.ladderY;
-      if (input.down) this.dropThroughTimer = 0.2;
-      if (input.jump && !input.up) { this.onLadder = false; this.vy = fc.ladderJumpVy; }
+    if (stepLadder(this, input, map, solids)) {
+      this.rollTimer = 0;
     } else {
       if (this.rollTimer <= 0) {
         if (input.down && this.onGround && this.stance !== 'prone') this.setStance('crouch');
@@ -801,35 +791,15 @@ export class Fighter {
         this.rollTimer -= dt; this.vx = this.rollDir * fc.roll.speed;
         if (Math.random() < 0.6) this.afterimages.push({ x: this.x, y: this.y, h: this.h, alpha: 0.4 });
       } else {
-        const castMult = this.gadgetCastTimer > 0 ? 0.35 : 1.0;
+        const castMult = this.gadgetCastTimer > 0 ? fc.castingMoveMult : 1.0;
         const stealthMult = this.stance !== 'stand' ? this.perkMods.stealthMoveMult : 1.0;
-        const moveSpeed = fc.speed[this.stance] * stealthMult * (this.isScoped ? 0.45 : 1.0) * castMult * (this.weapon.moveMult || 1.0) * (this.armor.moveMult || 1.0) * this.perkMods.moveMult;
+        const moveSpeed = fc.speed[this.stance] * stealthMult * (this.isScoped ? fc.scopedMoveMult : 1.0) * castMult * (this.weapon.moveMult || 1.0) * (this.armor.moveMult || 1.0) * this.perkMods.moveMult;
         const targetVx = input.moveX * moveSpeed;
-        const accel = this.onGround ? fc.accel.ground : fc.accel.air;
-        if (this.vx < targetVx) this.vx = Math.min(targetVx, this.vx + accel * dt);
-        else if (this.vx > targetVx) this.vx = Math.max(targetVx, this.vx - accel * dt);
-
+        accelerate(this, targetVx, dt);
         if (input.roll) this.triggerRoll(input.moveX || this.facing);
-        if (input.jump && this.onGround) {
-          if (this.stance === 'prone') this.setStance('stand');
-          else if (input.down) {
-            const onOneWay = map.platforms.some(p =>
-              p.type === 'oneWay' &&
-              this.x + this.w > p.x && this.x < p.x + p.w &&
-              Math.abs((this.y + this.h) - p.y) <= 4
-            );
-            if (onOneWay) {
-              this.dropThroughTimer = 0.22;
-              this.onGround = false;
-            }
-          } else {
-            this.setStance('stand');
-            this.vy = fc.jumpVy;
-            this.onGround = false;
-          }
-        }
+        if (input.jump && this.onGround) jump(this, input.down, map, solids);
       }
-      this.vy += GRAVITY * dt; this.vy = Math.min(this.vy, fc.maxFallSpeed);
+      applyGravity(this, dt);
     }
 
     if (input.shoot) this.shoot();
@@ -854,34 +824,8 @@ export class Fighter {
       if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
     }
 
-    this.x += this.vx * dt;
     if (this.onGround && Math.abs(this.vx) > 20) this.walkCycle += dt * Math.abs(this.vx) * 0.085;
-
-    for (const p of solids) {
-      if (rectOverlap(this.x, this.y, this.w, this.h, p.x, p.y, p.w, p.h)) {
-        if (this.vx > 0) this.x = p.x - this.w; else if (this.vx < 0) this.x = p.x + p.w;
-        this.vx = 0;
-      }
-    }
-
-    const prevBottom = this.y + this.h;
-    this.y += this.vy * dt; this.onGround = false;
-    for (const p of solids) {
-      if (rectOverlap(this.x, this.y, this.w, this.h, p.x, p.y, p.w, p.h)) {
-        if (this.vy > 0) { this.y = p.y - this.h; this.vy = 0; this.onGround = true; this.onLadder = false; }
-        else if (this.vy < 0) { this.y = p.y + p.h; this.vy = 0; }
-      }
-    }
-    for (const p of map.platforms) {
-      if (p.type !== 'oneWay') continue;
-      if (!rectOverlap(this.x, this.y, this.w, this.h, p.x, p.y, p.w, p.h)) continue;
-      if (this.vy >= 0 && prevBottom <= p.y + 8 && this.dropThroughTimer <= 0 && !this.onLadder) {
-        this.y = p.y - this.h; this.vy = 0; this.onGround = true;
-      }
-    }
-
-    this.x = Math.max(0, Math.min(map.width - this.w, this.x));
-    this.y = Math.max(36, Math.min(map.groundY - this.h, this.y));
+    moveBody(this, dt, map, solids);
 
     // 支持多补给箱拾取（兼容旧版单 state.supply）
     const supplies = (state.supplies && state.supplies.length > 0) ? state.supplies : (state.supply ? [state.supply] : []);

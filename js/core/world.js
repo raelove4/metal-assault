@@ -2,7 +2,7 @@ import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { computeWeaponStats } from '../config/weapons.js';
-import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H, GRAVITY } from '../state.js';
+import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { Fighter } from './fighter.js';
 import { getBotInput } from './bot.js';
 import { getActiveSolidRects } from './physics.js';
@@ -757,7 +757,7 @@ export function updateWorld(dt) {
 
   for (let i = state.grenades.length - 1; i >= 0; i--) {
     const g = state.grenades[i];
-    g.fuse -= dt; g.vy += GRAVITY * gc.gravityMult * dt; g.x += g.vx * dt; g.y += g.vy * dt;
+    g.fuse -= dt; g.vy += GAMEPLAY_CONFIG.fighter.gravity * gc.gravityMult * dt; g.x += g.vx * dt; g.y += g.vy * dt;
     for (const p of solids) {
       if (g.x > p.x && g.x < p.x + p.w && g.y > p.y && g.y < p.y + p.h) {
         if (g.y - g.vy * dt <= p.y) { g.y = p.y; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX; }

@@ -1,9 +1,7 @@
 import { getMapData } from '../config/maps.js';
 import { state } from '../state.js';
 
-export function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
-  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-}
+export { rectOverlap } from '../shared/movement.js';
 
 export function getActiveSolidRects() {
   const map = getMapData(state.currentMapId);

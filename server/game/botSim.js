@@ -1,7 +1,9 @@
+import { rectOverlap, stepLadder, accelerate, jump, applyGravity, moveBody } from '../../js/shared/movement.js';
+import { GAMEPLAY_CONFIG } from '../../js/config/gameplay.js';
 import { getMapData } from '../../js/config/maps.js';
 import { DEFAULT_PRESETS, computeWeaponStats } from '../../js/config/weapons.js';
 
-const GRAVITY = 1350;
+const fc = GAMEPLAY_CONFIG.fighter;
 
 const BOT_STYLES = {
   aggressive: { idealMin: 75, idealMax: 185, crouchShoot: false, highGroundBias: 0.25, repositionInterval: 6.5, burstOn: 1.05, burstCycle: 1.2, strafeSwitch: 0.45 },
@@ -10,10 +12,6 @@ const BOT_STYLES = {
   skirmisher: { idealMin: 140, idealMax: 290, crouchShoot: false, highGroundBias: 0.60, repositionInterval: 3.6, burstOn: 0.78, burstCycle: 1.25, strafeSwitch: 0.75 }
 };
 const STYLE_KEYS = Object.keys(BOT_STYLES);
-
-function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
-  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-}
 
 function raycastSolid(x0, y0, angle, maxDist, solids) {
   const dx = Math.cos(angle), dy = Math.sin(angle);
@@ -102,8 +100,8 @@ class ServerBot {
     this.id = id;
     this.team = team;
     this.difficulty = difficulty;
-    this.w = 26;
-    this.h = 46;
+    this.w = fc.width;
+    this.h = fc.height.stand;
     this.stance = 'stand';
     this.reset(null);
   }
@@ -130,7 +128,7 @@ class ServerBot {
       this.y = 520;
     }
     this.vx = 0; this.vy = 0;
-    this.h = 46; this.stance = 'stand';
+    this.h = fc.height.stand; this.stance = 'stand';
     this.onGround = false; this.onLadder = false;
     this.dropThroughTimer = 0;
     this.facing = this.team === 'blue' ? 1 : -1;
@@ -163,7 +161,7 @@ class ServerBot {
 
   setStance(newStance, solids) {
     if (this.stance === newStance) return;
-    const targetH = newStance === 'stand' ? 46 : 32;
+    const targetH = fc.height[newStance] ?? fc.height.stand;
     const newY = this.y + this.h - targetH;
     if (targetH > this.h) {
       for (const p of solids) {
@@ -249,7 +247,7 @@ export class BotSimulation {
       const pick = list[Math.floor(Math.random() * list.length)];
       return { x: Math.max(pick.minX, Math.min(pick.maxX, pick.x + bot.aiPersonalOffset * 0.5)), y: pick.y };
     }
-    if (target) return { x: target.x + 13, y: target.y + 20 };
+    if (target) return { x: target.x + fc.width / 2, y: target.y + 20 };
     return { x: this.map.width / 2, y: this.map.groundY - 24 };
   }
 
@@ -302,13 +300,13 @@ export class BotSimulation {
     let target = null, bestScore = Infinity;
     for (const f of allPlayers) {
       if (!f.alive || f.team === bot.team) continue;
-      const fcx = f.x + 13, fcy = f.y + 20;
+      const fcx = f.x + fc.width / 2, fcy = f.y + 20;
       const d = Math.hypot(fcx - bot.cx, fcy - bot.cy);
       const score = d + (Math.abs(fcy - bot.cy) < 70 ? -80 : 0) + ((f.x + bot.aiTargetSeed) % 70);
       if (score < bestScore) { bestScore = score; target = f; }
     }
 
-    const dx = target ? (target.x + 13 - bot.cx) : 0;
+    const dx = target ? (target.x + fc.width / 2 - bot.cx) : 0;
     const dy = target ? (target.y + 20 - bot.cy) : 0;
     const dist = target ? Math.hypot(dx, dy) : Infinity;
     const rawAngle = target ? Math.atan2(dy, dx) : (bot.facing > 0 ? 0 : Math.PI);
@@ -329,7 +327,7 @@ export class BotSimulation {
     bot.aiGoalTimer -= dt;
     const reachedGoal = bot.aiGoal && Math.hypot(bot.aiGoal.x - bot.cx, bot.aiGoal.y - bot.cy) < 46;
     if (isHunting) {
-      bot.aiGoal = { x: target.x + 13, y: target.y + 20 };
+      bot.aiGoal = { x: target.x + fc.width / 2, y: target.y + 20 };
     } else if (!bot.aiGoal || bot.aiGoalTimer <= 0 || (reachedGoal && (!style.crouchShoot || !hasLOS))) {
       bot.aiGoal = this.pickGoal(bot, style, target, false);
       bot.aiGoalTimer = style.repositionInterval * (0.8 + Math.random() * 0.4);
@@ -479,68 +477,16 @@ export class BotSimulation {
     bot.aimAngle = input.aimAngle;
     bot.facing = Math.cos(bot.aimAngle) >= 0 ? 1 : -1;
 
-    let touchingLadder = null;
-    for (const l of map.ladders) {
-      if (rectOverlap(bot.x, bot.y, bot.w, bot.h + 4, l.x, l.y - 6, l.w, l.h + 6)) { touchingLadder = l; break; }
-    }
-    if (touchingLadder && (input.up || (input.down && !bot.onGround))) {
-      bot.onLadder = true; bot.setStance('stand', this.solids);
-    } else if (!touchingLadder) bot.onLadder = false;
-
-    if (bot.onLadder) {
-      bot.vx = input.moveX * 110;
-      bot.vy = (input.down ? 1 : 0) * 150 - (input.up ? 1 : 0) * 150;
-      if (input.jump && !input.up) { bot.onLadder = false; bot.vy = -480; }
-    } else {
+    if (!stepLadder(bot, input, map, this.solids)) {
       if (input.down && bot.onGround) bot.setStance('crouch', this.solids);
       else if (!input.down && bot.stance === 'crouch') bot.setStance('stand', this.solids);
 
-      const moveSpeed = (bot.stance === 'crouch' ? 115 : 210) * (bot.weapon.moveMult || 1.0);
-      const targetVx = input.moveX * moveSpeed;
-      const accel = bot.onGround ? 1850 : 1050;
-      if (bot.vx < targetVx) bot.vx = Math.min(targetVx, bot.vx + accel * dt);
-      else if (bot.vx > targetVx) bot.vx = Math.max(targetVx, bot.vx - accel * dt);
-
-      if (input.jump && bot.onGround) {
-        if (input.down) {
-          bot.dropThroughTimer = 0.22;
-          bot.onGround = false;
-        } else {
-          bot.setStance('stand', this.solids);
-          bot.vy = -585;
-          bot.onGround = false;
-        }
-      }
-      bot.vy = Math.min(920, bot.vy + GRAVITY * dt);
+      const speed = fc.speed[bot.stance] * (bot.weapon.moveMult || 1);
+      accelerate(bot, input.moveX * speed, dt);
+      if (input.jump && bot.onGround) jump(bot, input.down, map, this.solids);
+      applyGravity(bot, dt);
     }
-
-    bot.x += bot.vx * dt;
-    for (const p of this.solids) {
-      if (rectOverlap(bot.x, bot.y, bot.w, bot.h, p.x, p.y, p.w, p.h)) {
-        if (bot.vx > 0) bot.x = p.x - bot.w; else if (bot.vx < 0) bot.x = p.x + p.w;
-        bot.vx = 0;
-      }
-    }
-
-    const prevBottom = bot.y + bot.h;
-    bot.y += bot.vy * dt;
-    bot.onGround = false;
-    for (const p of this.solids) {
-      if (rectOverlap(bot.x, bot.y, bot.w, bot.h, p.x, p.y, p.w, p.h)) {
-        if (bot.vy > 0) { bot.y = p.y - bot.h; bot.vy = 0; bot.onGround = true; bot.onLadder = false; }
-        else if (bot.vy < 0) { bot.y = p.y + p.h; bot.vy = 0; }
-      }
-    }
-    for (const p of map.platforms) {
-      if (p.type !== 'oneWay') continue;
-      if (!rectOverlap(bot.x, bot.y, bot.w, bot.h, p.x, p.y, p.w, p.h)) continue;
-      if (bot.vy >= 0 && prevBottom <= p.y + 8 && bot.dropThroughTimer <= 0 && !bot.onLadder) {
-        bot.y = p.y - bot.h; bot.vy = 0; bot.onGround = true;
-      }
-    }
-
-    bot.x = Math.max(0, Math.min(map.width - bot.w, bot.x));
-    bot.y = Math.max(36, Math.min(map.groundY - bot.h, bot.y));
+    moveBody(bot, dt, map, this.solids);
   }
 
   fireBotWeapon(bot, pSchema, allPlayers, callbacks) {
@@ -569,20 +515,20 @@ export class BotSimulation {
       let bestTarget = null, bestT = wallHit.dist, bestHead = false;
       for (const f of allPlayers) {
         if (!f.alive || f.team === bot.team || f.id === bot.id) continue;
-        const fh = f.stance === 'crouch' ? 32 : (f.stance === 'prone' ? 18 : 46);
+        const fh = fc.height[f.stance] ?? fc.height.stand;
         const facing = Math.cos(f.aimAngle || 0) >= 0 ? 1 : -1;
         const headBox = f.stance === 'prone'
-          ? { x: facing >= 0 ? f.x + 12 : f.x - 4, y: f.y - 4, w: 18, h: 16 }
+          ? { x: facing >= 0 ? f.x + fc.width - 14 : f.x - 4, y: f.y - 4, w: 18, h: 16 }
           : (f.stance === 'crouch'
-            ? { x: f.x, y: f.y - 8, w: 26, h: 20 }
-            : { x: f.x, y: f.y - 10, w: 26, h: 22 });
+            ? { x: f.x, y: f.y - 8, w: fc.width, h: 20 }
+            : { x: f.x, y: f.y - 10, w: fc.width, h: 22 });
 
         const headT = rayIntersectRect(mx, my, dx, dy, bestT, headBox);
         if (headT >= 0 && headT < bestT) {
           bestT = headT; bestTarget = f; bestHead = true;
           continue; // 命中头部时直接优先算爆头，不被身体判定覆盖
         }
-        const bodyT = rayIntersectRect(mx, my, dx, dy, bestT, { x: f.x, y: f.y, w: 26, h: fh });
+        const bodyT = rayIntersectRect(mx, my, dx, dy, bestT, { x: f.x, y: f.y, w: fc.width, h: fh });
         if (bodyT >= 0 && bodyT < bestT) { bestT = bodyT; bestTarget = f; bestHead = false; }
       }
 
@@ -592,8 +538,8 @@ export class BotSimulation {
         const radius = w.splashRadius || 95;
         for (const f of allPlayers) {
           if (!f.alive || f.team === bot.team || f.id === bot.id) continue;
-          const fh = f.stance === 'crouch' ? 32 : (f.stance === 'prone' ? 18 : 46);
-          const d = Math.hypot((f.x + 13) - impactX, (f.y + fh * 0.42) - impactY);
+          const fh = fc.height[f.stance] ?? fc.height.stand;
+          const d = Math.hypot((f.x + fc.width / 2) - impactX, (f.y + fh * 0.42) - impactY);
           if (d <= radius) {
             const factor = 1 - (d / radius) * 0.5;
             callbacks.onHit(pSchema, f, w.dmg * factor, w.short, false, 1.0, true);

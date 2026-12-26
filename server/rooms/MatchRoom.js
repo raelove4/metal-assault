@@ -189,7 +189,7 @@ export class MatchRoom extends Room {
       const p = this.state.players.get(client.sessionId);
       if (!p || !p.alive) return;
       const meta = this.getMeta(client.sessionId);
-      meta.rollUntil = Date.now() + 260;
+      meta.rollUntil = Date.now() + Math.round(GAMEPLAY_CONFIG.fighter.roll.duration * 1000);
     });
 
     this.onMessage('barrel_boom', (client, data) => {
