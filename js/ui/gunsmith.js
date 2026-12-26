@@ -1,3 +1,4 @@
+import { refreshTuningScope } from '../core/gameplayTuning.js';
 import { ATTACHMENT_SLOTS, WEAPONS_DB, ARMORS_DB, computeWeaponStats, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
 import { PERK_SLOTS, PERKS_DB, GADGETS_DB, computePerksModifiers } from '../config/perks.js';
 import { GAME_MODES, PVE_MODES_STUB, resolveMapFromPool, getMapPool, isMatchMode, MATCHMAKING, bothTeamsPresent, modeGoal } from '../config/modes.js';
@@ -76,6 +77,7 @@ export function togglePause() {
 
 export function setScreen(scr) {
   state.currentScreen = scr;
+  refreshTuningScope();
   lobbyEl.classList.toggle('active', scr === 'lobby');
   modeEl.classList.toggle('active', scr === 'mode');
   loadoutEl.classList.toggle('active', scr === 'loadout');

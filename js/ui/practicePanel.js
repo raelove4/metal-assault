@@ -1,3 +1,4 @@
+import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { state } from '../state.js';
 import * as WeaponsMod from '../config/weapons.js';
 import * as ProgMod from '../core/progression.js';
@@ -41,7 +42,7 @@ function refillPlayerSupplies() {
   p.reloadTotal = 0;
   p.hp = p.maxHp;
   p.ap = p.maxAp;
-  p.stamina = 100;
+  p.stamina = GAMEPLAY_CONFIG.fighter.stamina.max;
 
   try { playReload(); } catch (_) {}
   state.floatTexts.push({
@@ -56,27 +57,12 @@ function applyWeaponToPlayer(slotIdx, weaponId, attachments) {
   const p = state.player;
   if (!p || !p.alive) return;
 
-  const attObj = attachments ? { ...attachments } : {};
-  const stats = WeaponsMod.computeWeaponStats(weaponId, attObj, 'pvp');
-  p.weapons[slotIdx] = stats;
-  p.ammo[slotIdx] = stats.mag;
-
-  const rMult = p.perkMods?.reserveMult || 1;
-  const rAdd = p.perkMods?.reserveAdd || 0;
-  p.maxReserve[slotIdx] = stats.isMelee
-    ? 0
-    : Math.max(0, Math.round((stats.maxReserve ?? stats.mag * 3) * rMult + rAdd));
-  p.reserveAmmo[slotIdx] = p.maxReserve[slotIdx];
-
-  // 记录当前槽位的配件状态，方便切换槽位时回显
-  p._practiceAtts = p._practiceAtts || [{}, {}, {}];
-  p._practiceAtts[slotIdx] = attObj;
-
+  p.equipSlot(slotIdx, weaponId, attachments || {});
   p.weaponIdx = slotIdx;
   p.reloadTimer = 0;
   p.reloadTotal = 0;
   p.isScoped = false;
-  p.showToast(`已装备: ${stats.name}`, '#38bdf8', 0.9);
+  p.showToast(`已装备: ${p.weapon.name}`, '#38bdf8', 0.9);
 }
 
 export function initPracticePanel() {
@@ -169,16 +155,6 @@ export function initPracticePanel() {
     if (!p) return;
     const profile = typeof ProgMod.getProfile === 'function' ? ProgMod.getProfile() : null;
 
-    // 同步当前槽位已有配件
-    if (!p._practiceAtts) {
-      const curPreset = state.presets?.[state.activePresetIdx] || {};
-      p._practiceAtts = [
-        { ...(curPreset.attachments || {}) },
-        { ...(curPreset.attachments2 || {}) },
-        {}
-      ];
-    }
-
     // 1. 渲染槽位标签
     const tabsEl = modal.querySelector('#pr-slot-tabs');
     tabsEl.innerHTML = '';
@@ -242,7 +218,7 @@ export function initPracticePanel() {
     }
 
     const activeSlots = (WeaponsMod.ATTACHMENT_SLOTS || []).filter(s => s.active);
-    const curAtts = p._practiceAtts[activeSlot] || {};
+    const curAtts = p.weaponAttachments[activeSlot] || {};
     let renderedCount = 0;
 
     for (const slot of activeSlots) {

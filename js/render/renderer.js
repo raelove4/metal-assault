@@ -552,7 +552,7 @@ export function render(ctx) {
 
     drawStatBar(midX, '生命 HP', player.hp, player.maxHp, player.hp > 35 ? '#ef4444' : '#dc2626');
     drawStatBar(midX + barW3 + barGap3, '护甲 AP', player.ap, player.maxAp, '#3b82f6');
-    drawStatBar(midX + (barW3 + barGap3) * 2, '耐力 SP', player.stamina, 100, '#eab308');
+    drawStatBar(midX + (barW3 + barGap3) * 2, '耐力 SP', player.stamina, GAMEPLAY_CONFIG.fighter.stamina.max, '#eab308');
 
     const stanceLabel = player.onLadder ? '爬梯' : { stand: '站立', crouch: '静音蹲', prone: '静音趴' }[player.stance];
     ctx.textAlign = 'left'; ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 11px sans-serif';

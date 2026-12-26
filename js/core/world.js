@@ -1,3 +1,4 @@
+import { refreshTuningScope } from './gameplayTuning.js';
 import { killSource } from '../shared/killSource.js';
 import { blastFactor, blastResistance, damageText } from '../shared/damage.js';
 import { traceShot } from '../shared/hitbox.js';
@@ -48,6 +49,7 @@ export function cycleSpectateTarget(dir = 1) {
 }
 
 export function initMatchState() {
+  refreshTuningScope();
   const map = getMapData(state.currentMapId);
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
   const barrelCfg = GAMEPLAY_CONFIG.interactables.barrel;

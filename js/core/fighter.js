@@ -61,25 +61,17 @@ export class Fighter {
     if (!this.isBot) preset = sanitizePreset(preset);
     this.perkMods = computePerksModifiers(preset.perks || {});
 
-    const w1 = computeWeaponStats(preset.primaryId, preset.attachments, 'pvp');
-    const w2 = (preset.primary2Id && preset.primary2Id !== preset.primaryId)
-      ? computeWeaponStats(preset.primary2Id, preset.attachments2 || {}, 'pvp')
-      : null;
-    const wSec = computeWeaponStats(preset.secondaryId, {}, 'pvp');
-    const wKnife = computeWeaponStats('knife', {}, 'pvp');
-
-    // 固定 4 槽：[0]主1, [1]主2(可为null), [2]副武器, [3]战术刀
-    this.weapons = [w1, w2, wSec, wKnife];
+    this.weaponAttachments = [];
+    this.weapons = [];
+    this.ammo = [];
+    this.maxReserve = [];
+    this.reserveAmmo = [];
+    this.equipSlot(0, preset.primaryId, preset.attachments);
+    this.equipSlot(1, preset.primary2Id !== preset.primaryId ? preset.primary2Id : null, preset.attachments2);
+    this.equipSlot(2, preset.secondaryId);
+    this.equipSlot(3, 'knife');
     this.armor = ARMORS_DB[preset.armorId] || ARMORS_DB.standard;
     this.gadget = GADGETS_DB[preset.gadgetId] || GADGETS_DB.stim;
-
-    this.ammo = this.weapons.map(w => w ? w.mag : 0);
-    const rMult = this.perkMods.reserveMult || 1;
-    const rAdd = this.perkMods.reserveAdd || 0;
-    this.maxReserve = this.weapons.map(w =>
-      (!w || w.isMelee) ? 0 : Math.max(0, Math.round((w.maxReserve ?? w.mag * 3) * rMult + rAdd))
-    );
-    this.reserveAmmo = [...this.maxReserve];
 
     const gc = GAMEPLAY_CONFIG.grenade;
     this.maxAp = this.armor.ap + (this.perkMods.bonusAp || 0);
@@ -95,6 +87,23 @@ export class Fighter {
     this.reloadTimer = 0;
     this.reloadTotal = 0;
     this.isScoped = false;
+  }
+
+  // 装备和调参使用同一套计算，保留每个槽位实际生效的配件。
+  equipSlot(idx, id, attachments = {}, preserveAmmo = false) {
+    const w = id ? computeWeaponStats(id, attachments, 'pvp') : null;
+    const reserve = !w || w.isMelee ? 0 : Math.max(0, Math.round(
+      w.maxReserve * (this.perkMods.reserveMult ?? 1) + (this.perkMods.reserveAdd ?? 0)
+    ));
+    const adjust = (current, oldMax, newMax) => {
+      if (!preserveAmmo || (oldMax > 0 && current === oldMax)) return newMax;
+      return oldMax === newMax ? current : Math.min(current, newMax);
+    };
+    this.ammo[idx] = adjust(this.ammo[idx], this.weapons[idx]?.mag, w?.mag ?? 0);
+    this.reserveAmmo[idx] = adjust(this.reserveAmmo[idx], this.maxReserve[idx], reserve);
+    this.maxReserve[idx] = reserve;
+    this.weapons[idx] = w;
+    this.weaponAttachments[idx] = { ...attachments };
   }
 
   showToast(text, color = '#facc15', duration = 0.85) {
@@ -275,7 +284,7 @@ export class Fighter {
   useGadget() {
     if (!this.alive || this.gadgetCharges <= 0 || this.gadgetCd > 0 || this.gadgetCastTimer > 0 || this.rollTimer > 0) return;
     const g = this.gadget;
-    if (g.id === 'stim' && this.hp >= this.maxHp && this.stamina >= 99) return;
+    if (g.id === 'stim' && this.hp >= this.maxHp && this.stamina >= GAMEPLAY_CONFIG.fighter.stamina.max - 1) return;
     if (g.id === 'armor_plate' && this.ap >= this.maxAp) return;
 
     this.cancelGrenadeAim();
