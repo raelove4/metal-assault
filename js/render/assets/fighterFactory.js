@@ -1,4 +1,5 @@
-import { createTacticalFighter, buildModularRifle } from './primitiveFactory.js';
+import {buildWeapon} from './weaponModels.js';
+import {buildOperator} from './operatorModel.js';
 import { buildPlayer } from './playerModel.js';
 
 // 只接受本地代码显式注册的整角工厂。未知 ID 回到基础玩家。
@@ -14,8 +15,24 @@ export function modelFor(f) {
 }
 export function createRig(style,f) {
   const model=modelFor(f);
-  const rig=model==='bot'?createTacticalFighter(style,f.team)
-    :models.get(model)(style,f.team,buildModularRifle(style),f.appearance);
+  const weapon=buildWeapon(style);
+  weapon.equip(f);
+  const rig=model==='bot'?buildOperator(style,f.team,weapon)
+    :models.get(model)(style,f.team,weapon,f.appearance);
+  weapon.position.x=0;
+  rig.weapon=weapon;
+  const update=rig.update;
+  rig.update=(actor,dt,tint)=>{
+    weapon.equip(actor);
+    const profile=weapon.userData.profile;
+    rig.gun.userData.weaponProfile=profile;
+    if(model==='bot'){
+      for(const {near,hand} of rig.arms)if(near)hand.position.y=profile.blade ? -.015 : -.091;else{
+        hand.position.x=profile.grip/1000;hand.position.y=profile.y/1000;
+      }
+    }
+    update.call(rig,actor,dt,tint);
+  };
   rig.model=model;
   rig.source=f.appearance;
   return rig;

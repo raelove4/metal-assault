@@ -12,7 +12,7 @@ export function makeLobbyModel(canvas){
   scene.add(key,new T.HemisphereLight(0xffffff,0xe4e9ff,1.7));
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,12);
   let rig,last;
-  return (appearance,{team,left,armed,zoom},tint)=>{
+  return (appearance,{team,left,armed,zoom},tint,weapon)=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h||renderer.getContext().isContextLost())return;
     if(!rig||rig.team!==team){
@@ -22,13 +22,14 @@ export function makeLobbyModel(canvas){
       for(const {hand} of rig.arms)hand.userData.grip=hand.position.clone();
     }else if(last!==appearance)rig.setAppearance(appearance);
     last=appearance;
-    rig.update({stance:'stand',aimAngle:left?Math.PI:0},0,tint);
+    if(armed)for(const {hand} of rig.arms){
+      if(hand.parent!==rig.gun)rig.gun.add(hand);
+      hand.position.copy(hand.userData.grip);
+    }
+    rig.update({weapon,stance:'stand',aimAngle:left?Math.PI:0},0,tint);
     rig.weapon.visible=armed;
     for(const {upper,lower,hand,near} of rig.arms){
-      if(armed){
-        if(hand.parent!==rig.gun)rig.gun.add(hand);
-        hand.position.copy(hand.userData.grip);
-      }else{
+      if(!armed){
         const x=near?-.062:.074,z=near ? .206:-.206;
         if(hand.parent!==rig.head.parent)rig.head.parent.add(hand);
         upper.position.set(x,.14,z);
@@ -39,10 +40,11 @@ export function makeLobbyModel(canvas){
         upper.scale.y=lower.scale.y=1;
       }
     }
-    const height=zoom?Math.max(.56,.56*h/w):Math.max(1.30,(armed?1.46:.88)*h/w);
+    const end=rig.weapon.userData.profile.tip;
+    const height=zoom?Math.max(.56,.56*h/w):Math.max(1.30,(armed?end+.64:.88)*h/w);
     camera.top=height/2;camera.bottom=-camera.top;
     camera.right=camera.top*w/h;camera.left=-camera.right;
-    camera.position.set((left?-1:1)*(zoom ? .023 : armed ? .30 : 0),zoom ? .38:.012,6);
+    camera.position.set((left?-1:1)*(zoom ? .023 : armed ? (end-.34)*.5 : 0),zoom ? .38:.012,6);
     camera.updateProjectionMatrix();
     renderer.setSize(w,h,false);
     renderer.render(scene,camera);

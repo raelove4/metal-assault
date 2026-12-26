@@ -58,7 +58,8 @@ export function bindPose({root,body,team,gun,head,torso,legs,arms,setLens}) {
     const reach=prone ? .84 : 1;
     gun.scale.setScalar(reach);
     gun.position.set(prone ? .274:.02,(prone ? .077:crouch?-.056:.08)+bob,.238);
-    muzzle.set(facing*(gun.position.x+reach*(.9135*c-.02125*s)),gun.position.y+reach*(.9135*s+.02125*c));
+    const tip=gun.userData.weaponProfile?.tip??.9135;
+    muzzle.set(facing*(gun.position.x+reach*(tip*c-.02125*s)),gun.position.y+reach*(tip*s+.02125*c));
     for(const {side,thigh,shin,boot} of legs){
       const z=side*.082;
       const lift=running?Math.max(0,side*Math.cos(phase))*.08:0;

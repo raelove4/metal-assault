@@ -233,7 +233,7 @@ export class MatchRoom extends Room {
       if (typeof data.vy === 'number') p.vy = data.vy;
       if (typeof data.aimAngle === 'number') p.aimAngle = data.aimAngle;
       if (typeof data.stance === 'string') p.stance = data.stance;
-      if (Number.isInteger(data.motionFlags)) p.motionFlags = data.motionFlags & 63;
+      if (Number.isInteger(data.motionFlags)) p.motionFlags = data.motionFlags & 255;
       if (typeof data.weaponIdx === 'number') p.weaponIdx = data.weaponIdx;
       if (typeof data.primaryId === 'string') p.primaryId = data.primaryId;
       if (typeof data.activeWeaponId === 'string') p.activeWeaponId = data.activeWeaponId;

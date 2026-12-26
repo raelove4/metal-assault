@@ -39,7 +39,7 @@ app.use((req, res, next) => {
 
 // 云平台健康检查接口（Render 保活/探针用）
 app.get('/health', (_req, res) => {
-  res.json({ ok: true, time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1 });
+  res.json({ ok: true, time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1 });
 });
 
 const httpServer = http.createServer(app);

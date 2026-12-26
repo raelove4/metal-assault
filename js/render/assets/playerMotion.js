@@ -78,16 +78,19 @@ export function bindPlayerMotion({root,body,team,gun,head,torso,legs,arms,setLen
       .375*S+.196*C+.159*P+bob-.047*tuck,0);
 
     // 枪口、双手和激光取同一个武器变换；射击仅沿枪管方向回缩。
-    const angle=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)));
+    const item=gun.userData.weaponProfile;
+    const tip=item?.tip??.9135;
+    const slash=item?.blade?Math.sin(Math.PI*clamp((f.meleeSlashTimer||0)/.14)):0;
+    const angle=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)))-.58*slash;
     const c=Math.cos(angle),s=Math.sin(angle);
     head.rotation.z=angle*.1-lean*.3;
     const reach=(1-.16*P)*(1-.39*tuck);
     gun.rotation.z=angle;
     gun.scale.setScalar(reach);
-    gun.position.set(.02+.254*P+lean*.51-recoil*c-.18*tuck-.065*reload,
+    gun.position.set(.02+(item?.short ? .14 : 0)+.18*slash+.254*P+lean*.51-recoil*c-.18*tuck-.065*reload,
       .08*S-.056*C+.077*P+bob*.86-recoil*s+.036*reload,.238);
-    const mx=face*(gun.position.x+reach*(.9135*c-.02125*s));
-    const my=gun.position.y+reach*(.9135*s+.02125*c);
+    const mx=face*(gun.position.x+reach*(tip*c-.02125*s));
+    const my=gun.position.y+reach*(tip*s+.02125*c);
     const cr=Math.cos(body.rotation.z),sr=Math.sin(body.rotation.z);
     muzzle.set(mx*cr-my*sr,body.position.y+mx*sr+my*cr);
 
@@ -116,11 +119,15 @@ export function bindPlayerMotion({root,body,team,gun,head,torso,legs,arms,setLen
     }
     for(const {upper,lower,hand,near} of arms){
       // 非持枪手滑向弹匣，枪管方向始终服从准星。
+      if(near&&hand.parent===gun){
+        hand.position.x=.093;hand.position.y=item?.blade ? -.015 : -.091;
+      }
       if(!near&&hand.parent===gun){
         const grip=ladder*(1-reload);
+        const handX=(item?.grip??470)/1000, handY=(item?.y??-54)/1000;
         const rx=.215-gun.position.x,ry=.30+.125*Math.sin(climbPhase)-gun.position.y;
-        hand.position.x=mix(.47-.18*reload,(c*rx+s*ry)/reach,grip);
-        hand.position.y=mix(-.054-.109*reload,(c*ry-s*rx)/reach,grip);
+        hand.position.x=mix(mix(handX,(item?.mag??290)/1000,reload),(c*rx+s*ry)/reach,grip);
+        hand.position.y=mix(mix(handY,-.163,reload),(c*ry-s*rx)/reach,grip);
       }
       const hx=gun.position.x+reach*(c*hand.position.x-s*hand.position.y);
       const hy=gun.position.y+reach*(s*hand.position.x+c*hand.position.y);

@@ -300,6 +300,7 @@ export function initOnlineMatchState(room) {
       }
 
       if (f.isRemote) {
+        if((p.motionFlags&128)&&!(f.motionFlags&128)) f.meleeSlashTimer=.14;
         f.motionFlags = p.motionFlags || 0;
         const nextVx = p.vx || 0;
         const nextVy = p.vy || 0;

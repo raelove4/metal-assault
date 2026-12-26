@@ -2,7 +2,9 @@ import {normalizeLook,options} from '../render/assets/wardrobe.js';
 import {names} from '../render/assets/wardrobeLabels.js';
 import {makeLobbyModel} from '../render/lobbyModel.js';
 import {getCurrentAccount,isGuestSession,saveAccountLook} from '../core/authClient.js';
-import {getEquippedCosmetics} from '../core/progression.js';
+import {state} from '../state.js';
+import {computeWeaponStats} from '../config/weapons.js';
+import {getEquippedCosmetics,sanitizePreset} from '../core/progression.js';
 import {pendingLook,hasLook,loadLook,ownerKey,saveLook} from '../core/localLook.js';
 import {renderConfig} from '../render/renderConfig.js';
 
@@ -26,7 +28,8 @@ function paint(){
     if(failed||lost||!canvas.clientWidth||!canvas.clientHeight)return;
     try{
       draw??=makeLobbyModel(canvas);
-      draw(draft,view,getEquippedCosmetics().visorColor);
+      const preset=sanitizePreset(state.presets[state.activePresetIdx]);
+      draw(draft,view,getEquippedCosmetics().visorColor,computeWeaponStats(preset.primaryId,preset.attachments));
       $('kit-fallback').hidden=!lost;
     }catch(error){
       failed=!draw;

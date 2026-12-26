@@ -169,6 +169,7 @@ export class BotSimulation {
     if (p.weaponIdx !== bot.weaponIdx) p.weaponIdx = bot.weaponIdx;
     if (p.primaryId !== bot.primaryId) p.primaryId = bot.primaryId;
     if (p.activeWeaponId !== wid) p.activeWeaponId = wid;
+    p.motionFlags = bot.weapon?.silentRadar ? 64 : 0;
     if (p.hasLaser !== hl) p.hasLaser = hl;
   }
 

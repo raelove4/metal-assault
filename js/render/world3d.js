@@ -512,7 +512,11 @@ export class World3D {
       active.add(b);
       if (!this.seenBullets.has(b)) {
         this.seenBullets.add(b);
-        this._spawnMuzzleFlash(toX(b.x),toY(b.y));
+        const owner=b.owner;
+        const rig=this.fighterMeshes.get(owner?.id);
+        if(rig?.root.visible&&rig.muzzle&&rig.weapon?.userData.profile?.id===b.weaponId){
+          this._spawnMuzzleFlash(rig.root.position.x+rig.muzzle.x,rig.root.position.y+rig.muzzle.y);
+        }else this._spawnMuzzleFlash(toX(b.x),toY(b.y));
       }
       let mesh=this.projectileMeshes.get(b);
       if (!mesh) {
