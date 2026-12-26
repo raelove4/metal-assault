@@ -2,7 +2,7 @@ const UID_KEY = 'ma_player_uid';
 const NICKNAME_KEY = 'ma_player_nickname';
 const TOKEN_KEY = 'ma_auth_token_v1';
 const ACCOUNT_KEY = 'ma_auth_account_v1';
-const API_BASE = 'https://api.metalassault.online';
+export const API_BASE = 'https://api.metalassault.online';
 
 function getOrCreateGuestUid() {
   let uid = localStorage.getItem(UID_KEY);

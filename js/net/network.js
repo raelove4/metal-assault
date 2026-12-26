@@ -1,10 +1,9 @@
 import { GAME_MODES, MATCHMAKING } from '../config/modes.js';
 import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
-import { getSavedNickname, setSavedNickname, getUserIdentity } from './authAdapter.js';
+import { API_BASE, getUserIdentity } from './authAdapter.js';
 import { getCurrentAccount } from '../core/authClient.js';
 import { getProfile } from '../core/progression.js';
 
-const PROD_SERVER_URL = 'https://api.metalassault.online';
 
 function resolveServerUrl() {
   const paramUrl = new URLSearchParams(window.location.search).get('server');
@@ -14,7 +13,7 @@ function resolveServerUrl() {
   if (host === 'localhost' || host === '127.0.0.1') {
     return 'ws://localhost:2567';
   }
-  return PROD_SERVER_URL;
+  return API_BASE;
 }
 
 function getActiveAvatarPayload() {
@@ -26,7 +25,7 @@ function getActiveAvatarPayload() {
   };
 }
 
-export { getSavedNickname, setSavedNickname };
+export { getSavedNickname, setSavedNickname } from './authAdapter.js';
 
 let client = null;
 export let currentRoom = null;
@@ -138,18 +137,6 @@ export function sendPlayerSync(p) {
     primaryId: p.weapons[0]?.id || 'm4a1',
     activeWeaponId: p.weapon?.id || p.weapons[0]?.id || 'm4a1',
     hasLaser: !!(p.weapon && !p.weapon.isMelee && p.weapon.hasLaser)
-  });
-}
-
-export function sendBotSync(bot) {
-  if (!currentRoom || !bot) return;
-  currentRoom.send('bot_sync', {
-    id: bot.id,
-    x: Math.round(bot.x), y: Math.round(bot.y),
-    vx: Math.round(bot.vx), vy: Math.round(bot.vy),
-    aimAngle: Number(bot.aimAngle.toFixed(3)),
-    stance: bot.stance, weaponIdx: bot.weaponIdx,
-    primaryId: bot.weapons[0]?.id || 'm4a1'
   });
 }
 

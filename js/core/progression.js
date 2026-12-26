@@ -105,25 +105,6 @@ function createDefaultProfile() {
   };
 }
 
-const UID_KEY = 'ma_h5_uid_v1';
-const API_BASE = 'https://api.metalassault.online';
-
-export function getPlayerUid() {
-  let uid = '';
-  try {
-    uid = localStorage.getItem(UID_KEY) || '';
-    if (!uid) {
-      uid = 'u_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
-      localStorage.setItem(UID_KEY, uid);
-    }
-  } catch (e) {
-    uid = 'u_guest_' + Math.random().toString(36).slice(2, 8);
-  }
-  return uid;
-}
-
-const playerUid = getPlayerUid();
-
 let profile = (() => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -169,7 +150,7 @@ export function getModeStats(bucket = 'match') {
   return { matches, wins, losses, draws, kills, deaths, assists, headshots, kda, winRate };
 }
 
-export function saveProfile({ skipCloudSync = false } = {}) {
+export function saveProfile() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
   } catch (e) {}
@@ -182,30 +163,10 @@ export function resetProfileToDefault({ clearStorage = true } = {}) {
   if (clearStorage) {
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   } else {
-    saveProfile({ skipCloudSync: true });
+    saveProfile();
   }
   return profile;
 }
-
-// 页面启动时自动从云端拉取存档（云端无记录时自动上传本地存档）
-async function syncProfileFromCloud() {
-  try {
-    const res = await fetch(`${API_BASE}/api/profile/${encodeURIComponent(playerUid)}`);
-    if (!res.ok) return;
-    const json = await res.json();
-    if (json?.ok && json.data) {
-      Object.assign(profile, createDefaultProfile(), json.data);
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch (e) {}
-      window.dispatchEvent(new Event('ma:profile-synced'));
-    } else if (json?.ok && !json.data) {
-      saveProfile();
-    }
-  } catch (err) {
-    console.warn('[CloudLoad] 拉取失败，继续使用本地存档:', err.message);
-  }
-}
-
-//syncProfileFromCloud();
 
 export function getXpForNextLevel(lvl = profile.level) {
   return 200 + (lvl - 1) * 120;

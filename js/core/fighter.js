@@ -160,10 +160,7 @@ export class Fighter {
     this.hitFlash = 0; this.invulnTimer = fc.invulnTime; this.radarRevealTimer = 0;
     this.visAlpha = 1;
 
-    this.aiWasAlive = false; this.aiThinkTimer = 0; this.aiMoveDir = this.team === 'blue' ? 1 : -1;
-    this.aiJumpWant = false; this.aiDropWant = false; this.aiClimbDir = 0;
-
-    // 👇 放在这里（respawn 方法最末尾）
+    this.aiWasAlive = false;
     if (this.isDummy && this.dummySpawn) {
       this.x = this.dummySpawn.x;
       this.y = this.dummySpawn.y;
@@ -426,8 +423,7 @@ export class Fighter {
         owner: this, weaponId: w.id, launchId, x: muzzleX, y: muzzleY,
         vx: Math.cos(angle) * w.speed, vy: Math.sin(angle) * w.speed,
         dmg: w.dmg, apDmgMult: w.apDmgMult || 1.0, knockback: w.knockback,
-        headshotMult: w.headshotMult, // 👈 新增：携带武器专属爆头倍率
-        knockback: w.knockback,
+        headshotMult: w.headshotMult,
         color: customTracer || w.color, isCustomTracer: !!customTracer,
         explosive: !!w.explosive, splashRadius: w.splashRadius || 0,
         pierce: !!w.pierce, hitIds: new Set(),

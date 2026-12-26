@@ -1,13 +1,12 @@
 import { decideBot, resetBotAI } from '../../js/shared/botAI.js';
 import { getBotDifficulty } from '../../js/config/botConfig.js';
 import { blastResistance } from '../../js/shared/damage.js';
-import { ARMORS_DB } from '../../js/config/weapons.js';
 import { computePerksModifiers } from '../../js/config/perks.js';
 import { traceShot, muzzlePoint } from '../../js/shared/hitbox.js';
 import { rectOverlap, stepLadder, accelerate, jump, applyGravity, moveBody } from '../../js/shared/movement.js';
 import { GAMEPLAY_CONFIG } from '../../js/config/gameplay.js';
 import { getMapData } from '../../js/config/maps.js';
-import { DEFAULT_PRESETS, computeWeaponStats } from '../../js/config/weapons.js';
+import { ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../../js/config/weapons.js';
 
 const fc = GAMEPLAY_CONFIG.fighter;
 

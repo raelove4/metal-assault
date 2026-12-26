@@ -12,7 +12,7 @@ import { getBotInput } from './bot.js';
 import { getActiveSolidRects } from './physics.js';
 import { resetMatchStats, settleMatch, recordPlayerKill, getProfile } from './progression.js';
 import { playExplosion, playDoor, playRoundEnd, playShoot, playHit, playKill, playStreak, playRevenge, calcDistVolume } from './audio.js';
-import { currentRoom, sendPlayerSync, sendBotSync, sendHitEvent, sendPing, sendBlastEvent, sendBarrelBoomEvent } from '../net/network.js';
+import { currentRoom, sendPlayerSync, sendHitEvent, sendPing, sendBlastEvent, sendBarrelBoomEvent } from '../net/network.js';
 import { getCurrentAccount } from './authClient.js';
 
 let netSyncAccum = 0;

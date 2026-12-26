@@ -5,7 +5,7 @@ import { GAME_MODES, PVE_MODES_STUB, resolveMapFromPool, getMapPool, isMatchMode
 import {
   quickMatch, createPrivateRoom, joinRoomById, leaveRoom, getRoomInviteLink,
   inviteFriendStub, sendUpdatePassword, sendAddBot, sendRemoveBot,
-  sendSetBotDiff, sendStartPrivate, sendSwitchTeam, getSavedNickname, setSavedNickname
+  sendSetBotDiff, sendStartPrivate, sendSwitchTeam, getSavedNickname
 } from '../net/network.js';
 import {
   getCurrentAccount,
@@ -19,7 +19,6 @@ import {
   syncAccountProfileToCloud,
   recordMatchToCloud,
   openAuthModal,
-  closeAuthModal,
   compressAvatarFile
 } from '../core/authClient.js';
 import { MAPS_DB } from '../config/maps.js';
@@ -29,7 +28,7 @@ import {
   WEAPON_COSTS, COSMETICS_DB, AVATARS_DB, getProfile, getXpForNextLevel,
   isWeaponUnlocked, isAttachmentUnlocked, getWeaponKills, getWeaponStats, getAttachmentUnlockText,
   buyWeapon, sanitizePreset, claimMission,
-  isCosmeticUnlocked, buyOrEquipCosmetic, updateProfileAvatar, getModeStats
+  isCosmeticUnlocked, buyOrEquipCosmetic, getModeStats
 } from '../core/progression.js';
 import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
 import { BOT_DEBUG_CONFIG } from '../core/fighter.js';
@@ -135,10 +134,6 @@ function renderLobby() {
   const xpPct = Math.min(100, (prof.xp / nextXp) * 100);
   const acc = getCurrentAccount();
   const matchStats = getModeStats('match');
-  const deaths = Math.max(1, prof.totalDeaths || 0);
-  const kda = (((prof.totalKills || 0) + (prof.totalAssists || 0)) / deaths).toFixed(2);
-  const winRate = prof.totalMatches ? `${Math.round(((prof.totalWins || 0) / prof.totalMatches) * 100)}%` : '0%';
-
   const badgeEl = document.getElementById('lobby-profile-badge');
   if (badgeEl) {
     const activeAvatarId = acc?.avatarId || prof.avatarId || 'vanguard';

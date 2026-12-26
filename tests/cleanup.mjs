@@ -1,0 +1,90 @@
+// Node.js 24+，项目根目录执行 node tests/cleanup.mjs。
+// 使用独立进程、随机本机端口和内存数据库，不读取线上账号。
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import * as maps from '../js/config/maps.js';
+import * as weapons from '../js/config/weapons.js';
+import * as legacyMaps from '../server/config/maps.js';
+import * as legacyWeapons from '../server/config/weapons.js';
+
+for (const [current, legacy] of [[maps, legacyMaps], [weapons, legacyWeapons]]) {
+  assert.deepEqual(Object.keys(legacy), Object.keys(current));
+  for (const key of Object.keys(current)) assert.equal(legacy[key], current[key], key);
+}
+const entry = new URL('../server/index.js', import.meta.url);
+const source = await readFile(entry, 'utf8');
+const routes = [...source.matchAll(/app\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]/g)]
+  .map(([,method,path]) => method + ' ' + path);
+assert.equal(new Set(routes).size, routes.length, '重复 HTTP 路由');
+console.log('PASS 新旧配置同源，HTTP 路由无重复');
+
+const child = spawn(process.execPath, [fileURLToPath(entry)], {
+  env: {...process.env, PORT:'0', BIND_HOST:'127.0.0.1', DB_PROVIDER:'memory', MONGODB_URI:''},
+  stdio:['ignore','pipe','inherit']
+});
+const exited = once(child, 'exit');
+try {
+  const base = await new Promise((resolve,reject) => {
+    const timer = setTimeout(() => reject(Error('测试服务器启动超时')),10000);
+    let log = '';
+    child.stdout.on('data', chunk => {
+      log += chunk;
+      const match = log.match(/ws:\/\/127\.0\.0\.1:(\d+)\s/);
+      if (match) {
+        clearTimeout(timer);
+        resolve('http://127.0.0.1:' + match[1]);
+      }
+    });
+    child.once('error', reject);
+    child.once('exit', () => { clearTimeout(timer); reject(Error(log)); });
+  });
+  async function request(path, body, token, status = 200) {
+    const headers = {'Content-Type':'application/json'};
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const res = await fetch(base + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers, body:JSON.stringify(body), signal:AbortSignal.timeout(5000)
+    });
+    const data = await res.json();
+    assert.equal(res.status,status,path);
+    assert.equal(data.ok,status===200,path);
+    return data;
+  }
+
+  await request('/health');
+  const avatar = '/api/account/avatar', sync = '/api/profile/sync';
+  for (const path of [avatar,sync]) {
+    await request(path,{},null,401);
+    await request(path,{},'expired',401);
+  }
+  const account = {username:'local_test',password:'local_test_only',nickname:'本机测试'};
+  const {token, account:{uid}} = await request('/api/auth/register',account);
+  assert(token && uid);
+  await request(avatar,{avatarUrl:'invalid'},token,400);
+  const updated = await request(avatar,{avatarId:'reaper',avatarUrl:''},token);
+  assert.equal(updated.account.avatarId,'reaper');
+  assert.equal(updated.account.uid,uid);
+  assert(!('passwordHash' in updated.account));
+  const stats = {m4a1:{kills:3,headshots:1,wins:1,matches:2}};
+  const saved = await request(sync,{credits:234,weaponStats:stats},token);
+  assert.deepEqual(saved.profile.weaponStats,stats);
+  await request('/api/matches/record',{kills:3,result:'win'},token);
+  const login = await request('/api/auth/login',account);
+  const me = await request('/api/auth/me',undefined,login.token);
+  assert.equal(me.account.avatarId,'reaper');
+  assert.equal(me.profile.credits,234);
+  assert.equal(me.profile.matchHistory.length,1);
+  assert.deepEqual(me.profile.weaponStats,stats);
+  const legacyPath = '/api/profile/' + uid;
+  await request(legacyPath,undefined,null,401);
+  await request('/api/profile/other',undefined,login.token,403);
+  const legacy = await request(legacyPath,undefined,login.token);
+  assert.deepEqual(legacy.data,me.profile);
+  console.log('PASS 本机 HTTP 注册、登录、头像、档案同步、战绩、旧版读取和登录校验');
+} finally {
+  if (child.exitCode === null) child.kill('SIGKILL');
+  await exited;
+}

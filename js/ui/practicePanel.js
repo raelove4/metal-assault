@@ -1,7 +1,6 @@
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { state } from '../state.js';
 import * as WeaponsMod from '../config/weapons.js';
-import * as ProgMod from '../core/progression.js';
 import { playReload } from '../core/audio.js';
 
 const SLOT_TABS = [
@@ -9,23 +8,6 @@ const SLOT_TABS = [
   { idx: 1, label: '主武器 2', isPrimary: true },
   { idx: 2, label: '副武器',   isPrimary: false }
 ];
-
-// 兼容读取武器库与配件库（避免因导出名差异导致报错）
-function getWeaponsList() {
-  const db = WeaponsMod.WEAPONS_DB || WeaponsMod.WEAPONS || {};
-  return Object.values(db).filter(w => w && w.id && !w.isMelee);
-}
-
-// 判断武器是否已解锁
-// 靶场模式全解锁所有枪械
-function isWeaponUnlocked() {
-  return true;
-}
-
-// 靶场模式全解锁所有配件
-function isAttachmentUnlocked() {
-  return true;
-}
 
 // 一键补充子弹、投掷物与血甲
 function refillPlayerSupplies() {
@@ -153,7 +135,6 @@ export function initPracticePanel() {
   const renderModalContent = () => {
     const p = state.player;
     if (!p) return;
-    const profile = typeof ProgMod.getProfile === 'function' ? ProgMod.getProfile() : null;
 
     // 1. 渲染槽位标签
     const tabsEl = modal.querySelector('#pr-slot-tabs');
@@ -177,21 +158,14 @@ export function initPracticePanel() {
     gridEl.innerHTML = '';
     const slotMeta = SLOT_TABS.find(s => s.idx === activeSlot);
     const curW = p.weapons[activeSlot];
-    const allWeapons = getWeaponsList().filter(w => {
-      const isSec = w.slot === 'secondary' || w.category === 'pistol' || w.type === 'pistol';
-      return slotMeta.isPrimary ? !isSec : isSec;
-    });
-
-    const listToShow = allWeapons.length > 0 ? allWeapons : getWeaponsList();
-    listToShow.forEach(w => {
-      const unlocked = isWeaponUnlocked(w, profile);
+    // 靶场全解锁，按正式配置的武器槽位分类。
+    const slot = slotMeta.isPrimary ? 'primary' : 'secondary';
+    Object.values(WeaponsMod.WEAPONS_DB).filter(w => w.slot === slot).forEach(w => {
       const isEquipped = curW && curW.id === w.id;
       const card = document.createElement('button');
-      card.disabled = !unlocked;
       card.style.cssText = `
         text-align: left; padding: 8px; border-radius: 5px; font-size: 12px;
-        cursor: ${unlocked ? 'pointer' : 'not-allowed'};
-        opacity: ${unlocked ? '1' : '0.42'};
+        cursor: pointer;
         background: ${isEquipped ? 'rgba(37, 99, 235, 0.35)' : '#1e293b'};
         border: 1.5px solid ${isEquipped ? '#38bdf8' : '#334155'};
         color: #e2e8f0;
@@ -199,11 +173,11 @@ export function initPracticePanel() {
       card.innerHTML = `
         <div style="font-weight:bold;color:${isEquipped ? '#38bdf8' : '#f8fafc'};">${w.name || w.id}</div>
         <div style="font-size:11px;color:#94a3b8;margin-top:2px;">
-          ${unlocked ? `伤害 ${w.dmg ?? '-'} · 弹匣 ${w.mag ?? '-'}` : '🔒 未解锁'}
+          伤害 ${w.dmg} · 弹匣 ${w.mag}
         </div>
       `;
       card.onclick = () => {
-        applyWeaponToPlayer(activeSlot, w.id, slotMeta.isPrimary ? {} : {});
+        applyWeaponToPlayer(activeSlot, w.id, {});
         renderModalContent();
       };
       gridEl.appendChild(card);

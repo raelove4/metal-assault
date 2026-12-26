@@ -1,8 +1,8 @@
 import http from 'http';
 import express from 'express';
 import colyseus from 'colyseus';
+import { WebSocketTransport } from '@colyseus/ws-transport';
 import { MatchRoom } from './rooms/MatchRoom.js';
-import { loadProfile, saveProfile } from './services/db.js';
 import {
   ensureAuthIndexes,
   registerAccount,
@@ -45,112 +45,77 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true, time: Date.now() });
 });
 
-// 必须放在 /api/profile/:uid 之前
-app.post('/api/profile/sync', async (req, res) => {
-  try {
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const session = await getSessionByToken(token);
-    if (!session) return res.status(401).json({ ok: false, error: '未登录或登录已过期' });
-
-    const profile = await syncAccountProfile(session.account.uid, req.body || {});
-    res.json({ ok: true, profile });
-  } catch (err) {
-    console.error('[Auth] 同步存档失败:', err);
-    res.status(500).json({ ok: false, error: '服务器同步存档失败' });
-  }
-});
-
-// [预留接口] 云端存档读写 HTTP 路由（后续接数据库直接启用）
-app.get('/api/profile/:uid', async (req, res) => {
-  const data = await loadProfile(req.params.uid);
-  res.json({ ok: true, data });
-});
-
-app.post('/api/account/avatar', async (req, res) => {
-  try {
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const session = await getSessionByToken(token);
-    if (!session) return res.status(401).json({ ok: false, error: '未登录或登录已过期' });
-
-    const { avatarId, avatarUrl } = req.body || {};
-    const result = await updateAccountAvatar(session.account.uid, { avatarId, avatarUrl });
-    if (!result.ok) return res.status(400).json(result);
-    res.json(result);
-  } catch (err) {
-    console.error('[Auth] 更新头像失败:', err);
-    res.status(500).json({ ok: false, error: '服务器更新头像失败' });
-  }
-});
-
 const httpServer = http.createServer(app);
-const gameServer = new Server({ server: httpServer });
+const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer }) });
 
 gameServer.define('match', MatchRoom).filterBy(['isPrivate', 'modeId', 'mapId', 'fillBots']);
 
-ensureAuthIndexes().catch(err => console.error('[Auth] 索引初始化失败:', err.message));
-
-httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`Colyseus 联机服务器已启动: ws://0.0.0.0:${PORT}`);
-});
-
-function requireAuth(req, res, next) {
-  const auth = req.headers.authorization || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!token) return res.status(401).json({ ok: false, error: '未登录' });
-  getSessionByToken(token)
-    .then(session => {
-      if (!session) return res.status(401).json({ ok: false, error: '登录已过期' });
-      req.session = session;
-      next();
-    })
-    .catch(next);
+// Express 4 不会自动转发异步回调抛出的异常。
+function route(handler) {
+  return (req, res, next) => Promise.resolve().then(() => handler(req, res, next)).catch(next);
 }
 
-app.post('/api/auth/register', async (req, res) => {
-  const out = await registerAccount(req.body || {});
-  res.status(out.ok ? 200 : 400).json(out);
+const requireAuth = route(async (req, res, next) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const session = token && await getSessionByToken(token);
+  if (!session) return res.status(401).json({ ok: false, error: '未登录或登录已过期' });
+  req.session = session;
+  next();
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/register', route(async (req, res) => {
+  const out = await registerAccount(req.body || {});
+  res.status(out.ok ? 200 : 400).json(out);
+}));
+
+app.post('/api/auth/login', route(async (req, res) => {
   const out = await loginAccount(req.body || {});
   res.status(out.ok ? 200 : 401).json(out);
-});
+}));
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ ok: true, account: req.session.account, profile: req.session.profile });
 });
 
-app.post('/api/account/nickname', requireAuth, async (req, res) => {
+app.post('/api/account/nickname', requireAuth, route(async (req, res) => {
   const nickname = await updateAccountNickname(req.session.account.uid, req.body?.nickname);
   if (!nickname) return res.status(400).json({ ok: false, error: '昵称不能为空' });
   res.json({ ok: true, nickname });
-});
+}));
 
-app.post('/api/account/avatar', async (req, res) => {
-  try {
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    const session = await getSessionByToken(token);
-    if (!session) return res.status(401).json({ ok: false, error: '未登录或登录已过期' });
+app.post('/api/account/avatar', requireAuth, route(async (req, res) => {
+  const result = await updateAccountAvatar(req.session.account.uid, req.body || {});
+  res.status(result.ok ? 200 : 400).json(result);
+}));
 
-    const { avatarId, avatarUrl } = req.body || {};
-    const result = await updateAccountAvatar(session.account.uid, { avatarId, avatarUrl });
-    if (!result.ok) return res.status(400).json(result);
-    res.json(result);
-  } catch (err) {
-    console.error('[Auth] 更新头像失败:', err);
-    res.status(500).json({ ok: false, error: '服务器更新头像失败' });
+// 旧版客户端仍可按 UID 读取自己的存档，保留原有 data 响应字段。
+app.get('/api/profile/:uid', requireAuth, (req, res) => {
+  if (req.params.uid !== req.session.account.uid) {
+    return res.status(403).json({ ok: false, error: '只能读取自己的存档' });
   }
+  res.json({ ok: true, data: req.session.profile });
 });
 
-app.post('/api/profile/sync', requireAuth, async (req, res) => {
+app.post('/api/profile/sync', requireAuth, route(async (req, res) => {
   const profile = await syncAccountProfile(req.session.account.uid, req.body || {});
   res.json({ ok: true, profile });
-});
+}));
 
-app.post('/api/matches/record', requireAuth, async (req, res) => {
+app.post('/api/matches/record', requireAuth, route(async (req, res) => {
   const out = await appendMatchRecord(req.session.account.uid, req.body || {});
   res.json({ ok: true, ...out });
+}));
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status === 400 || err.status === 413 ? err.status : 500;
+  if (status === 500) console.error('[API]', req.path, err.message);
+  res.status(status).json({ ok: false, error: status === 500 ? '服务器处理请求失败' : '请求数据无效或过大' });
+});
+
+ensureAuthIndexes().catch(err => console.error('[Auth] 索引初始化失败:', err.message));
+const host = process.env.BIND_HOST || '0.0.0.0';
+httpServer.listen(PORT, host, () => {
+  console.log('Colyseus 联机服务器已启动: ws://' + host + ':' + httpServer.address().port);
 });

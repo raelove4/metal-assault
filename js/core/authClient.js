@@ -1,5 +1,6 @@
 import { state, savePresets } from '../state.js';
 import {
+  API_BASE,
   getAuthToken,
   getAuthHeaders,
   getSavedAccount,
@@ -8,11 +9,10 @@ import {
   loginWithAccount as apiLogin,
   logoutAccount as apiLogout
 } from '../net/authAdapter.js';
-import { getProfile, saveProfile, resetProfileToDefault } from './progression.js';
+import { getProfile, saveProfile, resetProfileToDefault, updateProfileAvatar } from './progression.js';
 import { DEFAULT_PRESETS } from '../config/weapons.js';
 
 
-const API_BASE = 'https://api.metalassault.online';
 
 let syncTimer = null;
 let currentAccount = getSavedAccount();
@@ -92,14 +92,14 @@ function applyCloudProfileToState(profile) {
     });
   }
 
-  saveProfile({ skipCloudSync: true });
+  saveProfile();
 
   if (profile && Array.isArray(profile.presets) && profile.presets.length === 5) {
     state.presets = profile.presets;
   } else {
     state.presets = structuredClone(DEFAULT_PRESETS);
   }
-  savePresets({ skipCloudSync: true });
+  savePresets();
 
   state.account = currentAccount;
   state.profile = localProf;
@@ -174,7 +174,7 @@ export function logoutAccountClient() {
   state.account = null;
   resetProfileToDefault({ clearStorage: true });
   state.presets = structuredClone(DEFAULT_PRESETS);
-  savePresets({ skipCloudSync: true });
+  savePresets();
   window.dispatchEvent(new CustomEvent('ma:profile-synced'));
   openAuthModal('login');
 }
@@ -210,10 +210,7 @@ export async function updateNicknameClient(nickname) {
 
 export async function updateAvatarClient({ avatarId, avatarUrl } = {}) {
   if (!getAuthToken()) {
-    const prof = getProfile();
-    if (typeof avatarId === 'string' && avatarId.trim()) prof.avatarId = avatarId.trim();
-    if (typeof avatarUrl === 'string') prof.avatarUrl = avatarUrl.trim();
-    saveProfile({ skipCloudSync: true });
+    updateProfileAvatar({ avatarId, avatarUrl });
     window.dispatchEvent(new CustomEvent('ma:profile-synced'));
     return { ok: true, localOnly: true };
   }
