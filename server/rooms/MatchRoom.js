@@ -19,6 +19,7 @@ class PlayerState extends Schema {
     this.id = '';
     this.name = '战术兵';
     this.appearance = '';
+    this.motionFlags = 0;
     this.avatarId = 'vanguard';
     this.avatarUrl = '';
     this.team = 'blue';
@@ -40,7 +41,7 @@ defineTypes(PlayerState, {
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
   hasLaser: 'boolean',
   hp: 'number', ap: 'number', maxAp: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number',
-  appearance: 'string'
+  appearance: 'string', motionFlags:'uint8'
 });
 
 class MatchState extends Schema {
@@ -232,6 +233,7 @@ export class MatchRoom extends Room {
       if (typeof data.vy === 'number') p.vy = data.vy;
       if (typeof data.aimAngle === 'number') p.aimAngle = data.aimAngle;
       if (typeof data.stance === 'string') p.stance = data.stance;
+      if (Number.isInteger(data.motionFlags)) p.motionFlags = data.motionFlags & 63;
       if (typeof data.weaponIdx === 'number') p.weaponIdx = data.weaponIdx;
       if (typeof data.primaryId === 'string') p.primaryId = data.primaryId;
       if (typeof data.activeWeaponId === 'string') p.activeWeaponId = data.activeWeaponId;
@@ -455,6 +457,7 @@ export class MatchRoom extends Room {
           victim.hp = fighterCfg.maxHp;
           victim.ap = meta.maxAp || 50;
           victim.alive = true;
+          victim.motionFlags = 0;
           meta.invulnUntil = Date.now() + Math.round(fighterCfg.invulnTime * 1000);
           meta.lastDamageAt = 0;
           meta.rollUntil = 0;
@@ -626,6 +629,7 @@ export class MatchRoom extends Room {
       meta.assistTimers.clear();
       p.hp = GAMEPLAY_CONFIG.fighter.maxHp;
       p.alive = true;
+      p.motionFlags = 0;
       if (p.isBot) return this.resetBotArmor(p);
       const sp = this.getSpawnPos(p.team);
       p.x = sp.x;
@@ -686,6 +690,7 @@ export class MatchRoom extends Room {
         p.hp = GAMEPLAY_CONFIG.fighter.maxHp;
         p.ap = meta.maxAp || 50;
         p.alive = true;
+        p.motionFlags = 0;
         meta.invulnUntil = 0;
         meta.lastDamageAt = 0;
         meta.rollUntil = 0;

@@ -142,6 +142,9 @@ export function sendPlayerSync(p) {
     vy: Math.round(p.vy),
     aimAngle: Number(p.aimAngle.toFixed(NETWORK_CONFIG.sync.anglePrecision)),
     stance: p.stance,
+    // 仅供远端动画。最低位用于区分旧协议，不参与实际无敌和射击判断。
+    motionFlags: 1 | (p.onLadder?2:0) | (p.onGround===false?4:0) |
+      (p.rollTimer>0?(p.rollDir<0?24:8):0) | (p.reloadTimer>0?32:0),
     weaponIdx: p.weaponIdx,
     primaryId: p.weapons[0]?.id || 'm4a1',
     activeWeaponId: p.weapon?.id || p.weapons[0]?.id || 'm4a1',

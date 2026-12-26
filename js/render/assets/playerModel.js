@@ -1,6 +1,7 @@
 import { assemblePortrait, skinPalette } from './portrait.js';
 import * as THREE from 'three';
-import { geometry, bindPose } from './rigCore.js';
+import { geometry } from './rigCore.js';
+import {bindPlayerMotion} from './playerMotion.js';
 import { normalizeLook } from './wardrobe.js';
 
 const ink=0x211d20, olive=0x666a3c, dark=0x393c29, leather=0x65432d, brass=0xd6a64d;
@@ -185,11 +186,8 @@ export function buildPlayer(style,team,rifle,initial) {
     return look;
   }
   apply(initial);
-  const pose=bindPose({root,body,gun,head,torso,legs,arms,team,setLens});
-  function update(f,dt,tint){
-    pose.update(f,dt,tint);
-    if(f.stance!=='prone') head.position.y-=.028;
-  }
-  return {...pose,update,slots,weapon:rifle,get look(){return look;},setAppearance:apply,
-    equip(changes){return apply({...look,...changes,preset:look.preset});}};
+  const pose=bindPlayerMotion({root,body,gun,head,torso,legs,arms,team,setLens});
+  Object.defineProperty(pose,"look",{enumerable:true,get:()=>look});
+  return Object.assign(pose,{slots,weapon:rifle,setAppearance:apply,
+    equip(changes){return apply({...look,...changes,preset:look.preset});}});
 }

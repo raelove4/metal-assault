@@ -87,7 +87,7 @@ export function bindPose({root,body,team,gun,head,torso,legs,arms,setLens}) {
 
 // 将局部 -Y 轴指向下一关节，保持截面厚度。复用向量，逐帧不重建网格。
 const down=new THREE.Vector3(0,-1,0), direction=new THREE.Vector3();
-function link(mesh,x,y,z,tx,ty,tz,length=.2){
+export function link(mesh,x,y,z,tx,ty,tz,length=.2){
   direction.set(tx-x,ty-y,tz-z);
   mesh.position.set(x,y,z);
   mesh.scale.y=Math.max(.001,direction.length()/length);

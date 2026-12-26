@@ -406,7 +406,7 @@ export class World3D {
 
   _pose(rig,f,dt,tint) {
     rig.root.visible = f.alive && !f.disconnected;
-    if (!rig.root.visible) return;
+    if (!rig.root.visible) {rig.reset?.();return;}
     rig.root.position.set(toX(f.cx),toY(f.cy),0.25);
     rig.update(f,dt,tint);
   }
@@ -440,7 +440,7 @@ export class World3D {
       }
 
       // 判定当前角色是否显示激光（联机远端读 f.hasLaser，本地/单机读 f.weapon.hasLaser）
-      const showLaser = rig.root.visible && (
+      const showLaser = rig.root.visible && !rig.rolling && (
         f.isRemote
           ? !!f.hasLaser
           : !!(f.weapon && !f.weapon.isMelee && f.weapon.hasLaser)
