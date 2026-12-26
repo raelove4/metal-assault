@@ -7,7 +7,15 @@ import { renderConfig } from './renderConfig.js';
  * 为任意几何体计算平滑顶点法线（用于背面剔除的等宽法线外扩描边，无接缝开裂）
  */
 function buildSmoothOutlineGeometry(srcGeo) {
-  const geo = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
+  // 玩家轮廓仅取首层实体，排除贴面的阴影与高光，避免内层描边刺穿脸部。
+  const count = srcGeo.userData.silhouetteCount;
+  const geo = count ? new THREE.BufferGeometry() :
+    (srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone());
+  if (count) {
+    for(const key of ['position','normal']) {
+      geo.setAttribute(key,new THREE.BufferAttribute(srcGeo.attributes[key].array.slice(0,count*3),3));
+    }
+  }
   if (!geo.attributes.normal) geo.computeVertexNormals();
   const pos = geo.attributes.position;
   const norm = geo.attributes.normal;
@@ -31,6 +39,7 @@ function buildSmoothOutlineGeometry(srcGeo) {
   const smooth = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
     const v = accum.get(keyOf(i)).clone().normalize();
+    if(count) v.multiplyScalar(0.52);
     smooth[i * 3] = v.x;
     smooth[i * 3 + 1] = v.y;
     smooth[i * 3 + 2] = v.z;

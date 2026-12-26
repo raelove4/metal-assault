@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 // 绘制单位为世界坐标的千分之一。
-export function geometry(draw) {
+export function geometry(draw, silhouetteOnly=false) {
+  let firstCount=0;
   const positions = [], colors = [];
   function plate(color, z, depth, xy, bevel = 0) {
     const shape = new THREE.Shape();
@@ -17,6 +18,7 @@ export function geometry(draw) {
       positions.push(p.getX(i)/1000, p.getY(i)/1000, (p.getZ(i)+z-depth/2)/1000);
       colors.push(c.r,c.g,c.b);
     }
+    if (!firstCount) firstCount=p.count;
     g.dispose();
   }
   function block(color,x,y,z,w,h,d,r=0) {
@@ -27,6 +29,7 @@ export function geometry(draw) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions,3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors,3));
+  if (silhouetteOnly) geo.userData.silhouetteCount=firstCount;
   geo.computeVertexNormals();
   return geo;
 }

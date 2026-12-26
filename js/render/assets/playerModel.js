@@ -1,11 +1,9 @@
+import { assemblePortrait, skinPalette } from './portrait.js';
 import * as THREE from 'three';
 import { geometry, bindPose } from './rigCore.js';
 import { normalizeLook } from './wardrobe.js';
 
 const ink=0x211d20, olive=0x666a3c, dark=0x393c29, leather=0x65432d, brass=0xd6a64d;
-const tones={honey:0xf7af6b,ivory:0xffca99,umber:0xa96743};
-const hairColors={black:0x292328,chestnut:0x844533,silver:0xbac0c6};
-
 // 先建立永久挂点。换装仅替换挂点下的网格，保持握点、动作相位和枪口不变。
 export function buildPlayer(style,team,rifle,initial) {
   function joint(parent,name) {
@@ -44,10 +42,11 @@ export function buildPlayer(style,team,rifle,initial) {
     const meshes=[];
     slots.set(key,{signature,meshes});
     function add(parent,shape,outline=false,glass=false) {
-      const geo=geometry(shape);
+      const geo=geometry(shape,outline);
       const mesh=glass ? new THREE.Mesh(geo,new THREE.MeshBasicMaterial())
         : style.createMesh(geo,'operator',0xffffff,{outline,edges:false,texType:'operator'});
       mesh.castShadow=!glass;
+      if(glass) lens=mesh;
       mesh.name=key;
       parent.add(mesh);
       meshes.push(mesh);
@@ -57,91 +56,63 @@ export function buildPlayer(style,team,rifle,initial) {
   }
   function apply(input) {
     look=normalizeLook(input);
-    const skin=tones[look.skin], hair=hairColors[look.hairColor];
+    const [skin,shade,highlight]=skinPalette[look.skin];
     const lean=look.body==='lean', jacket=look.shirt==='jacket';
-    torso.scale.set(lean ? .85:1,1,lean ? .88:1);
-    for(const {upper,lower} of arms) {
-      upper.scale.x=lower.scale.x=lean ? .84:1;
+    // 仅改变造型截面，不改变关节长度、枪口或碰撞箱。
+    torso.scale.set(lean ? .88 : 1,1,lean ? .88 : 1);
+    for(const {upper,lower,hand} of arms) {
+      upper.scale.x=lower.scale.x=lean ? .81 : 1;
+      hand.scale.setScalar(lean ? .87 : .96);
     }
-    head.scale.setScalar(1.02);
+    for(const {thigh,shin,boot} of legs){
+      thigh.scale.x=shin.scale.x=lean ? .86 : 1;
+      boot.scale.x=lean ? .88 : 1;
+    }
+    head.scale.setScalar(lean ? 1.035 : 1.025);
     mount('body',['skin'],add=>{
-      add(torso,b=>b(skin,14,149,0,121,128,154,23));
+      add(torso,(b,p)=>{
+        p(skin,0,144,[-93,98,-52,248,40,248,48,164,75,96]);
+        p(shade,75,4,[-52,244,38,242,42,181,-70,149]);
+      });
       for(const {upper,lower} of arms) {
-        add(upper,b=>b(skin,0,-78,0,134,231,129,46),true);
-        add(lower,(b,p)=>p(skin,0,106,[-58,-8,-32,16,44,12,60,-60,36,-161,-40,-161],6));
+        add(upper,(b,p)=>{
+          p(skin,0,118,[-63,-42,-48,11,-12,34,33,22,63,-19,58,-90,39,-134,45,-186,9,-209,-46,-193,-63,-121],6);
+          p(shade,68,3,[-62,-91,-34,-156,13,-164,43,-134,25,-180,-32,-197,-57,-150]);
+          p(highlight,69,3,[-49,-11,-15,27,29,16,48,-15,6,4]);
+        },true);
+        add(lower,(b,p)=>{
+          p(skin,0,106,[-52,9,-14,28,39,10,57,-45,38,-165,-38,-165,-57,-65],6);
+          p(shade,62,4,[-55,-37,-17,-102,-8,-71,12,-156,-36,-160]);
+          p(highlight,63,4,[16,5,46,-32,37,-85,28,-36]);
+        },true);
       }
     });
-    mount('face',['skin','face'],add=>{
-      const sharp=look.face==='sharp';
-      add(head,(b,p)=>{
-        p(skin,0,225,[-114,68,50,107,125,50,133,-23,159,-48,135,-57,
-          124,-107,sharp?76:45,-133,-67,-96,-118,-11],7);
-      },true);
-      add(head,(b,p)=>{
-        b(skin,-18,-38,136,55,61,20,18);
-        b(0xbd704b,-20,-39,149,19,29,8,7);
-        p(0xfff4dd,126,6,[49,1,115,-9,107,-41,73,-37]);
-        b(ink,97,-22,133,20,34,6,7);
-        b(0xffffff,100,-16,139,7,8,4);
-        p(ink,140,5,[37,22,119,-1,119,-12,58,-1]);
-        if(sharp) b(ink,109,-80,126,33,6,6);
-        else p(ink,126,5,[65,-64,122,-78,98,-88,78,-81]);
-      });
-    });
-    mount('mark',['mark'],add=>{
-      if(look.mark==='none') return;
-      add(head,(b,p)=>{
-        if(look.mark==='tape') p(0xffdfa2,149,6,[13,-76,42,-48,58,-62,28,-93]);
-        else for(const y of [-52,-76]) p(dark,149,6,[9,y,61,y-9,55,y-21,5,y-13]);
-      });
-    });
-    mount('hair',['hair','hairColor','hat'],add=>{
-      const long=look.hair==='bob', bare=look.hat==='none';
-      add(head,(b,p)=>{
-        const crown=bare && look.hair==='spike'
-          ? [-166,91,-92,96,-131,151,-35,127,-31,184,36,138,109,168,96,127,155,137,125,80,168,67]
-          : [-125,89,-49,122,70,119,124,71];
-        const tail=long ? [-50,-131,-99,-98,-160,-139,-140,-78,-213,-102,-166,-41,-199,-49]
-          : [-47,-66,-94,-96,-94,-66,-151,-72,-122,-19,-166,-31];
-        p(hair,0,254,[-147,34,...crown,148,30,105,49,65,11,71,40,7,-25,-9,14,...tail],4);
-      },true);
-    });
-    mount('hat',['hat'],add=>{
-      if(look.hat==='none') return;
-      add(head,(b,p)=>{
-        if(look.hat==='beret'){
-          p(0xa63931,0,299,[-175,14,-186,61,-125,116,17,167,98,151,144,89,52,70,-97,11],6);
-          b(brass,72,110,158,43,24,10,4);
-        }else{
-          p(olive,0,289,[-144,31,-128,124,-44,149,117,123,130,64,205,47,205,30],5);
-          b(dark,128,42,0,156,17,303);
-        }
-      },true);
-    });
-    mount('eyewear',['eyewear','hat'],add=>{
-      lens=null;
-      if(look.eyewear==='none') return;
-      const y=look.hat==='none'?82:-16;
-      add(head,b=>{
-        b(ink,-33,y,0,244,25,317);
-        b(ink,96,y,0,136,78,327,21);
-      });
-      lens=add(head,b=>b(0xffffff,97,y,0,109,55,337,18),false,true);
-      add(head,(_,p)=>p(0xfff6cc,172,3,[58,y-16,85,y+20,102,y+20,76,y-16]));
-    });
+    assemblePortrait(mount,head,look);
+    if(look.eyewear==='none') lens=null;
     mount('shirt',['shirt'],add=>{
       add(torso,(b,p)=>{
-        p(olive,0,226,[-113,118,94,123,128,45,88,-123,-98,-124,-133,49],9);
-        if(jacket) p(dark,0,247,[-136,178,111,159,83,83,-90,85]);
+        p(olive,0,226,[-131,62,-99,141,-34,159,79,125,129,50,111,4,85,-64,101,-121,-106,-121,-95,-62],8);
+        p(dark,125,6,[-123,68,-76,82,-30,-26,53,-55,14,-65,90,-92,-95,-109]);
+        p(0x85844e,126,4,[62,101,115,52,96,21,81,53,20,86]);
+        if(jacket){
+          p(ink,0,247,[-132,198,110,162,83,83,-90,85]);
+          p(olive,128,4,[-117,179,94,155,37,146,-75,120]);
+        }
         b(leather,0,-104,0,221,44,249,7);
       },true);
-      if(jacket) for(const {upper} of arms) add(upper,b=>{
+      if(jacket) for(const {upper} of arms) add(upper,(b,p)=>{
         b(olive,0,-62,0,148,226,140,40);
+        p(dark,78,5,[-75,-83,59,-96,19,-91,70,-117,-55,-145]);
         b(dark,0,-150,0,162,47,153,16);
+        b(0x8b895a,0,-144,81,138,23,5,8);
       });
     });
     mount('team',[],add=>{
-      for(const {upper} of arms) add(upper,b=>b(team==='blue'?0x2386ff:0xff4237,0,-54,0,154,62,155,8));
+      for(const {upper} of arms) add(upper,(b,p)=>{
+        b(ink,0,-51,0,156,66,162,9);
+        b(team==='blue'?0x247aff:0xff4237,0,-51,0,157,54,167,7);
+        p(team==='blue'?0x6fc3ff:0xff9873,86,3,[7,-24,64,-24,76,-33,-18,-33]);
+      });
     });
     mount('vest',['vest'],add=>{
       if(look.vest==='none') return;
@@ -166,38 +137,59 @@ export function buildPlayer(style,team,rifle,initial) {
     });
     mount('gloves',['gloves','skin'],add=>{
       for(const {hand} of arms) add(hand,b=>{
-        b(look.gloves==='tan'?leather:ink,0,0,0,116,102,104,19);
+        b(look.gloves==='tan'?leather:ink,0,0,0,111,98,104,24);
+        b(look.gloves==='tan'?0xb68154:0x514544,-3,-26,53,79,21,4,8);
         for(const x of [-27,0,27]) b(skin,x,12,55,21,34,10,6);
       });
     });
     mount('pants',['pants'],add=>{
-      const color=look.pants==='sand'?0xc6995e:olive;
-      for(const {thigh,shin} of legs){
-        add(thigh,b=>{
-          b(color,0,-89,0,150,221,143,27);
-          b(look.pants==='sand'?0xaa7949:dark,-11,-65,74,105,85,16,9);
+      const sand=look.pants==='sand';
+      const color=sand?0xd4aa70:olive, fold=sand?0x96643b:dark;
+      for(const {thigh,shin,side} of legs){
+        const cloth=side===1?color:(sand?0xa97e52:0x4d522e);
+        add(thigh,(b,p)=>{
+          p(cloth,0,132,[-71,-6,-36,18,55,11,67,-54,71,-124,53,-183,60,-207,-52,-207,-70,-151,-60,-133,-77,-68],6);
+          p(fold,76,5,[-65,-125,-21,-149,50,-115,8,-163,54,-181,-60,-178]);
+          b(fold,-20,-67,78,105,93,9,9);
+          b(cloth,-20,-69,85,94,74,6,6);
+          p(fold,91,4,[-71,-25,29,-25,25,-50,-15,-66,-70,-48]);
+          p(sand?0xe6bd85:0x818253,95,4,[-71,-24,29,-24,26,-41,-15,-54,-69,-43]);
         },true);
-        add(shin,b=>b(color,0,-65,0,133,174,134,21));
+        add(shin,(b,p)=>{
+          p(cloth,0,132,[-62,15,57,14,70,-53,53,-78,66,-103,37,-148,-51,-140,-67,-89,-48,-61,-68,-40]);
+          p(fold,70,4,[-65,-88,0,-61,-26,-93,55,-82,34,-125,-44,-118]);
+        },true);
       }
     });
     mount('knees',['knees'],add=>{
       if(look.knees==='guard') for(const {shin} of legs) add(shin,b=>{
         b(ink,30,-12,0,114,110,154,23);
         b(0x494342,36,-9,79,91,85,9,18);
+        b(0x77685b,37,22,86,48,8,4,3);
       });
     });
     mount('boots',['boots'],add=>{
       for(const {boot} of legs) add(boot,(b,p)=>{
         p(look.boots==='brown'?leather:0x393237,0,142,[-71,0,-68,139,48,139,61,73,121,52,129,0]);
         b(ink,26,15,0,216,30,156,9);
-        for(const y of [69,95,121]) b(ink,31,y,74,54,11,7);
-      });
+        b(ink,-11,124,0,139,21,151,7);
+        const trim=look.boots==='brown'?0x99613e:0x5c5150;
+        p(trim,76,3,[49,52,89,58,119,46,123,31,88,41]);
+        for(const y of [61,84,107]){
+          p(ink,78,3,[-12,y,52,y-14,52,y-4,-12,y+11]);
+          p(trim,82,3,[-12,y-6,50,y+8,50,y+14,-12,y]);
+        }
+      },true);
     });
     setLens(tint);
     return look;
   }
   apply(initial);
   const pose=bindPose({root,body,gun,head,torso,legs,arms,team,setLens});
-  return {...pose,slots,weapon:rifle,get look(){return look;},setAppearance:apply,
+  function update(f,dt,tint){
+    pose.update(f,dt,tint);
+    if(f.stance!=='prone') head.position.y-=.028;
+  }
+  return {...pose,update,slots,weapon:rifle,get look(){return look;},setAppearance:apply,
     equip(changes){return apply({...look,...changes,preset:look.preset});}};
 }

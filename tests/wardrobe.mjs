@@ -76,3 +76,40 @@ assert.equal(createRig(style,{team:'blue',appearance:{model:'test'}}).model,'tes
 assert.throws(()=>registerPlayerModel('test',buildPlayer));
 assert.throws(()=>registerPlayerModel('bot',buildPlayer));
 console.log('PASS 玩家外观、热替换、旧数据回退、整角工厂、Bot 隔离及姿态');
+
+// 01C 只给玩家的外层实体描边，旧制式兵和材质管线不受影响。
+const {getHeadBox}=await import('../js/shared/hitbox.js');
+const {GAMEPLAY_CONFIG}=await import('../js/config/gameplay.js');
+const {VISUAL_CONFIG}=await import('../js/config/visualConfig.js');
+const scale=VISUAL_CONFIG.renderer.worldScale;
+const {width,height}=GAMEPLAY_CONFIG.fighter;
+assert.equal(bot.head.geometry.userData.silhouetteCount,undefined);
+for(const preset of ['field','ridge']){
+  player.setAppearance({preset});
+  const face=player.slots.get('face').meshes[0].geometry;
+  assert(face.userData.silhouetteCount>0 && face.userData.silhouetteCount<face.attributes.position.count);
+  for(const hat of options.hat.slice(1)) for(const hair of options.hair.slice(1)){
+    player.equip({hat,hair});
+    for(const key of ['face','hair','hat','eyewear']){
+      for(const {geometry} of player.slots.get(key).meshes){
+        for(const attr of Object.values(geometry.attributes))assert(attr.array.every(Number.isFinite));
+      }
+    }
+    assert.equal(player.slots.get('face').meshes[0].geometry,face);
+  }
+  for(const stance of ['stand','crouch','prone']) for(const aimAngle of [0,Math.PI]){
+    const h=height[stance],cy=stance==='prone'?10:h*.42;
+    const fighter={x:-width/2,y:-cy,w:width,h,stance,aimAngle};
+    player.update(fighter,0);
+    player.root.updateMatrixWorld(true);
+    const head=player.head.getWorldPosition(new THREE.Vector3());
+    const box=getHeadBox(fighter);
+    assert(head.x>=box.x*scale && head.x<=(box.x+box.w)*scale);
+    assert(-head.y>=box.y*scale && -head.y<=(box.y+box.h)*scale);
+    for(const {boot} of player.legs){
+      const sole=new THREE.Box3().setFromObject(boot).min.y;
+      assert(Math.abs(sole-(cy-h)*scale)<1e-6);
+    }
+  }
+}
+console.log('PASS 两套玩家头部定位、发帽组合、轮廓分层和靴底位置');
