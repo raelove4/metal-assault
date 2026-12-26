@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - 'server/**'
+      - 'js/config/**'
+      - 'js/shared/**'
   workflow_dispatch: # 允许在 GitHub 网页上手动点按钮触发
 
 jobs:
