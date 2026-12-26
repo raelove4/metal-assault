@@ -391,9 +391,10 @@ export class MatchRoom extends Room {
     const { hpLoss } = result;
     victim.hp = result.hp;
     victim.ap = result.ap;
-    if (!attacker.isBot) {
-      this.clients.find(c => c.sessionId === attacker.id)?.send('damage_result', {
-        targetId: victim.id, hpLoss, ap: result.ap, isHeadshot
+    // 与本地模式一致，所有客户端在受击者头顶显示实际扣血，含 Bot 和爆炸自伤。
+    if (hpLoss > 0) {
+      this.broadcast('damage_result', {
+        targetId: victim.id, hpLoss, ap: result.ap, isHeadshot: !!isHeadshot
       });
     }
 

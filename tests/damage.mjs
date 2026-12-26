@@ -88,7 +88,44 @@ Math.random=rnd
 assert.equal(v.hp,0);assert(a.hp<100 && a.hp>80)
 const ui={}
 const {initOnlineMatchState}=await import('../js/core/world.js')
-initOnlineMatchState({sessionId:v.id,state:room.state,onMessage(k,cb){ui[k]=cb},send(){},onStateChange(){}})
+let sync
+initOnlineMatchState({sessionId:v.id,state:room.state,onMessage(k,cb){ui[k]=cb},send(){},onStateChange(cb){sync=cb}})
 ui.damage_result({targetId:a.id,hpLoss:42.5,ap:10,isHeadshot:false})
 assert.equal(state.floatTexts.at(-1).text,'-42.5')
 console.log('BARREL BOT UI PASS')
+
+Object.assign(a,{hp:100,alive:true,ap:0})
+sync(room.state)
+state.floatTexts.length=0
+ui.damage_result({targetId:a.id,hpLoss:10,ap:0,isHeadshot:true})
+ui.damage_result({targetId:a.id,hpLoss:8.5,ap:0})
+a.hp=81.5
+sync(room.state)
+assert.deepEqual(state.floatTexts.map(t=>t.text),['爆头 -10!','-8.5'])
+a.hp=70
+sync(room.state)
+assert.equal(state.floatTexts.at(-1).text,'-11.5')
+a.hp=90
+sync(room.state)
+sync(room.state)
+assert.equal(state.floatTexts.length,3)
+ui.damage_result({targetId:a.id,hpLoss:4,ap:0})
+a.hp=80
+sync(room.state)
+assert.deepEqual(state.floatTexts.slice(-2).map(t=>t.text),['-4','-6'])
+a.hp=0;a.alive=false
+sync(room.state)
+a.hp=100;a.alive=true
+sync(room.state)
+assert.equal(state.floatTexts.at(-1).text,'-80')
+assert.equal(state.floatTexts.length,6)
+console.log('PASS 连击、爆头、旧服缺失回执、部分回执、无重复、回血与复活')
+const broadcast=[]
+room.broadcast=(type,data)=>{if(type==='damage_result')broadcast.push(data)}
+Object.assign(a,{isBot:true,ap:0,alive:true,hp:100})
+Object.assign(v,{isBot:false,ap:0,alive:true,hp:100})
+for(const p of [a,v])Object.assign(room.getMeta(p.id),{invulnUntil:0,rollUntil:0})
+room.applyDamage(a,v,12,'bot',false)
+room.applyDamage(v,a,20,'player',true)
+assert.deepEqual(broadcast.map(r=>[r.targetId,r.hpLoss,r.isHeadshot]),[[v.id,12,false],[a.id,20,true]])
+console.log('PASS 联机真人与 Bot 双向伤害通知')

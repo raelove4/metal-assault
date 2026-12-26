@@ -287,6 +287,9 @@ export function render(ctx) {
   ctx.textAlign = 'center';
   for (const ft of state.floatTexts) {
     ctx.globalAlpha = Math.min(1, ft.life * visual.fx.floatTextFadeRate);
+    ctx.strokeStyle = 'rgba(8,12,20,.92)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeText(ft.text, ft.x, ft.y);
     ctx.fillStyle = ft.color;
     ctx.fillText(ft.text, ft.x, ft.y);
   }

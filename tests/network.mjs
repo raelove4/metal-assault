@@ -46,7 +46,7 @@ if (process.argv[2] === '--client') {
   let attached, first, booted=0;
   const snapshot=()=>{
     const room=attached;
-    return {me:state.player?.id, sid:room?.sessionId, isOnline:state.isOnline,
+    return {damage:state.floatTexts.map(t=>t.text),me:state.player?.id, sid:room?.sessionId, isOnline:state.isOnline,
       room:room?.roomId, connected:net.currentRoom===room, booted, first,
       result:state.matchResult?.winner, screenState:state.matchState, lost,
       rows:state.fighters.map(f=>({id:f.id,name:f.name,look:f.appearance,remote:f.isRemote,x:f.x,y:f.y,netX:f.netX,netY:f.netY,team:f.team,alive:f.alive})),
@@ -220,6 +220,11 @@ if (process.argv[2] === '--client') {
         await until(async()=>!(await victim()).alive,'阵亡');
         await until(async()=>(await victim()).alive,'复活',8500);
         assert.deepEqual((await victim()).look,before);
+        for(const client of [first,second]){
+          const damage=(await client.call('snapshot')).damage.filter(t=>t.startsWith('-'));
+          assert.equal(damage.reduce((sum,t)=>sum-Number(t),0),100,'双方客户端只显示实际扣血量');
+        }
+        console.log('PASS 真人互打，双方飘字总和均与实际扣血一致');
         console.log('PASS 双端外观一致，后加入与复活保留搭配');
       }
       await first.call('ping');

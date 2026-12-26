@@ -192,6 +192,17 @@ export function initOnlineMatchState(room) {
     }
   };
 
+  // 只比较服务端连续快照，不读本地预测血量。逐击回执先于同一连接的状态补丁抵达。
+  const lastHealth = new Map();
+  const reportedLoss = new Map();
+  const showLoss = (target, amount, ap, head = false) => {
+    if (!Number.isFinite(amount) || amount < 0.05) return;
+    state.floatTexts.push({
+      x: target.cx + Math.random() * 14 - 7, y: target.y - 8, vy: -55,
+      text: damageText(amount, head),
+      color: head ? '#ff4d6d' : (ap > 0 ? '#93c5fd' : '#ffffff'), life: 0.75
+    });
+  };
   const syncPlayersFromState = (st) => {
     if (!isActiveRoom()) return;
     if (st.resolvedMapId && st.resolvedMapId !== state.currentMapId) {
@@ -257,6 +268,14 @@ export function initOnlineMatchState(room) {
         f.color = p.team === 'blue' ? '#3b82f6' : '#ef4444';
       }
 
+      const prev = lastHealth.get(id);
+      if (prev?.alive && (st.matchState === 'playing' || st.matchState === 'ended')) {
+        // 旧房间可能只通知攻击者或不发回执，同一网络帧仅补剩余扣血。
+        const missing = prev.hp - p.hp - (reportedLoss.get(id) || 0);
+        showLoss(f, missing, p.ap);
+      }
+      reportedLoss.delete(id);
+      lastHealth.set(id, {hp:p.hp, alive:p.alive});
       const wasAlive = f.alive;
       const prevHp = f.hp;
       const prevAp = f.ap;
@@ -312,6 +331,8 @@ export function initOnlineMatchState(room) {
 
     for (let i = state.fighters.length - 1; i >= 0; i--) {
       if (!st.players.has(state.fighters[i].id)) {
+        lastHealth.delete(state.fighters[i].id);
+        reportedLoss.delete(state.fighters[i].id);
         state.fighters.splice(i, 1);
       }
     }
@@ -333,12 +354,9 @@ export function initOnlineMatchState(room) {
   // 命中提示即时播放，数字等服务器确认，免伤和过量伤害不会产生虚假扣血。
   listen('damage_result', ({ targetId, hpLoss, ap, isHeadshot }) => {
     const target = state.fighters.find(f => f.id === targetId);
-    if (!target) return;
-    state.floatTexts.push({
-      x: target.cx + Math.random() * 14 - 7, y: target.y - 8, vy: -55,
-      text: damageText(hpLoss, isHeadshot),
-      color: isHeadshot ? '#ff4d6d' : (ap > 0 ? '#93c5fd' : '#ffffff'), life: 0.75
-    });
+    if (!target || !Number.isFinite(hpLoss) || hpLoss <= 0) return;
+    showLoss(target, hpLoss, ap, isHeadshot);
+    reportedLoss.set(targetId, (reportedLoss.get(targetId) || 0) + hpLoss);
   });
 
   listen('damaged', ({ attackerX, attackerY, isHeadshot }) => {
