@@ -1,3 +1,4 @@
+import { NETWORK_CONFIG, NETWORK_CLOSE_CODE } from '../../js/config/networkConfig.js';
 import { killSource } from '../../js/shared/killSource.js';
 import { GAME_MODES, MATCHMAKING, getMapPool, resolveMapFromPool, isMatchMode,
   matchResult, roundResult, bothTeamsPresent } from '../../js/config/modes.js';
@@ -72,7 +73,9 @@ defineTypes(MatchState, {
 export class MatchRoom extends Room {
   onCreate(options) {
     this.setState(new MatchState());
-    this.setPatchRate(66);
+    const sync = NETWORK_CONFIG.sync;
+    this.setPatchRate(sync.patchIntervalMs);
+    this.setSeatReservationTime(Number(process.env.COLYSEUS_SEAT_RESERVATION_TIME || NETWORK_CONFIG.server.seatReservationSec));
     this.uidToSession = new Map();
     this.playerMeta = new Map();
     this.barrelCooldowns = new Map();
@@ -104,15 +107,15 @@ export class MatchRoom extends Room {
 
     this.setSimulationInterval((deltaTime) => {
       if (this.state.matchState !== 'playing') return;
-      const dt = Math.min(0.1, deltaTime / 1000);
+      const dt = Math.min(sync.maxSimulationStepSec, deltaTime / 1000);
       this.botSim.step(dt, this.state.matchState, this.state.players, this.state.modeId, {
-        onShoot: (botId, x, y, angle, weaponId) => {
+        onShoot: (botId, x, y, angle, weaponId, suppressed) => {
           this.pendingShoots.push({
             senderId: botId,
             x: Math.round(x),
             y: Math.round(y),
-            angle: Number(angle.toFixed(3)),
-            weaponId
+            angle: Number(angle.toFixed(sync.anglePrecision)),
+            weaponId, suppressed
           });
         },
         onHit: (...args) => this.applyDamage(...args),
@@ -121,13 +124,13 @@ export class MatchRoom extends Room {
 
       if (this.pendingShoots.length > 0) {
         const now = Date.now();
-        if (now - this.lastShootFlush >= 50 || this.pendingShoots.length >= 8) {
+        if (now - this.lastShootFlush >= sync.batchIntervalMs || this.pendingShoots.length >= sync.batchMaxEvents) {
           this.broadcast('shoots_batch', this.pendingShoots);
           this.pendingShoots.length = 0;
           this.lastShootFlush = now;
         }
       }
-    }, 33);
+    }, sync.simulationIntervalMs);
 
     this.onMessage('update_password', (client, data) => {
       if (!this.state.isPrivate || client.sessionId !== this.state.hostId) return;
@@ -255,7 +258,7 @@ export class MatchRoom extends Room {
     this.onMessage('ping', (client, data) => {
       const p = this.state.players.get(client.sessionId);
       if (p && typeof data?.lastPing === 'number') {
-        p.ping = Math.max(0, Math.min(999, Math.round(data.lastPing)));
+        p.ping = Math.max(0, Math.min(NETWORK_CONFIG.ping.displayMaxMs, Math.round(data.lastPing)));
       }
       client.send('pong', { t: data?.t || 0 });
     });
@@ -489,7 +492,7 @@ export class MatchRoom extends Room {
         this.state.players.delete(oldSid);
         const oldClient = this.clients.find(c => c.sessionId === oldSid);
         if (oldClient) {
-          try { oldClient.leave(4000, 'DUPLICATE_UID'); } catch {}
+          try { oldClient.leave(NETWORK_CLOSE_CODE.duplicateUid, 'DUPLICATE_UID'); } catch {}
         }
       }
     }

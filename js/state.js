@@ -1,10 +1,12 @@
+import { AUDIO_CONFIG } from './config/audioConfig.js';
+import { VIEW_CONFIG } from './config/visualConfig.js';
 import { GAME_MODES } from './config/modes.js';
 import { GAMEPLAY_CONFIG } from './config/gameplay.js';
 import { DEFAULT_PRESETS } from './config/weapons.js';
 
-export const VIEW_W = 1180;
-export const VIEW_H = 664;
-export const ZOOM = 1.48;
+export const VIEW_W = VIEW_CONFIG.width;
+export const VIEW_H = VIEW_CONFIG.height;
+export const ZOOM = VIEW_CONFIG.zoom;
 export const WORLD_VIEW_W = VIEW_W / ZOOM;
 export const WORLD_VIEW_H = VIEW_H / ZOOM;
 
@@ -41,7 +43,7 @@ export const state = {
   currentModeId: 'tdm',
   currentMapId: 'port_s',
   botDifficulty: 'normal', // 'normal' | 'veteran'
-  soundEnabled: true,
+  soundEnabled: AUDIO_CONFIG.enabled,
   isBotMatch: true,
   isOnline: false,
   isRoomHost: false,

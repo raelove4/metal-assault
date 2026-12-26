@@ -3,7 +3,9 @@ import { GAME_MODES, modeGoal } from '../config/modes.js';
 import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { AVATARS_DB } from '../core/progression.js';
 import { renderConfig } from './renderConfig.js';
-import { world3d } from './world3d.js';
+import { world3d, getWorld3D } from './world3d.js';
+import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
+import { visualOrigin } from './viewGeometry.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 
 const avatarImgCache = new Map();
@@ -63,15 +65,22 @@ export function render(ctx) {
   if (!player) return;
 
   const map = getMapData(state.currentMapId);
-  const use3D = renderConfig.get('renderBackend') === '3d';
-
+  let use3D = renderConfig.get('renderBackend') === '3d';
+  const hud = visual.hud;
+  const origin = visualOrigin(camera, state.screenShake);
   if (use3D) {
-    // 3D 模式：顶层 2D Canvas 透明清屏，底层 WebGL 绘制 2.5D 世界
-    ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-    world3d.syncAndRender(ctx.canvas, state, map);
-  } else {
-    // 2D 模式：隐藏底层 WebGL，完全走原有 2D 渲染
-    world3d.setVisible(false);
+    // WebGL 延迟创建；设备不支持时仍能进入原版 2D 与 HUD。
+    try {
+      ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+      getWorld3D().syncAndRender(ctx.canvas, state, map, origin);
+    } catch (error) {
+      console.warn('WebGL 不可用，已切换到 2D：', error.message);
+      renderConfig.set('renderBackend','2d');
+      use3D = false;
+    }
+  }
+  if (!use3D) {
+    world3d?.setVisible(false);
     ctx.fillStyle = '#0f131a';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
@@ -79,9 +88,7 @@ export function render(ctx) {
   // ==================== 1. 世界空间渲染 ====================
   ctx.save();
   ctx.scale(ZOOM, ZOOM);
-  const shakeX = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake / ZOOM : 0;
-  const shakeY = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake / ZOOM : 0;
-  ctx.translate(-Math.round(camera.x) + shakeX, -Math.round(camera.y) + shakeY);
+  ctx.translate(-origin.x, -origin.y);
 
   if (!use3D) {
     for (const r of map.rooms) {
@@ -153,12 +160,13 @@ export function render(ctx) {
       ctx.fillStyle = '#facc15'; ctx.fillRect(br.x, br.y + 15, br.w, 10);
       ctx.strokeStyle = '#0d1117'; ctx.lineWidth = 1.5; ctx.strokeRect(br.x, br.y, br.w, br.h);
     }
-    if (state.supply.active) {
-      ctx.fillStyle = '#16a34a'; ctx.fillRect(state.supply.x, state.supply.y, state.supply.w, state.supply.h);
+    for (const supply of (state.supplies || [state.supply])) {
+      if (!supply?.active) continue;
+      ctx.fillStyle = '#16a34a'; ctx.fillRect(supply.x, supply.y, supply.w, supply.h);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(state.supply.x + 14, state.supply.y + 7, 8, 20);
-      ctx.fillRect(state.supply.x + 8, state.supply.y + 13, 20, 8);
-      ctx.strokeStyle = '#0d1117'; ctx.strokeRect(state.supply.x, state.supply.y, state.supply.w, state.supply.h);
+      ctx.fillRect(supply.x + 14, supply.y + 7, 8, 20);
+      ctx.fillRect(supply.x + 8, supply.y + 13, 20, 8);
+      ctx.strokeStyle = '#0d1117'; ctx.strokeRect(supply.x, supply.y, supply.w, supply.h);
     }
 
     ctx.fillStyle = '#eab308';
@@ -240,7 +248,7 @@ export function render(ctx) {
   // 粒子与浮空伤害字保留在顶层（2D/3D 共用）
  for (const p of state.particles) {
     if (p.type === 'blastRing') {
-      const t = Math.max(0, p.life / (p.maxLife || 0.38)); // 1 -> 0 淡出
+      const t = Math.max(0, p.life / (p.maxLife || visual.fx.blastRingSec)); // 1 -> 0 淡出
       const progress = 1 - t;                              // 0 -> 1 扩散
 
       ctx.save();
@@ -249,13 +257,13 @@ export function render(ctx) {
       // 1. 半透明填充，直观看出覆盖区域
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(251, 146, 60, ${(t * 0.14).toFixed(3)})`;
+      ctx.fillStyle = `rgba(251, 146, 60, ${(t * visual.fx.blastFillOpacity).toFixed(3)})`;
       ctx.fill();
 
       // 2. 精确判定外圈（真实 radius 边界）
       ctx.setLineDash([6, 4]);
       ctx.lineWidth = 2;
-      ctx.strokeStyle = `rgba(255, 237, 213, ${(t * 0.85).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(255, 237, 213, ${(t * visual.fx.blastEdgeOpacity).toFixed(3)})`;
       ctx.stroke();
 
       // 3. 快速扩散的内圈冲击波
@@ -263,7 +271,7 @@ export function render(ctx) {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius * (0.25 + 0.75 * progress), 0, Math.PI * 2);
       ctx.lineWidth = 2.5 * t;
-      ctx.strokeStyle = `rgba(249, 115, 22, ${(t * 0.9).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(249, 115, 22, ${(t * visual.fx.blastWaveOpacity).toFixed(3)})`;
       ctx.stroke();
       ctx.restore();
       continue;
@@ -277,7 +285,7 @@ export function render(ctx) {
   ctx.font = 'bold 12px sans-serif';
   ctx.textAlign = 'center';
   for (const ft of state.floatTexts) {
-    ctx.globalAlpha = Math.min(1, ft.life * 1.8);
+    ctx.globalAlpha = Math.min(1, ft.life * visual.fx.floatTextFadeRate);
     ctx.fillStyle = ft.color;
     ctx.fillText(ft.text, ft.x, ft.y);
   }
@@ -286,9 +294,9 @@ export function render(ctx) {
 
   // ==================== 2. 狙击开镜暗角 ====================
   if (player.isScoped) {
-    const grad = ctx.createRadialGradient(mouse.screenX, mouse.screenY, 120, mouse.screenX, mouse.screenY, VIEW_W * 0.65);
+    const grad = ctx.createRadialGradient(mouse.screenX, mouse.screenY, hud.scope.innerRadius, mouse.screenX, mouse.screenY, VIEW_W * hud.scope.outerWidthRatio);
     grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, 'rgba(0,8,18,0.54)');
+    grad.addColorStop(1, `rgba(0,8,18,${hud.scope.opacity})`);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
@@ -299,24 +307,24 @@ export function render(ctx) {
   const secs = String(Math.floor(state.matchTimeLeft % 60)).padStart(2, '0');
 
   ctx.fillStyle = 'rgba(13, 17, 23, 0.86)';
-  ctx.fillRect(VIEW_W / 2 - 145, 8, 290, 56);
+  ctx.fillRect(VIEW_W / 2 - hud.score.width/2, hud.score.top, hud.score.width, hud.score.height);
   ctx.textAlign = 'center';
   ctx.font = 'bold 20px monospace';
   ctx.fillStyle = '#3b82f6';
-  ctx.fillText(`蓝队 ${state.teamScore.blue}`, VIEW_W / 2 - 78, 34);
-  ctx.fillStyle = state.matchTimeLeft <= 30 ? '#ff4d6d' : '#facc15';
+  ctx.fillText(`蓝队 ${state.teamScore.blue}`, VIEW_W / 2 - hud.score.teamOffset, 34);
+  ctx.fillStyle = state.matchTimeLeft <= hud.timerWarningSec ? '#ff4d6d' : '#facc15';
   ctx.font = 'bold 17px monospace';
   ctx.fillText(`${mins}:${secs}`, VIEW_W / 2, 33);
   ctx.font = 'bold 20px monospace';
   ctx.fillStyle = '#ef4444';
-  ctx.fillText(`${state.teamScore.red} 红队`, VIEW_W / 2 + 78, 34);
+  ctx.fillText(`${state.teamScore.red} 红队`, VIEW_W / 2 + hud.score.teamOffset, 34);
   ctx.fillStyle = '#94a3b8';
   ctx.font = '11px sans-serif';
   const goalText = modeGoal(mode);
   ctx.fillText(`${mode.short} · ${goalText} · 配置 ${state.activePresetIdx + 1}`, VIEW_W / 2, 54);
 
   // ==================== 4. 右上角雷达小地图 & 击杀播报 ====================
-  const mw = 240, mh = 64, mx = VIEW_W - mw - 14, my = 12;
+  const mw = hud.minimap.width, mh = hud.minimap.height, mx = VIEW_W - mw - hud.minimap.right, my = hud.minimap.top;
   const sx = mw / map.width, sy = mh / map.height;
   ctx.fillStyle = 'rgba(13, 17, 23, 0.88)';
   ctx.fillRect(mx, my, mw, mh);
@@ -337,13 +345,13 @@ export function render(ctx) {
 
   for (const f of state.fighters) {
     if (!f.alive || f.disconnected) continue;
-    if (f.team !== player.team && f.radarRevealTimer <= 0 && Math.hypot(f.cx - player.cx, f.cy - player.cy) > 350) continue;
+    if (f.team !== player.team && f.radarRevealTimer <= 0 && Math.hypot(f.cx - player.cx, f.cy - player.cy) > GAMEPLAY_CONFIG.radar.nearbyEnemyDistance) continue;
     ctx.fillStyle = f === player ? '#facc15' : (f.team === 'blue' ? '#38bdf8' : '#ef4444');
-    ctx.beginPath(); ctx.arc(mx + f.cx * sx, my + f.cy * sy, f === player ? 3 : 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx + f.cx * sx, my + f.cy * sy, f === player ? hud.minimap.selfDot : hud.minimap.otherDot, 0, Math.PI * 2); ctx.fill();
   }
 
-  const feedRightX = VIEW_W - 14;
-  let feedY = my + mh + 10;
+  const feedRightX = VIEW_W - hud.minimap.right;
+  let feedY = my + mh + hud.killFeed.topGap;
 
   const getWeaponBadge = (w) => {
     if (!w) return '🔫 击杀';
@@ -364,7 +372,7 @@ export function render(ctx) {
     const victimColor = k.victimTeam === 'blue' ? '#60a5fa' : '#f87171';
 
     ctx.save();
-    ctx.globalAlpha = Math.min(1, k.life / 0.8);
+    ctx.globalAlpha = Math.min(1, k.life / hud.killFeed.fadeSec);
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
 
@@ -381,7 +389,7 @@ export function render(ctx) {
     const badgePadX = 6;
     const badgeW = wWeapon + badgePadX * 2;
     const totalW = padX * 2 + wKiller + gap + badgeW + wExtra + gap + wVictim;
-    const boxH = 26;
+    const boxH = hud.killFeed.rowHeight;
     const boxX = feedRightX - totalW;
 
     const isMeInvolved = player && (killerName === player.name || victimName === player.name);
@@ -427,15 +435,15 @@ export function render(ctx) {
     ctx.fillText(victimName, curX, centerY);
 
     ctx.restore();
-    feedY += boxH + 6;
+    feedY += boxH + hud.killFeed.rowGap;
   }
 
   // ==================== 5 & 6. 弹头奇兵风格一体化底部 HUD ====================
   if (player.alive) {
-    const hudH = 68;
-    const hudY = VIEW_H - hudH - 6;
-    const hudX = 10;
-    const hudW = VIEW_W - 20;
+    const hudH = hud.bottom.height;
+    const hudY = VIEW_H - hudH - hud.bottom.bottom;
+    const hudX = hud.bottom.marginX;
+    const hudW = VIEW_W - 2*hudX;
 
     ctx.fillStyle = 'rgba(13, 18, 28, 0.92)';
     ctx.fillRect(hudX, hudY, hudW, hudH);
@@ -446,8 +454,8 @@ export function render(ctx) {
     ctx.fillRect(hudX, hudY, hudW, 2);
 
     // ---------- 左侧：全武器 + 投掷物 + 战术道具 略缩快捷槽 ----------
-    const slotS = 52;
-    const slotGap = 6;
+    const slotS = hud.bottom.slotSize;
+    const slotGap = hud.bottom.slotGap;
     const slotBaseX = hudX + 10;
     const slotBaseY = hudY + 8;
 
@@ -530,9 +538,9 @@ export function render(ctx) {
 
     // ---------- 中间：生命 / 护甲 / 耐力 三联条 + 姿态与天赋 ----------
     const midX = qSlotX + slotS + 18;
-    const midW = 430;
-    const barW3 = 136;
-    const barGap3 = 11;
+    const midW = hud.bottom.middleWidth;
+    const barW3 = hud.bottom.statWidth;
+    const barGap3 = hud.bottom.statGap;
 
     const drawStatBar = (bx, label, val, maxVal, color) => {
       const pct = maxVal > 0 ? Math.max(0, Math.min(1, val / maxVal)) : 0;
@@ -570,7 +578,7 @@ export function render(ctx) {
     const curW = player.weapon;
     const curAmmo = player.ammo[player.weaponIdx] ?? 0;
     const curRes = player.reserveAmmo?.[player.weaponIdx] ?? 0;
-    const isLowAmmo = !curW.isMelee && curW.mag > 0 && curAmmo <= Math.max(1, Math.floor(curW.mag * 0.25));
+    const isLowAmmo = !curW.isMelee && curW.mag > 0 && curAmmo <= Math.max(1, Math.floor(curW.mag * hud.lowAmmoRatio));
 
     ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
     ctx.fillRect(rightX, hudY + 6, rightW, hudH - 12);
@@ -806,10 +814,10 @@ export function render(ctx) {
       .filter(f => f.team === 'red')
       .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
 
-    const rowH = 28;
+    const rowH = hud.scoreboard.rowHeight;
     const blueBlockH = 30 + blueList.length * rowH;
     const redBlockH = 30 + redList.length * rowH;
-    const bw = 620;
+    const bw = hud.scoreboard.width;
     const bh = 42 + 12 + blueBlockH + 14 + redBlockH + 14;
     const bx = (VIEW_W - bw) / 2;
     const by = (VIEW_H - bh) / 2;
@@ -877,21 +885,23 @@ export function render(ctx) {
       ctx.strokeStyle = 'rgba(76, 201, 240, 0.85)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(cx, cy, 26, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(cx - 42, cy); ctx.lineTo(cx - 6, cy);
-      ctx.moveTo(cx + 6, cy); ctx.lineTo(cx + 42, cy);
-      ctx.moveTo(cx, cy - 42); ctx.lineTo(cx, cy - 6);
-      ctx.moveTo(cx, cy + 6); ctx.lineTo(cx, cy + 42);
+      const {scopeLength:arm,scopeGap:gap}=hud.crosshair;
+      ctx.moveTo(cx - arm, cy); ctx.lineTo(cx - gap, cy);
+      ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + arm, cy);
+      ctx.moveTo(cx, cy - arm); ctx.lineTo(cx, cy - gap);
+      ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + arm);
       ctx.stroke();
       ctx.fillStyle = '#ff2a5f';
-      ctx.beginPath(); ctx.arc(cx, cy, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, hud.crosshair.scopeDot, 0, Math.PI * 2); ctx.fill();
     } else {
-      const gap = 6 + player.getCurrentSpread() * 140;
+      const gap = hud.crosshair.gapBase + player.getCurrentSpread() * hud.crosshair.spreadScale;
       ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(cx - gap - 8, cy); ctx.lineTo(cx - gap, cy);
-      ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + gap + 8, cy);
-      ctx.moveTo(cx, cy - gap - 8); ctx.lineTo(cx, cy - gap);
-      ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + gap + 8);
+      const arm = hud.crosshair.armLength;
+      ctx.moveTo(cx - gap - arm, cy); ctx.lineTo(cx - gap, cy);
+      ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + gap + arm, cy);
+      ctx.moveTo(cx, cy - gap - arm); ctx.lineTo(cx, cy - gap);
+      ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + gap + arm);
       ctx.stroke();
     }
 

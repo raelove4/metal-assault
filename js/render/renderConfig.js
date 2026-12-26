@@ -1,92 +1,48 @@
-export const QUALITY_PRESETS = {
-  low: {
-    shading: 'flat', outlineEnabled: false, edgeLines: false,
-    hatching: false, weathering: false, shadowsEnabled: false,
-    pointLightsEnabled: false, godRays: false, dustParticles: false
-  },
-  medium: {
-    shading: 'toon', outlineEnabled: true, edgeLines: true,
-    hatching: false, weathering: true, shadowsEnabled: false,
-    pointLightsEnabled: true, godRays: false, dustParticles: false
-  },
-  high: {
-    shading: 'toon', outlineEnabled: true, edgeLines: true,
-    hatching: true, weathering: true, shadowsEnabled: true,
-    pointLightsEnabled: true, godRays: true, dustParticles: false
-  },
-  ultra: {
-    shading: 'toon', outlineEnabled: true, edgeLines: true,
-    hatching: true, weathering: true, shadowsEnabled: true,
-    pointLightsEnabled: true, godRays: true, dustParticles: true
-  }
+import { DEFAULT_RENDER_SETTINGS, QUALITY_PRESETS, GRAPHICS_SLIDERS } from '../config/visualConfig.js';
+export { QUALITY_PRESETS };
+const QUALITY_KEYS = Object.keys(QUALITY_PRESETS.ultra);
+const ENUMS = {
+  renderBackend:['2d','3d'], cameraMode:['3d_inspect','2d_ortho'],
+  lightingPreset:['auto','day','night'], shading:['toon','pbr','flat']
 };
-
-const DEFAULT_CONFIG = {
-  renderBackend: '3d',
-  qualityPreset: 'ultra',
-  shading: 'toon',
-  hatching: true,
-  weathering: true,
-  outlineEnabled: true,
-  outlineWidth: 0.024,
-  edgeLines: true,
-  shadowsEnabled: true,
-  pointLightsEnabled: true,
-  lightingPreset: 'auto',
-  godRays: true,
-  dustParticles: true,
-  showFps: true,
-  cameraMode: '3d_inspect',
-};
-
-const QUALITY_KEYS = new Set(Object.keys(QUALITY_PRESETS.ultra));
-
-class RenderConfigStore {
+export class RenderConfigStore {
   constructor() {
-    this.data = { ...DEFAULT_CONFIG };
+    this.data = {...DEFAULT_RENDER_SETTINGS};
     this._listeners = new Set();
-    this._applyingPreset = false;
   }
-
   get(key) { return this.data[key]; }
-
-  set(key, value) {
-    if (this.data[key] === value) return;
-    this.data[key] = value;
-    if (!this._applyingPreset && QUALITY_KEYS.has(key) && this.data.qualityPreset !== 'custom') {
-      this.data.qualityPreset = 'custom';
-      this._emit('qualityPreset', 'custom');
+  set(key,value) {
+    if (!Object.hasOwn(DEFAULT_RENDER_SETTINGS,key) || key==='qualityPreset') return false;
+    if (ENUMS[key] && !ENUMS[key].includes(value)) return false;
+    if (typeof DEFAULT_RENDER_SETTINGS[key]==='boolean' && typeof value!=='boolean') return false;
+    if (GRAPHICS_SLIDERS[key]) {
+      const {min,max,step,digits}=GRAPHICS_SLIDERS[key];
+      if (typeof value!=='number'||!Number.isFinite(value)) return false;
+      value=Number((min+Math.round((Math.max(min,Math.min(max,value))-min)/step)*step).toFixed(digits));
     }
-    this._emit(key, value);
+    const patch = {[key]:value};
+    if (QUALITY_KEYS.includes(key) && value!==this.data[key]) patch.qualityPreset='custom';
+    this._commit(patch);
+    return true;
   }
-
   applyQualityPreset(level) {
-    const preset = QUALITY_PRESETS[level];
-    if (!preset) return;
-    this._applyingPreset = true;
-    this.data.qualityPreset = level;
-    for (const [k, v] of Object.entries(preset)) {
-      if (this.data[k] !== v) {
-        this.data[k] = v;
-        this._emit(k, v);
-      }
-    }
-    this._applyingPreset = false;
-    this._emit('qualityPreset', level);
+    if (!Object.hasOwn(QUALITY_PRESETS,level)) return false;
+    this._commit({...QUALITY_PRESETS[level], qualityPreset:level});
+    return true;
   }
-
-  _emit(key, value) {
-    this._listeners.forEach(fn => fn(key, value, this.data));
+  reset() { this._commit(DEFAULT_RENDER_SETTINGS); }
+  _commit(patch) {
+    const keys=Object.keys(patch).filter(k=>this.data[k]!==patch[k]);
+    if (!keys.length) return;
+    Object.assign(this.data,patch);
+    // 质量预设/重置为单次原子事务；纹理与场景不会被重复重建。
+    const key=keys.length===1?keys[0]:'batch';
+    this._listeners.forEach(fn=>fn(key,this.data[key],this.data,new Set(keys)));
   }
-
   subscribe(fn) {
     this._listeners.add(fn);
-    return () => this._listeners.delete(fn);
+    return ()=>this._listeners.delete(fn);
   }
-
-  exportJSON() {
-    return JSON.stringify(this.data, null, 2);
-  }
+  exportJSON() { return JSON.stringify(this.data,null,2); }
 }
-
 export const renderConfig = new RenderConfigStore();

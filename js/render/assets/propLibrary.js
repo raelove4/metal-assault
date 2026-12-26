@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VISUAL_CONFIG } from '../../config/visualConfig.js';
 import { applyWorldUV } from '../stylePipeline.js';
 
 export const PROP_CATALOG = {
@@ -82,7 +83,7 @@ export function buildSupplyMesh(style, w, h) {
   return group;
 }
 
-export function buildLightItem(type, isNight, enablePointLight) {
+export function buildLightItem(type, isNight, enablePointLight, scale = 1) {
   const meta = PROP_CATALOG[type] || PROP_CATALOG.light_lamp_warm;
   const g = new THREE.Group();
 
@@ -101,8 +102,8 @@ export function buildLightItem(type, isNight, enablePointLight) {
   }
 
   if (enablePointLight) {
-    const intensity = isNight ? meta.intensity : meta.intensity * 0.25;
-    const pl = new THREE.PointLight(meta.color, intensity, meta.distance, 1.45);
+    const intensity = meta.intensity * (isNight ? 1 : VISUAL_CONFIG.lighting.localLightDayMultiplier) * scale;
+    const pl = new THREE.PointLight(meta.color, intensity, meta.distance, VISUAL_CONFIG.lighting.localLightDecay);
     pl.position.set(0, -0.25, 1.25);
     g.add(pl);
   }

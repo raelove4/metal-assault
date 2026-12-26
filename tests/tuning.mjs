@@ -95,10 +95,14 @@ assert(!canTune());
 assert.deepEqual({cfg,db},original);
 state.currentScreen='game';
 set('fighter.width',45);
+set('radar.nearbyEnemyDistance',500);
+set('radar.firingRevealSec',3.0);
 set('weapons.m4a1.mag',100);
-initOnlineMatchState({sessionId:'me', state:{modeId:'tdm',mapId:'port_s',players:new Map()},
+initOnlineMatchState({sessionId:'me', state:{modeId:'tdm',mapId:'port_s',players:new Map([['me',{name:'Local',team:'blue',isBot:false,x:120,y:520,hp:100,ap:50,alive:true,kills:0,deaths:0}]])},
   onMessage(){},send(){},onStateChange(){}});
 assert.equal(state.player.w,26);
+assert.equal(cfg.radar.nearbyEnemyDistance,350);
+assert.equal(cfg.radar.firingRevealSec,2.2);
 assert(!canTune());
 assert(!set('weapons.m4a1.dmg',150));
 assert.deepEqual({cfg,db},original);

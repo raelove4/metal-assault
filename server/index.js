@@ -1,4 +1,5 @@
 import http from 'http';
+import { NETWORK_CONFIG } from '../js/config/networkConfig.js';
 import express from 'express';
 import colyseus from 'colyseus';
 import { WebSocketTransport } from '@colyseus/ws-transport';
@@ -15,19 +16,14 @@ import {
 } from './services/auth.js';
 
 const { Server } = colyseus;
-const PORT = Number(process.env.PORT || 2567);
+const net = NETWORK_CONFIG.server;
+const PORT = Number(process.env.PORT || net.defaultPort);
 
 const app = express();
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: net.httpJsonLimit }));
 
 // CORS 白名单（上线后如需严格限制可使用）
-const ALLOWED_ORIGINS = [
-  'https://www.metalassault.online',
-  'https://metalassault.online',
-  'https://metal-assault-server.vercel.app',
-  'http://localhost:5173',
-  'http://127.0.0.1:5500'
-];
+const ALLOWED_ORIGINS = net.corsOrigins;
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
@@ -46,7 +42,8 @@ app.get('/health', (_req, res) => {
 });
 
 const httpServer = http.createServer(app);
-const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer }) });
+const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer,
+  pingInterval: net.heartbeatIntervalMs, pingMaxRetries: net.heartbeatMaxRetries }) });
 
 gameServer.define('match', MatchRoom).filterBy(['isPrivate', 'modeId', 'mapId', 'fillBots']);
 
@@ -115,7 +112,7 @@ app.use((err, req, res, next) => {
 });
 
 ensureAuthIndexes().catch(err => console.error('[Auth] 索引初始化失败:', err.message));
-const host = process.env.BIND_HOST || '0.0.0.0';
+const host = process.env.BIND_HOST || net.bindHost;
 httpServer.listen(PORT, host, () => {
   console.log('Colyseus 联机服务器已启动: ws://' + host + ':' + httpServer.address().port);
 });

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { VISUAL_CONFIG } from '../config/visualConfig.js';
+import { disposeVisualTree } from './disposeVisuals.js';
 import { renderConfig } from './renderConfig.js';
 
 /**
@@ -70,17 +72,20 @@ export function applyWorldUV(geo, w, h, d = 1, tileSize = 1.6) {
   return geo;
 }
 
+const materialCfg = VISUAL_CONFIG.materials;
+
 export class StylePipeline {
   constructor() {
     this.materials = new Map(); // name -> { hexColor, texType, mat, meshes: Set }
     this.outlines = new Set();
+    this.meshEntries = new WeakMap();
     this.edges = new Set();
 
     this.toonGradient = this._createToonGradient();
     this.outlineMat = new THREE.ShaderMaterial({
       uniforms: {
         uOutlineWidth: { value: renderConfig.get('outlineWidth') },
-        uColor: { value: new THREE.Color(0x0b0e12) }
+        uColor: { value: new THREE.Color(materialCfg.outlineColor) }
       },
       vertexShader: `
         attribute vec3 aSmoothNormal;
@@ -99,37 +104,35 @@ export class StylePipeline {
       side: THREE.BackSide
     });
 
-    this.edgeMat = new THREE.LineBasicMaterial({ color: 0x0b0e12, transparent: true, opacity: 0.78 });
+    this.edgeMat = new THREE.LineBasicMaterial({ color: materialCfg.outlineColor, transparent: true, opacity: materialCfg.edgeOpacity });
 
     this.textures = {};
     this._rebuildAllTextures();
 
-    renderConfig.subscribe((key) => {
-      if (['shading', 'hatching', 'weathering'].includes(key)) {
-        this._rebuildAllTextures();
-        this.rebuildMaterials();
-      }
-      if (key === 'outlineEnabled' || key === 'outlineWidth') this.syncOutlines();
-      if (key === 'edgeLines') this.syncEdges();
+    renderConfig.subscribe((key, value, data, changed) => {
+      if (changed.has('hatching') || changed.has('weathering')) this._rebuildAllTextures();
+      if (['shading','hatching','weathering'].some(k=>changed.has(k))) this.rebuildMaterials();
+      if (changed.has('outlineEnabled') || changed.has('outlineWidth')) this.syncOutlines();
+      if (changed.has('edgeLines')) this.syncEdges();
     });
   }
 
   _createToonGradient() {
-    const data = new Uint8Array([95, 185, 255]); // 3阶硬切赛璐璐，暗部不过度死黑
-    const tex = new THREE.DataTexture(data, 3, 1, THREE.RedFormat);
+    const data = new Uint8Array(materialCfg.toonSteps); // 3阶硬切赛璐璐，暗部不过度死黑
+    const tex = new THREE.DataTexture(data, data.length, 1, THREE.RedFormat);
     tex.minFilter = tex.magFilter = THREE.NearestFilter;
     tex.needsUpdate = true;
     return tex;
   }
 
-  _makeCanvasTex(drawFn, size = 256) {
+  _makeCanvasTex(drawFn, size = materialCfg.textureSize) {
     const cvs = document.createElement('canvas');
     cvs.width = cvs.height = size;
     const ctx = cvs.getContext('2d');
     drawFn(ctx, size);
     const tex = new THREE.CanvasTexture(cvs);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
+    tex.anisotropy = materialCfg.anisotropy;
     tex.needsUpdate = true;
     return tex;
   }
@@ -309,14 +312,16 @@ export class StylePipeline {
     if (mode === 'flat') {
       return new THREE.MeshBasicMaterial({ color, map });
     }
-    return new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: texType === 'metal' ? 0.35 : 0.12, map });
+    return new THREE.MeshStandardMaterial({ color, roughness: materialCfg.roughness, metalness: texType === 'metal' ? materialCfg.metalnessMetal : materialCfg.metalnessOther, map });
   }
 
   createMesh(geo, matName, hexColor, { outline = true, edges = true, texType = 'generic' } = {}) {
     const key = `${matName}_${texType}`;
     const mat = this.getMaterial(matName, hexColor, texType);
     const mesh = new THREE.Mesh(geo, mat);
-    this.materials.get(key).meshes.add(mesh);
+    const entry=this.materials.get(key);
+    entry.meshes.add(mesh);
+    this.meshEntries.set(mesh,entry);
     return this.decorateMesh(mesh, { outline, edges });
   }
 
@@ -329,7 +334,7 @@ export class StylePipeline {
       this.outlines.add(hull);
     }
     if (edges) {
-      const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 28), this.edgeMat);
+      const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, materialCfg.edgeThresholdDeg), this.edgeMat);
       line.visible = renderConfig.get('edgeLines');
       mesh.add(line);
       this.edges.add(line);
@@ -346,6 +351,17 @@ export class StylePipeline {
   syncEdges() {
     const enabled = renderConfig.get('edgeLines');
     this.edges.forEach(line => { line.visible = enabled; });
+  }
+
+  // 切图/重复调参后已退场的模型不再留在着色更新集合里。
+  releaseTree(root) {
+    root.traverse(obj=>{
+      this.outlines.delete(obj);
+      this.edges.delete(obj);
+      this.meshEntries.get(obj)?.meshes.delete(obj);
+      this.meshEntries.delete(obj);
+    });
+    disposeVisualTree(root, new Set([this.outlineMat,this.edgeMat,...Array.from(this.materials.values(),e=>e.mat)]));
   }
 
   rebuildMaterials() {

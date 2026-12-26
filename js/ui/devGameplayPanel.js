@@ -5,7 +5,7 @@ import { canTune, tuningChanges, tuningValue, tuningScope, tuningFields, setTuni
 
 const sections = {
   grenade:'手雷', fighter:'角色', combat:'战斗', interactables:'交互',
-  gadgets:'道具', camera:'相机', match:'节奏', weapons:'武器'
+  gadgets:'道具', radar:'雷达', camera:'相机', match:'节奏', weapons:'武器'
 };
 const hints = {
   online:'联机只读 · 显示客户端基准值，实际规则由房间决定',

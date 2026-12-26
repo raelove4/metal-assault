@@ -1,5 +1,7 @@
 import { state, VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { getMapData } from '../config/maps.js';
+import { VISUAL_CONFIG } from '../config/visualConfig.js';
+import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { GAME_MODES } from '../config/modes.js';
 
 export function drawTacticalMap(ctx) {
@@ -8,8 +10,9 @@ export function drawTacticalMap(ctx) {
   const mapH = mapCfg.height || mapCfg.h || state.worldH || 1000;
   const modeCfg = GAME_MODES[state.currentModeId] || {};
 
-  const panelW = 860;
-  const panelH = 440;
+  const cfg = VISUAL_CONFIG.hud.tacticalMap;
+  const panelW = cfg.width;
+  const panelH = cfg.height;
   const panelX = (VIEW_W - panelW) / 2;
   const panelY = (VIEW_H - panelH) / 2;
 
@@ -34,9 +37,7 @@ export function drawTacticalMap(ctx) {
   ctx.fillText('按 M 或 ESC 关闭', panelX + panelW - 18, panelY + 27);
   ctx.textAlign = 'left';
 
-  const padX = 24;
-  const padTop = 44;
-  const padBottom = 38;
+  const {padX,padTop,padBottom} = cfg;
   const areaW = panelW - padX * 2;
   const areaH = panelH - padTop - padBottom;
   const scale = Math.min(areaW / mapW, areaH / mapH);
@@ -86,9 +87,10 @@ export function drawTacticalMap(ctx) {
   }
 
   // 补给点
-  if (state.supply && state.supply.active) {
-    const sx = ox + (state.supply.x + state.supply.w / 2) * scale;
-    const sy = oy + (state.supply.y + state.supply.h / 2) * scale;
+  for (const supply of (state.supplies || [state.supply])) {
+    if (!supply?.active) continue;
+    const sx = ox + (supply.x + supply.w / 2) * scale;
+    const sy = oy + (supply.y + supply.h / 2) * scale;
     ctx.fillStyle = '#22c55e';
     ctx.fillRect(sx - 4, sy - 4, 8, 8);
     ctx.fillStyle = '#ffffff';
@@ -141,7 +143,7 @@ export function drawTacticalMap(ctx) {
     const isAlly = f.team === myTeam;
     const isRevealedEnemy = !isAlly && (
       (f.radarRevealTimer || 0) > 0 ||
-      (me && Math.hypot((f.cx || f.x) - (me.cx || me.x), (f.cy || f.y) - (me.cy || me.y)) <= 350)
+      (me && Math.hypot((f.cx || f.x) - (me.cx || me.x), (f.cy || f.y) - (me.cy || me.y)) <= GAMEPLAY_CONFIG.radar.nearbyEnemyDistance)
     );
     if (!isMe && !isAlly && !isRevealedEnemy) continue;
 

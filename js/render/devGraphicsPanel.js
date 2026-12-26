@@ -1,3 +1,4 @@
+import { GRAPHICS_SLIDERS, VISUAL_CONFIG } from '../config/visualConfig.js';
 import { renderConfig } from './renderConfig.js';
 
 export function initDevGraphicsPanel() {
@@ -18,10 +19,10 @@ export function initDevGraphicsPanel() {
   let lastFpsTime = performance.now();
   function tickFps(now) {
     frames++;
-    if (now - lastFpsTime >= 400) {
+    if (now - lastFpsTime >= VISUAL_CONFIG.hud.fps.sampleMs) {
       const fps = Math.round((frames * 1000) / (now - lastFpsTime));
       fpsBadge.textContent = `FPS ${fps}`;
-      fpsBadge.style.color = fps >= 55 ? '#4ade80' : (fps >= 30 ? '#facc15' : '#ef4444');
+      fpsBadge.style.color = fps >= VISUAL_CONFIG.hud.fps.goodAt ? '#4ade80' : (fps >= VISUAL_CONFIG.hud.fps.okAt ? '#facc15' : '#ef4444');
       frames = 0;
       lastFpsTime = now;
     }
@@ -30,11 +31,13 @@ export function initDevGraphicsPanel() {
   requestAnimationFrame(tickFps);
 
   // ===== 2. F9 开发者画面设置面板 =====
+  const extraSliders = Object.entries(GRAPHICS_SLIDERS).filter(([key])=>key!=='outlineWidth').map(([key,field])=>`<label style="display:block; margin:4px 0;">
+    ${field.label} <input type="range" id="g-${key}" min="${field.min}" max="${field.max}" step="${field.step}" style="width:88px; vertical-align:middle;"> <span id="g-${key}-val"></span></label>`).join('');
   const isDevUrl = new URLSearchParams(location.search).has('gfx');
   const panel = document.createElement('div');
   panel.id = 'dev-graphics-panel';
   panel.style.cssText = `
-    position: fixed; top: 12px; right: 12px; z-index: 9999; width: 256px;
+    position: fixed; top: 12px; right: 12px; z-index: 9999; width: 270px; max-height:calc(100vh - 24px); overflow-y:auto;
     background: rgba(15, 18, 22, 0.95); color: #e5e7eb; border: 2px solid #000;
     box-shadow: 4px 4px 0 #000; padding: 10px 12px; font: 12px/1.6 monospace;
     display: ${isDevUrl ? 'block' : 'none'}; user-select: none;
@@ -52,7 +55,7 @@ export function initDevGraphicsPanel() {
         <option value="medium">中 (Medium · 均衡)</option>
         <option value="high">高 (High · 推荐)</option>
         <option value="ultra">极高 (Ultra · 全特效)</option>
-        <option value="custom">自定义 (Custom)</option>
+        <option value="custom" disabled>自定义 (Custom)</option>
       </select>
     </div>
 
@@ -92,7 +95,7 @@ export function initDevGraphicsPanel() {
 
     <label style="display:block; cursor:pointer;"><input type="checkbox" id="g-outline"> 粗黑外描边 (Outline)</label>
     <div style="margin:2px 0 5px 18px; font-size:11px; color:#94a3b8;">
-      粗细 <input type="range" id="g-outline-w" min="0.01" max="0.05" step="0.002" style="width:110px; vertical-align:middle;">
+      粗细 <input type="range" id="g-outline-w" min="${GRAPHICS_SLIDERS.outlineWidth.min}" max="${GRAPHICS_SLIDERS.outlineWidth.max}" step="${GRAPHICS_SLIDERS.outlineWidth.step}" style="width:110px; vertical-align:middle;">
       <span id="g-outline-val"></span>
     </div>
     <label style="display:block; cursor:pointer;"><input type="checkbox" id="g-edges"> 内部结构棱线 (Edges)</label>
@@ -106,6 +109,9 @@ export function initDevGraphicsPanel() {
       <input type="checkbox" id="g-fps"> 显示实时帧数 (FPS)
     </label>
 
+    ${extraSliders}
+    <div style="font-size:10px;color:#94a3b8;">光照与沙尘数值适用于 3D；2D 保留原版绘制，镜头手感/玩法数值仍在 F8。</div>
+    <button id="g-reset" style="width:100%; padding:5px; margin:6px 0; cursor:pointer; background:#334155; color:white;">恢复全部画面默认值</button>
     <button id="g-export" style="width:100%; padding:5px; cursor:pointer; background:#f59e0b; color:#000; font-weight:bold; border:1px solid #000;">
       复制当前配置 JSON
     </button>
@@ -131,6 +137,11 @@ export function initDevGraphicsPanel() {
     $('#g-dust').checked    = renderConfig.get('dustParticles');
     $('#g-fps').checked     = renderConfig.get('showFps');
     fpsBadge.style.display  = renderConfig.get('showFps') ? 'block' : 'none';
+    for (const [key,field] of Object.entries(GRAPHICS_SLIDERS)) {
+      if (key==='outlineWidth') continue;
+      $('#g-'+key).value=renderConfig.get(key);
+      $('#g-'+key+'-val').textContent=renderConfig.get(key).toFixed(field.digits);
+    }
   };
   syncUI();
   renderConfig.subscribe(syncUI);
@@ -151,9 +162,19 @@ export function initDevGraphicsPanel() {
   $('#g-dust').onchange     = e => renderConfig.set('dustParticles', e.target.checked);
   $('#g-fps').onchange      = e => renderConfig.set('showFps', e.target.checked);
 
-  $('#g-export').onclick = () => {
-    navigator.clipboard.writeText(renderConfig.exportJSON());
-    alert('配置 JSON 已复制到剪贴板');
+  for (const key of Object.keys(GRAPHICS_SLIDERS)) {
+    if (key==='outlineWidth') continue;
+    $('#g-'+key).oninput=e=>renderConfig.set(key,Number(e.target.value));
+  }
+  $('#g-reset').onclick = () => renderConfig.reset();
+  $('#g-export').onclick = async () => {
+    const json=renderConfig.exportJSON();
+    try {
+      await navigator.clipboard.writeText(json);
+      alert('配置 JSON 已复制到剪贴板');
+    } catch {
+      window.prompt('自动复制失败，请手动复制当前画面配置：',json);
+    }
   };
 
   window.addEventListener('keydown', (e) => {

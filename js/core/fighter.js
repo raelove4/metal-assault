@@ -1,3 +1,5 @@
+import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
+import { NETWORK_CONFIG } from '../config/networkConfig.js';
 import { killSource } from '../shared/killSource.js';
 import { blastResistance, resolveDamage, damageText } from '../shared/damage.js';
 
@@ -12,7 +14,8 @@ import { GADGETS_DB, computePerksModifiers } from '../config/perks.js';
 import { state } from '../state.js';
 import { rectOverlap, raycastSolid, getActiveSolidRects } from './physics.js';
 import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progression.js';
-import { playShoot, playHit, playKill, playStreak, playRevenge, playReload, playGadget, calcDistVolume } from './audio.js';
+import { notifyPlayerKill } from './killFeedback.js';
+import { playWeaponSound, playHit, playReload, playGadget } from './audio.js';
 import { sendShootEvent, sendGrenadeEvent, sendHealEvent, sendHitEvent, sendRollEvent, sendSupplyTakenEvent } from '../net/network.js';
 
 import { BOT_DEBUG_CONFIG, BOT_STYLES } from '../config/botConfig.js';
@@ -106,7 +109,7 @@ export class Fighter {
     this.weaponAttachments[idx] = { ...attachments };
   }
 
-  showToast(text, color = '#facc15', duration = 0.85) {
+  showToast(text, color = '#facc15', duration = visual.hud.messages.toastSec) {
     if (this.isBot || this.isRemote) return;
     this.swapToastText = text;
     this.swapToastColor = color;
@@ -212,9 +215,9 @@ export class Fighter {
 
     const w = this.weapons[idx];
     if (!w.isMelee && this.ammo[idx] === 0 && this.reserveAmmo[idx] === 0) {
-      this.showToast(`${w.short} · NO AMMO`, '#ef4444', 0.9);
+      this.showToast(`${w.short} · NO AMMO`, '#ef4444', visual.hud.messages.emptySwapSec);
     } else {
-      this.showToast(w.name, '#e2e8f0', 0.8);
+      this.showToast(w.name, '#e2e8f0', visual.hud.messages.weaponSec);
     }
   }
 
@@ -225,7 +228,7 @@ export class Fighter {
     this.cancelGrenadeAim();
 
     if (this.reserveAmmo[this.weaponIdx] <= 0) {
-      this.showToast('NO AMMO', '#ef4444', 0.8);
+      this.showToast('NO AMMO', '#ef4444', visual.hud.messages.weaponSec);
       return;
     }
 
@@ -235,7 +238,7 @@ export class Fighter {
     this.reloadTotal = baseTime * this.perkMods.reloadMult;
     this.reloadTimer = this.reloadTotal;
     this.isScoped = false;
-    this.showToast('RELOADING...', '#facc15', 0.8);
+    this.showToast('RELOADING...', '#facc15', visual.hud.messages.weaponSec);
     if (!this.isBot && !this.isRemote) playReload();
   }
 
@@ -369,7 +372,7 @@ export class Fighter {
     if (w.isMelee) {
       const combatCfg = GAMEPLAY_CONFIG.combat;
       this.fireTimer = w.fireRate; this.meleeSlashTimer = 0.14;
-      playShoot(w.id, false, this.isBot ? calcDistVolume(this.cx, this.cy) * 0.65 : 1.0);
+      playWeaponSound(this, w);
       const rx = this.cx + Math.cos(this.aimAngle) * 32;
       const ry = this.cy + Math.sin(this.aimAngle) * 32;
       for (const f of state.fighters) {
@@ -379,7 +382,7 @@ export class Fighter {
             if (!this.isRemote) {
               sendHitEvent(f.id, w.dmg, w.short, false, null, combatCfg.meleeApDmgMult, false, null, w.id);
               if (this === state.player) {
-                state.hitmarker.timer = 0.16;
+                state.hitmarker.timer = visual.fx.hitMarkerSec;
                 state.hitmarker.isHeadshot = false;
                 playHit(false);
                 f.hitFlash = 0.12;
@@ -402,14 +405,14 @@ export class Fighter {
 
     if (this.ammo[this.weaponIdx] <= 0) {
       if (this.reserveAmmo[this.weaponIdx] > 0) this.startReload();
-      else this.showToast('NO AMMO', '#ef4444', 0.8);
+      else this.showToast('NO AMMO', '#ef4444', visual.hud.messages.weaponSec);
       return;
     }
 
     this.ammo[this.weaponIdx]--;
     this.fireTimer = w.fireRate; this.recoilOffset = w.recoil;
-    if (!w.silentRadar) this.radarRevealTimer = 2.2 * this.perkMods.radarRevealMult;
-    playShoot(w.id, !!w.silentRadar, this.isBot ? calcDistVolume(this.cx, this.cy) * 0.65 : 1.0);
+    if (!w.silentRadar) this.radarRevealTimer = GAMEPLAY_CONFIG.radar.firingRevealSec * this.perkMods.radarRevealMult;
+    playWeaponSound(this, w);
 
     const spread = this.getCurrentSpread();
     this.bloom = Math.min(w.maxSpread, this.bloom + w.bloomPerShot * this.perkMods.bloomMult);
@@ -435,7 +438,7 @@ export class Fighter {
 
     if (state.isOnline && !this.isRemote) {
       sendShootEvent({ launchId,
-        botId: null,
+        botId: null, suppressed: !!w.silentRadar,
         x: muzzleX, y: muzzleY, angle: this.aimAngle, weaponId: w.id
       });
     }
@@ -486,7 +489,7 @@ export class Fighter {
     this.vx += knockX; this.vy += knockY;
 
     if (attacker === state.player && this !== state.player) {
-      state.hitmarker.timer = 0.16; state.hitmarker.isHeadshot = isHeadshot;
+      state.hitmarker.timer = visual.fx.hitMarkerSec; state.hitmarker.isHeadshot = isHeadshot;
       playHit(isHeadshot);
     }
 
@@ -556,40 +559,7 @@ export class Fighter {
       let isRevenge = false;
       if (attacker === state.player) {
         recordPlayerKill(source.id, isHeadshot, isBlast);
-        playKill();
-
-        if (state.nemesisId === this.id) {
-          isRevenge = true;
-          state.nemesisId = null;
-          state.announcements.push({
-            title: '🔥 复仇成功 REVENGE!',
-            sub: `成功淘汰宿敌 ${this.name}`,
-            color: '#f97316',
-            life: 2.2, maxLife: 2.2
-          });
-          playRevenge();
-        }
-
-        attacker.streak++;
-        attacker.multiKill++;
-        attacker.multiKillTimer = combatCfg.multiKillWindow;
-
-        if (attacker.multiKill === 2) {
-          state.announcements.push({ title: '双杀 DOUBLE KILL!', sub: '势不可挡', color: '#38bdf8', life: 1.9, maxLife: 1.9 });
-          playStreak();
-        } else if (attacker.multiKill === 3) {
-          state.announcements.push({ title: '三杀 TRIPLE KILL!', sub: '战场主宰', color: '#c084fc', life: 2.1, maxLife: 2.1 });
-          playStreak();
-        } else if (attacker.multiKill >= 4) {
-          state.announcements.push({ title: '超神连杀 ULTRA KILL!', sub: `${attacker.multiKill} 连瞬间淘汰`, color: '#facc15', life: 2.3, maxLife: 2.3 });
-          playStreak();
-        } else if (attacker.streak === 3) {
-          state.announcements.push({ title: '大杀特杀 (3连杀)', sub: '保持火力压制', color: '#4ade80', life: 1.8, maxLife: 1.8 });
-          playStreak();
-        } else if (attacker.streak === 5) {
-          state.announcements.push({ title: '无人能挡 (5连杀)', sub: '传奇战术兵', color: '#facc15', life: 2.0, maxLife: 2.0 });
-          playStreak();
-        }
+        isRevenge = notifyPlayerKill(attacker, this.id, this.name);
       }
 
       const now = performance.now();
@@ -621,16 +591,16 @@ export class Fighter {
         isRevenge,
         victim: this.name,
         victimTeam: this.team,
-        life: 5.5
+        life: visual.hud.killFeed.lifetimeSec
       });
-      if (state.killFeed.length > 5) state.killFeed.pop();
+      if (state.killFeed.length > visual.hud.killFeed.maxEntries) state.killFeed.length = visual.hud.killFeed.maxEntries;
     }
 
     for (let i = 0; i < 20; i++) {
       const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 240;
       state.particles.push({ x: this.cx, y: this.cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, life: 0.5, maxLife: 0.7, size: 4 + Math.random() * 4, color: this.color });
     }
-    if (!this.isBot || attacker === state.player) state.screenShake = Math.max(state.screenShake, 7);
+    if (!this.isBot || attacker === state.player) state.screenShake = Math.max(state.screenShake, visual.fx.eliminationShake);
   }
 
   update(dt, input, solids) {
@@ -645,15 +615,18 @@ export class Fighter {
       if (this.netX !== undefined) {
         const prevX = this.x;
         const dist = Math.hypot(this.netX - this.x, this.netY - this.y);
-        if (dist > 420) {
+        const net = NETWORK_CONFIG.interpolation;
+        if (dist > net.snapDistancePx) {
           this.x = this.netX;
           this.y = this.netY;
         } else {
           const age = this.lastNetTime ? (performance.now() - this.lastNetTime) : 0;
-          const extrapFactor = age < 120 ? 1 : (age < 260 ? (260 - age) / 140 : 0);
+          const extrapFactor = age < net.fullPredictionMs ? 1 : (
+            age < net.predictionStopMs ? (net.predictionStopMs - age) / (net.predictionStopMs - net.fullPredictionMs) : 0
+          );
           const predX = this.x + (this.netVx || 0) * dt * extrapFactor;
           const predY = this.y + (this.netVy || 0) * dt * extrapFactor;
-          const rate = dist > 90 ? 18 : 11;
+          const rate = dist > net.catchUpDistancePx ? net.catchUpRate : net.normalRate;
           const blend = Math.min(1, dt * rate);
           this.x = predX + (this.netX - predX) * blend;
           this.y = predY + (this.netY - predY) * blend;

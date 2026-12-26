@@ -1,20 +1,10 @@
 import { GAME_MODES, MATCHMAKING } from '../config/modes.js';
 import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
-import { API_BASE, getUserIdentity } from './authAdapter.js';
+import { NETWORK_CONFIG, resolveMatchEndpoint } from '../config/networkConfig.js';
+import { getUserIdentity } from './authAdapter.js';
 import { getCurrentAccount } from '../core/authClient.js';
 import { getProfile } from '../core/progression.js';
 
-
-function resolveServerUrl() {
-  const paramUrl = new URLSearchParams(window.location.search).get('server');
-  if (paramUrl) return paramUrl;
-
-  const host = window.location.hostname;
-  if (host === 'localhost' || host === '127.0.0.1') {
-    return 'ws://localhost:2567';
-  }
-  return API_BASE;
-}
 
 function getActiveAvatarPayload() {
   const acc = getCurrentAccount();
@@ -30,12 +20,24 @@ export { getSavedNickname, setSavedNickname } from './authAdapter.js';
 let client = null;
 export let currentRoom = null;
 let isConnecting = false;
+let pendingLeave = null;
 
 function getClient() {
-  if (!client) client = new Colyseus.Client(resolveServerUrl());
+  if (!client) client = new Colyseus.Client(resolveMatchEndpoint(window.location));
   return client;
 }
 
+
+function adoptRoom(room) {
+  currentRoom = room;
+  room.onLeave?.((code) => {
+    if (currentRoom !== room) return; // 旧房间回调不能清除新房间
+    currentRoom = null;
+    // 被动断线：保留服务端退出规则，不自动重连、不生成本地结算。
+    window.dispatchEvent(new CustomEvent('ma:room-disconnected', { detail: { room, code } }));
+  });
+  return room;
+}
 
 async function withConnectLock(task) {
   if (isConnecting) throw new Error('正在连接房间，请稍候...');
@@ -52,12 +54,11 @@ export async function quickMatch(modeId, mapId, fillBots = MATCHMAKING.defaultFi
     await leaveRoom();
     const user = await getUserIdentity(fallbackName);
     const avatar = getActiveAvatarPayload();
-    currentRoom = await getClient().joinOrCreate('match', {
+    return adoptRoom(await getClient().joinOrCreate('match', {
       modeId, mapId, isPrivate: false, fillBots: GAME_MODES[modeId]?.teamSize === 1 ? false : !!fillBots,
       uid: user.uid, provider: user.provider, name: user.name,
       ...avatar
-    });
-    return currentRoom;
+    }));
   });
 }
 
@@ -66,12 +67,11 @@ export async function createPrivateRoom(modeId, mapId, password = '', fallbackNa
     await leaveRoom();
     const user = await getUserIdentity(fallbackName);
     const avatar = getActiveAvatarPayload();
-    currentRoom = await getClient().create('match', {
+    return adoptRoom(await getClient().create('match', {
       modeId, mapId, isPrivate: true, password: password.trim(),
       uid: user.uid, provider: user.provider, name: user.name,
       ...avatar
-    });
-    return currentRoom;
+    }));
   });
 }
 
@@ -81,11 +81,10 @@ export async function joinRoomById(roomId, fallbackName = '挑战者', password 
     const user = await getUserIdentity(fallbackName);
     const avatar = getActiveAvatarPayload();
     try {
-      currentRoom = await getClient().joinById(roomId.trim(), {
+      return adoptRoom(await getClient().joinById(roomId.trim(), {
         uid: user.uid, provider: user.provider, name: user.name, password,
         ...avatar
-      });
-      return currentRoom;
+      }));
     } catch (err) {
       const msg = String(err?.message || err);
       if (msg.includes('PASSWORD_REQUIRED') || msg.includes('WRONG_PASSWORD')) {
@@ -101,9 +100,15 @@ export async function joinRoomById(roomId, fallbackName = '挑战者', password 
 }
 
 export async function leaveRoom() {
-  if (currentRoom) {
-    await currentRoom.leave();
-    currentRoom = null;
+  // 返回大厅后立即匹配时，等待上次关闭完成，且不会对旧房间重复调用 leave。
+  if (pendingLeave) await pendingLeave;
+  const leavingRoom = currentRoom;
+  currentRoom = null; // 在等待关闭前解除绑定，防止旧 onLeave 清空后续房间
+  if (leavingRoom && leavingRoom.connection?.isOpen !== false) {
+    const closing = Promise.resolve().then(() => leavingRoom.leave());
+    pendingLeave = closing;
+    try { await closing; }
+    finally { if (pendingLeave === closing) pendingLeave = null; }
   }
 }
 
@@ -131,7 +136,7 @@ export function sendPlayerSync(p) {
     y: Math.round(p.y),
     vx: Math.round(p.vx),
     vy: Math.round(p.vy),
-    aimAngle: Number(p.aimAngle.toFixed(3)),
+    aimAngle: Number(p.aimAngle.toFixed(NETWORK_CONFIG.sync.anglePrecision)),
     stance: p.stance,
     weaponIdx: p.weaponIdx,
     primaryId: p.weapons[0]?.id || 'm4a1',

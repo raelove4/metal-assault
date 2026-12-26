@@ -1,0 +1,18 @@
+{
+  "level": 2, "xp": 300, "credits": 0,
+  "totalKills": 8, "totalDeaths": 3, "totalAssists": 2, "totalWins": 1, "totalMatches": 2,
+  "unlockedWeapons": ["m4a1", "deagle", "knife", "mp5"],
+  "unlockedTracers": ["default", "cyber"], "equippedTracer": "cyber",
+  "weaponKills": { "mp5": 8 }, "weaponStats": { "mp5": { "kills": 8, "headshots": 2, "wins": 1, "matches": 2 } },
+  "missions": [
+    { "id":"old-1", "type":"kills", "title":"火力压制", "desc":"累计击杀 6 名敌人", "target":6, "progress":5, "xp":120, "credits":150 },
+    { "id":"old-2", "type":"wins", "title":"战术胜利", "desc":"赢得 1 场对局胜利", "target":1, "progress":0, "xp":150, "credits":180 },
+    { "id":"old-3", "type":"blast", "title":"爆破专家", "desc":"用手雷/油桶/RPG 击杀 2 人", "target":2, "progress":0, "xp":150, "credits":180 }
+  ],
+  "statsByMode": {
+    "match":{"matches":2,"wins":1,"losses":1,"draws":0,"kills":8,"deaths":3,"assists":2,"headshots":2},
+    "bot":{"matches":0,"wins":0,"losses":0,"draws":0,"kills":0,"deaths":0,"assists":0,"headshots":0},
+    "pve":{"matches":0,"wins":0,"losses":0,"draws":0,"kills":0,"deaths":0,"assists":0,"headshots":0}
+  },
+  "matchHistory":[]
+}

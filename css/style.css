@@ -248,10 +248,17 @@ canvas.in-game { cursor: none; }
 }
 #pause-menu.active { display: flex; }
 .pause-box {
+  max-height: 94%; max-width: 96%; overflow-y: auto;
   background: rgba(15, 23, 42, 0.95); border: 1px solid #334155; border-radius: 8px;
   padding: 28px 32px; width: 340px; display: flex; flex-direction: column; gap: 12px;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75);
 }
+#audio-mix { color:#cbd5e1; font-size:13px; border:1px solid #334155; border-radius:6px; padding:8px 12px; }
+#audio-mix summary { cursor:pointer; color:#7dd3fc; font-weight:600; }
+#audio-mix label { display:grid; grid-template-columns:68px 1fr 39px; gap:6px; align-items:center; margin-top:9px; }
+#audio-mix input { width:100%; min-width:0; accent-color:#38bdf8; cursor:pointer; }
+#audio-mix output { text-align:right; color:#f8fafc; font-variant-numeric:tabular-nums; }
+#audio-mix button { margin-top:10px; width:100%; background:#1e293b; color:#bae6fd; border:1px solid #475569; padding:5px; font-size:12px; cursor:pointer; }
 .pause-box h2 { font-size: 24px; color: #f8fafc; text-align: center; letter-spacing: 2px; }
 .pause-sub { font-size: 12px; color: #94a3b8; text-align: center; margin-bottom: 6px; }
 .pause-box button { text-align: center; padding: 12px 16px; font-size: 15px; }

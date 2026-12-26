@@ -1,3 +1,4 @@
+import { NETWORK_CONFIG } from '../config/networkConfig.js';
 import { state, savePresets } from '../state.js';
 import {
   API_BASE,
@@ -69,15 +70,15 @@ function applyCloudProfileToState(profile) {
 
   if (profile && typeof profile === 'object') {
     Object.assign(localProf, {
-      level: profile.level ?? 1,
-      xp: profile.xp ?? 0,
-      credits: profile.credits ?? 150,
+      level: profile.level ?? localProf.level,
+      xp: profile.xp ?? localProf.xp,
+      credits: profile.credits ?? localProf.credits,
       totalKills: profile.totalKills ?? 0,
       totalDeaths: profile.totalDeaths ?? 0,
       totalAssists: profile.totalAssists ?? 0,
       totalWins: profile.totalWins ?? 0,
       totalMatches: profile.totalMatches ?? 0,
-      unlockedWeapons: Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : ['m4a1', 'deagle', 'knife'],
+      unlockedWeapons: Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : localProf.unlockedWeapons,
       weaponStats: profile.weaponStats && typeof profile.weaponStats === 'object' ? profile.weaponStats : {},
       weaponKills: profile.weaponKills && typeof profile.weaponKills === 'object' ? profile.weaponKills : {},
       unlockedTracers: Array.isArray(profile.unlockedTracers) ? profile.unlockedTracers : ['default'],
@@ -283,7 +284,7 @@ export async function syncAccountProfileToCloud({ immediate = false } = {}) {
   }
   clearTimeout(syncTimer);
   return new Promise(resolve => {
-    syncTimer = setTimeout(async () => resolve(await run()), 350);
+    syncTimer = setTimeout(async () => resolve(await run()), NETWORK_CONFIG.accountSync.debounceMs);
   });
 }
 

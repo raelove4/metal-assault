@@ -2,30 +2,33 @@ import * as THREE from 'three';
 import { renderConfig } from './renderConfig.js';
 import { buildLightItem } from './assets/propLibrary.js';
 
-const S = 0.02;
-const toX = (px) => px * S;
-const toY = (py) => -py * S;
+import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
+import { toX,toY } from './viewGeometry.js';
+import { disposeVisualTree } from './disposeVisuals.js';
+const S=visual.renderer.worldScale;
+const shadow=visual.renderer.shadow;
 
 export class LightingRig {
   constructor(scene) {
     this.scene = scene;
     this.rayGroup = new THREE.Group();
     this.localLightsGroup = new THREE.Group();
-    this.scene.add(this.rayGroup, this.localLightsGroup);
+    this.skyGroup = new THREE.Group();
+    this.scene.add(this.rayGroup, this.skyGroup, this.localLightsGroup);
 
     this.hemi = new THREE.HemisphereLight(0xfef3c7, 0x334155, 0.9);
 
     this.keyLight = new THREE.DirectionalLight(0xfff7ed, 1.5);
     this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
-    this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 60;
-    const d = 16;
+    this.keyLight.shadow.mapSize.set(shadow.mapSize, shadow.mapSize);
+    this.keyLight.shadow.camera.near = shadow.near;
+    this.keyLight.shadow.camera.far = shadow.far;
+    const d = shadow.span;
     this.keyLight.shadow.camera.left = -d;
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
     this.keyLight.shadow.camera.bottom = -d;
-    this.keyLight.shadow.bias = -0.0015;
+    this.keyLight.shadow.bias = shadow.bias;
 
     this.keyTarget = new THREE.Object3D();
     this.keyLight.target = this.keyTarget;
@@ -34,7 +37,7 @@ export class LightingRig {
     this.rimLight.position.set(-15, 6, 12);
 
     this.scene.add(this.hemi, this.keyLight, this.keyTarget, this.rimLight);
-    this.sunOffset = new THREE.Vector3(10, 18, 14);
+    this.sunOffset = new THREE.Vector3(...shadow.sunOffset);
   }
 
   resolveTimeOfDay(map) {
@@ -54,29 +57,22 @@ export class LightingRig {
     const isNight = tod === 'night';
     const isOutdoor = map?.theme === 'outdoor';
 
-    this.rayGroup.clear();
-    this.localLightsGroup.clear();
-    this.keyLight.castShadow = !!renderConfig.get('shadowsEnabled');
-
-    if (!isNight) {
-      this.scene.background = new THREE.Color(isOutdoor ? 0xd8c39e : 0x263140);
-      this.hemi.color.setHex(isOutdoor ? 0xfff8e7 : 0xcbd5e1);
-      this.hemi.groundColor.setHex(isOutdoor ? 0x7c6a53 : 0x334155);
-      this.hemi.intensity = isOutdoor ? 0.95 : 0.72;
-      this.keyLight.color.setHex(isOutdoor ? 0xfff1d0 : 0xe2e8f0);
-      this.keyLight.intensity = isOutdoor ? 1.65 : 1.15;
-      this.rimLight.color.setHex(0x93c5fd);
-      this.rimLight.intensity = 0.35;
-    } else {
-      this.scene.background = new THREE.Color(isOutdoor ? 0x0b1324 : 0x0e1420);
-      this.hemi.color.setHex(0x60a5fa);
-      this.hemi.groundColor.setHex(0x111827);
-      this.hemi.intensity = isOutdoor ? 0.42 : 0.34;
-      this.keyLight.color.setHex(0x93c5fd);
-      this.keyLight.intensity = isOutdoor ? 0.62 : 0.35;
-      this.rimLight.color.setHex(0x38bdf8);
-      this.rimLight.intensity = 0.32;
+    for (const group of [this.rayGroup,this.skyGroup,this.localLightsGroup]) {
+      disposeVisualTree(group);
+      group.clear();
     }
+    this.keyLight.castShadow = !!renderConfig.get('shadowsEnabled');
+    const preset = visual.lighting[tod];
+    const p = preset[isOutdoor?'outdoor':'indoor'];
+    const scale = renderConfig.get('lightingIntensityScale');
+    this.scene.background = new THREE.Color(p.background);
+    this.hemi.color.setHex(p.sky);
+    this.hemi.groundColor.setHex(p.ground);
+    this.hemi.intensity = p.hemi*scale;
+    this.keyLight.color.setHex(p.keyColor);
+    this.keyLight.intensity = p.key*scale;
+    this.rimLight.color.setHex(preset.rimColor);
+    this.rimLight.intensity = preset.rim*scale;
 
     this._buildAtmosphere(map, isNight, isOutdoor);
     this._buildMapLights(map, isNight);
@@ -88,7 +84,7 @@ export class LightingRig {
     const enablePL = !!renderConfig.get('pointLightsEnabled');
 
     for (const lt of map.lights) {
-      const node = buildLightItem(lt.type, isNight, enablePL);
+      const node = buildLightItem(lt.type, isNight, enablePL, renderConfig.get('lightingIntensityScale'));
       node.position.set(toX(lt.x), toY(lt.y), -0.9);
       this.localLightsGroup.add(node);
     }
@@ -119,12 +115,12 @@ export class LightingRig {
         new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(skyCvs), depthWrite: false })
       );
       skyPlane.position.set(toX(map.width / 2), toY(map.height / 2), -12);
-      this.rayGroup.add(skyPlane);
+      this.skyGroup.add(skyPlane);
 
       const rayMat = new THREE.MeshBasicMaterial({
         color: !isNight ? 0xfffbeb : 0x93c5fd,
         transparent: true,
-        opacity: !isNight ? 0.12 : 0.08,
+        opacity: visual.lighting[isNight?'night':'day'].outdoorRayOpacity,
         depthWrite: false,
         side: THREE.DoubleSide
       });
@@ -139,7 +135,7 @@ export class LightingRig {
       const rayMat = new THREE.MeshBasicMaterial({
         color: !isNight ? 0xe0f2fe : 0xfde68a,
         transparent: true,
-        opacity: !isNight ? 0.08 : 0.13,
+        opacity: visual.lighting[isNight?'night':'day'].indoorRayOpacity,
         depthWrite: false,
         side: THREE.DoubleSide
       });

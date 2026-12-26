@@ -1,3 +1,4 @@
+import { VISUAL_CONFIG } from '../config/visualConfig.js';
 import { MAPS_DB } from '../config/maps.js';
 import { PROP_CATALOG } from '../render/assets/propLibrary.js';
 
@@ -117,7 +118,8 @@ let curSkylineType = 'sky_snow_peak';
 let curRoomType = 'cargo1F';
 let curLabelText = 'SECTOR 7';
 
-let camX = 0, camY = 0, zoom = 0.65;
+const editorView = VISUAL_CONFIG.editor;
+let camX = 0, camY = 0, zoom = editorView.initialZoom;
 let isDragging = false, isPanning = false;
 let dragStart = null, dragCur = null, panStart = null;
 let playtestCb = null;
@@ -376,8 +378,8 @@ function buildEditorDOM() {
   editorCanvas.addEventListener('contextmenu', e => e.preventDefault());
   editorCanvas.addEventListener('wheel', e => {
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    zoom = Math.max(0.25, Math.min(2.5, zoom * factor));
+    const factor = e.deltaY < 0 ? editorView.zoomIn : editorView.zoomOut;
+    zoom = Math.max(editorView.minZoom, Math.min(editorView.maxZoom, zoom * factor));
     drawEditor();
   }, { passive: false });
 
@@ -796,7 +798,7 @@ function loadIntoEditor(mapObj) {
   syncTopFields();
   updateHistoryButtons();
 
-  camX = -40; camY = -40; zoom = 0.62;
+  camX = -40; camY = -40; zoom = editorView.openingZoom;
   refreshMapSelect();
   refreshSidebar();
   drawEditor();

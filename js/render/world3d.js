@@ -5,27 +5,28 @@ import { LightingRig } from './lightingRig.js';
 import { decorateMap } from './mapDecorator.js';
 import { createTacticalFighter } from './assets/primitiveFactory.js';
 import { buildBarrelMesh, buildSupplyMesh } from './assets/propLibrary.js';
-import { VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
+import { VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
+import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
+import { toX,toY,visualOrigin } from './viewGeometry.js';
+import { disposeVisualTree } from './disposeVisuals.js';
 
-const S = 0.02;
-const toX = (px) => px * S;
-const toY = (py) => -py * S;
+const settings=visual.renderer,S=settings.worldScale;
+const cam=settings.camera,flash=visual.flash,dust=visual.dust;
 
 export class World3D {
   constructor() {
     this.initialized = false;
     this.currentMapId = null;
     this.currentMapRef = null;
+    // 延迟创建，失败时不残留风格订阅；调用方可以回落 2D。
+    this.renderer = new THREE.WebGLRenderer({antialias:settings.antialias,powerPreference:'high-performance'});
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,settings.pixelRatioCap));
     this.style = new StylePipeline();
-
     this.scene = new THREE.Scene();
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-    this.camera.position.set(0, 0, 50);
-
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.camera = new THREE.OrthographicCamera(-1,1,1,-1,cam.near,cam.far);
+    this.camera.position.set(0,0,cam.orthoDistance);
     this.renderer.setSize(VIEW_W, VIEW_H);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !!renderConfig.get('shadowsEnabled');
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.lighting = new LightingRig(this.scene);
@@ -40,7 +41,8 @@ export class World3D {
    this.doorMeshes = new Map();
     this.barrelMeshes = new Map(); // idx -> { mesh, variant }
     this.fighterMeshes = new Map();
-    this.supplyMesh = null;
+    this.supplyMeshes = new Map();
+    this.projectileMeshes = new Map();
 
     // 所有角色的战术激光池（fighterId -> THREE.Line）
     this.laserMeshes = new Map();
@@ -48,11 +50,11 @@ export class World3D {
     // 开火动态火光点光源池
     this.seenBullets = new WeakSet();
     this.flashPool = [];
-    for (let i = 0; i < 4; i++) {
-      const light = new THREE.PointLight(0xffaa33, 0, 7.5, 1.5);
+    for (let i = 0; i < flash.poolSize; i++) {
+      const light = new THREE.PointLight(flash.color, 0, flash.distance, flash.decay);
       const sprite = new THREE.Mesh(
         new THREE.SphereGeometry(0.18, 6, 6),
-        new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0 })
+        new THREE.MeshBasicMaterial({ color: flash.spriteColor, transparent: true, opacity: 0 })
       );
       light.add(sprite);
       this.scene.add(light);
@@ -61,34 +63,42 @@ export class World3D {
     this.flashCursor = 0;
 
     // 空气沙尘 / 工业微粒
-    const dustCount = 140;
+    const dustCount = dust.count;
     const dustPos = new Float32Array(dustCount * 3);
     for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3]     = (Math.random() - 0.5) * 34;
-      dustPos[i * 3 + 1] = (Math.random() - 0.5) * 18;
-      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 6;
+      dustPos[i * 3]     = (Math.random() - 0.5) * dust.span[0];
+      dustPos[i * 3 + 1] = (Math.random() - 0.5) * dust.span[1];
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * dust.span[2];
     }
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
     this.dustPoints = new THREE.Points(
       dustGeo,
-      new THREE.PointsMaterial({ color: 0xfde68a, size: 0.075, transparent: true, opacity: 0.42 })
+      new THREE.PointsMaterial({color:dust.color,size:renderConfig.get('dustSize'),transparent:true,opacity:renderConfig.get('dustOpacity')})
     );
     this.scene.add(this.dustPoints);
 
     this._lastTime = performance.now();
 
-    renderConfig.subscribe((key) => {
-      if ((key === 'lightingPreset' || key === 'pointLightsEnabled') && this.currentMapRef) {
-        this.buildMap(this.currentMapRef);
+    renderConfig.subscribe((key,value,data,changed) => {
+      if (changed.has('shadowsEnabled')) {
+        this.renderer.shadowMap.enabled=data.shadowsEnabled;
+        this.lighting.keyLight.castShadow=data.shadowsEnabled;
       }
-      if (key === 'shadowsEnabled') {
-        this.renderer.shadowMap.enabled = !!renderConfig.get('shadowsEnabled');
-        this.lighting.keyLight.castShadow = !!renderConfig.get('shadowsEnabled');
+      if (changed.has('dustSize')) this.dustPoints.material.size=data.dustSize;
+      if (changed.has('dustOpacity')) this.dustPoints.material.opacity=data.dustOpacity;
+      if (this.currentMapRef) {
+        if (changed.has('lightingPreset')) this.buildMap(this.currentMapRef);
+        else if (changed.has('pointLightsEnabled') || changed.has('lightingIntensityScale')) this.lighting.apply(this.currentMapRef);
       }
-      if (key === 'godRays') {
-        this.lighting.syncVisibility();
-      }
+      if (changed.has('godRays')) this.lighting.syncVisibility();
+      if (changed.has('pointLightsEnabled') && !data.pointLightsEnabled)
+        for (const slot of this.flashPool) slot.light.intensity=0;
+    });
+    this.renderer.domElement.addEventListener('webglcontextlost',e=>{
+      e.preventDefault();
+      this.setVisible(false);
+      renderConfig.set('renderBackend','2d');
     });
   }
 
@@ -102,10 +112,10 @@ export class World3D {
     glCanvas.id = 'world3d-canvas';
     glCanvas.style.cssText = `
       position: absolute;
-      left: ${canvas2d.offsetLeft}px;
-      top: ${canvas2d.offsetTop}px;
-      width: ${canvas2d.clientWidth || VIEW_W}px;
-      height: ${canvas2d.clientHeight || VIEW_H}px;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
       pointer-events: none;
       z-index: 0;
     `;
@@ -121,11 +131,13 @@ export class World3D {
 
   buildMap(map) {
     // 一次性清空静态地图和旧地图的门、油桶、补给箱
+    this.style.releaseTree(this.mapGroup);
+    this.style.releaseTree(this.mapEntityGroup);
     this.mapGroup.clear();
     this.mapEntityGroup.clear();
     this.doorMeshes.clear();
     this.barrelMeshes.clear();
-    this.supplyMesh = null;
+    this.supplyMeshes.clear();
 
     this.currentMapId = map.id;
     this.currentMapRef = map;
@@ -208,15 +220,17 @@ export class World3D {
   }
 
   _spawnMuzzleFlash(x, y) {
+    if (!this.flashPool.length) return;
     const slot = this.flashPool[this.flashCursor];
     this.flashCursor = (this.flashCursor + 1) % this.flashPool.length;
     slot.light.position.set(x, y, 0.7);
-    slot.light.intensity = 9.5;
+    slot.light.intensity = renderConfig.get('pointLightsEnabled') ? flash.intensity : 0;
     slot.sprite.material.opacity = 0.95;
-    slot.life = 0.075;
+    slot.life = flash.lifetimeSec;
   }
 
-  syncAndRender(canvas2d, state, map) {
+  syncAndRender(canvas2d, state, map, origin = visualOrigin(state.camera,state.screenShake)) {
+    if (this.renderer.getContext().isContextLost()) throw Error('WebGL context lost');
     this.mountBehind(canvas2d);
     this.setVisible(true);
 
@@ -225,13 +239,11 @@ export class World3D {
     }
 
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this._lastTime) / 1000);
+    const dt = Math.min(settings.maxFrameStepSec, (now - this._lastTime) / 1000);
     this._lastTime = now;
 
-    const shakeX = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake / ZOOM : 0;
-    const shakeY = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake / ZOOM : 0;
-    const camCenterX = toX(Math.round(state.camera.x) - shakeX + WORLD_VIEW_W / 2);
-    const camCenterY = toY(Math.round(state.camera.y) - shakeY + WORLD_VIEW_H / 2);
+    const camCenterX = toX(origin.x + WORLD_VIEW_W/2);
+    const camCenterY = toY(origin.y + WORLD_VIEW_H/2);
 
     this.lighting.updateCameraFollow(camCenterX, camCenterY);
 
@@ -243,10 +255,10 @@ export class World3D {
     this.camera.bottom = -halfH;
 
     if (renderConfig.get('cameraMode') === '3d_inspect') {
-      this.camera.position.set(camCenterX + 1.8, camCenterY + 1.5, 48);
+      this.camera.position.set(camCenterX + cam.inspectOffsetX, camCenterY + cam.inspectOffsetY, cam.inspectDistance);
       this.camera.lookAt(camCenterX, camCenterY, 0);
     } else {
-      this.camera.position.set(camCenterX, camCenterY, 50);
+      this.camera.position.set(camCenterX, camCenterY, cam.orthoDistance);
       this.camera.lookAt(camCenterX, camCenterY, 0);
     }
     this.camera.updateProjectionMatrix();
@@ -257,10 +269,10 @@ export class World3D {
       this.dustPoints.position.set(camCenterX, camCenterY, 0);
       const pos = this.dustPoints.geometry.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        let x = pos.getX(i) - dt * 0.65;
-        let y = pos.getY(i) - dt * 0.18;
-        if (x < -17) x = 17;
-        if (y < -9) y = 9;
+        let x = pos.getX(i) - dt * dust.driftX;
+        let y = pos.getY(i) - dt * dust.driftY;
+        if (x < -dust.span[0]/2) x = dust.span[0]/2;
+        if (y < -dust.span[1]/2) y = dust.span[1]/2;
         pos.setXY(i, x, y);
       }
       pos.needsUpdate = true;
@@ -268,7 +280,7 @@ export class World3D {
 
     this._syncDoors(state.doors || [], map);
     this._syncBarrels(state.barrels || [], map);
-    this._syncSupply(state.supply);
+    this._syncSupplies(state.supplies || [state.supply]);
     this._syncFighters(state.fighters || [], state.player, dt);
     this._syncProjectiles(state.bullets || [], state.grenades || [], dt);
 
@@ -301,6 +313,7 @@ export class World3D {
     for (const [id, mesh] of this.doorMeshes.entries()) {
       if (!activeIds.has(id)) {
         this.mapEntityGroup.remove(mesh);
+        this.style.releaseTree(mesh);
         this.doorMeshes.delete(id);
       }
     }
@@ -317,7 +330,7 @@ export class World3D {
       let entry = this.barrelMeshes.get(idx);
 
       if (!entry || entry.variant !== variant) {
-        if (entry) this.mapEntityGroup.remove(entry.mesh);
+        if (entry) {this.mapEntityGroup.remove(entry.mesh);this.style.releaseTree(entry.mesh);}
         const mesh = buildBarrelMesh(this.style, br.w * S, br.h * S, variant);
         this.mapEntityGroup.add(mesh);
         entry = { mesh, variant };
@@ -330,22 +343,30 @@ export class World3D {
     for (const [idx, entry] of this.barrelMeshes.entries()) {
       if (!activeIdx.has(idx)) {
         this.mapEntityGroup.remove(entry.mesh);
+        this.style.releaseTree(entry.mesh);
         this.barrelMeshes.delete(idx);
       }
     }
   }
 
-  _syncSupply(supply) {
-    if (!supply) {
-      if (this.supplyMesh) this.supplyMesh.visible = false;
-      return;
+  _syncSupplies(supplies) {
+    const active=new Set();
+    supplies.forEach((supply,index)=>{
+      if (!supply) return;
+      const key=supply.id || index;
+      active.add(key);
+      let mesh=this.supplyMeshes.get(key);
+      if (!mesh) {
+        mesh=buildSupplyMesh(this.style,supply.w*S,supply.h*S);
+        this.mapEntityGroup.add(mesh);
+        this.supplyMeshes.set(key,mesh);
+      }
+      mesh.visible=!!supply.active;
+      mesh.position.set(toX(supply.x+supply.w/2),toY(supply.y+supply.h/2),0);
+    });
+    for (const [key,mesh] of this.supplyMeshes) if (!active.has(key)) {
+      this.mapEntityGroup.remove(mesh);this.style.releaseTree(mesh);this.supplyMeshes.delete(key);
     }
-    if (!this.supplyMesh) {
-      this.supplyMesh = buildSupplyMesh(this.style, supply.w * S, supply.h * S);
-      this.mapEntityGroup.add(this.supplyMesh);
-    }
-    this.supplyMesh.visible = !!supply.active;
-    this.supplyMesh.position.set(toX(supply.x + supply.w / 2), toY(supply.y + supply.h / 2), 0);
   }
 
   _syncFighters(fighters, localPlayer, dt) {
@@ -409,6 +430,7 @@ export class World3D {
     for (const [id, rig] of this.fighterMeshes.entries()) {
       if (!activeIds.has(id)) {
         this.fighterGroup.remove(rig.root);
+        this.style.releaseTree(rig.root);
         this.fighterMeshes.delete(id);
       }
     }
@@ -423,41 +445,43 @@ export class World3D {
   }
 
   _syncProjectiles(bullets, grenades, dt) {
-    this.fxGroup.clear();
+    const active=new Set();
     for (const b of bullets) {
+      active.add(b);
       if (!this.seenBullets.has(b)) {
         this.seenBullets.add(b);
-        this._spawnMuzzleFlash(toX(b.x), toY(b.y));
+        this._spawnMuzzleFlash(toX(b.x),toY(b.y));
       }
-      const geo = new THREE.BoxGeometry(0.48, 0.065, 0.065);
-      const mat = new THREE.MeshBasicMaterial({ color: b.color || 0xfacc15 });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(toX(b.x), toY(b.y), 0.3);
-      mesh.rotation.z = -Math.atan2(b.vy, b.vx);
-      this.fxGroup.add(mesh);
+      let mesh=this.projectileMeshes.get(b);
+      if (!mesh) {
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.065,0.065),new THREE.MeshBasicMaterial({color:b.color||0xfacc15}));
+        this.projectileMeshes.set(b,mesh);this.fxGroup.add(mesh);
+      }
+      mesh.position.set(toX(b.x),toY(b.y),0.3);
+      mesh.rotation.z=-Math.atan2(b.vy,b.vx);
     }
-
     for (const slot of this.flashPool) {
-      if (slot.life > 0) {
-        slot.life -= dt;
-        const t = Math.max(0, slot.life / 0.075);
-        slot.light.intensity = 9.5 * t;
-        slot.sprite.material.opacity = t;
-      } else {
-        slot.light.intensity = 0;
-        slot.sprite.material.opacity = 0;
-      }
+      if (slot.life>0) {
+        slot.life-=dt;
+        const t=Math.max(0,slot.life/flash.lifetimeSec);
+        slot.light.intensity=renderConfig.get('pointLightsEnabled')?flash.intensity*t:0;
+        slot.sprite.material.opacity=t;
+      } else {slot.light.intensity=0;slot.sprite.material.opacity=0;}
     }
-
     for (const g of grenades) {
-      const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.12, 8, 8),
-        new THREE.MeshBasicMaterial({ color: 0x22c55e })
-      );
-      mesh.position.set(toX(g.x), toY(g.y), 0.3);
-      this.fxGroup.add(mesh);
+      active.add(g);
+      let mesh=this.projectileMeshes.get(g);
+      if (!mesh) {
+        mesh=new THREE.Mesh(new THREE.SphereGeometry(0.12,8,8),new THREE.MeshBasicMaterial({color:0x22c55e}));
+        this.projectileMeshes.set(g,mesh);this.fxGroup.add(mesh);
+      }
+      mesh.position.set(toX(g.x),toY(g.y),0.3);
+    }
+    for (const [item,mesh] of this.projectileMeshes) if (!active.has(item)) {
+      this.fxGroup.remove(mesh);disposeVisualTree(mesh);this.projectileMeshes.delete(item);
     }
   }
 }
 
-export const world3d = new World3D();
+export let world3d=null;
+export function getWorld3D() {return world3d || (world3d=new World3D());}

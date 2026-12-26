@@ -113,6 +113,9 @@ export const GAMEPLAY_CONFIG = {
   },
 
   // ==================== 6. 相机与对局节奏 ====================
+  // 雷达近距离显示规则（非 F9 可调，两个雷达共用）
+  radar: { nearbyEnemyDistance: 350, firingRevealSec: 2.2 },
+
   camera: {
     leadX: 0.34,             // 普通视野水平前瞻系数
     leadY: 0.22,             // 普通视野垂直前瞻系数

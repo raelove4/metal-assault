@@ -88,6 +88,10 @@ const FIELD_META = {
   'gadgets.sonarRadius':        { label: '声呐半径(px)',   min: 150,  max: 1500, step: 25 },
   'gadgets.sonarDuration':      { label: '声呐显形(s)',    min: 1,    max: 15,   step: 0.5 },
 
+  // 雷达信息规则保留 F8 现有本地可调/联机恢复机制
+  'radar.nearbyEnemyDistance': { label: '雷达近距显示(px)', min: 0, max: 1000, step: 25 },
+  'radar.firingRevealSec':      { label: '射击雷达显形(s)', min: 0, max: 8, step: 0.1 },
+
   // 相机与对局
   'camera.leadX':               { label: '普通水平前瞻',   min: 0,    max: 1.5,  step: 0.02 },
   'camera.leadY':               { label: '普通垂直前瞻',   min: 0,    max: 1.0,  step: 0.02 },

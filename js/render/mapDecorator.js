@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { buildPropMesh, buildSkylineMesh } from './assets/propLibrary.js';
 
-const S = 0.02;
-const toX = (px) => px * S;
-const toY = (py) => -py * S;
+import { VISUAL_CONFIG } from '../config/visualConfig.js';
+import { toX,toY } from './viewGeometry.js';
+const S=VISUAL_CONFIG.renderer.worldScale;
 
 function createStencilDecal(text) {
   const cvs = document.createElement('canvas');

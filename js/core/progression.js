@@ -1,52 +1,16 @@
 import { WEAPONS_DB, ATTACHMENT_SLOTS, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
 import { state } from '../state.js';
+import { PROGRESSION_CONFIG as RULES, DEFAULT_UNLOCKED_WEAPONS, WEAPON_COSTS, COSMETICS_DB, MISSION_POOL } from '../config/progressionConfig.js';
 
 const STORAGE_KEY = 'ma_h5_profile_v1';
 
-// 👇 玩家默认解锁的枪械（以后只需改这一个数组）
-export const DEFAULT_UNLOCKED_WEAPONS = ['m4a1', 'deagle', 'knife'];
+// 保留原有 UI/模块导入路径。
+export { DEFAULT_UNLOCKED_WEAPONS, WEAPON_COSTS, COSMETICS_DB };
 
 // 靶场模式判断（靶场下所有武器与配件默认全解锁）
 export function isPracticeMode() {
   return !!(state.isPractice || state.currentModeId === 'practice');
 }
-
-export const WEAPON_COSTS = {
-  m4a1: 0,
-  deagle: 0,
-  knife: 0,
-  g18: 200,
-  mp5: 250,
-  m870: 350,
-  awp: 500,
-  rpg: 650
-};
-
-export const COSMETICS_DB = {
-  tracers: [
-    { id: 'default', name: '原厂弹道',   cost: 0,   color: null,      desc: '武器默认曳光颜色' },
-    { id: 'cyber',   name: '激光赛博蓝', cost: 180, color: '#38bdf8', desc: '高能亮蓝曳光弹道' },
-    { id: 'emerald', name: '翡翠脉冲绿', cost: 220, color: '#34d399', desc: '战术夜视荧光绿弹道' },
-    { id: 'neon',    name: '霓虹幻紫',   cost: 260, color: '#c084fc', desc: '紫色等离子曳光轨迹' },
-    { id: 'crimson', name: '烈焰猩红',   cost: 300, color: '#fb7185', desc: '炙热赤红高危曳光' },
-    { id: 'gold',    name: '黄金荣耀',   cost: 450, color: '#facc15', desc: '尊享鎏金曳光特效' }
-  ],
-  visors: [
-    { id: 'default', name: '标准护目镜', cost: 0,   color: null,      desc: '默认蓝队战术镜片' },
-    { id: 'cyan',    name: '赛博青光',   cost: 150, color: '#22d3ee', desc: '高亮发光赛博目镜' },
-    { id: 'crimson', name: '猩红扫描仪', cost: 200, color: '#f43f5e', desc: '红色热成像发光目镜' },
-    { id: 'violet',  name: '幻紫夜视仪', cost: 250, color: '#a855f7', desc: '紫色特战发光目镜' },
-    { id: 'gold',    name: '耀金指挥官', cost: 320, color: '#fbbf24', desc: '金色发光精英目镜' }
-  ]
-};
-
-const MISSION_POOL = [
-  { type: 'kills',     title: '火力压制', desc: '累计击杀 {target} 名敌人',       target: 6,  xp: 120, credits: 150 },
-  { type: 'headshots', title: '精准点射', desc: '累计爆头击杀 {target} 名敌人',   target: 2,  xp: 160, credits: 200 },
-  { type: 'wins',      title: '战术胜利', desc: '赢得 {target} 场对局胜利',       target: 1,  xp: 150, credits: 180 },
-  { type: 'blast',     title: '爆破专家', desc: '用手雷/油桶/RPG 击杀 {target} 人', target: 2, xp: 150, credits: 180 },
-  { type: 'melee',     title: '近身搏杀', desc: '用战术匕首击杀 {target} 名敌人', target: 1,  xp: 180, credits: 220 }
-];
 
 export const AVATARS_DB = [
   { id: 'vanguard', name: '先锋', tag: '蓝方突击', color: '#38bdf8' },
@@ -74,13 +38,11 @@ function createMission(excludeTypes = []) {
 }
 
 function createDefaultProfile() {
-  const m1 = createMission([]);
-  const m2 = createMission([m1.type]);
-  const m3 = createMission([m1.type, m2.type]);
+  const missions = [];
+  const count = Math.min(RULES.missionSlots, new Set(MISSION_POOL.map(m => m.type)).size);
+  for (let i = 0; i < count; i++) missions.push(createMission(missions.map(m => m.type)));
   return {
-    level: 1,
-    xp: 0,
-    credits: 150,
+    ...RULES.starting,
     totalKills: 0,
     totalDeaths: 0,
     totalAssists: 0,
@@ -95,7 +57,7 @@ function createDefaultProfile() {
     equippedVisor: 'default',
     avatarId: 'vanguard',
     avatarUrl: '',
-    missions: [m1, m2, m3],
+    missions,
     matchHistory: [],
     statsByMode: {
       match: { matches: 0, wins: 0, losses: 0, draws: 0, kills: 0, deaths: 0, assists: 0, headshots: 0 },
@@ -169,7 +131,12 @@ export function resetProfileToDefault({ clearStorage = true } = {}) {
 }
 
 export function getXpForNextLevel(lvl = profile.level) {
-  return 200 + (lvl - 1) * 120;
+  const { firstLevelXp, xpStep } = RULES.leveling;
+  const need = firstLevelXp + (lvl - 1) * xpStep;
+  if (!Number.isSafeInteger(need) || need < 1) {
+    throw new RangeError('经验阈值必须是正整数，请检查 leveling 配置和等级。');
+  }
+  return need;
 }
 
 export function isWeaponUnlocked(weaponId) {
@@ -321,16 +288,16 @@ function addXp(amount) {
   while (profile.xp >= getXpForNextLevel(profile.level)) {
     profile.xp -= getXpForNextLevel(profile.level);
     profile.level++;
-    profile.credits += 100;
+    profile.credits += RULES.leveling.creditsPerLevel;
   }
   return profile.level - startLevel;
 }
 
 export function settleMatch(result, player) {
   // 自定义房间：不计入任何战绩，也不获得经验、金币、熟练度与任务进度
-  if (state.isPrivateRoom) {
+  if (state.isPrivateRoom || isPracticeMode()) {
     return {
-      isCustomRoom: true,
+      isCustomRoom: !!state.isPrivateRoom,
       xpGained: 0,
       creditsGained: 0,
       levelsGained: 0,
@@ -349,10 +316,9 @@ export function settleMatch(result, player) {
   const deaths = Number(player?.deaths || 0);
   const assists = Number(player?.assists || 0);
 
-  const baseXp = isWin ? 120 : (isDraw ? 80 : 60);
-  const xpGained = baseXp + kills * 25 + assists * 10 + matchStats.headshots * 15;
-  const baseCredits = isWin ? 120 : (isDraw ? 80 : 50);
-  const creditsGained = baseCredits + kills * 20 + assists * 8;
+  const { xp, credits } = RULES.settlement;
+  const xpGained = xp[matchResult] + kills * xp.kill + assists * xp.assist + matchStats.headshots * xp.headshot;
+  const creditsGained = credits[matchResult] + kills * credits.kill + assists * credits.assist;
 
   const newlyUnlockedAtts = [];
   if (!profile.weaponStats || typeof profile.weaponStats !== 'object') {
@@ -421,12 +387,15 @@ export function settleMatch(result, player) {
   b.assists += assists;
   b.headshots += matchStats.headshots;
 
-  // 总览字段保持与分模式汇总一致，避免胜场大于场次
-  profile.totalMatches = buckets.match.matches + buckets.bot.matches;
-  profile.totalWins = Math.min(profile.totalMatches, buckets.match.wins + buckets.bot.wins);
-  profile.totalKills = buckets.match.kills + buckets.bot.kills;
-  profile.totalDeaths = buckets.match.deaths + buckets.bot.deaths;
-  profile.totalAssists = buckets.match.assists + buckets.bot.assists;
+  // 旧档可能只有总览、没有分模式归属。保留既有总数，不把未知记录算进匹配或人机。
+  const total = (field, bucketKey, delta) => Math.max(
+    (Number(profile[field]) || 0) + delta, buckets.match[bucketKey] + buckets.bot[bucketKey]
+  );
+  profile.totalMatches = total('totalMatches', 'matches', 1);
+  profile.totalWins = Math.min(profile.totalMatches, total('totalWins', 'wins', isWin ? 1 : 0));
+  profile.totalKills = total('totalKills', 'kills', kills);
+  profile.totalDeaths = total('totalDeaths', 'deaths', deaths);
+  profile.totalAssists = total('totalAssists', 'assists', assists);
   profile.credits = (profile.credits || 0) + creditsGained;
 
   const levelsGained = addXp(xpGained);
@@ -449,7 +418,7 @@ export function settleMatch(result, player) {
 
   if (!Array.isArray(profile.matchHistory)) profile.matchHistory = [];
   profile.matchHistory.unshift(entry);
-  if (profile.matchHistory.length > 25) profile.matchHistory.length = 25;
+  if (profile.matchHistory.length > RULES.matchHistoryLimit) profile.matchHistory.length = RULES.matchHistoryLimit;
 
   saveProfile();
 

@@ -1,9 +1,11 @@
+import { initAudioControls } from './audioControls.js';
+import { NETWORK_CLOSE_CODE } from '../config/networkConfig.js';
 import { refreshTuningScope } from '../core/gameplayTuning.js';
 import { ATTACHMENT_SLOTS, WEAPONS_DB, ARMORS_DB, computeWeaponStats, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
 import { PERK_SLOTS, PERKS_DB, GADGETS_DB, computePerksModifiers } from '../config/perks.js';
 import { GAME_MODES, PVE_MODES_STUB, resolveMapFromPool, getMapPool, isMatchMode, MATCHMAKING, bothTeamsPresent, modeGoal } from '../config/modes.js';
 import {
-  quickMatch, createPrivateRoom, joinRoomById, leaveRoom, getRoomInviteLink,
+  currentRoom, quickMatch, createPrivateRoom, joinRoomById, leaveRoom, getRoomInviteLink,
   inviteFriendStub, sendUpdatePassword, sendAddBot, sendRemoveBot,
   sendSetBotDiff, sendStartPrivate, sendSwitchTeam, getSavedNickname
 } from '../net/network.js';
@@ -60,6 +62,8 @@ function commitPresetChanges() {
 
 export function setPaused(paused) {
   state.isPaused = paused;
+  if (paused) pauseMenuEl.querySelector('.pause-sub').textContent = state.isOnline
+    ? '联机对战 · 战局仍在进行' : '本地练习 · 战局已冻结';
   pauseMenuEl.classList.toggle('active', paused);
   if (paused) {
     for (const k in state.keys) state.keys[k] = false;
@@ -721,10 +725,7 @@ export function initUI() {
   document.getElementById('btn-pause-lobby').onclick = () => setScreen('lobby');
 
   const soundBtn = document.getElementById('btn-pause-sound');
-  soundBtn.onclick = () => {
-    state.soundEnabled = !state.soundEnabled;
-    soundBtn.textContent = state.soundEnabled ? '🔊 战斗音效：开启' : '🔇 战斗音效：关闭';
-  };
+  initAudioControls(soundBtn);
 
   if (soundBtn && !document.getElementById('btn-pause-bot-tag')) {
     const botTagBtn = document.createElement('button');
@@ -740,7 +741,7 @@ export function initUI() {
       BOT_DEBUG_CONFIG.showStyleTag = !BOT_DEBUG_CONFIG.showStyleTag;
       syncLabel();
     };
-    soundBtn.insertAdjacentElement('afterend', botTagBtn);
+    document.getElementById('audio-mix').insertAdjacentElement('afterend', botTagBtn);
   }
 
   document.getElementById('dr-toggle-btn').onclick = () => {
@@ -765,16 +766,18 @@ export function initUI() {
 
   window.enterWaitRoom = enterWaitRoom;
   function enterWaitRoom(room) {
+    if (currentRoom !== room) return;
     setScreen('wait');
     let started = false;
     const start = () => {
-      if (started || state.currentScreen !== 'wait' || !room.state.players?.has(room.sessionId)) return;
+      if (started || currentRoom !== room || state.currentScreen !== 'wait' || !room.state.players?.has(room.sessionId)) return;
       started = true;
       initOnlineMatchState(room);
       setScreen('game');
       renderRespawnPresets();
     };
     const renderWait = (st) => {
+      if (currentRoom !== room || !st.players?.has(room.sessionId)) return;
       if (st.matchState === 'countdown' || st.matchState === 'playing') return start();
       if (state.currentScreen !== 'wait') return;
       const isHost = st.hostId === room.sessionId;
@@ -804,7 +807,7 @@ export function initUI() {
       document.getElementById('btn-wait-switch').style.display = st.isPrivate ? 'block' : 'none';
       const startBtn = document.getElementById('btn-wait-start');
       startBtn.style.display = (st.isPrivate && isHost) ? 'block' : 'none';
-      const canStart = bothTeamsPresent(st);
+      const canStart = bothTeamsPresent(st.players);
       startBtn.disabled = !canStart;
       startBtn.style.opacity = canStart ? '1' : '0.45';
       startBtn.style.cursor = canStart ? 'pointer' : 'not-allowed';
@@ -891,6 +894,14 @@ export function initUI() {
       if (newPwd !== null) sendUpdatePassword(newPwd);
     };
   }
+
+  window.addEventListener('ma:room-disconnected', e => {
+    if (state.currentScreen !== 'wait' && !(state.currentScreen === 'game' && state.isOnline)) return;
+    // 比赛已结算时保留结果页；其他非主动断开不再在旧房间继续更新/发包。
+    if (state.currentScreen === 'game' && state.matchState === 'ended') return;
+    setScreen('lobby');
+    alert(e.detail.code === NETWORK_CLOSE_CODE.duplicateUid ? '此账号已在另一连接加入房间，请重新匹配。' : '已与联机房间断开，请重新匹配。');
+  });
 
   document.getElementById('btn-wait-start').onclick = () => sendStartPrivate();
   document.getElementById('btn-wait-switch').onclick = () => sendSwitchTeam();

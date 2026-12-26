@@ -10,6 +10,10 @@ import { initPracticePanel } from './ui/practicePanel.js';
 
 
 const canvas = document.getElementById('gameCanvas');
+canvas.width = VIEW_W;
+canvas.height = VIEW_H;
+canvas.parentElement.style.width = `${VIEW_W}px`;
+canvas.parentElement.style.aspectRatio = `${VIEW_W} / ${VIEW_H}`;
 const ctx = canvas.getContext('2d');
 let lastTime = performance.now();
 

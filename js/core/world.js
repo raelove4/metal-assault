@@ -1,3 +1,6 @@
+import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
+import { cameraTarget, screenToWorld } from '../render/viewGeometry.js';
+import { NETWORK_CONFIG } from '../config/networkConfig.js';
 import { refreshTuningScope } from './gameplayTuning.js';
 import { killSource } from '../shared/killSource.js';
 import { blastFactor, blastResistance, damageText } from '../shared/damage.js';
@@ -6,17 +9,20 @@ import { getMapData } from '../config/maps.js';
 import { GAME_MODES, matchResult, roundResult } from '../config/modes.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { computeWeaponStats } from '../config/weapons.js';
-import { state, VIEW_W, VIEW_H, ZOOM, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
+import { state, VIEW_W, VIEW_H, ZOOM } from '../state.js';
 import { Fighter } from './fighter.js';
 import { getBotInput } from './bot.js';
 import { getActiveSolidRects } from './physics.js';
 import { resetMatchStats, settleMatch, recordPlayerKill, getProfile } from './progression.js';
-import { playExplosion, playDoor, playRoundEnd, playShoot, playHit, playKill, playStreak, playRevenge, calcDistVolume } from './audio.js';
+import { AUDIO_CONFIG as audio } from '../config/audioConfig.js';
+import { notifyPlayerKill } from './killFeedback.js';
+import { playExplosion, playDoor, playRoundEnd, playWeaponSound, playHit, calcDistVolume } from './audio.js';
 import { currentRoom, sendPlayerSync, sendHitEvent, sendPing, sendBlastEvent, sendBarrelBoomEvent } from '../net/network.js';
 import { getCurrentAccount } from './authClient.js';
 
 let netSyncAccum = 0;
 let pingAccum = 0;
+let activeOnlineRoom = null;
 
 // 统一初始化多补给箱（兼容旧版单 supplyPoint）
 function initSuppliesFromMap(map) {
@@ -49,6 +55,8 @@ export function cycleSpectateTarget(dir = 1) {
 }
 
 export function initMatchState() {
+  activeOnlineRoom = null;
+  netSyncAccum = pingAccum = 0;
   refreshTuningScope();
   const map = getMapData(state.currentMapId);
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
@@ -111,11 +119,12 @@ export function initMatchState() {
   state.matchSettlement = null;
   resetMatchStats();
 
-  state.camera.x = Math.max(0, Math.min(map.width - WORLD_VIEW_W, state.player.cx - WORLD_VIEW_W / 2));
-  state.camera.y = Math.max(0, Math.min(map.height - WORLD_VIEW_H, state.player.cy - WORLD_VIEW_H / 2));
+  Object.assign(state.camera, cameraTarget(map, state.player.cx, state.player.cy));
 }
 
 export function initOnlineMatchState(room) {
+  if (!room.state?.players?.has(room.sessionId)) return false;
+  if (activeOnlineRoom === room && state.isOnline) return true;
   state.isOnline = true;
   state.isBotMatch = false;
   state.currentModeId = room.state.modeId;
@@ -123,12 +132,16 @@ export function initOnlineMatchState(room) {
   state.isRoomHost = room.state.hostId === room.sessionId;
 
   initMatchState();
+  activeOnlineRoom = room;
+  const isActiveRoom = () => state.isOnline && activeOnlineRoom === room;
+  const listen = (type, handler) => room.onMessage(type, (...args) => {
+    if (isActiveRoom()) handler(...args);
+  });
   state.isPrivateRoom = !!room.state.isPrivate;
   state.fighters = [];
 
   const barrelCfg = GAMEPLAY_CONFIG.interactables.barrel;
   const supplyCfg = GAMEPLAY_CONFIG.interactables.supply;
-  const combatCfg = GAMEPLAY_CONFIG.combat;
   const fighterCfg = GAMEPLAY_CONFIG.fighter;
   const grenadeCfg = GAMEPLAY_CONFIG.grenade;
 
@@ -144,8 +157,9 @@ export function initOnlineMatchState(room) {
 
     const w = data.weaponId ? computeWeaponStats(data.weaponId, {}, 'pvp') : shooter.weapon;
     shooter.recoilOffset = w.recoil || 4;
-    if (!w.silentRadar) shooter.radarRevealTimer = Math.max(shooter.radarRevealTimer || 0, 2.2);
-    playShoot(w.id, !!w.silentRadar, calcDistVolume(shooter.cx, shooter.cy) * 0.7);
+    if (!w.silentRadar) shooter.radarRevealTimer = Math.max(shooter.radarRevealTimer || 0, GAMEPLAY_CONFIG.radar.firingRevealSec);
+    // 消音标记只选择本地音色，不参与雷达显形或伤害计算。
+    playWeaponSound(shooter, w, data.suppressed === true || w.silentRadar);
 
     const pellets = w.pellets || 1;
     const spread = pellets > 1 ? (w.baseSpread || 0.08) : 0;
@@ -176,6 +190,7 @@ export function initOnlineMatchState(room) {
   };
 
   const syncPlayersFromState = (st) => {
+    if (!isActiveRoom()) return;
     if (st.resolvedMapId && st.resolvedMapId !== state.currentMapId) {
       state.currentMapId = st.resolvedMapId;
       const newMap = getMapData(state.currentMapId);
@@ -195,7 +210,7 @@ export function initOnlineMatchState(room) {
 
     if (st.matchState === 'countdown' || st.matchState === 'playing') {
       if (state.matchState === 'countdown' && st.matchState === 'playing') {
-        state.goBannerTimer = 1.0;
+        state.goBannerTimer = visual.hud.messages.goSec;
       }
       state.matchState = st.matchState;
       if (typeof st.countdownTimer === 'number' && !Number.isNaN(st.countdownTimer)) {
@@ -218,9 +233,10 @@ export function initOnlineMatchState(room) {
         f.isRemote = isRemote;
         f.avatarId = p.avatarId || 'vanguard';
         f.avatarUrl = p.avatarUrl || '';
+        // 第一帧按服务端已分配位置入场；后续自身位置仍由原本地模拟负责。
+        f.x = p.x;
+        f.y = p.y;
         if (isRemote) {
-          f.x = p.x;
-          f.y = p.y;
           f.lastNetTime = nowMs;
         } else if (isMe) {
           state.player = f;
@@ -296,18 +312,20 @@ export function initOnlineMatchState(room) {
   };
 
   syncPlayersFromState(room.state);
+  // 第二位入场者同样从自己的真实出生点开始镜头跟随。
+  Object.assign(state.camera, cameraTarget(getMapData(state.currentMapId), state.player.cx, state.player.cy));
   room.onStateChange(syncPlayersFromState);
 
   pingAccum = 0;
-  room.onMessage('pong', ({ t }) => {
+  listen('pong', ({ t }) => {
     if (state.player && t) {
-      state.player.ping = Math.max(1, Math.min(999, Math.round(Date.now() - t)));
+      state.player.ping = Math.max(1, Math.min(NETWORK_CONFIG.ping.displayMaxMs, Math.round(Date.now() - t)));
     }
   });
   sendPing(Date.now(), 0);
 
   // 命中提示即时播放，数字等服务器确认，免伤和过量伤害不会产生虚假扣血。
-  room.onMessage('damage_result', ({ targetId, hpLoss, ap, isHeadshot }) => {
+  listen('damage_result', ({ targetId, hpLoss, ap, isHeadshot }) => {
     const target = state.fighters.find(f => f.id === targetId);
     if (!target) return;
     state.floatTexts.push({
@@ -317,7 +335,7 @@ export function initOnlineMatchState(room) {
     });
   });
 
-  room.onMessage('damaged', ({ attackerX, attackerY, isHeadshot }) => {
+  listen('damaged', ({ attackerX, attackerY, isHeadshot }) => {
     if (!state.player || !state.player.alive) return;
     state.damageIndicators.push({
       angle: Math.atan2(attackerY - state.player.cy, attackerX - state.player.cx),
@@ -326,7 +344,7 @@ export function initOnlineMatchState(room) {
     });
   });
 
-  room.onMessage('barrel_boom', ({ idx, x, y }) => {
+  listen('barrel_boom', ({ idx, x, y }) => {
     const br = state.barrels[idx];
     if (br && br.alive) {
       br.alive = false;
@@ -335,7 +353,7 @@ export function initOnlineMatchState(room) {
     }
   });
 
-  room.onMessage('supply_taken', (data) => {
+  listen('supply_taken', (data) => {
     const idx = typeof data?.idx === 'number' ? data.idx : 0;
     const s = state.supplies?.[idx] || state.supply;
     if (s) {
@@ -344,7 +362,7 @@ export function initOnlineMatchState(room) {
     }
   });
 
-  room.onMessage('round_end', ({ winner, reason }) => {
+  listen('round_end', ({ winner, reason }) => {
     state.matchState = 'round_end';
     state.roundEndTimer = GAMEPLAY_CONFIG.match.roundEndDelaySec;
     state.roundResult = { winner, reason: reason || '本回合已结束' };
@@ -355,11 +373,11 @@ export function initOnlineMatchState(room) {
       title: state.roundEndText,
       sub: reason,
       color: state.roundEndColor,
-      life: 2.3, maxLife: 2.3
+      life: visual.hud.messages.roundSec, maxLife: visual.hud.messages.roundSec
     });
   });
 
-  room.onMessage('match_ended', (res) => {
+  listen('match_ended', (res) => {
     if (state.matchState === 'ended') return;
     if (res.teamScore) state.teamScore = res.teamScore;
     state.matchState = 'ended';
@@ -367,13 +385,13 @@ export function initOnlineMatchState(room) {
     state.matchSettlement = settleMatch(res, state.player);
   });
 
-  room.onMessage('shoot', handleRemoteShoot);
-  room.onMessage('shoots_batch', list => {
+  listen('shoot', handleRemoteShoot);
+  listen('shoots_batch', list => {
     if (!Array.isArray(list)) return;
     for (const item of list) handleRemoteShoot(item);
   });
 
-  room.onMessage('grenade', data => {
+  listen('grenade', data => {
     const owner = state.fighters.find(f => f.id === data.senderId);
     if (!owner) return;
     state.grenades.push({
@@ -382,7 +400,7 @@ export function initOnlineMatchState(room) {
     });
   });
 
-  room.onMessage('kill', k => {
+  listen('kill', k => {
     const isBlast = !!k.isBlast || k.weapon === '爆炸';
     const source = killSource(k.weaponId, isBlast, k.weapon);
     let isRevenge = false;
@@ -402,8 +420,8 @@ export function initOnlineMatchState(room) {
     if (!k.self && k.killerId === room.sessionId && state.player) {
       const me = state.player;
       recordPlayerKill(source.id, !!k.isHeadshot, isBlast);
-      playKill();
-      state.screenShake = Math.max(state.screenShake, 7);
+      isRevenge = notifyPlayerKill(me, k.victimId, k.victimName);
+      state.screenShake = Math.max(state.screenShake, visual.fx.eliminationShake);
 
       if (me.alive) {
         if (me.perkMods.ammoOnKill > 0) {
@@ -416,39 +434,6 @@ export function initOnlineMatchState(room) {
           me.combatTimer = 0;
         }
       }
-
-      if (state.nemesisId === k.victimId) {
-        isRevenge = true;
-        state.nemesisId = null;
-        state.announcements.push({
-          title: '🔥 复仇成功 REVENGE!',
-          sub: `成功淘汰宿敌 ${k.victimName}`,
-          color: '#f97316',
-          life: 2.2, maxLife: 2.2
-        });
-        playRevenge();
-      }
-
-      me.streak++;
-      me.multiKill++;
-      me.multiKillTimer = combatCfg.multiKillWindow;
-
-      if (me.multiKill === 2) {
-        state.announcements.push({ title: '双杀 DOUBLE KILL!', sub: '势不可挡', color: '#38bdf8', life: 1.9, maxLife: 1.9 });
-        playStreak();
-      } else if (me.multiKill === 3) {
-        state.announcements.push({ title: '三杀 TRIPLE KILL!', sub: '战场主宰', color: '#c084fc', life: 2.1, maxLife: 2.1 });
-        playStreak();
-      } else if (me.multiKill >= 4) {
-        state.announcements.push({ title: '超神连杀 ULTRA KILL!', sub: `${me.multiKill} 连瞬间淘汰`, color: '#facc15', life: 2.3, maxLife: 2.3 });
-        playStreak();
-      } else if (me.streak === 3) {
-        state.announcements.push({ title: '大杀特杀 (3连杀)', sub: '保持火力压制', color: '#4ade80', life: 1.8, maxLife: 1.8 });
-        playStreak();
-      } else if (me.streak === 5) {
-        state.announcements.push({ title: '无人能挡 (5连杀)', sub: '传奇战术兵', color: '#facc15', life: 2.0, maxLife: 2.0 });
-        playStreak();
-      }
     }
 
     const hsTag = k.isHeadshot ? ' 🎯' : '';
@@ -458,15 +443,15 @@ export function initOnlineMatchState(room) {
       color: k.killerTeam === 'blue' ? '#93c5fd' : '#fca5a5',
       killer: k.killerName, killerTeam: k.killerTeam, weapon: source.short, weaponId: source.id,
       isHeadshot: k.isHeadshot, isRevenge,
-      victim: k.victimName, victimTeam: k.victimTeam, life: 5.5
+      victim: k.victimName, victimTeam: k.victimTeam, life: visual.hud.killFeed.lifetimeSec
     });
-    if (state.killFeed.length > 5) state.killFeed.pop();
+    if (state.killFeed.length > visual.hud.killFeed.maxEntries) state.killFeed.length = visual.hud.killFeed.maxEntries;
 
     if (k.victimId === room.sessionId && state.player) {
       state.player.streak = 0;
       state.player.multiKill = 0;
       state.player.multiKillTimer = 0;
-      state.screenShake = Math.max(state.screenShake, 7);
+      state.screenShake = Math.max(state.screenShake, visual.fx.eliminationShake);
 
       const killer = state.fighters.find(f => f.id === k.killerId);
       const distM = killer
@@ -487,7 +472,7 @@ export function initOnlineMatchState(room) {
     }
   });
 
-  room.onMessage('respawn', ({ id, x, y }) => {
+  listen('respawn', ({ id, x, y }) => {
     const f = state.fighters.find(x => x.id === id);
     if (f && !f.isRemote) {
       f.respawn();
@@ -502,7 +487,7 @@ export function initOnlineMatchState(room) {
     }
   });
 
-  room.onMessage('round_start', () => {
+  listen('round_start', () => {
     const map = getMapData(state.currentMapId);
     state.bullets.length = 0;
     state.grenades.length = 0;
@@ -524,6 +509,7 @@ export function initOnlineMatchState(room) {
       }
     }
   });
+  return true;
 }
 
 function resetEliminationRound() {
@@ -567,7 +553,7 @@ function getPlayerInput() {
 }
 
 function triggerOnlineHitFeedback(target, isHeadshot = false) {
-  state.hitmarker.timer = 0.16;
+  state.hitmarker.timer = visual.fx.hitMarkerSec;
   state.hitmarker.isHeadshot = isHeadshot;
   playHit(isHeadshot);
   target.hitFlash = 0.12;
@@ -587,11 +573,12 @@ function triggerOnlineHitFeedback(target, isHeadshot = false) {
 }
 
 export function triggerExplosion(x, y, radius, maxDmg, knockback, owner, launchId = null, weaponId = null) {
-  playExplosion(calcDistVolume(x, y, 1100));
+  playExplosion(calcDistVolume(x, y, audio.distance.explosion));
   const distToPlayer = Math.hypot(state.player.cx - x, state.player.cy - y);
-  if (distToPlayer < 650) {
-    state.screenShake = Math.max(state.screenShake, 12 * (1 - distToPlayer / 800));
-    state.hitStopTimer = 0.03;
+  const fx = visual.fx.explosion;
+  if (distToPlayer < fx.radiusPx) {
+    state.screenShake = Math.max(state.screenShake, fx.shake * (1 - distToPlayer / fx.falloffPx));
+    state.hitStopTimer = fx.hitStopSec;
   }
   for (let i = 0; i < 28; i++) {
     const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 320;
@@ -625,8 +612,8 @@ export function triggerExplosion(x, y, radius, maxDmg, knockback, owner, launchI
     x, y,
     vx: 0, vy: 0,
     radius,
-    life: 0.38,
-    maxLife: 0.38,
+    life: visual.fx.blastRingSec,
+    maxLife: visual.fx.blastRingSec,
     color: '#fb923c'
   });
 }
@@ -662,7 +649,7 @@ export function updateWorld(dt) {
   }
   if (!state.isOnline && state.matchState === 'countdown') {
     state.countdownTimer -= dt;
-    if (state.countdownTimer <= 0) { state.matchState = 'playing'; state.goBannerTimer = 1.0; }
+    if (state.countdownTimer <= 0) { state.matchState = 'playing'; state.goBannerTimer = visual.hud.messages.goSec; }
   }
   if (state.goBannerTimer > 0) state.goBannerTimer -= dt;
 
@@ -676,7 +663,9 @@ export function updateWorld(dt) {
       }
     }
     if (triggered) {
-      if (d.openAmount < 0.05) playDoor(calcDistVolume(d.x + d.w / 2, d.y + d.h / 2, 750));
+      if (d.holdTimer <= 0 && d.openAmount < audio.door.openBelow) {
+        playDoor(calcDistVolume(d.x + d.w / 2, d.y + d.h / 2, audio.distance.door));
+      }
       d.holdTimer = doorCfg.holdTime;
     } else if (d.holdTimer > 0) {
       d.holdTimer -= dt;
@@ -705,14 +694,14 @@ export function updateWorld(dt) {
   state.spectateTarget = camTarget;
   const leadX = (camTarget === player) ? (mouse.screenX - VIEW_W / 2) / ZOOM * (player.isScoped ? camCfg.scopedLeadX : camCfg.leadX) : 0;
   const leadY = (camTarget === player) ? (mouse.screenY - VIEW_H / 2) / ZOOM * (player.isScoped ? camCfg.scopedLeadY : camCfg.leadY) : 0;
-  const targetCamX = Math.max(0, Math.min(map.width - WORLD_VIEW_W, camTarget.cx - WORLD_VIEW_W / 2 + leadX));
-  const targetCamY = Math.max(0, Math.min(map.height - WORLD_VIEW_H, camTarget.cy - WORLD_VIEW_H / 2 + leadY));
+  const targetCam = cameraTarget(map, camTarget.cx, camTarget.cy, leadX, leadY);
   const camSmooth = player.isScoped ? camCfg.scopedSmooth : camCfg.smooth;
-  camera.x += (targetCamX - camera.x) * Math.min(1, dt * camSmooth);
-  camera.y += (targetCamY - camera.y) * Math.min(1, dt * camSmooth);
+  camera.x += (targetCam.x - camera.x) * Math.min(1, dt * camSmooth);
+  camera.y += (targetCam.y - camera.y) * Math.min(1, dt * camSmooth);
 
-  mouse.worldX = mouse.screenX / ZOOM + camera.x;
-  mouse.worldY = mouse.screenY / ZOOM + camera.y;
+  const pointer = screenToWorld(camera, mouse.screenX, mouse.screenY);
+  mouse.worldX = pointer.x;
+  mouse.worldY = pointer.y;
 
   // 多补给箱刷新倒计时
   for (const s of (state.supplies || [])) {
@@ -735,7 +724,7 @@ export function updateWorld(dt) {
 
   if (state.isOnline && currentRoom && state.matchState === 'playing' && state.player && state.player.alive) {
     netSyncAccum += dt;
-    if (netSyncAccum >= 0.066) {
+    if (netSyncAccum >= NETWORK_CONFIG.sync.clientIntervalMs / 1000) {
       netSyncAccum = 0;
       sendPlayerSync(state.player);
     }
@@ -743,7 +732,7 @@ export function updateWorld(dt) {
 
   if (state.isOnline && currentRoom) {
     pingAccum += dt;
-    if (pingAccum >= 2.0) {
+    if (pingAccum >= NETWORK_CONFIG.ping.displayIntervalMs / 1000) {
       pingAccum = 0;
       sendPing(Date.now(), state.player?.ping || 0);
     }
@@ -853,7 +842,7 @@ export function updateWorld(dt) {
   for (const f of state.fighters) f.visAlpha = 1;
 
   if (state.hitmarker.timer > 0) state.hitmarker.timer -= dt;
-  if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 38);
+  if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * visual.fx.screenShakeDecay);
 
   if (state.matchState !== 'playing' || state.isOnline || mode.isPractice) return;
   let round;

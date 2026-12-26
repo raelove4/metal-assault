@@ -239,7 +239,7 @@ export class BotSimulation {
     if (bot.ammo <= 0) bot.reloadTimer = w.reload;
 
     const { x: mx, y: my } = muzzlePoint(bot, w.len + 6, this.solids);
-    callbacks.onShoot(bot.id, mx, my, bot.aimAngle, w.id);
+    callbacks.onShoot(bot.id, mx, my, bot.aimAngle, w.id, !!w.silentRadar);
 
     const pellets = w.pellets || 1;
     const spread = (w.baseSpread || 0.02) * getBotDifficulty(bot.difficulty).serverSpread;

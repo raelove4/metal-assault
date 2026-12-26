@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { MongoClient } from 'mongodb';
 import { loadProfile, saveProfile } from './db.js';
+import { PROGRESSION_CONFIG as RULES, DEFAULT_UNLOCKED_WEAPONS } from '../../js/config/progressionConfig.js';
 
 const DB_PROVIDER = process.env.DB_PROVIDER || 'memory';
 const MONGODB_URI = process.env.MONGODB_URI || '';
@@ -88,15 +89,13 @@ export async function registerAccount({ username, password, nickname }) {
 
   const defaultProfile = {
     uid,
-    level: 1,
-    xp: 0,
-    credits: 150,
+    ...RULES.starting,
     totalKills: 0,
     totalDeaths: 0,
     totalAssists: 0,
     totalWins: 0,
     totalMatches: 0,
-    unlockedWeapons: ['m4a1', 'deagle', 'knife'],
+    unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
     weaponKills: {},
     weaponStats: {},
     unlockedTracers: ['default'],
@@ -230,13 +229,27 @@ export async function updateAccountAvatar(uid, { avatarId, avatarUrl } = {}) {
   return { ok: true, account: sanitizeAccount(acc) };
 }
 
+// 分模式计数原本只留在浏览器。合并已知桶/字段，旧客户端未提交时不覆盖云端。
+function mergeModeStats(previous, incoming) {
+  const result = {};
+  for (const mode of ['match', 'bot', 'pve']) {
+    const bucket = { ...(previous?.[mode] || {}) };
+    for (const key of ['matches', 'wins', 'losses', 'draws', 'kills', 'deaths', 'assists', 'headshots']) {
+      const n = incoming?.[mode]?.[key];
+      if (Number.isSafeInteger(n) && n >= 0) bucket[key] = n;
+    }
+    result[mode] = bucket;
+  }
+  return result;
+}
+
 export async function syncAccountProfile(uid, payload = {}) {
   const existing = (await loadProfile(uid)) || {};
   const merged = {
     ...existing,
-    level: payload.level ?? existing.level ?? 1,
-    xp: payload.xp ?? existing.xp ?? 0,
-    credits: payload.credits ?? existing.credits ?? 150,
+    level: payload.level ?? existing.level ?? RULES.starting.level,
+    xp: payload.xp ?? existing.xp ?? RULES.starting.xp,
+    credits: payload.credits ?? existing.credits ?? RULES.starting.credits,
     totalKills: payload.totalKills ?? existing.totalKills ?? 0,
     totalDeaths: payload.totalDeaths ?? existing.totalDeaths ?? 0,
     totalAssists: payload.totalAssists ?? existing.totalAssists ?? 0,
@@ -244,7 +257,9 @@ export async function syncAccountProfile(uid, payload = {}) {
     totalMatches: payload.totalMatches ?? existing.totalMatches ?? 0,
     unlockedWeapons: Array.isArray(payload.unlockedWeapons)
       ? payload.unlockedWeapons
-      : (existing.unlockedWeapons || ['m4a1', 'deagle', 'knife']),
+      : (existing.unlockedWeapons || [...DEFAULT_UNLOCKED_WEAPONS]),
+    ...(payload.statsByMode && typeof payload.statsByMode === 'object' && !Array.isArray(payload.statsByMode)
+      ? { statsByMode: mergeModeStats(existing.statsByMode, payload.statsByMode) } : {}),
     weaponStats: payload.weaponStats && typeof payload.weaponStats === 'object' && !Array.isArray(payload.weaponStats)
       ? payload.weaponStats
       : (existing.weaponStats || {}),
@@ -284,7 +299,7 @@ export async function appendMatchRecord(uid, record = {}) {
     playedAt: Date.now()
   };
 
-  const history = [entry, ...(Array.isArray(existing.matchHistory) ? existing.matchHistory : [])].slice(0, 25);
+  const history = [entry, ...(Array.isArray(existing.matchHistory) ? existing.matchHistory : [])].slice(0, RULES.matchHistoryLimit);
   const updated = {
     ...existing,
     matchHistory: history

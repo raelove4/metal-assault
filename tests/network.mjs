@@ -1,0 +1,234 @@
+// Node.js 24：在本机启动真实 Colyseus 服务端，两个独立进程使用项目的客户端模块。
+// 无在线账号、数据库或公网请求；不需要浏览器/渲染。本测试用 SDK 0.15.28（开发依赖）。
+import assert from 'node:assert/strict';
+import { fork, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { registerHooks } from 'node:module';
+import { NETWORK_CONFIG as cfg, resolveMatchEndpoint } from '../js/config/networkConfig.js';
+
+async function until(fn, msg, timeout = 6000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const val = await fn();
+    if (val) return val;
+    await sleep(25);
+  }
+  throw Error('等待超时：' + msg);
+}
+if (process.argv[2] === '--client') {
+  const endpoint=process.argv[3], name=process.argv[4];
+  // 用锁文件中的真实 SDK 替代原 CDN 的等版本入口。
+  registerHooks({resolve(s,c,next){
+    if (s==='https://esm.sh/colyseus.js@0.15') return {
+      url:new URL('../server/node_modules/colyseus.js/build/esm/index.mjs',import.meta.url).href,shortCircuit:true
+    };
+    return next(s,c);
+  }});
+  const store=new Map([['ma_player_uid','task12-'+name]]);
+  let lost=[];
+  globalThis.window={location:{hostname:'localhost',protocol:'http:',port:'',search:'?server='+encodeURIComponent(endpoint)},dispatchEvent(e){
+    if(e.type==='ma:room-disconnected'){
+      lost.push(e.detail.code);
+      state.isOnline=false; // 浏览器 UI 会回大厅，本测试只运行客户端状态机
+    }
+  }};
+  globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  globalThis.document={getElementById(){return null;}};
+  globalThis.fetch=async()=>{throw Error('测试客户端不应请求公网账号 API');};
+  const net=await import('../js/net/network.js');
+  const {state}=await import('../js/state.js');
+  const {initOnlineMatchState}=await import('../js/core/world.js');
+  let attached, first, booted=0;
+  const snapshot=()=>{
+    const room=attached;
+    return {me:state.player?.id, sid:room?.sessionId, isOnline:state.isOnline,
+      room:room?.roomId, connected:net.currentRoom===room, booted, first,
+      result:state.matchResult?.winner, screenState:state.matchState, lost,
+      rows:state.fighters.map(f=>({id:f.id,name:f.name,remote:f.isRemote,x:f.x,y:f.y,netX:f.netX,netY:f.netY,team:f.team,alive:f.alive})),
+      players:room&&net.currentRoom===room?[...(room.state.players||[])].map(([sid,p])=>({sid,x:p.x,y:p.y,name:p.name,team:p.team,ping:p.ping})):[]};
+  };
+  async function enter(type,args) {
+    lost=[];booted=0;first=null;state.isOnline=false;
+    const room=type==='public'?await net.quickMatch('solo','port_s',false,name):
+      type==='create'?await net.createPrivateRoom('tdm','port_s','',name):await net.joinRoomById(args.room,name);
+    attached=room;
+    const start=st=>{
+      if(!['countdown','playing'].includes(st.matchState)||!st.players?.has(room.sessionId))return;
+      if(booted) return;
+      booted++;
+      const expected=st.players.get(room.sessionId);
+      const serverPos=[expected.x,expected.y];
+      assert(initOnlineMatchState(room));
+      first={server:serverPos,client:[state.player.x,state.player.y]};
+      // 重复到达的开局事件不能创建新的角色或注册重复处理器。
+      const me=state.player;
+      assert(initOnlineMatchState(room));
+      assert.equal(state.player,me);
+    };
+    room.onStateChange(start);
+    room.onMessage('match_start',()=>start(room.state));
+    room.onMessage('player_left',()=>{});
+    if(room.state?.players?.has(room.sessionId))start(room.state);
+    return {room:room.roomId, sid:room.sessionId};
+  }
+  process.on('message',async m=>{
+    try {
+      const {cmd,args}=m;
+      let data;
+      if(cmd==='enter')data=await enter(args.kind,args);
+      else if(cmd==='start')net.sendStartPrivate();
+      else if(cmd==='snapshot')data=snapshot();
+      else if(cmd==='move'){
+        state.player.x=args.x;state.player.y=args.y;
+        state.player.vx=args.vx??0;state.player.vy=0;state.player.aimAngle=1.23456;
+        net.sendPlayerSync(state.player);
+      } else if(cmd==='interpolate'){
+        const f=state.fighters.find(p=>p.id===args.sid);
+        assert(f?.isRemote);
+        const prev=f.x;
+        for(let i=0;i<35;i++) f.update(1/60,{},[]);
+        data={prev,v:f.x,target:f.netX};
+      } else if(cmd==='ping')net.sendPing(Date.now()-30,73);
+      else if(cmd==='leave'){
+        await net.leaveRoom();state.isOnline=false;
+      } else if(cmd==='disconnect'){
+        const room=net.currentRoom;assert(room);
+        room.connection.close(4001,'test-lost');
+        await until(()=>net.currentRoom===null,'被动关闭后清除引用');
+      } else if(cmd==='rapidRejoin'){
+        const closing=net.leaveRoom();
+        data=await enter('create',{});
+        await closing;
+        assert(net.currentRoom&&net.currentRoom.roomId===data.room);
+      } else if(cmd==='uid')store.set('ma_player_uid',args.uid);
+      else if(cmd==='exit'){
+        await net.leaveRoom();
+        process.send({id:m.id,data:true},()=>process.exit(0));return;
+      } else throw Error(cmd);
+      process.send({id:m.id,data});
+    } catch (err) {process.send({id:m.id,error:err.stack||String(err)});}
+  });
+  process.send({ready:true});
+} else {
+  const {MatchRoom}=await import('../server/rooms/MatchRoom.js');
+  // 覆盖值真正被房间消费，不只是配置表中的数字。
+  const saved=structuredClone(cfg.sync);
+  Object.assign(cfg.sync,{patchIntervalMs:81,simulationIntervalMs:47,maxSimulationStepSec:0.05});
+  const record={};
+  const dummy=Object.create(MatchRoom.prototype);
+  Object.assign(dummy,{setState(s){this.state=s;},setPatchRate(v){record.patch=v;},
+    setSimulationInterval(fn,v){record.sim=v;record.tick=fn;},onMessage(){},clock:{}});
+  dummy.onCreate({modeId:'solo'});
+  assert.equal(record.patch,81);assert.equal(record.sim,47);
+  assert.equal(dummy.seatReservationTime, Number(process.env.COLYSEUS_SEAT_RESERVATION_TIME || cfg.server.seatReservationSec));
+  dummy.state.matchState='playing';
+  dummy.botSim.step=dt=>{record.dt=dt;};
+  record.tick(499);assert.equal(record.dt,0.05);
+  Object.assign(cfg.sync,saved);
+  assert.equal(resolveMatchEndpoint({hostname:'localhost',search:''}),cfg.endpoints.localMatchBase);
+  assert.equal(resolveMatchEndpoint({hostname:'example.test',search:''}),cfg.endpoints.matchBase);
+  assert.equal(resolveMatchEndpoint({hostname:'example.test',search:'?server=ws%3A%2F%2F127.0.0.1%3A2999'}),'ws://127.0.0.1:2999');
+  const server=spawn(process.execPath,[fileURLToPath(new URL('../server/index.js',import.meta.url))],
+    {env:{...process.env,BIND_HOST:'127.0.0.1',PORT:'0',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit']});
+  const stopped=once(server,'exit');
+  const children=[];
+  try {
+    const url=await new Promise((res,rej)=>{
+      const timer=setTimeout(()=>rej(Error('本机服务器启动超时')),10000);
+      let log='';
+      server.stdout.on('data',s=>{log+=s;const m=log.match(/ws:\/\/127\.0\.0\.1:(\d+)\s/);
+        if(m){clearTimeout(timer);res(m[0].trim());}});
+      server.once('exit',()=>{clearTimeout(timer);rej(Error(log));});
+    });
+    let sequence=0;
+    function make(name){
+      const child=fork(fileURLToPath(import.meta.url),['--client',url,name],{execArgv:[],stdio:['ignore','inherit','inherit','ipc']});
+      children.push(child);
+      const pending=new Map();
+      const ready=new Promise((res,rej)=>{
+        const timer=setTimeout(()=>rej(Error('客户端启动超时')),10000);
+        child.on('message',m=>{
+          if(m.ready){clearTimeout(timer);res();return;}
+          const p=pending.get(m.id);if(!p)return;
+          pending.delete(m.id);clearTimeout(p.timer);
+          if(m.error)p.reject(Error(m.error));else p.resolve(m.data);
+        });
+      });
+      child.on('exit',(code)=>{for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('客户端已退出 '+code));}pending.clear();});
+      const call=async(cmd,args={})=>{
+        await ready;
+        return new Promise((resolve,reject)=>{
+          const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error(name+': '+cmd+' 超时'));},10000);
+          pending.set(id,{resolve,reject,timer});child.send({cmd,args,id});
+        });
+      };
+      return {child,call,name};
+    }
+    const A=make('甲'),B=make('乙');
+    const check=async(first,second,custom)=>{
+      const f=await first.call('enter',{kind:custom?'create':'public'});
+      const s=await second.call('enter',{kind:custom?'join':'public',room:f.room});
+      assert.equal(f.room,s.room);assert.notEqual(f.sid,s.sid);
+      if(custom)await first.call('start');
+      const started=client=>until(async()=>{
+        const snap=await client.call('snapshot');
+        return snap.isOnline&&snap.booted===1&&snap.screenState==='playing'&&snap.rows.length===2?snap:null;
+      },client.name+' 实际开局');
+      const [left,right]=await Promise.all([started(first),started(second)]);
+      for(const [snap,other] of [[left,right],[right,left]]){
+        assert.equal(snap.sid,snap.me);
+        assert.equal(snap.booted,1);
+        assert.equal(new Set(snap.rows.map(r=>r.id)).size,2);
+        assert.deepEqual(snap.rows.filter(r=>!r.remote).map(r=>r.id),[snap.sid]);
+        assert.deepEqual(snap.rows.filter(r=>r.remote).map(r=>r.id),[other.sid]);
+        assert.deepEqual(snap.first.client,snap.first.server,'自身出生位置必须来自服务器快照');
+      }
+      // 两个方向都有真实 WebSocket 更新；不等待首个重生。
+      for(const [send,receive,id] of [[first,second,f.sid],[second,first,s.sid]]){
+        const snap=await receive.call('snapshot');
+        const remote=snap.rows.find(r=>r.id===id);
+        const target={x:Math.round(remote.x)+105,y:Math.round(remote.y),vx:0};
+        await send.call('move',target);
+        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.netX===target.x&&r.netY===target.y),'远端移动包');
+        const visual=await receive.call('interpolate',{sid:id});
+        assert(Math.abs(visual.v-target.x)<1.5,JSON.stringify(visual));
+      }
+      await first.call('ping');
+      await until(async()=> (await second.call('snapshot')).players.some(p=>p.sid===f.sid&&p.ping===73),'RTT 上报');
+      // 模拟第二个玩家断开：不自动重连、不计本地假战果，另一端保留服务端原有获胜规则。
+      await second.call('disconnect');
+      const lose=await second.call('snapshot');
+      assert.equal(lose.connected,false);assert.deepEqual(lose.lost,[4001]);
+      const end=await until(async()=>{const snap=await first.call('snapshot');
+        return snap.screenState==='ended'&&snap.rows.length===1?snap:null;},'退出者移除和比赛结束');
+      assert.equal(end.result,left.rows.find(r=>r.id===left.sid).team);
+      await first.call('leave');
+      assert.deepEqual((await first.call('snapshot')).lost,[],'主动退出不触发被动断线提示');
+      console.log('PASS',custom?'自定义':'匹配',first.name+'→'+second.name,'唯一角色、双向移动、出生位置、Ping、离线移除');
+    };
+    await check(A,B,false); await check(B,A,false);
+    await check(A,B,true); await check(B,A,true);
+
+    // 旧房间在等待时同 UID 再加入：服务器替换旧 session，不能留下第二个可见角色。
+    await A.call('uid',{uid:'duplicate-test'});
+    await B.call('uid',{uid:'duplicate-test'});
+    const old=await A.call('enter',{kind:'create'});
+    const replacement=await B.call('enter',{kind:'join',room:old.room});
+    assert.notEqual(old.sid,replacement.sid);
+    await until(async()=>!(await A.call('snapshot')).connected,'同 UID 旧连接强制离开');
+    await until(async()=>{const p=(await B.call('snapshot')).players;return p.length===1&&p[0].sid===replacement.sid;},'只保留新 session');
+    assert.deepEqual((await A.call('snapshot')).lost,[4000]);
+    const fresh=await B.call('rapidRejoin');
+    assert.notEqual(fresh.room,replacement.room);
+    await until(async()=>{const s=await B.call('snapshot');return s.connected&&s.players.length===1&&s.players[0].sid===fresh.sid;},'快速重新入房仍绑定新连接');
+    await B.call('leave');
+    console.log('PASS 同 UID 等待房旧连接被替换，新连接唯一；连续离房/入房安全');
+    await Promise.all([A.call('exit'),B.call('exit')]);
+  } finally {
+    for(const child of children)if(child.exitCode===null)child.kill('SIGKILL');
+    if(server.exitCode===null)server.kill('SIGKILL');
+    await stopped;
+  }
+}
