@@ -255,11 +255,11 @@ export class BotSimulation {
         const bestT = hits[0].t * maxRange;
         const impactX = mx + dx * bestT;
         const impactY = my + dy * bestT;
-        callbacks.onBlast(pSchema, impactX, impactY, w.splashRadius, w.dmg, w.short);
+        callbacks.onBlast(pSchema, impactX, impactY, w.splashRadius, w.dmg, w.short, w.id);
       } else {
         for (const hit of hits) {
           if (hit.kind !== 'fighter') break;
-          callbacks.onHit(pSchema, hit.target, w.dmg, w.short, hit.head, w.apDmgMult || 1.0, false, w.headshotMult || 1);
+          callbacks.onHit(pSchema, hit.target, w.dmg, w.short, hit.head, w.apDmgMult || 1.0, false, w.headshotMult || 1, w.id);
           if (!w.pierce) break;
         }
       }

@@ -1,3 +1,4 @@
+import { killSource } from '../shared/killSource.js';
 import { blastResistance, resolveDamage, damageText } from '../shared/damage.js';
 
 let launchSeq = 0;
@@ -260,7 +261,7 @@ export class Fighter {
     const gvx = Math.cos(this.aimAngle) * gc.throwSpeed + this.vx * gc.inheritVx;
     const gvy = Math.sin(this.aimAngle) * gc.throwSpeed + gc.liftVy;
     const launchId = ++launchSeq;
-    state.grenades.push({ owner: this, launchId, x: gx, y: gy, vx: gvx, vy: gvy, fuse: gc.fuse });
+    state.grenades.push({ owner: this, weaponId: 'grenade', launchId, x: gx, y: gy, vx: gvx, vy: gvy, fuse: gc.fuse });
 
     if (state.isOnline && !this.isRemote) {
       sendGrenadeEvent({ launchId,
@@ -370,7 +371,7 @@ export class Fighter {
         if (Math.hypot(f.cx - rx, f.cy - ry) <= w.meleeRange) {
           if (state.isOnline) {
             if (!this.isRemote) {
-              sendHitEvent(f.id, w.dmg, w.short, false, null, combatCfg.meleeApDmgMult, false);
+              sendHitEvent(f.id, w.dmg, w.short, false, null, combatCfg.meleeApDmgMult, false, null, w.id);
               if (this === state.player) {
                 state.hitmarker.timer = 0.16;
                 state.hitmarker.isHeadshot = false;
@@ -386,7 +387,7 @@ export class Fighter {
               }
             }
           } else {
-            f.takeDamage(w.dmg, Math.cos(this.aimAngle) * w.knockback, -80, this, false, combatCfg.meleeApDmgMult, false);
+            f.takeDamage(w.dmg, Math.cos(this.aimAngle) * w.knockback, -80, this, false, combatCfg.meleeApDmgMult, false, null, w.id);
           }
         }
       }
@@ -413,7 +414,7 @@ export class Fighter {
     for (let i = 0; i < w.pellets; i++) {
       const angle = this.aimAngle + (Math.random() - 0.5) * spread * 2;
       state.bullets.push({
-        owner: this, launchId, x: muzzleX, y: muzzleY,
+        owner: this, weaponId: w.id, launchId, x: muzzleX, y: muzzleY,
         vx: Math.cos(angle) * w.speed, vy: Math.sin(angle) * w.speed,
         dmg: w.dmg, apDmgMult: w.apDmgMult || 1.0, knockback: w.knockback,
         headshotMult: w.headshotMult, // 👈 新增：携带武器专属爆头倍率
@@ -450,7 +451,7 @@ export class Fighter {
     if (this.ammo[this.weaponIdx] === 0 && this.reserveAmmo[this.weaponIdx] > 0) this.startReload();
   }
 
- takeDamage(dmg, knockX, knockY, attacker, isHeadshot = false, apDmgMult = 1.0, isBlast = false, headshotMult = null) {
+ takeDamage(dmg, knockX, knockY, attacker, isHeadshot = false, apDmgMult = 1.0, isBlast = false, headshotMult = null, weaponId = null) {
     if (!this.alive || this.rollTimer > 0 || this.invulnTimer > 0) return;
     if (attacker && attacker !== this && attacker.team === this.team) return;
 
@@ -498,10 +499,11 @@ export class Fighter {
       });
     }
 
-    if (this.hp <= 0) this.die(attacker, isHeadshot, isBlast, hpLoss);
+    if (this.hp <= 0) this.die(attacker, isHeadshot, isBlast, hpLoss, weaponId);
   }
 
-  die(attacker, isHeadshot = false, isBlast = false, finalDmg = 0) {
+  die(attacker, isHeadshot = false, isBlast = false, finalDmg = 0, weaponId = null) {
+    const source = killSource(weaponId, isBlast);
     const combatCfg = GAMEPLAY_CONFIG.combat;
     this.alive = false; this.isScoped = false; this.cancelGrenadeAim();
     this.onLadder = false;
@@ -518,7 +520,7 @@ export class Fighter {
         state.deathReport = {
           killerName: attacker.name,
           killerTeam: attacker.team,
-          weaponName: isBlast && !attacker.weapon.explosive ? '爆炸伤害 (手雷/油桶)' : attacker.weapon.name,
+          weaponName: source.name, weaponId: source.id,
           isHeadshot,
           isBlast,
           damage: finalDmg,
@@ -531,7 +533,7 @@ export class Fighter {
         state.deathReport = {
           killerName: '意外阵亡',
           killerTeam: 'neutral',
-          weaponName: '爆炸物 / 环境',
+          weaponName: source.id ? source.name : '爆炸物 / 环境', weaponId: source.id,
           isHeadshot: false,
           isBlast,
           damage: finalDmg,
@@ -548,7 +550,7 @@ export class Fighter {
 
       let isRevenge = false;
       if (attacker === state.player) {
-        recordPlayerKill(attacker.weapons[0].id, attacker.weapon.id, isHeadshot, isBlast);
+        recordPlayerKill(source.id, isHeadshot, isBlast);
         playKill();
 
         if (state.nemesisId === this.id) {
@@ -609,7 +611,7 @@ export class Fighter {
       state.killFeed.unshift({
         killer: attacker.name,
         killerTeam: attacker.team,
-        weapon: isBlast && !attacker.weapon.explosive ? '爆炸' : attacker.weapon.short,
+        weapon: source.short, weaponId: source.id,
         isHeadshot,
         isRevenge,
         victim: this.name,

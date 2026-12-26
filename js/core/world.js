@@ -1,3 +1,4 @@
+import { killSource } from '../shared/killSource.js';
 import { blastFactor, blastResistance, damageText } from '../shared/damage.js';
 import { traceShot } from '../shared/hitbox.js';
 import { getMapData } from '../config/maps.js';
@@ -151,7 +152,7 @@ export function initOnlineMatchState(room) {
     for (let i = 0; i < pellets; i++) {
       const angle = data.angle + (pellets > 1 ? (Math.random() - 0.5) * spread * 2 : 0);
       state.bullets.push({
-        owner: shooter, x: data.x, y: data.y,
+        owner: shooter, weaponId: w.id, x: data.x, y: data.y,
         vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
         dmg: 0, apDmgMult: 1, knockback: 0,
         color: w.color || '#facc15',
@@ -374,12 +375,14 @@ export function initOnlineMatchState(room) {
     const owner = state.fighters.find(f => f.id === data.senderId);
     if (!owner) return;
     state.grenades.push({
-      owner, x: data.x, y: data.y, vx: data.vx, vy: data.vy,
+      owner, weaponId: 'grenade', x: data.x, y: data.y, vx: data.vx, vy: data.vy,
       fuse: grenadeCfg.fuse, isRemoteVisual: true
     });
   });
 
   room.onMessage('kill', k => {
+    const isBlast = !!k.isBlast || k.weapon === '爆炸';
+    const source = killSource(k.weaponId, isBlast, k.weapon);
     let isRevenge = false;
 
     const victimObj = state.fighters.find(f => f.id === k.victimId);
@@ -396,8 +399,7 @@ export function initOnlineMatchState(room) {
 
     if (!k.self && k.killerId === room.sessionId && state.player) {
       const me = state.player;
-      const isBlast = !!k.isBlast || k.weapon === '爆炸';
-      recordPlayerKill(me.weapons[0].id, me.weapon.id, !!k.isHeadshot, isBlast);
+      recordPlayerKill(source.id, !!k.isHeadshot, isBlast);
       playKill();
       state.screenShake = Math.max(state.screenShake, 7);
 
@@ -450,9 +452,9 @@ export function initOnlineMatchState(room) {
     const hsTag = k.isHeadshot ? ' 🎯' : '';
     const revTag = isRevenge ? ' 🔥复仇' : '';
     state.killFeed.unshift({
-      text: `${k.killerName} [${k.weapon || '步枪'}${hsTag}${revTag}] ${k.victimName}`,
+      text: `${k.killerName} [${source.short}${hsTag}${revTag}] ${k.victimName}`,
       color: k.killerTeam === 'blue' ? '#93c5fd' : '#fca5a5',
-      killer: k.killerName, killerTeam: k.killerTeam, weapon: k.weapon,
+      killer: k.killerName, killerTeam: k.killerTeam, weapon: source.short, weaponId: source.id,
       isHeadshot: k.isHeadshot, isRevenge,
       victim: k.victimName, victimTeam: k.victimTeam, life: 5.5
     });
@@ -472,9 +474,9 @@ export function initOnlineMatchState(room) {
       state.deathReport = {
         killerName: k.killerName,
         killerTeam: k.killerTeam,
-        weaponName: k.weapon || '步枪',
+        weaponName: source.name, weaponId: source.id,
         isHeadshot: !!k.isHeadshot,
-        isBlast: !!k.isBlast || k.weapon === '爆炸',
+        isBlast,
         damage: k.dmg || 0,
         dist: distM,
         killerHp: k.killerHp ?? (killer ? Math.max(0, Math.ceil(killer.hp)) : 0),
@@ -582,7 +584,7 @@ function triggerOnlineHitFeedback(target, isHeadshot = false) {
   }
 }
 
-export function triggerExplosion(x, y, radius, maxDmg, knockback, owner, launchId = null) {
+export function triggerExplosion(x, y, radius, maxDmg, knockback, owner, launchId = null, weaponId = null) {
   playExplosion(calcDistVolume(x, y, 1100));
   const distToPlayer = Math.hypot(state.player.cx - x, state.player.cy - y);
   if (distToPlayer < 650) {
@@ -610,7 +612,7 @@ export function triggerExplosion(x, y, radius, maxDmg, knockback, owner, launchI
       } else {
         const angle = Math.atan2(f.cy - y, f.cx - x);
         f.takeDamage(maxDmg * factor, Math.cos(angle) * knockback * factor,
-          Math.sin(angle) * knockback * factor - 110, owner, false, 1, true);
+          Math.sin(angle) * knockback * factor - 110, owner, false, 1, true, null, weaponId);
       }
     }
   }
@@ -761,7 +763,7 @@ export function updateWorld(dt) {
       }
     }
     if (g.fuse <= 0) {
-      triggerExplosion(g.x, g.y, gc.explosionRadius, gc.explosionDmg, gc.explosionKnockback, g.owner, g.launchId);
+      triggerExplosion(g.x, g.y, gc.explosionRadius, gc.explosionDmg, gc.explosionKnockback, g.owner, g.launchId, g.weaponId);
       state.grenades.splice(i, 1);
     }
   }
@@ -786,10 +788,10 @@ export function updateWorld(dt) {
           const bx = br.x + br.w / 2, by = br.y + br.h / 2;
           br.alive = false; br.respawnTimer = barrelCfg.respawnTime;
           if (state.isOnline && !b.owner.isRemote) sendBarrelBoomEvent(hit.index, bx, by);
-          triggerExplosion(bx, by, barrelCfg.explosionRadius, barrelCfg.explosionDmg, barrelCfg.explosionKnockback, b.owner);
+          triggerExplosion(bx, by, barrelCfg.explosionRadius, barrelCfg.explosionDmg, barrelCfg.explosionKnockback, b.owner, null, 'barrel');
         }
       } else if (b.explosive) {
-        triggerExplosion(b.x, b.y, b.splashRadius, b.dmg, b.knockback, b.owner, b.launchId);
+        triggerExplosion(b.x, b.y, b.splashRadius, b.dmg, b.knockback, b.owner, b.launchId, b.weaponId);
       } else if (hit.kind === 'wall') {
         for (let k = 0; k < 3; k++) {
           state.particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 140, vy: (Math.random() - 0.5) * 140, life: 0.14, maxLife: 0.14, size: 2.5, color: '#cbd5e1' });
@@ -798,11 +800,11 @@ export function updateWorld(dt) {
         const f = hit.target;
         if (state.isOnline) {
           if (!b.owner.isRemote && b.dmg > 0) {
-            sendHitEvent(f.id, b.dmg, b.owner.weapon.short, hit.head, b.owner.isBot ? b.owner.id : null, b.apDmgMult || 1.0, false, b.headshotMult);
+            sendHitEvent(f.id, b.dmg, killSource(b.weaponId, false).short, hit.head, b.owner.isBot ? b.owner.id : null, b.apDmgMult || 1.0, false, b.headshotMult, b.weaponId);
             if (b.owner === state.player) triggerOnlineHitFeedback(f, hit.head);
           }
         } else {
-          f.takeDamage(b.dmg, b.vx / speed * b.knockback, b.vy / speed * b.knockback - 35, b.owner, hit.head, b.apDmgMult, false, b.headshotMult);
+          f.takeDamage(b.dmg, b.vx / speed * b.knockback, b.vy / speed * b.knockback - 35, b.owner, hit.head, b.apDmgMult, false, b.headshotMult, b.weaponId);
         }
         b.hitIds.add(f.id);
         if (b.pierce) continue;

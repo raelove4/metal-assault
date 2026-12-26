@@ -1,3 +1,4 @@
+import { killSource } from '../../js/shared/killSource.js';
 import { GAME_MODES, MATCHMAKING, getMapPool, resolveMapFromPool, isMatchMode,
   matchResult, roundResult, bothTeamsPresent } from '../../js/config/modes.js';
 import { blastFactor, resolveDamage } from '../../js/shared/damage.js';
@@ -204,7 +205,7 @@ export class MatchRoom extends Room {
       this.barrelCooldowns.set(idx, now + cfg.respawnTime * 1000);
       const x = br.x + br.w / 2, y = br.y + br.h / 2;
       this.broadcast('barrel_boom', { idx, x, y }, { except: client });
-      this.applyBlast(attacker, x, y, cfg.explosionRadius, cfg.explosionDmg, '油桶');
+      this.applyBlast(attacker, x, y, cfg.explosionRadius, cfg.explosionDmg, '油桶', 'barrel');
     });
 
     this.onMessage('supply_taken', (client) => {
@@ -281,10 +282,10 @@ export class MatchRoom extends Room {
       if (shot.expires < Date.now()) return;
       if (shot.type === 'grenade') {
         const g = GAMEPLAY_CONFIG.grenade;
-        this.applyBlast(attacker, x, y, g.explosionRadius, g.explosionDmg, '手雷');
+        this.applyBlast(attacker, x, y, g.explosionRadius, g.explosionDmg, '手雷', shot.type);
       } else {
         const w = WEAPONS_DB.rpg;
-        this.applyBlast(attacker, x, y, w.splashRadius, w.dmg, w.short);
+        this.applyBlast(attacker, x, y, w.splashRadius, w.dmg, w.short, shot.type);
       }
     });
 
@@ -298,8 +299,8 @@ export class MatchRoom extends Room {
       const victim = this.state.players.get(data.targetId);
       if (!attacker || !victim) return;
       this.applyDamage(attacker, victim, Math.min(150, Number(data.dmg) || 0),
-        data.weapon || data.weaponName || '步枪', !!data.isHeadshot,
-        Number(data.apDmgMult) || 1, false, Number(data.headshotMult) || 1);
+        data.weapon || data.weaponName, !!data.isHeadshot,
+        Number(data.apDmgMult) || 1, false, Number(data.headshotMult) || 1, data.weaponId);
     });
   }
 
@@ -325,12 +326,12 @@ export class MatchRoom extends Room {
   }
 
   // 同一爆炸的所有受害者结算完成后再判定回合，允许双方同归于尽。
-  applyBlast(attacker, x, y, radius, damage, weapon) {
+  applyBlast(attacker, x, y, radius, damage, weapon, weaponId = null) {
     if (this.state.matchState !== 'playing') return;
     this.state.players.forEach(victim => {
       if (!victim.alive || (victim.team === attacker.team && victim.id !== attacker.id)) return;
       const factor = blastFactor(x, y, radius, victim);
-      if (factor > 0) this.applyDamage(attacker, victim, damage * factor, weapon, false, 1, true);
+      if (factor > 0) this.applyDamage(attacker, victim, damage * factor, weapon, false, 1, true, null, weaponId);
     });
     const rule = GAME_MODES[this.state.modeId];
     if (rule.isRoundBased) this.checkRoundElimination();
@@ -363,7 +364,7 @@ export class MatchRoom extends Room {
     };
   }
 
-  applyDamage(attacker, victim, baseDmg, weaponShort, isHeadshot, apDmgMult = 1.0, isBlast = false, headshotMult = null) {
+  applyDamage(attacker, victim, baseDmg, weaponShort, isHeadshot, apDmgMult = 1.0, isBlast = false, headshotMult = null, weaponId = null) {
     if (this.state.matchState !== 'playing') return;
     if (!attacker || !victim?.alive) return;
     const self = attacker.id === victim.id;
@@ -421,11 +422,12 @@ export class MatchRoom extends Room {
       victimMeta.assistTimers.clear();
 
       const rule = GAME_MODES[this.state.modeId];
+      const source = killSource(weaponId, isBlast, weaponShort);
       this.broadcast('kill', {
         self, isBlast, killerId: self ? null : attacker.id,
         killerName: self ? '意外阵亡' : attacker.name, killerTeam: self ? 'neutral' : attacker.team,
         victimId: victim.id, victimName: victim.name, victimTeam: victim.team,
-        weapon: weaponShort || '步枪', isHeadshot: !!isHeadshot,
+        weapon: source.short, weaponId: source.id, isHeadshot: !!isHeadshot,
         dmg: hpLoss,
         killerHp: Math.max(0, Math.ceil(attacker.hp)),
         killerAp: Math.max(0, Math.ceil(attacker.ap))

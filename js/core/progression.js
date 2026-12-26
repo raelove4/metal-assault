@@ -336,16 +336,16 @@ export function resetMatchStats() {
   matchStats = { kills: 0, headshots: 0, blastKills: 0, meleeKills: 0, weaponStats: {} };
 }
 
-export function recordPlayerKill(primaryWeaponId, usedWeaponId, isHeadshot, isBlast) {
+export function recordPlayerKill(usedWeaponId, isHeadshot, isBlast) {
   if (state.isPrivateRoom || isPracticeMode()) return;
   matchStats.kills++;
   if (isHeadshot) matchStats.headshots++;
   if (isBlast) matchStats.blastKills++;
   if (usedWeaponId === 'knife') matchStats.meleeKills++;
 
-  // 精确记录实际击杀武器（如果是手雷/爆炸等非枪械击杀，回退计入主武器）
-  const trackId = WEAPONS_DB[usedWeaponId] ? usedWeaponId : primaryWeaponId;
-  if (trackId) {
+  // 手雷、油桶和未知来源仅计入总击杀和对应任务，不借用其他武器的熟练度。
+  const trackId = usedWeaponId;
+  if (typeof trackId === 'string' && Object.hasOwn(WEAPONS_DB, trackId)) {
     if (!matchStats.weaponStats[trackId]) {
       matchStats.weaponStats[trackId] = { kills: 0, headshots: 0 };
     }
@@ -392,18 +392,6 @@ export function settleMatch(result, player) {
   const xpGained = baseXp + kills * 25 + assists * 10 + matchStats.headshots * 15;
   const baseCredits = isWin ? 120 : (isDraw ? 80 : 50);
   const creditsGained = baseCredits + kills * 20 + assists * 8;
-
-  // 收集本局涉及的武器（击杀过的武器 + 本局携带的武器，无论胜负均计入使用场次）
-  const touchedWeapons = new Set(Object.keys(matchStats.weaponStats));
-  const carriedIds = new Set();
-  if (Array.isArray(player?.weapons)) {
-    for (const w of player.weapons) {
-      if (w?.id && !w.isMelee) {
-        carriedIds.add(w.id);
-        touchedWeapons.add(w.id);
-      }
-    }
-  }
 
   const newlyUnlockedAtts = [];
   if (!profile.weaponStats || typeof profile.weaponStats !== 'object') {

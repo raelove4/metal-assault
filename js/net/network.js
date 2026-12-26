@@ -171,13 +171,15 @@ export function sendHitEvent(
   botId = null,
   apDmgMult = 1.0,
   isBlast = false,
-  headshotMult = null
+  headshotMult = null,
+  weaponId = null
 ) {
   if (!currentRoom) return;
   currentRoom.send('hit', {
     targetId,
     dmg,
     weapon: weaponName,
+    weaponId,
     isHeadshot,
     botId,
     apDmgMult,

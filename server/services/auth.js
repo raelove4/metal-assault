@@ -98,6 +98,7 @@ export async function registerAccount({ username, password, nickname }) {
     totalMatches: 0,
     unlockedWeapons: ['m4a1', 'deagle', 'knife'],
     weaponKills: {},
+    weaponStats: {},
     unlockedTracers: ['default'],
     unlockedVisors: ['default'],
     equippedTracer: 'default',
@@ -244,6 +245,9 @@ export async function syncAccountProfile(uid, payload = {}) {
     unlockedWeapons: Array.isArray(payload.unlockedWeapons)
       ? payload.unlockedWeapons
       : (existing.unlockedWeapons || ['m4a1', 'deagle', 'knife']),
+    weaponStats: payload.weaponStats && typeof payload.weaponStats === 'object' && !Array.isArray(payload.weaponStats)
+      ? payload.weaponStats
+      : (existing.weaponStats || {}),
     weaponKills: payload.weaponKills && typeof payload.weaponKills === 'object'
       ? payload.weaponKills
       : (existing.weaponKills || {}),
