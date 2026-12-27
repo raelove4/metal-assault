@@ -1,3 +1,5 @@
+import {thumb} from '../render/armoryView.js';
+import {weaponFor} from '../core/armoryStats.js';
 import {openArmory} from './armory.js';
 import {selectLobbySlot,leaveRange} from './lobbyActions.js';
 import {roomVisual} from '../shared/roomLook.js';
@@ -149,7 +151,7 @@ function renderLobby() {
       </span>
       <span class="lobby-stats">匹配 KDA <b>${matchStats.kda}</b><br>胜率 <b>${matchStats.winRate}</b></span>
       <span class="balance"><i>Ｃ</i> ${prof.credits}</span>`;
-    badgeEl.querySelector('strong').textContent=acc ? acc.nickname : '游客试玩 · 本地';
+    badgeEl.querySelector('strong').textContent=acc ? acc.nickname : (getSavedNickname()||'游客试玩')+' · 本地';
     badgeEl.title=acc ? acc.nickname+' ('+acc.username+')' : '个人档案 · 游客进度仅保存在本机';
     const avatar=badgeEl.querySelector('.avatar-box');
     avatar.style.color=curAvatar.color;
@@ -232,6 +234,17 @@ function renderLobby() {
   });
 }
 
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mapName=id=>id==='random'?'随机地图':MAPS_DB[id]?.name.split('/')[0].trim()||id;
+function mapArt(id,pool){
+  const image=k=>'<img alt="" src="./assets/maps/'+encodeURIComponent(k)+'.webp">';
+  return id==='random'?'<span class="map-mix">'+pool.slice(0,3).map(image).join('')+'</span>':image(id);
+}
+const modeGlyph={
+ tdm:'M3 9l9-6 9 6v8l-9 5-9-5zM7 11l5 3 5-3M7 15l5 3 5-3',
+ elimination:'M3 3l5 2 12 15m1-17-5 2L4 20M3 16l5 5m8 0 5-5',
+ solo:'M4 4l6 8-6 8m16-16-6 8 6 8'
+};
 function renderModeSelection() {
   document.querySelectorAll('#play-nav-tabs .preset-tab').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === playTab);
@@ -264,68 +277,70 @@ function renderModeSelection() {
     selectedMapChoice = 'random';
   }
 
-  const modeSec = document.createElement('div');
-  modeSec.innerHTML = `<div class="gs-title" style="margin-bottom:8px;">1. 选择模式</div>`;
-  const modeGrid = document.createElement('div');
-  modeGrid.className = 'option-grid';
-  modeGrid.style.gridTemplateColumns = 'repeat(3, 1fr)';
-  selectableModes.forEach(m => {
-    const btn = document.createElement('button');
-    btn.className = 'opt-btn' + (state.currentModeId === m.id ? ' selected' : '');
-    btn.innerHTML = `${m.name}<small>${m.teamSize}v${m.teamSize} · ${modeGoal(m)}</small>`;
-    btn.onclick = () => {
-      state.currentModeId = m.id;
-      if (selectedMapChoice !== 'random' && !getMapPool(m).includes(selectedMapChoice)) selectedMapChoice = 'random';
-      renderModeSelection();
-    };
-    modeGrid.appendChild(btn);
-  });
-  modeSec.appendChild(modeGrid);
-  box.appendChild(modeSec);
-
-  const curMode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
-  const pool = getMapPool(curMode);
-  if (!pool.includes(selectedMapChoice)) selectedMapChoice = 'random';
-  const mapSec = document.createElement('div');
-  mapSec.innerHTML = `<div class="gs-title" style="margin-bottom:8px;">2. 选择地图（${curMode.short} 专属地图池）</div>`;
-  const mapRow = document.createElement('div');
-  mapRow.className = 'map-selector-row';
-  mapRow.style.gridTemplateColumns = `repeat(${pool.length + 1}, 1fr)`;
-
-  const randCard = document.createElement('div');
-  randCard.className = 'map-pick-card' + (selectedMapChoice === 'random' ? ' selected' : '');
-  randCard.innerHTML = `<h4>🎲 随机地图</h4><p>从当前模式地图池中随机抽取</p>`;
-  randCard.onclick = () => { selectedMapChoice = 'random'; renderModeSelection(); };
-  mapRow.appendChild(randCard);
-
-  pool.forEach(mid => {
-    const m = MAPS_DB[mid];
-    if (!m) return;
-    const el = document.createElement('div');
-    el.className = 'map-pick-card' + (selectedMapChoice === m.id ? ' selected' : '');
-    el.innerHTML = `<h4>${m.name}</h4><p>${m.desc}</p>`;
-    el.onclick = () => { selectedMapChoice = m.id; renderModeSelection(); };
-    mapRow.appendChild(el);
-  });
-  mapSec.appendChild(mapRow);
-  box.appendChild(mapSec);
-
-  const actionSec = document.createElement('div');
-  actionSec.className = 'gs-panel';
+  const curMode=GAME_MODES[state.currentModeId];
+  const pool=getMapPool(curMode);
+  if(!pool.includes(selectedMapChoice))selectedMapChoice='random';
+  const chosen=MAPS_DB[selectedMapChoice];
+  const sec=curMode.timeLimitSec;
+  box.innerHTML=`
+    <main class="op-select">
+      <h3>作战模式</h3>
+      <div class="op-modes">${selectableModes.map(m=>`
+        <button data-mode="${m.id}" aria-pressed="${curMode===m}">
+          <svg viewBox="0 0 24 24"><path d="${modeGlyph[m.id]||modeGlyph.tdm}"/></svg>
+          <span>${m.name}<small>${m.teamSize}v${m.teamSize}　·　${modeGoal(m)}</small></span>
+        </button>`).join('')}</div>
+      <h3>选择战场<small>${pool.length} 张地图</small></h3>
+      <div class="op-maps">${['random',...pool].map((id,i)=>`
+        <button data-map="${esc(id)}" aria-pressed="${selectedMapChoice===id}">
+          ${mapArt(id,pool)}<small>${i?String(i).padStart(2,'0'):'RND'}</small>
+          <b>${esc(mapName(id))}</b>
+        </button>`).join('')}</div>
+    </main>
+    <aside class="op-brief">
+      <h3>战场简报<small>${curMode.teamSize} V ${curMode.teamSize}</small></h3>
+      ${chosen?`<button id="op-expand" class="op-pan" aria-label="放大战场全景">${mapArt(selectedMapChoice,pool)}<span>放大 ↗</span></button>`:
+        `<div class="op-pan">${mapArt('random',pool)}</div>`}
+      <h2>${esc(mapName(selectedMapChoice))}</h2>
+      <p>${chosen?esc(chosen.desc):'从当前模式的 '+pool.length+' 张地图中随机抽取一张。'}</p>
+      <div class="op-rule"><span>${curMode.short} · ${modeGoal(curMode)}</span><span>${curMode.isRoundBased?'每回合':'时限'} ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</span></div>
+      <section id="op-action"></section>
+    </aside>`;
+  if(chosen)document.getElementById('op-expand').onclick=()=>{
+    const dialog=document.getElementById('map-view');
+    dialog.querySelector('h3').textContent=chosen.name;
+    dialog.querySelector('img').src=document.querySelector('#op-expand img').src;
+    dialog.showModal();
+  };
+  function pick(key,value){
+    const saved=['input-create-pwd','input-join-id'].map(id=>[id,document.getElementById(id)?.value]);
+    if(key==='map')selectedMapChoice=value;
+    else state.currentModeId=value;
+    renderModeSelection();
+    for(const [id,v] of saved)if(v)document.getElementById(id).value=v;
+    box.querySelector('[data-'+key+'][aria-pressed=true]')?.focus({preventScroll:true});
+  }
+  for(const btn of box.querySelectorAll('[data-mode]'))btn.onclick=()=>pick('mode',btn.dataset.mode);
+  for(const btn of box.querySelectorAll('[data-map]'))btn.onclick=()=>pick('map',btn.dataset.map);
+  const actionSec=document.getElementById('op-action');
 
   if (playTab === 'pvp_match') {
     actionSec.innerHTML = `
-      <div class="gs-title">3. 对战匹配规则</div>
-      <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:#e2e8f0; cursor:pointer;">
-        <input type="checkbox" id="chk-fill-bots" ${matchFillBots ? 'checked' : ''} style="width:16px; height:16px;">
-        <span>超时自动填充人机（需至少匹配到 1 名对方队伍的真人，新玩家加入后重新计时，${MATCHMAKING.fillDelaySec} 秒后补齐空位；不勾选则等待真人满员）</span>
-      </label>
-      <button class="btn-primary" id="btn-start-pvp-match" style="width:240px; text-align:center;">🌐 开始在线匹配</button>
+      <label><input type="checkbox" id="chk-fill-bots" ${matchFillBots?'checked':''}> 超时补充人机</label>
+      <p id="fill-note"></p>
+      <button class="btn-primary" id="btn-start-pvp-match">开始在线匹配　›</button>
     `;
-    box.appendChild(actionSec);
     if (curMode.teamSize === 1) {
       document.getElementById('chk-fill-bots').closest('label').textContent = '匹配到一名真人对手后立即开局，不填充人机。';
-    } else document.getElementById('chk-fill-bots').onchange = (e) => { matchFillBots = e.target.checked; };
+    } else {
+      const fill=document.getElementById('chk-fill-bots');
+      fill.onchange=()=>{
+        matchFillBots=fill.checked;
+        document.getElementById('fill-note').textContent=matchFillBots?
+          '双方都有真人后，等待 '+MATCHMAKING.fillDelaySec+' 秒补齐空位。新玩家加入会重新计时。':'仅匹配真人，双方满员后开局。';
+      };
+      fill.onchange();
+    }
     document.getElementById('btn-start-pvp-match').onclick = async () => {
       try {
         const room = await quickMatch(state.currentModeId, selectedMapChoice, matchFillBots, '战士');
@@ -334,15 +349,14 @@ function renderModeSelection() {
     };
   } else if (playTab === 'bot_practice') {
     actionSec.innerHTML = `
-      <div class="gs-title">3. 选择人机难度（1 名玩家 + 其余全员 Bot）</div>
-      <div class="diff-selector-row" id="bot-diff-row"></div>
-      <button class="btn-primary" id="btn-start-bot-match" style="width:240px; text-align:center;">🤖 开始人机对战</button>
+      <h3>人机难度</h3>
+      <div id="bot-diff-row"></div>
+      <button class="btn-primary" id="btn-start-bot-match">开始人机对战　›</button>
     `;
-    box.appendChild(actionSec);
     const diffRow = document.getElementById('bot-diff-row');
     [
-      { id: 'normal', label: '普通人机 (Normal)', desc: '标准反应与枪法' },
-      { id: 'veteran', label: '老兵人机 (Veteran)', desc: '精准点射 + 主动扔手雷 + 高频翻滚' }
+      { id: 'normal', label: '普通', desc: '标准反应与枪法' },
+      { id: 'veteran', label: '老兵', desc: '精准点射、手雷与翻滚' }
     ].forEach(d => {
       const b = document.createElement('button');
       b.className = 'diff-btn' + (state.botDifficulty === d.id ? ' active' : '');
@@ -356,16 +370,10 @@ function renderModeSelection() {
     };
   } else if (playTab === 'custom_room') {
     actionSec.innerHTML = `
-      <div class="gs-title">3. 创建自定义房间 或 通过房号加入</div>
-      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-        <input id="input-create-pwd" placeholder="房间密码（留空=无密码）" style="background:#0f172a; border:1px solid #475569; color:#fff; padding:9px 12px; border-radius:4px; width:210px; font-size:13px;">
-        <button class="btn-primary" id="btn-create-custom" style="padding:9px 18px; font-size:13px;">🏠 创建房间</button>
-        <span style="color:#64748b;">|</span>
-        <input id="input-join-id" placeholder="输入房间号..." style="background:#0f172a; border:1px solid #475569; color:#fff; padding:9px 12px; border-radius:4px; width:160px; font-size:13px;">
-        <button class="btn-secondary" id="btn-join-custom" style="padding:9px 16px; font-size:13px;">加入房间</button>
-      </div>
+      <h3>房间设置</h3>
+      <div><input type="password" aria-label="房间密码" id="input-create-pwd" placeholder="房间密码（可选）"><button class="btn-primary" id="btn-create-custom">创建房间</button></div>
+      <div><input id="input-join-id" aria-label="房间号" placeholder="输入已有房间号"><button id="btn-join-custom">加入房间</button></div>
     `;
-    box.appendChild(actionSec);
     document.getElementById('btn-create-custom').onclick = async () => {
       const pwd = document.getElementById('input-create-pwd').value;
       try { enterWaitRoom(await createPrivateRoom(state.currentModeId, selectedMapChoice, pwd, '房主')); }
@@ -493,12 +501,18 @@ export function initUI() {
       if (state.currentScreen !== 'wait') return;
       const isHost = st.hostId === room.sessionId;
       const modeName = GAME_MODES[st.modeId]?.name || st.modeId;
-      const mapLabel = st.mapId === 'random' ? '随机地图' : (MAPS_DB[st.mapId]?.name || st.mapId);
-
+      const id=Object.hasOwn(MAPS_DB,st.mapId)?st.mapId:'random';
+      const brief=document.getElementById('wait-brief');
+      const mode=GAME_MODES[st.modeId]||GAME_MODES.tdm;
+      if(brief.dataset.key!==mode.id+'/'+id){
+        brief.dataset.key=mode.id+'/'+id;
+        brief.innerHTML=`<div class="op-pan">${mapArt(id,getMapPool(mode))}</div>
+          <div><small>${esc(modeName)}　 /　 ${st.teamSize}v${st.teamSize}　 ·　 ${modeGoal(mode)}</small>
+          <h2>${esc(mapName(id))}</h2></div><strong></strong>`;
+      }
+      brief.querySelector('strong').textContent=st.players.size+' / '+st.teamSize*2;
       document.getElementById('wait-title').textContent = st.isPrivate
-        ? `自定义房间 [${modeName} · ${mapLabel}] · 房号：${room.roomId} ${st.hasPassword ? '🔒' : '🔓'}`
-        : `正在匹配 [${modeName} · ${mapLabel}]`;
-
+        ? '自定义房间　'+room.roomId+(st.hasPassword?' · 已加密':''):'正在匹配';
       const subEl = document.getElementById('wait-sub');
       if (st.isPrivate) {
         subEl.textContent = isHost ? '你是房主：可自由添加/移除人机、修改人机难度与房间密码，双方均有成员后即可开局' : '等待房主调整阵容并开始游戏...';
@@ -540,12 +554,12 @@ export function initUI() {
             const info=roomVisual(p);
             const av = AVATARS_DB.find(a => a.id === info.avatar) || AVATARS_DB[0];
             const avatarInner = p.isBot
-              ? `<span style="font-size:13px;">🤖</span>`
+              ? `<span style="font-size:13px;">AI</span>`
               : (p.avatarUrl
-                ? `<img src="${p.avatarUrl}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">`
+                ? `<img src="${esc(p.avatarUrl)}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">`
                 : `<span style="color:${av.color}; font-size:10px; font-weight:bold;">${av.name.slice(0, 2)}</span>`);
             const avatarBox = `<span style="width:24px; height:24px; border-radius:4px; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:#0f172a; border:1px solid ${p.isBot ? '#475569' : av.color}; flex-shrink:0;">${avatarInner}</span>`;
-            const label = `${p.name}${p.id === room.sessionId ? ' (你)' : ''}${p.id === st.hostId ? ' 👑' : ''}`;
+            const label = `${esc(p.name)}${p.id === room.sessionId ? ' (你)' : ''}${st.isPrivate && p.id === st.hostId ? ' · 房主' : ''}`;
             row.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px;">${avatarBox}<span>${label}</span></span>`;
 
             if (!p.isBot) {
@@ -637,69 +651,59 @@ export function initUI() {
   // ==================== 账户弹窗 & 个人档案抽屉 ====================
   let drawerTab = 'overview';
   const drawerEl = document.getElementById('profile-drawer');
-  let statsSubTab = 'match'; // 'match' | 'bot' | 'pve'
+  let statsSubTab = 'match';
 
   const renderDrawer = () => {
     const acc = getCurrentAccount();
     const prof = getProfile();
-    document.getElementById('drawer-account-title').textContent = acc ? `${acc.nickname} (${acc.username})` : '游客模式（本地未入库）';
-    document.getElementById('drawer-account-sub').textContent = `UID: ${acc?.uid || 'guest'} · 总场次 ${prof.totalMatches || 0} · 总击杀 ${prof.totalKills || 0}`;
+    const name=acc?.nickname||getSavedNickname()||'游客';
+    const activeAvatarId=acc?.avatarId||prof.avatarId||'vanguard';
+    const activeAvatarUrl=acc?(acc.avatarUrl||''):(prof.avatarUrl||'');
+    const avatar=AVATARS_DB.find(a=>a.id===activeAvatarId)||AVATARS_DB[0];
+    const next=getXpForNextLevel(prof.level);
+    const file=document.getElementById('file-id');
+    file.innerHTML=`
+      <div class="file-pic" style="--ink:${avatar.color}">${avatar.name}</div>
+      <h2 id="drawer-account-title">${esc(name)}</h2>
+      <small id="drawer-account-sub">${acc?'UID　'+esc(acc.uid):'游客 · 进度保存在本机'}</small>
+      <div class="file-level"><b>LV. ${prof.level}</b><small>${prof.xp} / ${next} XP</small></div>
+      <progress value="${prof.xp}" max="${next}"></progress>
+      <div class="file-totals">${[['总场次',prof.totalMatches],['胜场',prof.totalWins],['总击杀',prof.totalKills]].map(([label,n])=>`<span>${label}<b>${Number(n)||0}</b></span>`).join('')}</div>
+      <div class="file-gun">${thumb(weaponFor(sanitizePreset(state.presets[state.activePresetIdx]),0))}<small>当前配置　0${state.activePresetIdx+1}</small></div>`;
+    if(activeAvatarUrl){
+      const pic=file.querySelector('.file-pic');
+      const img=new Image();
+      img.alt='当前头像';
+      img.onload=()=>{if(pic.isConnected)pic.replaceChildren(img)};
+      img.src=activeAvatarUrl;
+    }
     document.getElementById('btn-drawer-auth-action').textContent = acc ? '退出登录' : '登录 / 注册';
     document.querySelectorAll('#profile-drawer .mid-tab').forEach(b => b.classList.toggle('active', b.dataset.dtab === drawerTab));
 
     const content = document.getElementById('drawer-tab-content');
+    content.scrollTop=0;
     if (drawerTab === 'overview') {
       const boundBili = acc?.externalProviders?.bilibili?.openId;
-      const activeAvatarId = acc?.avatarId || prof.avatarId || 'vanguard';
-      const activeAvatarUrl = acc ? (acc.avatarUrl || '') : (prof.avatarUrl || '');
-      const curAvatar = AVATARS_DB.find(a => a.id === activeAvatarId) || AVATARS_DB[0];
-      const avatarPreview = activeAvatarUrl
-        ? `<img src="${activeAvatarUrl}" alt="avatar">`
-        : `<span style="color:${curAvatar.color};">${curAvatar.name.slice(0, 2)}</span>`;
-
-      content.innerHTML = `
-        <div class="snapshot-card" style="display:flex; gap:12px; align-items:center;">
-          <div class="avatar-box lg" style="border-color:${curAvatar.color};">${avatarPreview}</div>
-          <div>
-            <div><b>登录账号：</b>${acc?.username || '未绑定'}</div>
-            <div><b>UID：</b>${acc?.uid || 'guest'}</div>
-            <div><b>外部平台预留：</b>B 站账号 ${boundBili ? `已绑定 (${boundBili})` : '未绑定 · 即将开放'}</div>
-          </div>
+      content.innerHTML=`
+        <h3>显示昵称</h3>
+        <div class="file-line">
+          <input aria-label="显示昵称" maxlength="12" id="drawer-nick-input" placeholder="输入昵称，最多 12 字">
+          <button id="btn-drawer-save-nick">保存昵称</button>
         </div>
-        <div class="auth-field">
-          <span>自定义上传头像（自动居中裁剪并压缩至 ~160×160 入库）</span>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <input id="drawer-avatar-file" type="file" accept="image/png,image/jpeg,image/webp" style="flex:1; font-size:12px; color:#cbd5e1;">
-            <button type="button" class="btn-secondary" id="btn-drawer-clear-avatar" style="padding:7px 12px; font-size:12px;">恢复内置头像</button>
-          </div>
-        </div>
-        <div class="auth-field">
-          <span>选择战术头像</span>
-          <div class="avatar-picker">
-            ${AVATARS_DB.map(a => `
-              <button type="button" class="avatar-opt ${activeAvatarId === a.id && !activeAvatarUrl ? 'selected' : ''}" data-aid="${a.id}">
-                <span style="color:${a.color}; font-weight:bold;">[${a.name}]</span>
-                <span style="color:#94a3b8;">${a.tag}</span>
-              </button>
-            `).join('')}
-          </div>
-        </div>
-        <div class="auth-field">
-          <span>外部头像链接（可选，支持 https://）</span>
-          <div style="display:flex; gap:8px;">
-            <input id="drawer-avatar-url" placeholder="https://..." value="${/^https:\/\//i.test(activeAvatarUrl) ? activeAvatarUrl : ''}" style="flex:1;">
-            <button type="button" class="btn-secondary" id="btn-drawer-save-avatar" style="padding:8px 14px; font-size:12px;">应用链接</button>
-          </div>
-        </div>
-        <div class="auth-field">
-          <span>修改显示昵称</span>
-          <div style="display:flex; gap:8px;">
-            <input id="drawer-nick-input" maxlength="12" value="${acc?.nickname || getSavedNickname() || ''}" style="flex:1;">
-            <button type="button" class="btn-primary" id="btn-drawer-save-nick" style="padding:8px 14px; font-size:12px;">保存</button>
-          </div>
-        </div>
-      `;
-
+        <h3>战术头像<small>选择后立即生效</small></h3>
+        <div class="file-icons">${AVATARS_DB.map((a,i)=>`
+          <button class="avatar-opt" aria-pressed="${activeAvatarId===a.id&&!activeAvatarUrl}" style="--ink:${a.color}" data-aid="${a.id}">
+            <svg viewBox="0 0 32 36"><path d="M16 2l14 5v15l-14 12L2 22V7z"/>
+            <path d="${['M8 21l8-9 8 9m-16 5 8-9 8 9','M16 8v18M7 17h18M16 11a6 6 0 1 0 .01 0','M9 23V12l7-3 7 3v11l-4-3-3 3-3-3zM12 15l2 1m4 0 2-1','M8 12v11h16V12l-5 3-3-4-3 4z','M13 10h6v5h5v5h-5v5h-6v-5H8v-5h5z','M10 10l12 4-12 6 12 4'][i]}"/></svg>
+            <span>${a.name}<small>${a.tag}</small></span>
+          </button>`).join('')}</div>
+        <h3>自定义头像<small>自动裁剪为 160 × 160</small></h3>
+        <div class="file-line"><label class="file-upload">从设备上传<input id="drawer-avatar-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          <button id="btn-drawer-clear-avatar">恢复内置头像</button></div>
+        <div class="file-line"><input aria-label="头像链接" id="drawer-avatar-url" type="url" placeholder="https:// 头像链接"><button id="btn-drawer-save-avatar">应用链接</button></div>
+        <div class="file-binding">登录账号　${esc(acc?.username||'未登录')}<span>B 站账号　${boundBili?'已绑定':'未绑定'}</span></div>`;
+      document.getElementById('drawer-nick-input').value=acc?.nickname||getSavedNickname()||'';
+      if(/^https:/i.test(activeAvatarUrl))document.getElementById('drawer-avatar-url').value=activeAvatarUrl;
       document.getElementById('drawer-avatar-file').onchange = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -759,35 +763,16 @@ export function initUI() {
         }
       };
     } else if (drawerTab === 'stats') {
-      const renderStatCards = (s, label) => `
-        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:10px;">
-          <div class="snapshot-card"><b>总场次</b><div style="font-size:20px; color:#f8fafc; margin-top:4px;">${s.matches}</div></div>
-          <div class="snapshot-card"><b>胜率</b><div style="font-size:20px; color:#4ade80; margin-top:4px;">${s.winRate}</div></div>
-          <div class="snapshot-card"><b>KDA</b><div style="font-size:20px; color:#38bdf8; margin-top:4px;">${s.kda}</div></div>
-          <div class="snapshot-card"><b>胜 / 负 / 平</b><div style="font-size:16px; color:#facc15; margin-top:6px;">${s.wins} / ${s.losses} / ${s.draws}</div></div>
-        </div>
-        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-top:10px;">
-          <div class="snapshot-card"><b>总击杀</b><div style="font-size:18px; color:#e2e8f0; margin-top:4px;">${s.kills}</div></div>
-          <div class="snapshot-card"><b>总阵亡</b><div style="font-size:18px; color:#94a3b8; margin-top:4px;">${s.deaths}</div></div>
-          <div class="snapshot-card"><b>总助攻</b><div style="font-size:18px; color:#93c5fd; margin-top:4px;">${s.assists}</div></div>
-          <div class="snapshot-card"><b>总爆头</b><div style="font-size:18px; color:#fb923c; margin-top:4px;">${s.headshots}</div></div>
-        </div>
-        <div style="font-size:12px; color:#64748b; margin-top:10px;">* 仅统计「${label}」对局数据；自定义房间不计入战绩与奖励。</div>
-      `;
-
-      const bodyHtml = statsSubTab === 'pve'
-        ? `<div class="snapshot-card" style="min-height:180px;"></div>`
-        : renderStatCards(getModeStats(statsSubTab), statsSubTab === 'match' ? '在线匹配' : '人机练习');
-
-      content.innerHTML = `
-        <div style="display:flex; gap:8px; margin-bottom:12px;">
-          <button type="button" class="opt-btn ${statsSubTab === 'match' ? 'selected' : ''}" data-stab="match" style="flex:1;">🌐 在线匹配</button>
-          <button type="button" class="opt-btn ${statsSubTab === 'bot' ? 'selected' : ''}" data-stab="bot" style="flex:1;">🤖 人机练习</button>
-          <button type="button" class="opt-btn ${statsSubTab === 'pve' ? 'selected' : ''}" data-stab="pve" style="flex:1;">☣ PvE 模式</button>
-        </div>
-        ${bodyHtml}
-      `;
-
+      const stats=getModeStats(statsSubTab);
+      content.innerHTML=`<div class="file-line">${[['match','在线匹配'],['bot','人机练习']].map(([k,label])=>
+        `<button data-stab="${k}" aria-pressed="${statsSubTab===k}">${label}</button>`).join('')}</div>
+        <div class="file-stats">${[
+          ['总场次',stats.matches],['胜率',stats.winRate],['KDA',stats.kda],['胜 / 负 / 平',[stats.wins,stats.losses,stats.draws].join(' / ')],
+          ['击杀',stats.kills],['阵亡',stats.deaths],['助攻',stats.assists],['爆头',stats.headshots]
+        ].map(([k,v])=>`<div><small>${k}</small><b>${esc(v)}</b></div>`).join('')}</div>
+        <h3>胜负分布</h3><div class="file-bar">${[stats.wins,stats.losses,stats.draws].map(n=>`<i style="width:${100*n/(stats.matches||1)}%"></i>`).join('')}</div>
+        <div class="file-key"><span>胜利　${stats.wins}</span><span>失败　${stats.losses}</span><span>平局　${stats.draws}</span></div>
+        <p>自定义房间不计入战绩与奖励。</p>`;
       content.querySelectorAll('[data-stab]').forEach(btn => {
         btn.onclick = () => {
           statsSubTab = btn.dataset.stab;
@@ -795,34 +780,51 @@ export function initUI() {
         };
       });  
     } else if (drawerTab === 'loadouts') {
-      content.innerHTML = `<div class="snapshot-grid">${state.presets.map((pr, i) => {
-        const sp = sanitizePreset(pr);
-        return `<div class="snapshot-card">
-          <b>配置 ${i + 1}</b>：${WEAPONS_DB[sp.primaryId]?.name || '-'} / ${sp.primary2Id ? WEAPONS_DB[sp.primary2Id]?.name : '空'} / ${WEAPONS_DB[sp.secondaryId]?.name || '-'}<br>
-          <span style="color:#94a3b8;">护甲：${ARMORS_DB[sp.armorId]?.name || '-'} · 道具：${GADGETS_DB[sp.gadgetId]?.name || '-'}</span>
-        </div>`;
-      }).join('')}</div>`;
+      content.innerHTML=state.presets.map((pr,i)=>{
+        const sp=sanitizePreset(pr);
+        return `<div class="file-kit ${i===state.activePresetIdx?'current':''}"><b>0${i+1}</b>
+          ${thumb(weaponFor(sp,0))}<span>${[sp.primaryId,sp.primary2Id,sp.secondaryId].map(id=>WEAPONS_DB[id]?.name||'空').join('　/　')}
+          <small>${ARMORS_DB[sp.armorId]?.name||'-'}　·　${GADGETS_DB[sp.gadgetId]?.name||'-'}</small></span></div>`;
+      }).join('');
     } else {
       const list = prof.matchHistory || [];
       if (!list.length) {
-        content.innerHTML = `<div style="color:#94a3b8; font-size:13px;">暂无已入库的比赛记录。</div>`;
+        content.innerHTML = `<div class="file-empty">暂无比赛记录<small>完成对局后可在这里查看比分与奖励</small></div>`;
       } else {
         content.innerHTML = `<table class="history-table"><thead><tr><th>时间</th><th>模式</th><th>结果</th><th>K/D/A</th><th>比分</th><th>奖励</th></tr></thead><tbody>${
           list.map(m => {
             const cls = m.result === 'win' ? 'res-win' : (m.result === 'loss' ? 'res-loss' : 'res-draw');
             const label = m.result === 'win' ? '胜利' : (m.result === 'loss' ? '失败' : '平局');
             const t = new Date(m.playedAt).toLocaleString();
-            return `<tr><td>${t}</td><td>${m.mode}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
+            return `<tr><td>${t}</td><td>${esc(m.mode)}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
           }).join('')
         }</tbody></table>`;
       }
     }
   };
 
+  drawerEl.addEventListener('click',e=>{if(e.target===drawerEl)drawerEl.classList.remove('active')});
+  window.addEventListener('keydown',e=>{
+    if(!drawerEl.classList.contains('active'))return;
+    if(e.key==='Tab'){
+      const items=[...drawerEl.querySelectorAll('button,input')].filter(el=>!el.disabled&&el.getClientRects().length);
+      const start=items[0],end=items.at(-1);
+      if(!drawerEl.contains(document.activeElement)||document.activeElement===(e.shiftKey?start:end)){
+        e.preventDefault();
+        (e.shiftKey?end:start).focus();
+      }
+    }
+    if(e.key==='Escape'){
+      e.stopImmediatePropagation();
+      drawerEl.classList.remove('active');
+      document.getElementById('lobby-profile-badge').focus();
+    }
+  },true);
   window.openProfileDrawer = (tab = 'overview') => {
     drawerTab = tab;
     drawerEl?.classList.add('active');
     renderDrawer();
+    drawerEl.querySelector('.mid-tab.active')?.focus({preventScroll:true});
   };
   document.getElementById('btn-drawer-close')?.addEventListener('click', () => drawerEl?.classList.remove('active'));
   document.querySelectorAll('#profile-drawer .mid-tab').forEach(b => {

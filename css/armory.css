@@ -66,14 +66,12 @@
 .ar-perks{display:flex;flex-direction:column;gap:.8cqw;flex:1}
 .ar-perks section{flex:1;display:flex;flex-direction:column;gap:.6cqw}
 .ar-perks h3 small{margin-left:auto}
-.ar-perks section>div,.ar-store>div{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:.55cqw}
-.ar-perks button,.ar-store button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.32cqw;position:relative;padding:.36cqw .72cqw}
+.ar-perks section>div{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:.55cqw}
+.ar-perks button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.32cqw;position:relative;padding:.36cqw .72cqw}
 .ar-perks button svg{color:var(--team);height:2.52cqw;width:2.52cqw}
 .ar-perks button small{min-height:2.72cqw}
 .ar-perks.gear section:last-child>div{grid-template-columns:repeat(2,1fr)}
 .ar-perks.gear section:first-child{flex:.72}
-.ar-store{display:flex;flex:1;flex-direction:column;gap:.8cqw}
-.ar-store i{width:4cqw;height:.48cqw;border-radius:50%;margin-bottom:.65cqw;box-shadow:0 0 10px #ffffff44}
 #ar-right{overflow:auto;scrollbar-width:thin;background:#0c1622cf;border:1px solid var(--line);padding:1.15cqw}
 #ar-right h3 button{margin-left:auto}
 .ar-key{display:flex;align-items:center;font-size:.94cqw;color:var(--muted);padding:.67cqw 0;border-bottom:1px solid var(--line)}
@@ -117,7 +115,7 @@ body:has(#loadout-screen.active) #fps-monitor-badge{display:none!important}
  .ar-choices.weapons button{height:74px}
  .ar-perks,.ar-perks section{gap:8px}
  .ar-perks button svg,.ar-gear-link svg{width:24px;height:24px}
- .ar-perks button,.ar-store button,.ar-rail button{padding:6px 2px}
+ .ar-perks button,.ar-rail button{padding:6px 2px}
  #ar-right{flex:none;padding:12px;overflow:visible}
  .ar-stat{margin-top:8px;font-size:13px}
  .ar-bar{height:4px}

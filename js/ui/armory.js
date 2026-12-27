@@ -1,7 +1,7 @@
 import {state,savePresets} from '../state.js';
 import {WEAPONS_DB,ARMORS_DB,ATTACHMENT_SLOTS,getWeaponAttachments,computeWeaponStats} from '../config/weapons.js';
 import {PERK_SLOTS,PERKS_DB,GADGETS_DB} from '../config/perks.js';
-import {getProfile,getWeaponStats,sanitizePreset,isWeaponUnlocked,isAttachmentUnlocked,getAttachmentUnlockText,buyWeapon,WEAPON_COSTS,COSMETICS_DB,buyOrEquipCosmetic,isCosmeticUnlocked} from '../core/progression.js';
+import {getProfile,getWeaponStats,sanitizePreset,isWeaponUnlocked,isAttachmentUnlocked,getAttachmentUnlockText,buyWeapon,WEAPON_COSTS} from '../core/progression.js';
 import {syncAccountProfileToCloud} from '../core/authClient.js';
 import {slots,weaponFor,compareKits} from '../core/armoryStats.js';
 import {mountView,thumb} from '../render/armoryView.js';
@@ -9,7 +9,7 @@ import {badge,partIcon} from './armoryIcons.js';
 
 const $=id=>document.getElementById(id);
 const labels={muzzle:'枪口',underbarrel:'下挂',magazine:'弹匣',ammo:'弹药'};
-const pages={attachments:'枪械改装',perks:'战斗天赋',gear:'战术装备',cosmetics:'外观商店'};
+const pages={attachments:'枪械改装',perks:'战斗天赋',gear:'战术装备'};
 const fmt=v=>String(+v.toFixed(3));
 const pressed=b=>'aria-pressed="'+Boolean(b)+'"';
 const clone=p=>structuredClone(p);
@@ -131,13 +131,6 @@ export function openArmory(exit){
         ${badge(armor?'armor':o.id)}<b>${o.name}</b><small>${o.desc}</small></button>`).join('')}</div></section>`;
     }).join('')+'</div>';
   }
-  function store(){
-    return `<div class="ar-store">`+['tracers','visors'].map(cat=>{
-      const key=cat==='tracers'?'equippedTracer':'equippedVisor';
-      return `<h3>${cat==='tracers'?'曳光弹道':'战术护目镜'}</h3><div>`+COSMETICS_DB[cat].map(o=>`<button data-shop="${o.id}" data-group="${cat}" ${pressed((getProfile()[key]||'default')===o.id)}>
-      <i style="background:${o.color||'#91a3bb'}"></i>${o.name}<small>${isCosmeticUnlocked(cat,o.id)?'已拥有':o.cost+' 金币'}</small></button>`).join('')+'</div>';
-    }).join('')+'</div>';
-  }
   function render(){
     const w=weaponFor(draft,slot);
     const available=ATTACHMENT_SLOTS.filter(s=>s.active&&getWeaponAttachments(w.id,s.key).length);
@@ -148,7 +141,7 @@ export function openArmory(exit){
     $('preset-tabs').innerHTML=state.presets.map((p,i)=>`<button data-preset="${i}" ${pressed(i===state.editingPresetIdx)}>配置 ${i+1}</button>`).join('');
     $('ar-left').innerHTML=equipment();
     $('ar-tabs').innerHTML=Object.entries(pages).map(([id,name])=>`<button id="tab-${id}" data-page="${id}" ${pressed(page===id||(id==='attachments'&&page==='weapons'))}>${name}</button>`).join('');
-    $('ar-center').innerHTML=page==='perks'?perks():page==='gear'?equipmentPage():page==='cosmetics'?store():workshop(w,available);
+    $('ar-center').innerHTML=page==='perks'?perks():page==='gear'?equipmentPage():workshop(w,available);
     if(page!=='attachments'&&comparison===2)comparison=0;
     $('ar-right').innerHTML=details();
     $('ar-right').scrollTop=0;
@@ -179,11 +172,7 @@ export function openArmory(exit){
       }
     }else if(d.perk)draft.perks[d.group]=d.perk;
     else if(d.equipment){draft[d.group]=d.equipment;gear=d.group}
-    else if(d.shop){
-      const o=COSMETICS_DB[d.group].find(t=>t.id===d.shop);
-      if(!isCosmeticUnlocked(d.group,d.shop)&&!confirm('花费 '+o.cost+' 金币购买并装备'+o.name+'？'))return;
-      if(buyOrEquipCosmetic(d.group,d.shop)){syncAccountProfileToCloud();notice='外观已独立装备'}else notice='金币不足';
-    }else if(d.act==='picker')page=page==='weapons'?'attachments':'weapons';
+    else if(d.act==='picker')page=page==='weapons'?'attachments':'weapons';
     else if(d.act==='buy'){
       if(!confirm('花费 '+WEAPON_COSTS[draft[id]]+' 金币解锁 '+WEAPONS_DB[draft[id]].name+'？解锁后仍需应用配装。'))return;
       if(buyWeapon(draft[id])){syncAccountProfileToCloud();notice='武器已解锁';page='attachments'}
