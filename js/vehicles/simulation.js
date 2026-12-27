@@ -1,3 +1,4 @@
+import {normalizeLauncher,launcherStats,armorZone} from '../config/antiArmor.js';
 import {advance,contacts,slew} from './physics.js';
 import {descent} from '../config/vehicleHandling.js';
 import {skinLoadout} from '../config/vehicleSkins.js';
@@ -9,6 +10,14 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 const point=(r,x,y,w=0,h=0)=>x+w>r.x&&x-w<r.x+r.w&&y+h>r.y&&y-h<r.y+r.h;
 const dt=1/60;
+export function laserStop(s,a,b){
+ const n=Math.ceil(dist(a,b)/6);
+ for(let i=1;i<=n;i++){
+  const x=a.x+(b.x-a.x)*i/n,y=a.y+(b.y-a.y)*i/n;
+  if(s.walls.some(r=>r.hp&&point(r,x,y))||y>ground(s.map,x)||s.map.decks.some(r=>point(r,x,y)))return {x,y};
+ }
+ return null;
+}
 export function nearby(s,p){
  // 训练中上一辆车可能与下一辆停在一起，优先选择本步骤的车型。
  const q=s.course;
@@ -51,7 +60,9 @@ export class Battle{
    const a=kit?.attachments?.[slot];if(typeof a==='string'&&findWeaponAttachment(key,slot,a))parts[slot]=a;
   }
   const w=computeWeaponStats(key,parts);
-  const p={id,name,team,appearance,bot,key,w,score:0,deaths:0};
+  const launcher=normalizeLauncher(this.map.only||this.id==='drill'||bot?null:kit?.launcher);
+  const p={id,name,team,appearance,bot,key,w,launcher,score:0,deaths:0};
+  Object.defineProperty(p,'tuned',{value:launcherStats(launcher)});
   this.setSkins(p,skins);
   this.people[id]=p;this.reset(p);return p;
  }
@@ -68,6 +79,7 @@ export class Battle{
   Object.assign(p,{x:p.team==='blue'?153:this.map.width-153,y:705,vx:0,vy:0,hp:100,ap:50,car:-1,
     cd:0,frag:0,respawn:0,slot:'rifle',lock:0,target:-1,chute:false,canopy:0,landing:0,ramUntil:0,aim:0,mag:p.w.mag,loading:0,
     ammo:{rpg:A.rpg.ammo,beam:0,seeker:0},grounded:true,immune:this.course?0:2,held:false});
+  p.ammo[p.launcher.type]=p.tuned.ammo;
   p.waiting=false;if(this.map.only)this.assign(p);
  }
  assign(p){
@@ -99,14 +111,7 @@ export class Battle{
  }
  remove(id){const p=this.people[id];if(p)this.leave(p,true);delete this.people[id];this.inputs.delete(id)}
  blocked(x,y,w=0,h=0){return this.walls.some(r=>r.hp&&point(r,x,y,w,h))}
- clear(a,b){
-  const n=Math.ceil(dist(a,b)/10);
-  for(let i=1;i<n;i++){
-   const x=a.x+(b.x-a.x)*i/n,y=a.y+(b.y-a.y)*i/n;
-   if(this.blocked(x,y)||y>ground(this.map,x)||this.map.decks.some(r=>point(r,x,y)))return false;
-  }
-  return true;
- }
+ clear(a,b){return !laserStop(this,a,b)}
  event(kind,x,y,value='',id='',fx){
   this.events.push({n:++this.counter,t:this.time,kind,x,y,value,id,...fx});
  }
@@ -116,6 +121,7 @@ export class Battle{
     speed,target,age:0,guide:spec.guide||'',life:(spec.range||spec.maxRange||3300)/speed,gun:type==='rifle'?p.key:type};
   if(type==='rifle'){b.dmg=spec.dmg;b.ap=spec.apDmgMult;b.pen=b.ap>1?.46:0}
   if(type==='howitzer')b.life=6;
+  if(spec.guide&&type===p.launcher?.type)b.mod=p.launcher.mod;
   this.shots.push(b);
   const vehicle=this.cars[p.car];
   this.event('fire',x,y,b.gun,p.id,vehicle?{model:vehicle.type,a}:undefined);return b;
@@ -138,7 +144,7 @@ export class Battle{
    if(v.crew[0]===p.id){
     v.brake=u.brake;v.drive=+u.d-+u.a;v.lift=+u.s-+u.w;
     if(u.flare&&cfg.defense&&v.def<=0){
-     v.shield=2.2;v.def=cfg.defense;this.event('flare',v.x,v.y);
+     v.shield=2.2;v.def=cfg.defense;this.event(cfg.air?'flare':'smoke',v.x,v.y);
     }
    }
    const gunner=v.crew[1]||(!cfg.door&&v.crew[0]);
@@ -155,14 +161,16 @@ export class Battle{
    return;
   }
   if(this.map.only){this.assign(p);return}
+  const equipped=p.launcher.type;
+  const tuned=p.tuned;
   if(u.slot){
-   if(atDepot(this.map,p)&&['beam','seeker'].includes(u.slot)&&!p.ammo[u.slot])p.ammo[u.slot]=A[u.slot].ammo;
+   if(atDepot(this.map,p)&&['beam','seeker'].includes(u.slot)&&!p.ammo[u.slot])p.ammo[u.slot]=u.slot===equipped?tuned.ammo:A[u.slot].ammo;
    if(u.slot==='rifle'||p.ammo[u.slot])p.slot=u.slot;
   }
   const guided=this.shots.some(b=>b.owner===p.id&&b.guide==='beam');
   p.landing=Math.max(0,(p.landing||0)-dt);
   if(p.chute)p.canopy=Math.min(1,(p.canopy||0)+dt/descent.deploy);
-  const speed=p.chute?descent.steer:(guided?198*A.beam.slow:198)*(p.landing>0?.55:1);
+  const speed=p.chute?descent.steer:(guided?198*(equipped==='beam'?tuned:A.beam).slow:198)*(p.landing>0?.55:1);
   const ladder=this.map.decks.find(d=>Math.abs(p.x-d.ladder)<23&&p.y>=d.y-24&&p.y<730);
   p.vx+=(speed*(+u.d-+u.a)-p.vx)*.23;
   if(u.jump&&p.grounded&&!p.landing)p.vy=-502;
@@ -182,15 +190,20 @@ export class Battle{
   }
   p.y=clamp(y,26,705);p.aim=angle(p,u);
   let target;
-  if(p.slot==='seeker'){
-   target=this.cars.filter(t=>t.hp&&t.team!==p.team&&!t.shield&&dist(t,u)<A.seeker.ring&&dist(t,p)<1800&&this.clear(p,t)).sort((a,b)=>dist(a,u)-dist(b,u))[0];
+  const w=p.slot==='rifle'?p.w:p.slot===equipped?tuned:A[p.slot];
+  const previous=p.target;
+  if(p.slot==='seeker'&&p.ammo.seeker){
+   target=this.cars.filter(t=>t.hp&&t.team!==p.team&&!t.shield&&dist(t,u)<w.ring&&dist(t,p)<1800&&this.clear(p,t)).sort((a,b)=>dist(a,u)-dist(b,u))[0];
   }
   if(target){
-   p.lock=p.target===target.id?Math.min(1,p.lock+dt/A.seeker.lock):0;p.target=target.id;
+   p.lock=p.target===target.id?Math.min(1,p.lock+dt/w.lock):0;p.target=target.id;
    target.warning=1;target.from=p.x;target.fromY=p.y;
   }else{p.lock=0;p.target=-1}
   if(!this.course&&u.frag&&p.frag<=0){this.launch(p,'frag',p.x,p.y,p.aim);p.frag=5}
-  const w=p.slot==='rifle'?p.w:A[p.slot];
+  if(previous>=0&&previous!==p.target&&p.slot==='seeker'&&p.ammo.seeker){
+   const old=this.cars[previous];
+   this.event('lost',p.x,p.y,old?.shield?'目标干扰':old?.hp&&!this.clear(p,old)?'视线受阻':'脱离锁定框',p.id);
+  }
   if(p.loading>0&&(p.loading-=dt)<=0)p.mag=p.w.mag;
   if((u.reload||!p.mag)&&p.mag<p.w.mag&&p.loading<=0)p.loading=p.w.reload;
   const fire=u.fire&&(!p.held||w.auto);p.held=u.fire;
@@ -203,7 +216,7 @@ export class Battle{
   p.cd=w.cd||w.fireRate;
   for(let j=0;j<(w.pellets||1);j++){
    const b=this.launch(p,p.slot,p.x,p.y,p.aim+(Math.random()-.5)*(w.baseSpread||0),1,p.target);
-   if(b.guide==='beam'&&!u.alt)b.guide='';
+   if(b.guide==='beam'&&!u.alt){b.guide='';this.event('lost',p.x,p.y,'未按住右键 · 直飞',p.id)}
    if(b.guide==='lock'&&p.lock<1)b.guide='';
   }
   p.lock=0;
@@ -255,12 +268,13 @@ export class Battle{
    const req=[c.step>=6?'flak':'mg',v.type==='apache'?'auto':'rocket','howitzer','',v.type==='apache'?'seeker':'beam'][c.i];
    if(b.type!==req||c.i===0&&(c.step<3||this.walls[0].hp)||c.i===1&&c.step<3||c.i===4&&(!b.guide||c.step!==(v.type==='apache'?4:2)))return;
   }
-  const n=base*(g.vehicleDmgMult||1)*(1-cfg.armor*(1-(g.pen||0)))*(cfg.air?g.vsAir||1:1);
-  v.hp=Math.max(0,v.hp-n);
   const dx=Number.isFinite(b.x)?b.x-v.x:0,dy=Number.isFinite(b.y)?b.y-v.y:0;
   const dir=dx||dy?Math.atan2(dy,dx):Math.atan2(-(b.vy||0),-(b.vx||1));
+  const zone=this.course||b.type==='wreck'||!(dx||dy)?{mult:1,name:''}:armorZone(v,dir);
+  const n=base*(g.vehicleDmgMult||1)*(1-cfg.armor*(1-(g.pen||0)))*(cfg.air?g.vsAir||1:1)*zone.mult;
+  v.hp=Math.max(0,v.hp-n);
   const reach=1/Math.max(Math.abs(Math.cos(dir))*2/cfg.w,Math.abs(Math.sin(dir))*2/cfg.h);
-  this.event('metal',v.x+Math.cos(dir)*reach,v.y+Math.sin(dir)*reach,Math.ceil(n),b.owner,{normal:dir});
+  this.event('metal',v.x+Math.cos(dir)*reach,v.y+Math.sin(dir)*reach,Math.ceil(n),b.owner,{normal:dir,zone:zone.name});
   if(v.hp)return;
   if(this.course&&v.target)this.course[b.type]=true;
   v.tick=v.respawn;
@@ -284,23 +298,37 @@ export class Battle{
  }
  projectile(b){
   const g=A[b.type]||b,p=this.people[b.owner];b.age+=dt;
-  if(g.guide){
+  if(b.guide){
+   const lose=reason=>{b.guide='';this.event('lost',b.x,b.y,reason,b.owner)};
    const u=this.inputs.get(b.owner),t=this.cars[b.target];
    for(const v of this.cars)if(v.hp&&v.team!==b.team&&dist(v,b)<800){
+    if(!b.guide)break;
     if(v.warning!==2||dist(v,b)<Math.hypot(v.from-v.x,v.fromY-v.y)){
      v.warning=2;v.from=b.x;v.fromY=b.y;
     }
     if(v.shield&&dist(v,b)<550&&b.guide){
-     b.guide='';b.vy=-b.speed*.86;b.vx*=.54;
+     const heat=V[v.type].air;
+     lose(heat?'热诱弹干扰':'烟幕干扰');
+     if(heat){b.vy=-b.speed*.86;b.vx*=.54}
+     else {b.vx*=.92;b.vy=-Math.max(Math.abs(b.vy),b.speed*.38)}
      if(this.course&&b.owner==='drone')this.course.evaded=true;
     }
    }
    const a=Math.atan2(b.vy,b.vx),to=g.guide==='beam'?u:t;
    const delta=to?angle(b,to)-a:0,turn=Math.atan2(Math.sin(delta),Math.cos(delta));
-   if(g.guide==='beam'?(!p?.hp||p.car>=0||p.slot!=='beam'||!u?.alt):
-     (!t?.hp||t.shield||Math.abs(turn)>g.cone||b.age>g.duration||!this.clear(b,t)))b.guide='';
+   if(b.guide==='beam'){
+    if(!p?.hp||p.car>=0||p.slot!=='beam'||!u?.alt)lose('引导中断');
+    else if(!this.clear(p,b))lose('激光受阻');
+   }else if(b.guide==='lock'){
+    if(!t?.hp)lose('目标消失');
+    else if(t.shield)lose(V[t.type].air?'热诱弹干扰':'烟幕干扰');
+    else if(Math.abs(turn)>g.cone)lose('超出视角');
+    else if(b.age>g.duration)lose('追踪超时');
+    else if(!this.clear(b,t))lose('视线受阻');
+   }
    if(b.guide&&b.age>g.boost){
-    const next=a+clamp(turn,-g.turn*dt,g.turn*dt);
+    const limit=(b.mod==='servo'?launcherStats({type:b.type,mod:b.mod}).turn:g.turn)*dt;
+    const next=a+clamp(turn,-limit,limit);
     b.vx=b.speed*Math.cos(next);b.vy=b.speed*Math.sin(next);
    }
   }

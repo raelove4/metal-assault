@@ -1,3 +1,4 @@
+import {launchers,courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
 import {vehicleSkins,skinId,skinLoadout} from '../config/vehicleSkins.js';
 import {armored} from './armor.js';
 import {makeTrails,shake as impactShake} from "./combatFx.js";
@@ -20,7 +21,7 @@ const root=document.createElement('dialog');
 root.id='vehicle-hub';document.body.append(root);
 const query=q=>root.querySelector(q);
 let arena='runway',choice='tank',closeGame,task,session=0,records;
-const storage=()=>'ma_h5_vehicle_course_v1:'+(getSavedAccount()?.uid||'guest');
+const storage=()=>courseKey(getSavedAccount()?.uid);
 const skinKey=()=>'ma_h5_vehicle_skins_v1:'+(getSavedAccount()?.uid||'guest');
 const memory=new Map();
 function readSkins(){
@@ -48,8 +49,8 @@ function stop(){
 }
 function menu(course,error=''){
  stop();
- records=[];try{records=JSON.parse(localStorage.getItem(storage()))}catch{}
- if(!Array.isArray(records))records=[];
+ records=courseRecords(getSavedAccount()?.uid);
+
  task=course;
  root.innerHTML='<section class="vh-panel"><header><h2>'+(course?'载具操作训练':'载具作战')+'</h2><button data-toggle>'+(course?'载具作战':'操作训练')+'</button><button data-back>返回大厅</button></header><main></main><footer></footer></section>';
  query('[data-back]').onclick=()=>root.close();
@@ -98,7 +99,9 @@ function menu(course,error=''){
   }
   fleet.children[types.indexOf(choice)].click();
   footer.innerHTML='<span></span><button data-local>人机对战</button><button class="vh-gold" data-net>在线作战 ›</button>';
-  footer.firstChild.textContent=error||'5v5　·　7 分钟　·　先达 20 击杀　·　空位由 Bot 补齐';
+  const chosen=state.presets[state.activePresetIdx].launcher;
+  const title=required(chosen,records).length?'本机尚未解锁 · 使用标准 RPG':launchers[normalizeLauncher(chosen).type].title;
+  footer.firstChild.textContent=error||'5v5 · 7 分钟 · 先达 20 击杀 · '+(arenas[arena].only?'空位由 Bot 补齐':title);
   query('[data-local]').onclick=()=>start(null);
   query('[data-net]').onclick=()=>start(null,true);
  }
@@ -111,7 +114,8 @@ root.oncancel=e=>{e.preventDefault();if(closeGame)menu(task);else root.close()};
 root.onclose=stop;
 async function start(i,online=false){
  stop();const token=session;unlockAudio();
- const training=i!=null,level=training?'drill':arena,look=loadLook(ownerKey(getSavedAccount())),kit=state.presets[state.activePresetIdx];
+ const training=i!=null,level=training?'drill':arena,look=loadLook(ownerKey(getSavedAccount())),preset=state.presets[state.activePresetIdx];
+ const kit={primaryId:preset.primaryId,attachments:preset.attachments,launcher:normalizeLauncher(required(preset.launcher,records).length?null:preset.launcher)};
  const name=getSavedNickname()||'驾驶员';
  let id='me',s,room,raf,done=false,dt=0,prev=performance.now(),lastSend=0,lastBeep=0,heard=0,acc=0;
  const ctrl=new AbortController(),listen=(el,t,fn)=>el.addEventListener(t,fn,{capture:true,signal:ctrl.signal});
@@ -124,12 +128,12 @@ async function start(i,online=false){
  if(online){
   try{
    const client=new Client(resolveMatchEndpoint(location));
-   room=await client.joinOrCreate('combined',{arena,choice,skins:readSkins(),protocol:PROTOCOL,name,kit:{primaryId:kit.primaryId,attachments:kit.attachments},look});
+   room=await client.joinOrCreate('combined',{arena,choice,skins:readSkins(),protocol:PROTOCOL,name,kit,look});
    if(token!==session){room.leave();return}
    id=room.sessionId;
    room.onMessage('frame',data=>{if(token===session){s={...data,map:arenas[level]}}});
    room.onLeave(()=>{if(token===session&&!done)menu(false,'载具房间连接已断开')});
-  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-04');return}
+  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-05');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins())}
@@ -200,7 +204,7 @@ async function start(i,online=false){
    if(['metal','hit'].includes(e.kind)&&e.id===id)playHit(false);
   }
   const alarm=v?.warning||v&&v.hp<V[v.type].hp*.3;
-  if((alarm||p.lock)&&now>lastBeep){playGadget('sonar_pulse');lastBeep=now+(alarm?240:620-460*p.lock)}
+  if((alarm||p.lock)&&now>lastBeep){playGadget('sonar_pulse');lastBeep=now+(alarm?240:Math.round(590-455*p.lock))}
   const magnitude=impactShake(s,p,v),offset=clamp(cam.left+Math.sin(now*.097)*magnitude/cam.z,0,s.map.width-cam.width);
   c.save();
   c.translate(0,cam.top);c.scale(cam.z,cam.z);

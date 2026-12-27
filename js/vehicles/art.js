@@ -108,7 +108,7 @@ export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
   if(!v.hp){if(!v.target)label(c,Math.ceil(v.tick)+'s',v.x,v.y-40,gold);continue}
   const cfg=V[v.type],t=s.time;
   if(v.active)disc(v.x,v.y,cfg.aura,'#35ef9922',teal);
-  if(v.shield)disc(v.x,v.y,95,'#ffe49835',gold);
+  if(v.shield&&cfg.air)disc(v.x,v.y,95,'#ffe49835',gold);
   if(modeled(v.type))accents(c,v);
   if(!useArmor||!modeled(v.type))paintCar(c,v,cfg.air?performance.now()*.001:t);
  }
@@ -143,7 +143,7 @@ export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
   const f=(s.time-e.t)/.9;
   c.globalAlpha=Math.max(0,1-f);
   if(e.kind==='land')for(const sign of [-1,1])disc(e.x+sign*f*45,e.y-f*12,4+f*10,'#d7c19965');
-  if(['hit','metal','heal'].includes(e.kind))label(c,typeof e.value==='string'?e.value:'−'+e.value,e.x+Math.sin(e.n)*24,e.y-32-f*67,e.kind==='heal'?teal:gold,20);
+  if(['hit','metal','heal'].includes(e.kind))label(c,typeof e.value==='string'?e.value:(e.zone&&e.value>=30?e.zone+' ':'')+'−'+e.value,e.x+Math.sin(e.n)*24,e.y-32-f*67,e.kind==='heal'?teal:gold,20);
   c.globalAlpha=1;
  }
  c.restore();

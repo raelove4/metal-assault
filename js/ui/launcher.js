@@ -1,0 +1,28 @@
+import {launchers,normalizeLauncher,launcherStats,required} from '../config/antiArmor.js';
+import {WEAPONS_DB} from '../config/weapons.js';
+import {thumb} from '../render/armoryView.js';
+const model=({type,mod})=>({...WEAPONS_DB.rpg,variant:type,launcherMod:mod});
+const pressed=v=>'aria-pressed="'+v+'"';
+export function launcherPanel(raw,records){
+ const kit=normalizeLauncher(raw),{type,mod}=kit,item=launchers[type],gun=launcherStats(kit),base=launcherStats({type});
+ const choices=Object.entries(launchers).map(([id,o])=>{
+  const need=required({type:id},records);
+  return `<button data-launcher="${id}" ${pressed(type===id)}>${thumb(model({type:id,mod:'stock'}))}${o.title}<small>${need.length?'待解锁':'可装备'}</small></button>`;
+ }).join('');
+ const mods=Object.entries({stock:{name:'原厂',hint:'标准参数'},...item.mods}).map(([id,o])=>
+  `<button data-module="${id}" ${pressed(mod===id)}>${o.name}<small>${o.hint}</small></button>`).join('');
+ const center=`<div class="ar-model"><header><div><small>联合战场　/　随身发射器</small><h2>${item.title}</h2></div><button data-view>放大</button></header>
+ <canvas width="1160" height="386" aria-label="拖动查看发射器"></canvas><small class="ar-hint">${item.hint}</small></div>
+ <div class="ar-choices weapons">${choices}</div><div class="ar-choices">${mods}</div>`;
+ const rows=[['ammo','携弹量',' 枚',6],['cd','装填',' s',5],['vehicleDmgMult','反甲倍率',' ×',12],['pen','装甲穿透','%',1],['r','溅射半径',' px',100],['turn','转向上限',' °/s',180],['slow','引导移速','%',1],['lock','锁定时间',' s',1.5],['ring','捕获半径',' px',100]];
+ const bars=rows.filter(([k])=>gun[k]!=null).map(([k,label,unit,max])=>{
+  const value=n=>+(n*(unit==='%'?100:k==='turn'?180/Math.PI:1)).toFixed(2);
+  const width=n=>Math.min(100,100*(k==='turn'?value(n):n)/max);
+  const delta=(gun[k]-base[k])*(k==='cd'||k==='lock'?-1:1);
+  return `<div class="ar-stat ${delta>0?'gain':delta<0?'loss':''}"><div>${label}<span>${delta?'<s>'+value(base[k])+unit+'</s>':''}<b>${value(gun[k])}${unit}</b></span></div>
+  <div class="ar-bar"><i style="width:${width(gun[k])}%"></i><u style="left:${width(base[k])}%"></u></div></div>`;
+ }).join('');
+ const right=`<h3>反载具性能</h3><div class="ar-key">对比原厂　<span>提升</span><em>降低</em></div><div id="gunsmith-stats">${bars}</div>
+ <p class="ar-desc">仅联合战场生效。标准 RPG 始终保留，选中的制导弹随重生补满。补给台可领取另一款原厂弹。</p>`;
+ return {center,right,weapon:model(kit)};
+}

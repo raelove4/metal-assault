@@ -19,7 +19,7 @@ export const profiles={
 };
 const ink=0x131b24, dark=0x283342, steel=0x56697b, edge=0x96acbb, brass=0xe7ab4c;
 const templates=new Map();
-function drawModel(id,suppressed,laser,parts,variant){
+function drawModel(id,suppressed,laser,parts,variant,mod){
   const tip=profiles[id].tip;
   return geometry((b,p)=>{
     // 侧视轮廓、金属切面和局部高光合并为一个顶点色网格。
@@ -92,6 +92,13 @@ function drawModel(id,suppressed,laser,parts,variant){
         panel(365,158,top?222:166,top?135:72,dark,12);
         b(led,414,155,70,21,top?86:45,8);
         if(top)panel(285,-95,111,98,steel);
+        if(mod==='servo'){
+          panel(786,134,214,75,dark);
+          for(let i=0;i<5;i++)b(led,710+i*36,136,70,14,39,9);
+        }
+        if(mod==='brace'){panel(-63,-100,176,84,steel);panel(-119,-167,56,98,dark)}
+        if(mod==='optic'){panel(399,251,315,68,steel);b(led,542,251,71,25,64,9)}
+        if(mod==='pack'){panel(-46,-122,382,95,dark);for(const x of [-196,102])b(brass,x,-122,65,27,91,9)}
         return;
       }
       p(ink,0,109,[600,76,741,147,902,112,1060,21,902,-70,741,-105,600,-33]);
@@ -308,9 +315,10 @@ export function buildWeapon(style){
     if(laser)parts&=~flags.grip;
     if(parts&flags.ext_mag)parts&=~flags.fast_mag;
     const variant=id==='rpg'&&['beam','seeker'].includes(w.variant)?w.variant:'';
-    const key=id+Number(suppressed)+Number(laser)+'/'+parts+variant;
+    const mod=variant&&['servo','brace','optic','pack'].includes(w.launcherMod)?w.launcherMod:'';
+    const key=mod+id+Number(suppressed)+Number(laser)+'/'+parts+variant;
     if(key===previous)return;
-    if(!templates.has(key))templates.set(key,drawModel(id,suppressed,laser,parts,variant));
+    if(!templates.has(key))templates.set(key,drawModel(id,suppressed,laser,parts,variant,mod));
     const mesh=style.createMesh(templates.get(key).clone(),'heldWeapon',0xffffff,
       {texType:'operator',outline:false,edges:false});
     mesh.castShadow=true;mesh.name=id;

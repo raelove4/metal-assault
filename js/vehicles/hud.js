@@ -1,5 +1,6 @@
 import {vehicles as V,arms as A,rules as R,ground,gunSocket} from '../config/vehicles.js';
-import {nearby,atDepot} from './simulation.js';
+import {launcherStats} from '../config/antiArmor.js';
+import {nearby,atDepot,laserStop} from './simulation.js';
 import {teal,red,gold,white,label,ink} from './art.js';
 import {lessons} from './course.js';
 export function hud(c,s,p,cam,u){
@@ -107,7 +108,7 @@ export function hud(c,s,p,cam,u){
    left(cfg.air?'W / S 升降　A / D 平飞　空格悬停':'A / D 行驶　空格急刹',1100,791,white,14);
   }
   if(cfg.defense){
-   right((seat===0?'F ':'驾驶员 ')+'干扰弹 '+(v.shield?'生效中':v.def?v.def.toFixed(1)+'s':'就绪'),1400,766,v.def&&!v.shield?gold:teal);
+   right((seat===0?'F ':'驾驶员 ')+(cfg.air?'热诱弹 ':'烟幕弹 ')+(v.shield?'生效中':v.def?v.def.toFixed(1)+'s':'就绪'),1400,766,v.def&&!v.shield?gold:teal);
    meter(1234,772,166,1-v.def/cfg.defense,teal);
   }
   if(cfg.air){
@@ -148,13 +149,28 @@ export function hud(c,s,p,cam,u){
   left(q?'A D 移动　空格跳跃　E 登乘　驾束弹须按住右键　软锁弹等待锁定':'A D 移动　空格跳跃　W S 爬梯　G 手雷　R 换弹　驾束弹须按住右键　软锁弹等待锁定',310,791,white,14);
   const wait=p.slot==='rifle'?p.loading:p.cd;
   left(wait>0?'装填 '+wait.toFixed(1)+'s':'武器就绪',1208,777,teal);
+  const lost=s.events.findLast(e=>e.kind==='lost'&&e.id===p.id&&s.time-e.t<.86);
+  const missile=s.shots.find(b=>b.owner===p.id&&b.guide);
+  if(lost)text(lost.value+' · 失去制导',720,564,red,18);
+  else if(missile){
+   ring(cam.x(missile.x),cam.y(missile.y),14,teal);
+   text((missile.guide==='beam'?'激光引导':'追踪中')+'  /  '+missile.age.toFixed(1)+' s',720,564,teal,16);
+  }
   if(p.slot==='beam'&&u.alt){
-   c.save();c.setLineDash([9,7]);c.beginPath();c.moveTo(cam.x(p.x),cam.y(p.y));c.lineTo(cam.x(u.x),cam.y(u.y));
-   c.strokeStyle='#58ffca98';c.lineWidth=1.5;c.stroke();c.restore();
+   const stop=laserStop(s,p,u),to=stop||u,color=stop?red:teal;
+   c.save();c.setLineDash([12,5]);c.lineDashOffset=-s.time*42;
+   c.beginPath();c.moveTo(cam.x(p.x),cam.y(p.y));c.lineTo(cam.x(to.x),cam.y(to.y));
+   c.strokeStyle=color;c.lineWidth=1.6;c.stroke();c.restore();
+   ring(cam.x(to.x),cam.y(to.y),5+2*Math.sin(12*s.time),color);
+   if(stop)text('激光受阻',cam.x(to.x),cam.y(to.y)-15,red,14);
+  }
+  if(p.slot==='seeker'&&p.ammo.seeker){
+   const spec=launcherStats(p.launcher?.type==='seeker'?p.launcher:{type:'seeker'});
+   c.save();c.globalAlpha=.45;c.setLineDash([5,7]);ring(cam.x(u.x),cam.y(u.y),spec.ring*cam.z,p.lock?gold:teal);c.restore();
   }
   if(p.slot==='seeker'&&s.cars[p.target]?.hp){
    const a=s.cars[p.target],x=cam.x(a.x),y=cam.y(a.y),spec=V[a.type],col=p.lock>=1?red:gold;
-   const w=spec.w*cam.z/2+9,h=spec.h*cam.z/2+9;
+   const pad=9+24*(1-p.lock),w=spec.w*cam.z/2+pad,h=spec.h*cam.z/2+pad;
    for(const i of [-1,1])for(const j of [-1,1]){
     box(x+i*w,y+j*h,-i*16,-j*3,col);box(x+i*w,y+j*h,-i*3,-j*14,col);
    }

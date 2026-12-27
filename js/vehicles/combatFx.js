@@ -226,13 +226,23 @@ function round(c,b,t){
 }
 export function effects(c,s,cam){
  c.save();
- for(const v of s.cars)if(v.hp&&visible(v.x,cam))damaged(c,v,s.time);
+ for(const v of s.cars)if(v.hp&&visible(v.x,cam)){
+  damaged(c,v,s.time);
+  if(v.shield&&v.type==='tank')for(let i=0;i<count(12);i++){
+   const t=(s.time*1.2+rand(i+v.id))%1;
+   oval(c,v.x+(rand(i+8)-.5)*184,v.y-10-65*t,23+30*t,29+25*t,'#b1b7b6',.42*(1-t)*Math.min(1,v.shield*3));
+  }
+ }
  for(const b of s.shots)if(visible(b.x,cam,80))round(c,b,s.time);
  for(const e of s.events){
   const t=s.time-e.t;if(t<0||!visible(e.x,cam,260))continue;
   if(e.kind==='fire')muzzle(c,e,t,s);
   if(e.kind==='boom')explosion(c,s,e,t);
   if(e.kind==='metal')sparks(c,e.x,e.y,t,e.normal??-Math.PI/2,e.n);
+  if(e.kind==='smoke')for(let i=0;i<count(14);i++){
+   const r=rand(i+e.n);
+   oval(c,e.x+(r-.5)*210*t,e.y-t*(20+r*70),12+35*t,19+30*t,'#bac0b6',.46*(1-t));
+  }
   if(e.kind==='flare'){
    for(const sign of [-1,1]){
     const x=e.x+sign*t*137,y=e.y-85*t+t*t*172;

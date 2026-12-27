@@ -13,12 +13,14 @@ try{
  async function wait(check){for(let i=0;i<140;i++){if(check())return;await sleep(25)}throw Error('超时')}
  await wait(()=>url);
  for(let i=0;i<2;i++){
-  const r=await new Client(url).joinOrCreate('combined',{arena:'runway',skins:{tank:'tundra'},protocol:PROTOCOL,name:'试车'+i});
+  const r=await new Client(url).joinOrCreate('combined',{arena:'runway',kit:{launcher:{type:'seeker',mod:'pack'}},skins:{tank:'tundra'},protocol:PROTOCOL,name:'试车'+i});
   rooms.push(r);r.onMessage('frame',s=>frames[i]=s);
  }
  assert.equal(rooms[0].roomId,rooms[1].roomId);
  const id=rooms[0].sessionId;
  await wait(()=>frames[1]?.people[id]);
+ assert.equal(frames[1].people[id].ammo.seeker,4);
+ assert.equal(frames[1].people[id].launcher.mod,'pack');
  assert.notEqual(frames[1].people[id].team,frames[1].people[rooms[1].sessionId].team);
  rooms[0].send('drive',{use:true,d:true,x:700,y:670});
  await wait(()=>frames[1].people[id].car>=0&&frames[1].people[id].x>187);

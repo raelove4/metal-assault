@@ -1,3 +1,6 @@
+import {launcherPanel} from './launcher.js';
+import {courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
+import {getSavedAccount} from '../net/authAdapter.js';
 import {state,savePresets} from '../state.js';
 import {WEAPONS_DB,ARMORS_DB,ATTACHMENT_SLOTS,getWeaponAttachments,computeWeaponStats} from '../config/weapons.js';
 import {PERK_SLOTS,PERKS_DB,GADGETS_DB} from '../config/perks.js';
@@ -9,7 +12,7 @@ import {badge,partIcon} from './armoryIcons.js';
 
 const $=id=>document.getElementById(id);
 const labels={muzzle:'枪口',underbarrel:'下挂',magazine:'弹匣',ammo:'弹药'};
-const pages={attachments:'枪械改装',perks:'战斗天赋',gear:'战术装备'};
+const pages={attachments:'枪械改装',perks:'战斗天赋',gear:'战术装备',launcher:'反载具'};
 const fmt=v=>String(+v.toFixed(3));
 const pressed=b=>'aria-pressed="'+Boolean(b)+'"';
 const clone=p=>structuredClone(p);
@@ -17,10 +20,12 @@ const stat=(title,v)=>`<div><small>${title}</small><strong>${v}</strong></div>`;
 
 export function openArmory(exit){
   const root=$('loadout-screen');
+  const records=courseRecords(getSavedAccount()?.uid);
   let base,draft,slot,focus,page,comparison=0,notice='',gear='armorId';
   function select(i){
     state.activePresetIdx=state.pendingPresetIdx=state.editingPresetIdx=i;
     base=sanitizePreset(state.presets[i]);
+    base.launcher=normalizeLauncher(base.launcher);
     for(const [id,key] of slots){
       for(const k of Object.keys(getWeaponAttachments(base[id])))base[key][k] ||= 'none';
     }
@@ -31,6 +36,8 @@ export function openArmory(exit){
   const dirty=()=>JSON.stringify(draft)!==JSON.stringify(base);
   const leave=()=>!dirty()||window.confirm('有未应用的试装，确定放弃改动吗？');
   function lockInfo(){
+    const need=required(draft.launcher,records);
+    if(need.length&&(page==='launcher'||JSON.stringify(draft.launcher)!==JSON.stringify(base.launcher)))return '本机训练解锁 · '+need.join('、');
     for(const [id,key,label] of slots){
       const w=draft[id];
       if(!w)continue;
@@ -141,21 +148,22 @@ export function openArmory(exit){
     $('preset-tabs').innerHTML=state.presets.map((p,i)=>`<button data-preset="${i}" ${pressed(i===state.editingPresetIdx)}>配置 ${i+1}</button>`).join('');
     $('ar-left').innerHTML=equipment();
     $('ar-tabs').innerHTML=Object.entries(pages).map(([id,name])=>`<button id="tab-${id}" data-page="${id}" ${pressed(page===id||(id==='attachments'&&page==='weapons'))}>${name}</button>`).join('');
-    $('ar-center').innerHTML=page==='perks'?perks():page==='gear'?equipmentPage():workshop(w,available);
+    const anti=page==='launcher'?launcherPanel(draft.launcher,records):null;
+    $('ar-center').innerHTML=anti?anti.center:page==='perks'?perks():page==='gear'?equipmentPage():workshop(w,available);
     if(page==='weapons'){
       const list=$('ar-center').querySelector('.ar-choices.weapons');
       const item=list.querySelector('[aria-pressed=true]');
       if(item)list.scrollTop=Math.max(0,item.getBoundingClientRect().bottom-list.getBoundingClientRect().bottom);
     }
     if(page!=='attachments'&&comparison===2)comparison=0;
-    $('ar-right').innerHTML=details();
+    $('ar-right').innerHTML=anti?anti.right:details();
     $('ar-right').scrollTop=0;
     $('ar-message').textContent=notice||lock||(preview?'试装中 · 确认应用后生效':'已装备 · 选择配件或天赋可试装');
     $('ar-message').className=lock?'warn':'';
     $('ar-apply').disabled=!!lock||!preview;
     $('ar-revert').disabled=!preview;
     const stage=root.querySelector('.ar-model');
-    if(stage)mountView(stage,w,available,focus,k=>{notice='';focus=k;page='attachments';render()});
+    if(stage)mountView(stage,anti?anti.weapon:w,anti?[]:available,focus,k=>{notice='';focus=k;page='attachments';render()});
   }
   root.onclick=e=>{
     const b=e.target.closest('button');
@@ -169,6 +177,8 @@ export function openArmory(exit){
     else if(d.page)page=d.page;
     else if(d.gear){page='gear';gear=d.gear}
     else if(d.socket)focus=d.socket;
+    else if(d.launcher)draft.launcher=d.launcher===base.launcher.type?clone(base.launcher):normalizeLauncher({type:d.launcher});
+    else if(d.module)draft.launcher=normalizeLauncher({type:draft.launcher.type,mod:d.module});
     else if(d.part)draft[key][focus]=d.part;
     else if(d.weapon){
       if(draft[id]!==d.weapon){
