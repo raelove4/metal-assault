@@ -41,7 +41,7 @@ function project(ctx,weapon,yaw,pitch,viewScale){
   }
   ctx.restore();
   const id=weapon.id;
-  const anchors={muzzle:[profiles[id].tip-12,22],magazine:marks[id],ammo:[weapon.slot==='secondary'?263:186,26],underbarrel:[535,-53]};
+  const anchors={muzzle:[profiles[id].tip-12,22],magazine:marks[id]||[0,0],ammo:[weapon.slot==='secondary'?263:186,26],underbarrel:[535,-53]};
   const points={};
   for(const [key,pair] of Object.entries(anchors)){
     const v=point(new T.Vector3(pair[0]/1000,pair[1]/1000,.065));
@@ -50,16 +50,23 @@ function project(ctx,weapon,yaw,pitch,viewScale){
   return points;
 }
 
-export function thumb(w){
+export function weaponCanvas(w){
   const key=[w.id,w.visualParts,w.silentRadar,w.hasLaser].join('/');
   if(!thumbs.has(key)){
     const canvas=document.createElement('canvas');
     canvas.width=340;canvas.height=114;
     project(canvas.getContext('2d'),w,0,0,1.08);
     if(thumbs.size>=32)thumbs.delete(thumbs.keys().next().value);
-    thumbs.set(key,canvas.toDataURL());
+    thumbs.set(key,{canvas});
   }
-  return '<img alt="" src="'+thumbs.get(key)+'">';
+  return thumbs.get(key).canvas;
+}
+
+const urls=new WeakMap();
+export function thumb(w){
+  const canvas=weaponCanvas(w);
+  if(!urls.has(canvas))urls.set(canvas,canvas.toDataURL());
+  return '<img alt="" src="'+urls.get(canvas)+'">';
 }
 
 export function mountView(stage,weapon,slots,focus,onSlot){

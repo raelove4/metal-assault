@@ -1,3 +1,4 @@
+import {boardOpen} from '../render/combatInfo.js';
 import {thumb} from '../render/armoryView.js';
 import {weaponFor} from '../core/armoryStats.js';
 import {openArmory} from './armory.js';
@@ -108,11 +109,12 @@ export function setScreen(scr) {
 
 export function syncInGameUI() {
   if (!state.player) return;
-  const showRespawnUI = !state.isPaused && state.matchState !== 'ended' && (state.matchState === 'countdown' || !state.player.alive);
+  const covered=boardOpen(state)||state.showTacticalMap;
+  const showRespawnUI = !covered && !state.isPaused && state.matchState !== 'ended' && (state.matchState === 'countdown' || !state.player.alive);
   respawnBarEl.classList.toggle('active', showRespawnUI);
   canvas.classList.toggle('in-game', !state.isPaused && !showRespawnUI && state.matchState !== 'ended');
 
-  const showDR = !state.isPaused && state.matchState === 'playing' && !state.player.alive && !!state.deathReport;
+  const showDR = !covered && !state.isPaused && state.matchState === 'playing' && !state.player.alive && !!state.deathReport;
   deathReportEl.classList.toggle('active', showDR);
   deathReportEl.classList.toggle('collapsed', state.deathReportCollapsed);
 
@@ -120,8 +122,8 @@ export function syncInGameUI() {
     lastRenderedDR = state.deathReport;
     const dr = state.deathReport;
     drBodyEl.innerHTML = `
-      <div class="dr-killer">被 ${dr.killerName} 淘汰</div>
-      <div class="dr-weapon">武器：${dr.weaponName}${dr.isHeadshot ? ' (🎯爆头)' : ''}</div>
+      <div class="dr-killer">被 ${esc(dr.killerName)} 淘汰</div>
+      <div class="dr-weapon">武器：${esc(dr.weaponName)}${dr.isHeadshot ? ' (🎯爆头)' : ''}</div>
       <div class="dr-stats">
         致命伤害：-${dr.damage} &nbsp;|&nbsp; 距离：${dr.dist}m<br>
         对方剩余：HP ${dr.killerHp} / AP ${dr.killerAp}
@@ -396,7 +398,7 @@ export function renderRespawnPresets() {
     const btn = document.createElement('button');
     const gad = GADGETS_DB[p.gadgetId] || GADGETS_DB.stim;
     btn.className = 'rp-btn' + (idx === state.pendingPresetIdx ? ' active' : '');
-    btn.innerHTML = `[F${idx + 1}] 配置 ${idx + 1}<small>${WEAPONS_DB[p.primaryId].short} · ${gad.short}</small>`;
+    btn.innerHTML = `<b>F${idx + 1}　配置 ${idx + 1}</b>${thumb(weaponFor(p,0))}<small>${WEAPONS_DB[p.primaryId].short} · ${gad.short}</small>`;
     btn.onclick = () => selectInGamePreset(idx);
     wrap.appendChild(btn);
   });

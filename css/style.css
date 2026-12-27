@@ -402,3 +402,25 @@ canvas.in-game { cursor: none; }
   font-size: 12px; text-align: left;
 }
 .avatar-opt.selected { border-color: #38bdf8; background: rgba(56, 189, 248, 0.18); }
+/* P02-08 · 战斗中的配置栏、死亡报告与暂停菜单 */
+#game-wrap:has(#ingame-back-btn[style*="block"]){container-type:inline-size}
+#ingame-back-btn,#pause-menu .pause-box,#respawn-bar,#death-report-panel{
+  border-radius:3px;background:#0b1724f5;border-color:#415667;color:#e3effa
+}
+#ingame-back-btn{top:1cqw;left:1cqw;font-size:1.05cqw;padding:.6cqw 1cqw}
+#respawn-bar{bottom:7.2cqw;padding:.78cqw 1.05cqw;gap:.65cqw}
+#respawn-bar .hint{color:#ffc55d;font-size:1.02cqw}
+.respawn-presets{gap:.66cqw}
+#respawn-bar .rp-btn{width:12.8cqw;min-width:0;padding:.46cqw;border-radius:2px;font-size:1.05cqw;background:#142434}
+#respawn-bar .rp-btn.active,#respawn-bar .rp-btn:hover{border-color:#ffc55d;color:#ffc55d;background:#332e27}
+.rp-btn img{display:block;margin:.17cqw auto;width:8.4cqw;filter:brightness(1.33)}
+#respawn-bar .rp-btn small{font-size:.94cqw;color:#c2d2df;white-space:nowrap}
+#death-report-panel{right:1.15cqw;top:18cqw;width:24cqw;border-top:2px solid #ff777a}
+#death-report-panel .dr-body{font-size:1.1cqw}
+#death-report-panel .dr-header{background:#39232b;color:#ffa1a1;font-size:1.08cqw}
+#pause-menu .btn-primary{background:#ffc55d;color:#111b26}
+#pause-menu button{border-radius:3px}
+#pause-menu button:hover{transform:none;border-color:#ffc55d}
+#practice-hud-bar{white-space:nowrap;border-radius:3px!important;background:#08131ef2!important}
+#practice-hud-bar button{background:#22364a!important;border:1px solid #4b667c!important;color:#ffd177!important}
+#practice-hud-bar button:hover{border-color:#ffc55d!important}

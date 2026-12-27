@@ -1,7 +1,7 @@
 import { state, VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { getMapData } from '../config/maps.js';
 import { VISUAL_CONFIG } from '../config/visualConfig.js';
-import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
+import {onRadar} from './combatInfo.js';
 import { GAME_MODES } from '../config/modes.js';
 
 export function drawTacticalMap(ctx) {
@@ -18,15 +18,17 @@ export function drawTacticalMap(ctx) {
 
   ctx.save();
 
+  ctx.textAlign='left';ctx.textBaseline='alphabetic';
   ctx.fillStyle = 'rgba(5, 9, 16, 0.72)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
   ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
-  ctx.strokeStyle = '#38bdf8';
+  ctx.strokeStyle = '#51697d';
   ctx.lineWidth = 2;
   ctx.fillRect(panelX, panelY, panelW, panelH);
   ctx.strokeRect(panelX, panelY, panelW, panelH);
 
+  ctx.fillStyle='#ffca67';ctx.fillRect(panelX+12,panelY+13,3,17);
   ctx.fillStyle = '#f8fafc';
   ctx.font = 'bold 16px "Segoe UI", "PingFang SC", sans-serif';
   ctx.fillText(`战术地图 · ${mapCfg.name || state.currentMapId || '未知地图'} (${modeCfg.name || state.currentModeId || ''})`, panelX + 18, panelY + 28);
@@ -138,14 +140,9 @@ export function drawTacticalMap(ctx) {
   const myTeam = me?.team;
   const fighters = state.fighters || [];
   for (const f of fighters) {
-    if (!f || !f.alive || f.disconnected) continue;
-    const isMe = f === me;
-    const isAlly = f.team === myTeam;
-    const isRevealedEnemy = !isAlly && (
-      (f.radarRevealTimer || 0) > 0 ||
-      (me && Math.hypot((f.cx || f.x) - (me.cx || me.x), (f.cy || f.y) - (me.cy || me.y)) <= GAMEPLAY_CONFIG.radar.nearbyEnemyDistance)
-    );
-    if (!isMe && !isAlly && !isRevealedEnemy) continue;
+    if (!onRadar(me,f)) continue;
+    const isMe=f===me;
+    const isAlly=f.team===myTeam;
 
     const fx = ox + (f.x + (f.w || 0) / 2) * scale;
     const fy = oy + (f.y + (f.h || 0) / 2) * scale;
@@ -163,7 +160,8 @@ export function drawTacticalMap(ctx) {
     }
 
     ctx.beginPath();
-    ctx.arc(fx, fy, isMe ? 5.5 : 4.2, 0, Math.PI * 2);
+    if(isAlly)ctx.arc(fx,fy,isMe?5.5:4.2,0,Math.PI*2);
+    else ctx.rect(fx-4,fy-4,8,8);
     ctx.fillStyle = isMe ? '#facc15' : (isAlly ? '#38bdf8' : '#ef4444');
     ctx.fill();
     ctx.strokeStyle = '#0f172a';
@@ -186,7 +184,7 @@ export function drawTacticalMap(ctx) {
   ctx.font = '12px "Segoe UI", "PingFang SC", sans-serif';
   ctx.fillStyle = '#facc15'; ctx.fillText('● 自己', panelX + 24, legendY);
   ctx.fillStyle = '#38bdf8'; ctx.fillText('● 队友', panelX + 86, legendY);
-  ctx.fillStyle = '#ef4444'; ctx.fillText('● 暴露敌人', panelX + 148, legendY);
+  ctx.fillStyle = '#ef4444'; ctx.fillText('■ 暴露敌人', panelX + 148, legendY);
   ctx.fillStyle = '#22c55e'; ctx.fillText('✚ 补给点', panelX + 236, legendY);
   ctx.fillStyle = '#f97316'; ctx.fillText('■ 油桶', panelX + 312, legendY);
   ctx.fillStyle = '#facc15'; ctx.fillText('▮ 梯子', panelX + 374, legendY);

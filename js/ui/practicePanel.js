@@ -66,22 +66,22 @@ export function initPracticePanel() {
   const bar = document.createElement('div');
   bar.id = 'practice-hud-bar';
   bar.style.cssText = `
-    position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
-    z-index: 9990; display: none; align-items: center; gap: 10px;
+    position: absolute; top: 6.2cqw; left: 50%; transform: translateX(-50%);
+    z-index: 14; display: none; align-items: center; gap: 10px;
     background: rgba(15, 23, 42, 0.9); border: 1.5px solid #334155;
     box-shadow: 0 4px 14px rgba(0,0,0,0.45); border-radius: 6px;
     padding: 6px 12px; font-family: "Microsoft YaHei", sans-serif; user-select: none;
   `;
   bar.innerHTML = `
-    <span style="color:#facc15;font-weight:bold;font-size:12px;">🎯 靶场模式</span>
+    <span style="color:#facc15;font-weight:bold;font-size:12px;">靶场</span>
     <button id="pr-btn-armory" style="background:#2563eb;color:#fff;border:none;padding:5px 12px;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">
-      [B] 🔫 切换枪械 / 改配
+      B　枪械改装
     </button>
     <button id="pr-btn-refill" style="background:#16a34a;color:#fff;border:none;padding:5px 12px;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">
-      [T] 📦 一键补给
+      T　补给
     </button>
   `;
-  document.body.appendChild(bar);
+  document.getElementById('game-wrap').appendChild(bar);
 
   // 2. 靶场军械与配件抽屉弹窗
   const modal = document.createElement('div');
@@ -265,9 +265,9 @@ export function initPracticePanel() {
 
   // 自动监听是否处于靶场模式，控制顶部栏显隐
   setInterval(() => {
-    const active = isInPractice();
+    const active = isInPractice() && !state.keys.Tab && !state.showTacticalMap;
     bar.style.display = active ? 'flex' : 'none';
-    if (!active && modal.style.display !== 'none') {
+    if (!isInPractice() && modal.style.display !== 'none') {
       modal.style.display = 'none';
     }
   }, 200);

@@ -79,6 +79,7 @@ window.addEventListener('keydown', e => {
   }
 });
 
+window.addEventListener('blur',()=>{state.keys.Tab=false;});
 window.addEventListener('keyup', e => { state.keys[e.code] = false; });
 
 canvas.addEventListener('mousemove', e => {
