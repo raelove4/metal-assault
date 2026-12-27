@@ -29,6 +29,7 @@ export class LightingRig {
     this.keyLight.shadow.camera.top = d;
     this.keyLight.shadow.camera.bottom = -d;
     this.keyLight.shadow.bias = shadow.bias;
+    this.keyLight.shadow.camera.updateProjectionMatrix();
 
     this.keyTarget = new THREE.Object3D();
     this.keyLight.target = this.keyTarget;
@@ -38,6 +39,9 @@ export class LightingRig {
 
     this.scene.add(this.hemi, this.keyLight, this.keyTarget, this.rimLight);
     this.sunOffset = new THREE.Vector3(...shadow.sunOffset);
+    const forward=this.sunOffset.clone().normalize();
+    this.shadowRight=new THREE.Vector3().crossVectors(this.keyLight.up,forward).normalize();
+    this.shadowUp=new THREE.Vector3().crossVectors(forward,this.shadowRight);
   }
 
   resolveTimeOfDay(map) {
@@ -49,7 +53,14 @@ export class LightingRig {
 
   updateCameraFollow(camX, camY) {
     this.keyTarget.position.set(camX, camY, 0);
-    this.keyLight.position.set(camX + this.sunOffset.x, camY + this.sunOffset.y, this.sunOffset.z);
+    // 在光源的两个正交基上对齐阴影纹素，平移镜头时避免投影在纹素之间来回滑动。
+    const target=this.keyTarget.position;
+    const step=2*shadow.span/this.keyLight.shadow.mapSize.x;
+    for(const axis of [this.shadowRight,this.shadowUp]){
+      const value=target.dot(axis);
+      target.addScaledVector(axis,Math.round(value/step)*step-value);
+    }
+    this.keyLight.position.copy(target).add(this.sunOffset);
   }
 
   apply(map) {

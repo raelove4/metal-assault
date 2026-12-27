@@ -1,3 +1,4 @@
+import { drawSurfaceWear, surfaceRandom } from './assets/surfaceWear.js';
 import * as THREE from 'three';
 import { VISUAL_CONFIG } from '../config/visualConfig.js';
 import { disposeVisualTree } from './disposeVisuals.js';
@@ -148,6 +149,7 @@ export class StylePipeline {
 
   _rebuildAllTextures() {
     Object.values(this.textures).forEach(t => t && t.dispose());
+    const random=surfaceRandom(205);
     const useHatch = renderConfig.get('hatching');
     const useWear = renderConfig.get('weathering');
 
@@ -155,10 +157,10 @@ export class StylePipeline {
     const drawGrain = (ctx, s, count, alpha = 0.14) => {
       if (!useWear) return;
       for (let i = 0; i < count; i++) {
-        const dark = Math.random() > 0.45;
-        ctx.fillStyle = dark ? `rgba(10,12,16,${alpha * Math.random()})` : `rgba(255,255,255,${alpha * 0.7 * Math.random()})`;
-        const sz = Math.random() > 0.8 ? 3 : 1.5;
-        ctx.fillRect(Math.random() * s, Math.random() * s, sz, sz);
+        const dark = random() > 0.45;
+        ctx.fillStyle = dark ? `rgba(10,12,16,${alpha * random()})` : `rgba(255,255,255,${alpha * 0.7 * random()})`;
+        const sz = random() > 0.8 ? 3 : 1.5;
+        ctx.fillRect(random() * s, random() * s, sz, sz);
       }
     };
 
@@ -174,6 +176,11 @@ export class StylePipeline {
       }
     };
 
+    for(const surface of ['sceneWall','sceneMetal']){
+      this.textures[surface]=(!useHatch&&!useWear)?null:this._makeCanvasTex(
+        (ctx,s)=>drawSurfaceWear(ctx,s,surface==='sceneWall',useWear,useHatch),512);
+    }
+
     // 1. 通用角色/武器战损排线贴图
     this.textures.generic = (!useHatch && !useWear) ? null : this._makeCanvasTex((ctx, s) => {
       ctx.fillStyle = '#f4f4f2';
@@ -183,10 +190,10 @@ export class StylePipeline {
         ctx.strokeStyle = 'rgba(0,0,0,0.22)';
         ctx.lineWidth = 1.2;
         for (let i = 0; i < 28; i++) {
-          const x = Math.random() * s, y = Math.random() * s;
+          const x = random() * s, y = random() * s;
           ctx.beginPath();
           ctx.moveTo(x, y);
-          ctx.lineTo(x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 14);
+          ctx.lineTo(x + (random() - 0.5) * 40, y + (random() - 0.5) * 14);
           ctx.stroke();
         }
         ctx.strokeStyle = 'rgba(0,0,0,0.32)';
@@ -205,7 +212,7 @@ export class StylePipeline {
       if (useWear) {
         // 大块污渍云斑（打破纯色平板感）
         for (let i = 0; i < 16; i++) {
-          const x = Math.random() * s, y = Math.random() * s, r = 18 + Math.random() * 42;
+          const x = random() * s, y = random() * s, r = 18 + random() * 42;
           const g = ctx.createRadialGradient(x, y, 2, x, y, r);
           g.addColorStop(0, 'rgba(30,28,24,0.14)');
           g.addColorStop(1, 'rgba(30,28,24,0)');
@@ -215,13 +222,13 @@ export class StylePipeline {
 
         // 向下垂流的水渍 / 锈迹条纹
         for (let i = 0; i < 14; i++) {
-          const x = Math.random() * s;
-          const h = 40 + Math.random() * 140;
+          const x = random() * s;
+          const h = 40 + random() * 140;
           const g = ctx.createLinearGradient(0, 0, 0, h);
           g.addColorStop(0, 'rgba(40,32,24,0.22)');
           g.addColorStop(1, 'rgba(40,32,24,0)');
           ctx.fillStyle = g;
-          ctx.fillRect(x, 0, 3 + Math.random() * 6, h);
+          ctx.fillRect(x, 0, 3 + random() * 6, h);
         }
 
         // 混凝土预制板接缝 + 伪 AO 暗边
@@ -237,12 +244,12 @@ export class StylePipeline {
         ctx.strokeStyle = 'rgba(15,15,15,0.38)';
         ctx.lineWidth = 1.4;
         for (let c = 0; c < 3; c++) {
-          let cx = Math.random() * s, cy = Math.random() * s;
+          let cx = random() * s, cy = random() * s;
           ctx.beginPath();
           ctx.moveTo(cx, cy);
           for (let k = 0; k < 5; k++) {
-            cx += (Math.random() - 0.5) * 28;
-            cy += Math.random() * 24;
+            cx += (random() - 0.5) * 28;
+            cy += random() * 24;
             ctx.lineTo(cx, cy);
           }
           ctx.stroke();
@@ -314,7 +321,7 @@ export class StylePipeline {
     const mode = renderConfig.get('shading');
     const scenePart = texType.startsWith('scene');
     const vertexColors = texType === 'operator' || scenePart;
-    const surface = scenePart ? (texType.startsWith('sceneWall') ? 'concrete' : 'generic') : texType;
+    const surface = scenePart ? (texType.startsWith('sceneWall') ? 'sceneWall' : 'sceneMetal') : texType;
     const map = this.textures[surface] || null;
     const color = new THREE.Color(texType === 'hazard' ? 0xffffff : hexColor);
     // 夜景冷光会压低暖色标线的亮度。仅补偿受光表面，保留墙板的较暗层次。
@@ -322,7 +329,7 @@ export class StylePipeline {
       const night=texType.endsWith('Night');
       if(night) color.setRGB(4.2,3.1,2.2);
       else color.multiplyScalar(1.35);
-      if(surface==='concrete')color.multiplyScalar(.72);
+      if(surface==='sceneWall')color.multiplyScalar(.72);
     }
 
     if (mode === 'toon') {

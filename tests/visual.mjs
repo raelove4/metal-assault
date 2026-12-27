@@ -17,7 +17,7 @@ assert(Math.abs(p.x-1000)<1e-10 && Math.abs(p.y-500)<1e-10);
 assert.deepEqual(visualOrigin({x:100.3,y:80.7},0),{x:100,y:81});
 const random=[.75,.25];let n=0;
 const origin=visualOrigin({x:100,y:80},ZOOM*8,()=>random[n++]);
-assert.deepEqual(origin,{x:98,y:82});assert.equal(n,2);
+assert.deepEqual(origin,{x:100-3/ZOOM,y:80+3/ZOOM});assert.equal(n,2);
 const halfX=toX(WORLD_VIEW.width/2),halfY=-toY(WORLD_VIEW.height/2);
 const centerX=toX(origin.x+WORLD_VIEW.width/2),centerY=toY(origin.y+WORLD_VIEW.height/2);
 const wx=origin.x+100,wy=origin.y+50;

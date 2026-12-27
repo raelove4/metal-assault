@@ -9,7 +9,7 @@ import { createRig, modelFor, syncAppearance } from './assets/fighterFactory.js'
 import { buildBarrelMesh, buildSupplyMesh } from './assets/propLibrary.js';
 import { VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
-import { toX,toY,visualOrigin } from './viewGeometry.js';
+import { toX,toY,visualOrigin,roundedShift } from './viewGeometry.js';
 import { disposeVisualTree } from './disposeVisuals.js';
 
 const settings=visual.renderer,S=settings.worldScale;
@@ -183,8 +183,9 @@ export class World3D {
     this._lastTime = now;
 
     this.stage = '镜头与灯光';
-    const camCenterX = toX(origin.x + WORLD_VIEW_W/2);
-    const camCenterY = toY(origin.y + WORLD_VIEW_H/2);
+    const base = visualOrigin(state.camera,0);
+    const camCenterX = toX(base.x + WORLD_VIEW_W/2);
+    const camCenterY = toY(base.y + WORLD_VIEW_H/2);
 
     this.lighting.updateCameraFollow(camCenterX, camCenterY);
 
@@ -202,6 +203,12 @@ export class World3D {
       this.camera.position.set(camCenterX, camCenterY, cam.orthoDistance);
       this.camera.lookAt(camCenterX, camCenterY, 0);
     }
+    // 仅平移视图，斜视模式也沿屏幕坐标轴震动。光源与阴影覆盖不受震屏影响。
+    const canvas=this.renderer.domElement;
+    const dx=roundedShift(origin.x-base.x,canvas.width,WORLD_VIEW_W);
+    const dy=roundedShift(origin.y-base.y,canvas.height,WORLD_VIEW_H);
+    this.camera.translateX(toX(dx));
+    this.camera.translateY(toY(dy));
     this.camera.updateProjectionMatrix();
 
     // 空气微粒漂移（兼容未更新 renderConfig.js 的情况）

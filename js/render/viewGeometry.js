@@ -14,7 +14,12 @@ export function screenToWorld(camera, x, y) {
 }
 export function visualOrigin(camera, screenShake=0, rng=Math.random) {
   // 每帧只计算一次视觉震动，HUD 与 3D 世界不分别随机。
-  const shake=screenShake>0 ? screenShake/zoom : 0;
-  return {x:Math.round(camera.x)-(shake?(rng()-0.5)*shake:0),
-    y:Math.round(camera.y)-(shake?(rng()-0.5)*shake:0)};
+  // 震屏在 HUD 逻辑像素中取整，两层共享同一偏移，避免静止表面反复亚像素采样。
+  const offset=()=>screenShake>0 ? Math.round((rng()-.5)*screenShake)/zoom : 0;
+  return {x:Math.round(camera.x)-offset(),y:Math.round(camera.y)-offset()};
+}
+
+// 125% / 150% 等缩放下，渲染缓冲区不一定是逻辑分辨率的整数倍。
+export function roundedShift(delta,pixels,worldSpan) {
+  return pixels>0 ? Math.round(delta*pixels/worldSpan)*worldSpan/pixels : delta;
 }

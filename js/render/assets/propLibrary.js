@@ -12,7 +12,6 @@ export const PROP_CATALOG = {
 
   // === 军事场景叙事与建筑装饰（背景层，无碰撞） ===
   ...sceneProps,
-  prop_mil_truck:    { category: 'prop',    name: '军用战术卡车',   defaultW: 150, defaultH: 76 },
   prop_hazard_strip: { category: 'prop',    name: '黄黑警示饰条',   defaultW: 160, defaultH: 6 },
   prop_pine_tree:    { category: 'prop',    name: '林地松树',       defaultW: 70,  defaultH: 140 },
   prop_snow_pine:    { category: 'prop',    name: '积雪冷杉',       defaultW: 70,  defaultH: 140 },
@@ -157,7 +156,7 @@ export function buildPropMesh(style, type, opts = {}) {
     const w=opts.w ? opts.w/S : sceneProps[type].defaultW;
     const h=opts.h ? opts.h/S : sceneProps[type].defaultH;
     const part=buildSceneModule(style,type,{...opts,w,h});
-    const z={prop_steel_pillar:-1.9,prop_blast_door:-1.9,prop_container:-1.1};
+    const z={prop_mil_truck:-.36,prop_steel_pillar:-1.9,prop_blast_door:-1.9,prop_container:-1.1};
     part.position.set(0,h*S/2,z[type]??0);
     g.add(part);
     return g;
@@ -168,22 +167,6 @@ export function buildPropMesh(style, type, opts = {}) {
     const strip = style.createMesh(stripGeo, 'hazard_strip', 0xffffff, { outline: false, edges: false, texType: 'hazard' });
     strip.position.set(0, 0, 1.84);
     g.add(strip);
-  } else if (type === 'prop_mil_truck') {
-    const bed = style.createMesh(new THREE.BoxGeometry(1.85, 0.95, 1.0), 'truck_olive', 0x4f5d43, { outline: true, edges: true, texType: 'metal' });
-    bed.position.set(-0.55, 0.88, -0.35);
-    const cab = style.createMesh(new THREE.BoxGeometry(0.95, 0.85, 0.96), 'truck_olive', 0x4f5d43, { outline: true, edges: true, texType: 'metal' });
-    cab.position.set(0.88, 0.82, -0.35);
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.34, 1.0), new THREE.MeshBasicMaterial({ color: 0x1e293b }));
-    win.position.set(1.02, 0.95, -0.35);
-    const bumper = style.createMesh(new THREE.BoxGeometry(2.95, 0.18, 1.02), 'truck_dark', 0x1f242b, { outline: false, edges: true });
-    bumper.position.set(0.05, 0.38, -0.35);
-    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.32, 10).rotateX(Math.PI / 2);
-    [-0.95, 0.92].forEach(wx => {
-      const w = style.createMesh(wheelGeo, 'wheel_rubber', 0x181b20, { outline: true, edges: false });
-      w.position.set(wx, 0.36, -0.35);
-      g.add(w);
-    });
-    g.add(bed, cab, win, bumper);
   } else if (type === 'prop_pine_tree' || type === 'prop_snow_pine') {
     const isSnow = type === 'prop_snow_pine';
     const trunk = style.createMesh(new THREE.CylinderGeometry(0.12, 0.16, 0.9, 6), 'tree_trunk', 0x4a3525, { outline: false, edges: false });

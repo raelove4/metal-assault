@@ -1,3 +1,4 @@
+import { cargoTruck } from './cargoTruck.js';
 import * as THREE from 'three';
 import { VISUAL_CONFIG } from '../../config/visualConfig.js';
 
@@ -5,6 +6,7 @@ import { VISUAL_CONFIG } from '../../config/visualConfig.js';
 // z 为正时向镜头凸出。仅在切图时创建几何体，不在每帧重建零件。
 const S = VISUAL_CONFIG.renderer.worldScale;
 export const sceneProps = {
+  prop_mil_truck:{category:'prop',name:'军用运输车',defaultW:150,defaultH:76},
   prop_steel_pillar: {category:'prop',name:'铆接承重柱',defaultW:22,defaultH:180},
   prop_blast_door: {category:'prop',name:'密封防爆门',defaultW:85,defaultH:115},
   prop_container: {category:'prop',name:'港口集装箱',defaultW:160,defaultH:85},
@@ -29,12 +31,13 @@ const themes = {
   memory_forest:[0x364941,0x586e60,0x9caa79]
 };
 const unit = new THREE.BoxGeometry(1,1,1);
-const {position, normal} = unit.attributes;
-function assembly(w,h,night) {
+const wheel = new THREE.CylinderGeometry(.5,.5,1,20).rotateX(Math.PI/2);
+function assembly(w,h,night,u0,v0,tile) {
   const positions=[],normals=[],colors=[],indices=[],uv=[];
   const color=new THREE.Color();
   // 共享单位立方体的顶点与法线，将所有零件烘焙为单个带顶点色的网格。
-  function box(x,y,width,height,front,depth,hex,angle=0) {
+  function box(x,y,width,height,front,depth,hex,angle=0,shape=unit) {
+    const {position,normal}=shape.attributes;
     if(width<=0 || height<=0) return;
     const base=positions.length/3;
     const cos=Math.cos(angle),sin=Math.sin(angle);
@@ -48,9 +51,9 @@ function assembly(w,h,night) {
       normals.push(a*cos-b*sin,a*sin+b*cos,normal.getZ(i));
       colors.push(color.r,color.g,color.b);
       const k=positions.length,px=positions[k-3],py=positions[k-2],pz=positions[k-1];
-      uv.push((a?pz:px)/2,(b?pz:py)/2);
+      uv.push(((Math.abs(a)>.7?pz:px)/S+u0)/tile,((Math.abs(b)>.7?pz:py)/S-v0)/tile);
     }
-    for(const i of unit.index.array) indices.push(base+i);
+    for(const i of shape.index.array) indices.push(base+i);
   }
   function finish(){
     const geo=new THREE.BufferGeometry();
@@ -69,7 +72,7 @@ export function buildSceneModule(style,type,opts={}) {
   if(!spec) throw new Error('未知场景模块 '+type);
   const {w=spec.defaultW,h=spec.defaultH,mapId,tod,zone}=opts;
   if (![w,h].every(n=>Number.isFinite(n)&&n>0&&n<=16384)) throw new RangeError('场景尺寸无效');
-  const {box,finish}=assembly(w,h,tod==='night');
+  const {box,finish}=assembly(w,h,tod==='night',opts.anchorX??0,opts.anchorY??0,type==='wall'?248:146);
   const [steel,plate,accent]=themes[mapId] || themes.range_practice;
   const seam=0x1e2b36, trim=0x9aabb4, gold=0xffbc42, mint=0x67e8db;
   const face=(x,y,a,b,z,c,rot)=>box(x,y,a,b,z,1,c,rot);
@@ -79,7 +82,11 @@ export function buildSceneModule(style,type,opts={}) {
     const step=width/n;
     for(let i=0;i<n;i++)face(x+step*(i+.28),y+height*.12,step*.44,height*.76,z+.4,gold,-.38);
   }
-  if(type==='wall'){
+  if(type==='prop_mil_truck'){
+    const sx=w/150,sy=h/76;
+    const part=(x,y,a,b,...rest)=>box(x*sx,y*sy,a*sx,b*sy,...rest);
+    cargoTruck(part,(x,y,r,z,d,c)=>part(x-r,y-r,2*r,2*r,z,d,c,0,wheel),mapId==='maginot_m');
+  } else if(type==='wall'){
     const band=zone==='blueBase'?0x4375a7:zone==='redBase'?0xa34e4a:accent;
     const n=Math.ceil(w/158),span=w/n;
     const base=zone==='blueBase'?0x465e76:zone==='redBase'?0x734f52:steel;
@@ -105,14 +112,14 @@ export function buildSceneModule(style,type,opts={}) {
   } else if(type==='solid'||type==='oneWay'){
     const bridge=type==='oneWay',z=bridge?27.5:55;
     const lip=Math.min(h*.25,3);
-    box(0,0,w,h,z,z*2,seam);
+    box(0,lip,w,h-lip,z,z*2,seam);
     const n=Math.ceil(w/(bridge?48:100)),step=w/n;
     for(let i=0;i<n;i++){
       const x=i*step;
-      face(x+1,lip,step-2,h-lip-2,z+.6,bridge?steel:plate);
+      face(x+1,lip+.15,step-2,h-lip-2.15,z+.6,bridge?steel:plate);
       if(h>=14 && step>20){
         face(x+4,lip+2,step-8,h-lip-6,z+1,steel);
-        for(const offset of [3,step-5])face(x+offset,lip+2,2,2,z+1.5,trim);
+        for(const offset of [3,step-5])face(x+offset,lip+2.2,2,2,z+1.5,trim);
         if(h>23 && step>52) {
           for(let j=0;j<3;j++)face(x+step-25+j*5,h-14,2,6,z+1.6,seam,.32);
           face(x+9,h-10,12,2,z+1.6,accent);

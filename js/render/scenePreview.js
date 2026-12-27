@@ -15,12 +15,16 @@ let renderer;
 try { renderer=new THREE.WebGLRenderer({antialias:true}); }
 catch(e){stage.textContent='无法启动 WebGL，请启用硬件加速后重试。';throw e;}
 renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+renderer.shadowMap.enabled=renderConfig.get('shadowsEnabled');
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 stage.append(renderer.domElement);
 scene.add(group);
 const light=new LightingRig(scene),style=new StylePipeline();
-let kind='map',map,panX=0,panY=0,doors=[],scale;
+let kind='prop_mil_truck',map,panX=0,panY=0,doors=[],scale;
 for(const m of Object.values(MAPS_DB)) $('map').add(new Option(m.name,m.id));
-$('map').value='port_s';
+$('map').value='maginot_s';
+$('wear').checked=renderConfig.get('weathering');
+$('wear').onchange=()=>{renderConfig.set('weathering',$('wear').checked);draw()};
 $('shade').value=renderConfig.get('shading');
 const entries={map:{name:'地图总览'},...sceneCatalog};
 Object.entries(entries).forEach(([key,entry],i)=>{
@@ -30,7 +34,7 @@ Object.entries(entries).forEach(([key,entry],i)=>{
   b.onclick=()=>{kind=key;rebuild()};
   document.querySelector('aside').append(b);
 });
-function draw(){
+function draw(dx=0,dy=0){
   const w=stage.clientWidth,h=stage.clientHeight;
   if(!w||!h)return;
   const overview=kind==='map',spec=sceneCatalog[kind];
@@ -39,7 +43,7 @@ function draw(){
   camera.right=w*S/(2*scale);camera.left=-camera.right;
   camera.top=h*S/(2*scale);camera.bottom=-camera.top;
   const cx=overview?(map.width/2+panX)*S:0,cy=overview?-(map.height/2+panY)*S:0;
-  camera.position.set(cx,cy,50);
+  camera.position.set(cx+dx*S/scale,cy+dy*S/scale,50);
   camera.updateProjectionMatrix();
   light.updateCameraFollow(cx,cy);
   for(const [mesh,d] of doors)positionGate(mesh,{...d,openAmount:$('gate').value/100});
@@ -78,7 +82,18 @@ function rebuild(){
   $('gate').disabled=!doors.length;
   reset();
 }
-$('zoom').oninput=$('gate').oninput=draw;
+$('zoom').oninput=$('gate').oninput=()=>draw();
+$('shake').onclick=()=>{
+  $('shake').disabled=true;
+  let i=0;
+  const frames=[[3,-2],[-3,3],[2,2],[-1,-3],[3,1],[-2,0],[1,1],[0,0]];
+  function step(){
+    draw(...frames[i++]);
+    if(i<frames.length)requestAnimationFrame(step);
+    else $('shake').disabled=false;
+  }
+  requestAnimationFrame(step);
+};
 $('reset').onclick=reset;
 $('shade').onchange=()=>{renderConfig.set('shading',$('shade').value);draw()};
 $('map').onchange=$('time').onchange=rebuild;

@@ -50,7 +50,7 @@ export function decorateMap(group, map, style, timeOfDay) {
   // 3. 严格按 map.props 渲染所有装饰/钢柱/警示带
   for (const pr of (map.props || [])) {
     const mesh = buildPropMesh(style, pr.type, {
-      mapId: map.id, tod: timeOfDay,
+      mapId: map.id, tod: timeOfDay, anchorX:pr.x, anchorY:pr.y,
       w: pr.w ? pr.w * S : undefined,
       h: pr.h ? pr.h * S : undefined
     });
@@ -69,7 +69,7 @@ export function decorateMap(group, map, style, timeOfDay) {
 // 预览与实战使用同一装配流程。只读取地图定义，不添加物理对象。
 export function buildStaticScene(group,map,style,tod) {
   function place(type,r,z) {
-    const mesh=buildSceneModule(style,type,{w:r.w,h:r.h,mapId:map.id,tod,zone:r.type});
+    const mesh=buildSceneModule(style,type,{w:r.w,h:r.h,mapId:map.id,tod,zone:r.type,anchorX:r.x+r.w/2,anchorY:r.y+r.h/2});
     mesh.position.set(toX(r.x+r.w/2),toY(r.y+r.h/2),z);
     group.add(mesh);
   }
