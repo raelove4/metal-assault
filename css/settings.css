@@ -1,0 +1,52 @@
+#lobby-settings{margin-left:auto;margin-right:1.2cqw;display:flex;align-items:center;gap:7px;padding:10px 14px;background:#182735;border:1px solid #465869;border-radius:3px;color:#dae6ef;cursor:pointer;font-weight:700;white-space:nowrap}
+#lobby-settings svg{width:19px;stroke:currentColor;stroke-width:2;fill:none}
+#lobby-settings:hover{color:#ffca65;border-color:currentColor}
+#settings{position:fixed;inset:0;margin:auto;padding:0;width:min(920px,96vw);height:min(650px,94dvh);max-width:none;max-height:none;color:#e9f0f7;border:1px solid #465869;background:linear-gradient(115deg,#132535,#09121c 68%);border-radius:6px;box-shadow:0 18px 70px #0009;font:14px 'Segoe UI','Microsoft YaHei',sans-serif;overflow:hidden;color-scheme:dark}
+#settings[open]{display:flex;flex-direction:column}
+#settings::backdrop{background:#020810ca}
+#settings [hidden]{display:none}
+#settings header,#settings footer,#settings nav,#settings .levels,#settings .swatches,#settings .wheel{display:flex;align-items:center;gap:10px}
+#settings header,#settings footer{padding:14px 24px;background:#09121ec9}
+#settings header{border-bottom:1px solid #354655}
+#settings h2{font-size:23px;font-style:italic}
+#settings small{letter-spacing:2px;color:#9eb3c5;font-size:11px}
+#settings [data-close]{margin-left:auto}
+#settings button{font:inherit;font-weight:600;cursor:pointer;color:#deebf7;background:#192836;border:1px solid #3b5062;border-radius:3px;padding:9px 16px;white-space:nowrap}
+#settings button:hover,#settings button[aria-pressed=true],#settings .listening{color:#ffd178;background:#382f22;border-color:#eab65b}
+#settings [data-done],#settings [data-swap]{color:#101822;background:#ffca65;border-color:#ffca65}
+#settings nav{padding:14px 24px 0}
+#settings nav button,#settings .levels button{flex:1}
+#settings main,#settings .sound{flex:1;min-height:0;padding:14px 24px 22px;overflow:auto;scrollbar-color:#506376 #0e1c28}
+#settings p{font-size:13px;color:#a6bacc;line-height:1.7;margin:4px 0 13px}
+#settings h3{font-size:16px;border-left:3px solid #ffca65;padding-left:10px;margin:14px 0}
+#settings h3 small{float:right;font-weight:400}
+#settings .key-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 20px}
+#settings .key-grid h3{grid-column:1/-1;margin:8px 0 4px}
+#settings .key-row{display:grid;grid-template-columns:1fr 76px 76px;gap:6px;align-items:center;padding:5px 6px 5px 12px;background:#1b304268;font-size:13px}
+#settings .key-row button{padding:6px 0;font-size:13px}
+#settings .wheel{gap:24px;margin-top:18px}
+#settings input{accent-color:#ffca65;cursor:pointer;vertical-align:middle}
+#settings input[type=checkbox]{width:17px;height:17px}
+#settings .range,#settings #audio-mix label{display:grid;grid-template-columns:90px 1fr 50px;gap:12px;align-items:center;margin:20px 0}
+#settings .range output{text-align:right;color:#ffd076}
+#settings .aim{display:grid;grid-template-columns:1fr 180px;gap:25px}
+#settings .target{background:radial-gradient(#274359,#10202f);border:1px solid #395061;display:grid;place-items:center}
+#settings .target i{position:relative;width:0;height:0}
+#settings .target i:before,#settings .target i:after{content:'';position:absolute;left:-17px;top:-1px;width:10px;height:2px;background:currentColor;box-shadow:24px 0}
+#settings .target i:after{transform:rotate(90deg);transform-origin:17px 1px}
+#settings .swatches button{padding:5px}
+#settings .swatches button:before{content:'';display:block;width:26px;height:22px;background:var(--swatch)}
+#settings #audio-mix{margin-top:14px;border:0;font-size:14px;padding:0}
+#settings #audio-mix summary,#settings #audio-mix button{display:none}
+#settings footer{border-top:1px solid #354655}
+#settings [role=status]{flex:1;color:#adc1d3;font-size:13px}
+#settings:has(.listening) [role=status]{padding:10px;border:1px dashed #ffca65;color:#ffca65;cursor:crosshair}
+@media(max-width:790px){
+ #settings .key-grid,#settings .aim{grid-template-columns:1fr}
+ #settings .target{height:80px}
+ #settings button{padding:7px 9px}
+ #settings header,#settings footer,#settings main,#settings .sound,#settings nav{padding:9px 12px}
+ #settings small,#lobby-settings span{display:none}
+ #lobby-settings{padding:6px}
+ #settings footer{flex-wrap:wrap}
+}

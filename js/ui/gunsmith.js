@@ -1,3 +1,4 @@
+import {hint} from '../core/preferences.js';
 import {boardOpen} from '../render/combatInfo.js';
 import {thumb} from '../render/armoryView.js';
 import {weaponFor} from '../core/armoryStats.js';
@@ -64,6 +65,7 @@ export function setPaused(paused) {
     ? '联机对战 · 战局仍在进行' : '本地练习 · 战局已冻结';
   pauseMenuEl.classList.toggle('active', paused);
   if (paused) {
+    window.dispatchEvent(new Event('clear-game-input'));
     for (const k in state.keys) state.keys[k] = false;
     state.mouse.down = false;
     state.mouse.rightDown = false;
@@ -77,6 +79,7 @@ export function togglePause() {
 }
 
 export function setScreen(scr) {
+  window.dispatchEvent(new Event('clear-game-input'));
   if(scr!=='lobby') leaveCloset();
   if(scr==='lobby')leaveRange(state);
   state.currentScreen = scr;
@@ -398,7 +401,7 @@ export function renderRespawnPresets() {
     const btn = document.createElement('button');
     const gad = GADGETS_DB[p.gadgetId] || GADGETS_DB.stim;
     btn.className = 'rp-btn' + (idx === state.pendingPresetIdx ? ' active' : '');
-    btn.innerHTML = `<b>F${idx + 1}　配置 ${idx + 1}</b>${thumb(weaponFor(p,0))}<small>${WEAPONS_DB[p.primaryId].short} · ${gad.short}</small>`;
+    btn.innerHTML = `<b>${hint('F'+(idx+1))}　配置 ${idx + 1}</b>${thumb(weaponFor(p,0))}<small>${WEAPONS_DB[p.primaryId].short} · ${gad.short}</small>`;
     btn.onclick = () => selectInGamePreset(idx);
     wrap.appendChild(btn);
   });
@@ -447,6 +450,7 @@ export function initUI() {
 
   const soundBtn = document.getElementById('btn-pause-sound');
   initAudioControls(soundBtn);
+  window.addEventListener('bindings-changed',()=>{if(state.currentScreen==='game')renderRespawnPresets()});
 
   if (soundBtn && !document.getElementById('btn-pause-bot-tag')) {
     const botTagBtn = document.createElement('button');

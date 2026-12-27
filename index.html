@@ -4,66 +4,69 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>弹头奇兵 H5 - 长线成长 & 战术配装</title>
-  <link rel="stylesheet" href="./css/style.css?v=P0209">
+  <link rel="stylesheet" href="./css/style.css?v=P0211">
   <link rel="stylesheet" href="./css/tuning.css">
   <script type="importmap">
   {
     "imports": {
-      "./js/shared/movement.js": "./js/shared/movement.js?v=P0209",
-      "./js/render/projectileFx.js": "./js/render/projectileFx.js?v=P0209",
-      "./js/core/killFeedback.js": "./js/core/killFeedback.js?v=P0209",
-      "./js/core/highlights.js": "./js/core/highlights.js?v=P0209",
-      "./js/shared/meleePose.js": "./js/shared/meleePose.js?v=P0209",
-      "./js/render/assets/fragGrenade.js": "./js/render/assets/fragGrenade.js?v=P0209",
-      "./js/render/combatFx.js": "./js/render/combatFx.js?v=P0209",
-      "./js/render/afterAction.js": "./js/render/afterAction.js?v=P0209",
-      "./js/state.js": "./js/state.js?v=P0209",
-      "./js/render/mapDecorator.js": "./js/render/mapDecorator.js?v=P0209",
-      "./js/render/stylePipeline.js": "./js/render/stylePipeline.js?v=P0209",
-      "./js/render/assets/propLibrary.js": "./js/render/assets/propLibrary.js?v=P0209",
-      "./js/render/assets/sceneModules.js": "./js/render/assets/sceneModules.js?v=P0209",
-      "./js/render/lightingRig.js": "./js/render/lightingRig.js?v=P0209",
-      "./js/render/viewGeometry.js": "./js/render/viewGeometry.js?v=P0209",
-      "./js/render/assets/surfaceWear.js": "./js/render/assets/surfaceWear.js?v=P0209",
-      "./js/render/assets/cargoTruck.js": "./js/render/assets/cargoTruck.js?v=P0209",
-      "./js/config/perks.js": "./js/config/perks.js?v=P0209",
-      "./js/config/weapons.js": "./js/config/weapons.js?v=P0209",
-      "./js/core/progression.js": "./js/core/progression.js?v=P0209",
-      "./js/core/armoryStats.js": "./js/core/armoryStats.js?v=P0209",
-      "./js/render/armoryView.js": "./js/render/armoryView.js?v=P0209",
-      "./js/ui/armoryIcons.js": "./js/ui/armoryIcons.js?v=P0209",
-      "./js/ui/armory.js": "./js/ui/armory.js?v=P0209",
-      "./js/net/network.js": "./js/net/network.js?v=P0209",
-      "./js/shared/roomLook.js": "./js/shared/roomLook.js?v=P0209",
-      "./js/core/world.js": "./js/core/world.js?v=P0209",
-      "./js/core/fighter.js": "./js/core/fighter.js?v=P0209",
-      "./js/core/damageFloats.js": "./js/core/damageFloats.js?v=P0209",
-      "./js/render/world3d.js": "./js/render/world3d.js?v=P0209",
-      "./js/render/combatInfo.js": "./js/render/combatInfo.js?v=P0209",
-      "./js/render/combatHud.js": "./js/render/combatHud.js?v=P0209",
-      "./js/render/tacticalMap.js": "./js/render/tacticalMap.js?v=P0209",
-      "./js/config/visualConfig.js": "./js/config/visualConfig.js?v=P0209",
-      "./js/render/renderer.js": "./js/render/renderer.js?v=P0209",
-      "./js/ui/lobbyActions.js": "./js/ui/lobbyActions.js?v=P0209",
-      "./js/ui/practicePanel.js": "./js/ui/practicePanel.js?v=P0209",
-      "./js/ui/gunsmith.js": "./js/ui/gunsmith.js?v=P0209",
-      "./js/render/devGraphicsPanel.js": "./js/render/devGraphicsPanel.js?v=P0209",
-      "./js/render/assets/playerModel.js": "./js/render/assets/playerModel.js?v=P0209",
-      "./js/render/assets/rigCore.js": "./js/render/assets/rigCore.js?v=P0209",
-      "./js/render/assets/playerMotion.js": "./js/render/assets/playerMotion.js?v=P0209",
-      "./js/render/assets/weaponModels.js": "./js/render/assets/weaponModels.js?v=P0209",
-      "./js/render/assets/fighterFactory.js": "./js/render/assets/fighterFactory.js?v=P0209",
-      "./js/render/lobbyModel.js": "./js/render/lobbyModel.js?v=P0209",
-      "./js/ui/closet.js": "./js/ui/closet.js?v=P0209",
+      "./js/shared/movement.js": "./js/shared/movement.js?v=P0211",
+      "./js/render/projectileFx.js": "./js/render/projectileFx.js?v=P0211",
+      "./js/core/killFeedback.js": "./js/core/killFeedback.js?v=P0211",
+      "./js/core/highlights.js": "./js/core/highlights.js?v=P0211",
+      "./js/shared/meleePose.js": "./js/shared/meleePose.js?v=P0211",
+      "./js/render/assets/fragGrenade.js": "./js/render/assets/fragGrenade.js?v=P0211",
+      "./js/render/combatFx.js": "./js/render/combatFx.js?v=P0211",
+      "./js/render/afterAction.js": "./js/render/afterAction.js?v=P0211",
+      "./js/core/preferences.js": "./js/core/preferences.js?v=P0211",
+      "./js/ui/settings.js": "./js/ui/settings.js?v=P0211",
+      "./js/state.js": "./js/state.js?v=P0211",
+      "./js/render/mapDecorator.js": "./js/render/mapDecorator.js?v=P0211",
+      "./js/render/stylePipeline.js": "./js/render/stylePipeline.js?v=P0211",
+      "./js/render/assets/propLibrary.js": "./js/render/assets/propLibrary.js?v=P0211",
+      "./js/render/assets/sceneModules.js": "./js/render/assets/sceneModules.js?v=P0211",
+      "./js/render/lightingRig.js": "./js/render/lightingRig.js?v=P0211",
+      "./js/render/viewGeometry.js": "./js/render/viewGeometry.js?v=P0211",
+      "./js/render/assets/surfaceWear.js": "./js/render/assets/surfaceWear.js?v=P0211",
+      "./js/render/assets/cargoTruck.js": "./js/render/assets/cargoTruck.js?v=P0211",
+      "./js/config/perks.js": "./js/config/perks.js?v=P0211",
+      "./js/config/weapons.js": "./js/config/weapons.js?v=P0211",
+      "./js/core/progression.js": "./js/core/progression.js?v=P0211",
+      "./js/core/armoryStats.js": "./js/core/armoryStats.js?v=P0211",
+      "./js/render/armoryView.js": "./js/render/armoryView.js?v=P0211",
+      "./js/ui/armoryIcons.js": "./js/ui/armoryIcons.js?v=P0211",
+      "./js/ui/armory.js": "./js/ui/armory.js?v=P0211",
+      "./js/net/network.js": "./js/net/network.js?v=P0211",
+      "./js/shared/roomLook.js": "./js/shared/roomLook.js?v=P0211",
+      "./js/core/world.js": "./js/core/world.js?v=P0211",
+      "./js/core/fighter.js": "./js/core/fighter.js?v=P0211",
+      "./js/core/damageFloats.js": "./js/core/damageFloats.js?v=P0211",
+      "./js/render/world3d.js": "./js/render/world3d.js?v=P0211",
+      "./js/render/combatInfo.js": "./js/render/combatInfo.js?v=P0211",
+      "./js/render/combatHud.js": "./js/render/combatHud.js?v=P0211",
+      "./js/render/tacticalMap.js": "./js/render/tacticalMap.js?v=P0211",
+      "./js/config/visualConfig.js": "./js/config/visualConfig.js?v=P0211",
+      "./js/render/renderer.js": "./js/render/renderer.js?v=P0211",
+      "./js/ui/lobbyActions.js": "./js/ui/lobbyActions.js?v=P0211",
+      "./js/ui/practicePanel.js": "./js/ui/practicePanel.js?v=P0211",
+      "./js/ui/gunsmith.js": "./js/ui/gunsmith.js?v=P0211",
+      "./js/render/devGraphicsPanel.js": "./js/render/devGraphicsPanel.js?v=P0211",
+      "./js/render/assets/playerModel.js": "./js/render/assets/playerModel.js?v=P0211",
+      "./js/render/assets/rigCore.js": "./js/render/assets/rigCore.js?v=P0211",
+      "./js/render/assets/playerMotion.js": "./js/render/assets/playerMotion.js?v=P0211",
+      "./js/render/assets/weaponModels.js": "./js/render/assets/weaponModels.js?v=P0211",
+      "./js/render/assets/fighterFactory.js": "./js/render/assets/fighterFactory.js?v=P0211",
+      "./js/render/lobbyModel.js": "./js/render/lobbyModel.js?v=P0211",
+      "./js/ui/closet.js": "./js/ui/closet.js?v=P0211",
       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
     }
   }
   </script>
-  <link rel="stylesheet" href="./css/armory.css?v=P0209">
+  <link rel="stylesheet" href="./css/armory.css?v=P0211">
   <link rel="stylesheet" href="./css/closet.css">
-  <link rel="stylesheet" href="./css/lobby.css?v=P0209">
-  <link rel="stylesheet" href="./css/operations.css?v=P0209">
+  <link rel="stylesheet" href="./css/lobby.css?v=P0211">
+  <link rel="stylesheet" href="./css/operations.css?v=P0211">
+  <link rel="stylesheet" href="./css/settings.css?v=P0211">
 </head>
 
 <div id="game-wrap">
@@ -76,6 +79,7 @@
       <h2>游戏已暂停</h2>
       <div class="pause-sub">人机练习模式 · 战局已冻结</div>
       <button class="btn-primary" id="btn-pause-resume">▶ 继续游戏 (ESC)</button>
+      <button class="btn-secondary" id="pause-settings">游戏设置与按键</button>
       <button class="btn-secondary" id="btn-pause-sound">🔊 战斗音效：开启</button>
       <button class="btn-secondary" id="btn-pause-restart">↻ 重新开始本局</button>
       <button class="btn-secondary" id="btn-pause-lobby">⌂ 返回大厅 / 改配装</button>
@@ -83,7 +87,7 @@
   </div>
 
   <div id="respawn-bar">
-    <div class="hint">选择出击配置（下次重生/下回合生效，按 F1-F5 快切）</div>
+    <div class="hint">选择出击配置（下次重生/下回合生效）</div>
     <div class="respawn-presets" id="respawn-presets"></div>
   </div>
 
@@ -103,6 +107,7 @@
         <svg aria-hidden="true" viewBox="0 0 56 52"><path fill="currentColor" d="M2 8h12l14 13L42 8h12L28 34zM7 23l21 19 21-19v9L28 51 7 32zM28 0l3.3 6.5 7.3 1-5.3 5.1 1.2 7.3-6.5-3.5-6.5 3.5 1.2-7.3-5.3-5.1 7.3-1z"/></svg>
         <div><h1>METAL <em>ASSAULT</em></h1><div class="sub">弹头奇兵　 /　 战术大厅</div></div>
       </div>
+      <button id="lobby-settings" aria-label="游戏设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h5m6 0h9M2 18h10m6 0h4"/><circle cx="10" cy="6" r="3"/><circle cx="15" cy="18" r="3"/></svg><span>设置</span></button>
       <button type="button" class="profile-badge" id="lobby-profile-badge" aria-label="打开个人档案"></button>
     </div>
     <div class="lobby-main">
@@ -290,7 +295,7 @@
 
   
 
-<script type="module" src="./js/main.js?v=P0209"></script>
+<script type="module" src="./js/main.js?v=P0211"></script>
 </body>
 </html>
 

@@ -1,3 +1,5 @@
+import {actionFor,prefs} from './core/preferences.js';
+import {initSettings} from './ui/settings.js';
 import { enterRange } from './ui/lobbyActions.js';
 import { state, VIEW_W, VIEW_H } from './state.js';
 import { initMatchState, updateWorld, cycleSpectateTarget } from './core/world.js';
@@ -18,35 +20,55 @@ canvas.parentElement.style.aspectRatio = `${VIEW_W} / ${VIEW_H}`;
 const ctx = canvas.getContext('2d');
 let lastTime = performance.now();
 
+const held=new Set();
+const syncHints=initSettings(releaseAll);
 initDevGraphicsPanel();
 initDevGameplayPanel();
-initPracticePanel()
-
-window.addEventListener('keydown', e => {
-  if (state.currentScreen !== 'game') return;
-  const code = e.code;
-  if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1', 'F2', 'F3', 'F4', 'F5'].includes(code)) {
-    e.preventDefault();
+initPracticePanel();
+function releaseAll(){
+  held.clear();
+  for(const key in state.keys)state.keys[key]=false;
+  state.mouse.down=state.mouse.justPressed=state.mouse.rightDown=false;
+  if(state.player?.isAimingGrenade)state.player.cancelGrenadeAim();
+}
+function release(physical){
+  held.delete(physical);
+  const code=actionFor(physical);
+  if(!code||prefs.keys[code].some(k=>held.has(k)))return;
+  state.keys[code]=false;
+  if(code==='Mouse0')state.mouse.down=false;
+  if(code==='Mouse2')state.mouse.rightDown=false;
+}
+function press(e,physical){
+  if(state.currentScreen!=='game'||e.isComposing||e.altKey||e.metaKey||e.ctrlKey)return;
+  const code=['Escape','Enter'].includes(physical)?physical:actionFor(physical);
+  if(!code){
+    if(!state.isPaused&&/^(F[1-5]|Space|Tab|ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(physical))e.preventDefault();
+    return;
   }
-
-  if (code === 'Escape') {
-    if (state.showTacticalMap) {
-      state.showTacticalMap = false;
-      return;
-    }
-    if (state.matchState === 'ended') setScreen('lobby');
+  if(code==='Escape'){
+    if(e.repeat)return;
+    releaseAll();
+    if(state.showTacticalMap)state.showTacticalMap=false;
+    else if(state.matchState==='ended')setScreen('lobby');
     else togglePause();
     return;
   }
-
-  if (state.isPaused) return;
-
-  if (code === 'KeyM' && !e.repeat && state.matchState !== 'ended') {
-    state.showTacticalMap = !state.showTacticalMap;
+  if(state.isPaused||e.target.closest?.('input,select,textarea,[contenteditable]'))return;
+  e.preventDefault();
+  if(e.repeat||held.has(physical))return;
+  held.add(physical);
+  if(state.keys[code])return;
+  state.keys[code]=true;
+  if(code==='KeyM'&&state.matchState!=='ended'){
+    state.showTacticalMap=!state.showTacticalMap;
     return;
   }
-
-  state.keys[code] = true;
+  if(code==='KeyB'||code==='KeyT'){
+    window.dispatchEvent(new CustomEvent('practice-command',{detail:code}));return;
+  }
+  if(code==='Mouse0'){state.mouse.down=true;state.mouse.justPressed=true;return}
+  if(code==='Mouse2'){state.mouse.rightDown=true;return}
 
   if (state.matchState === 'ended' && code === 'Enter') {
     if (state.isOnline) setScreen('lobby');
@@ -77,30 +99,25 @@ window.addEventListener('keydown', e => {
     if (code === 'KeyC') state.player.toggleProne();
     if (code === 'KeyQ') state.player.useGadget();
   }
-});
-
-window.addEventListener('blur',()=>{state.keys.Tab=false;});
-window.addEventListener('keyup', e => { state.keys[e.code] = false; });
-
+}
+window.addEventListener('keydown',e=>press(e,e.code));
+window.addEventListener('blur',releaseAll);
+window.addEventListener('keyup',e=>release(e.code),true);
+window.addEventListener('clear-game-input',releaseAll);
 canvas.addEventListener('mousemove', e => {
   const rect = canvas.getBoundingClientRect();
   state.mouse.screenX = (e.clientX - rect.left) * (VIEW_W / rect.width);
   state.mouse.screenY = (e.clientY - rect.top) * (VIEW_H / rect.height);
 });
-canvas.addEventListener('mousedown', e => {
-  if (state.currentScreen !== 'game' || state.isPaused) return;
-  if (e.button === 0) { state.mouse.down = true; state.mouse.justPressed = true; }
-  if (e.button === 2) { state.mouse.rightDown = true; }
-});
-window.addEventListener('mouseup', e => {
-  if (e.button === 0) state.mouse.down = false;
-  if (e.button === 2) state.mouse.rightDown = false;
-});
+canvas.addEventListener('mousedown',e=>press(e,'Mouse'+e.button));
+window.addEventListener('mouseup',e=>release('Mouse'+e.button),true);
+canvas.addEventListener('auxclick',e=>e.preventDefault());
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => {
   if (state.currentScreen !== 'game' || state.isPaused || !state.player?.alive) return;
   e.preventDefault();
-  const dir = e.deltaY > 0 ? 1 : -1;
+  if(!prefs.wheel)return;
+  const dir = (e.deltaY > 0 ? 1 : -1)*(prefs.invert?-1:1);
   const total = state.player.weapons.length || 4;
   for (let step = 1; step <= total; step++) {
     const next = (state.player.weaponIdx + dir * step + total * 4) % total;
@@ -140,5 +157,6 @@ document.getElementById('btn-practice-range')?.addEventListener('click', () => {
 });
 
 initUI();
+syncHints();
 bootstrapAuthSession();
 requestAnimationFrame(loop);

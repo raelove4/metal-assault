@@ -1,3 +1,4 @@
+import {hint} from '../core/preferences.js';
 import { state, VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { getMapData } from '../config/maps.js';
 import { VISUAL_CONFIG } from '../config/visualConfig.js';
@@ -36,7 +37,7 @@ export function drawTacticalMap(ctx) {
   ctx.fillStyle = '#94a3b8';
   ctx.font = '12px "Segoe UI", "PingFang SC", sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText('按 M 或 ESC 关闭', panelX + panelW - 18, panelY + 27);
+  ctx.fillText('按 '+hint('KeyM')+' 或 ESC 关闭', panelX + panelW - 18, panelY + 27);
   ctx.textAlign = 'left';
 
   const {padX,padTop,padBottom} = cfg;

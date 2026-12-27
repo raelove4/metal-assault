@@ -1,3 +1,4 @@
+import {hint,prefs} from '../core/preferences.js';
 import {drawWorldFx,drawKill} from './combatFx.js';
 import {drawReport} from './afterAction.js';
 import { drawProjectiles } from './projectileFx.js';
@@ -73,7 +74,7 @@ export function render(ctx) {
   const map = getMapData(state.currentMapId);
   let use3D = renderConfig.get('renderBackend') === '3d';
   const hud = visual.hud;
-  const origin = visualOrigin(camera, state.screenShake);
+  const origin = visualOrigin(camera, state.screenShake*prefs.shake/100);
   if (use3D) {
     // WebGL 延迟创建；设备不支持时仍能进入原版 2D 与 HUD。
     try {
@@ -476,14 +477,14 @@ export function render(ctx) {
         ctx.textAlign = 'center';
         ctx.font = 'bold 11.5px monospace';
         ctx.fillStyle = '#facc15';
-        ctx.fillText(`[${keyLabel}]`, x + 20, by + 66);
+        ctx.fillText(`[${keyLabel}]`, x + 20, by + 66,38);
         ctx.font = 'bold 11.5px sans-serif';
         ctx.fillStyle = '#e2e8f0';
         ctx.fillText(desc, x + 58, by + 66);
       };
 
-      drawKeyHint(VIEW_W / 2 - 96, 'A', '上一个');
-      drawKeyHint(VIEW_W / 2 + 10, 'D', '下一个');
+      drawKeyHint(VIEW_W / 2 - 96, hint('KeyA'), '上一个');
+      drawKeyHint(VIEW_W / 2 + 10, hint('KeyD'), '下一个');
     }
   }
 
@@ -516,9 +517,9 @@ export function render(ctx) {
       ctx.beginPath(); ctx.arc(cx, cy, hud.crosshair.scopeDot, 0, Math.PI * 2); ctx.fill();
     } else {
       const gap = hud.crosshair.gapBase + player.getCurrentSpread() * hud.crosshair.spreadScale;
-      ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 2;
+      ctx.strokeStyle = prefs.color; ctx.lineWidth = 2*prefs.size/100;
       ctx.beginPath();
-      const arm = hud.crosshair.armLength;
+      const arm = hud.crosshair.armLength*prefs.size/100;
       ctx.moveTo(cx - gap - arm, cy); ctx.lineTo(cx - gap, cy);
       ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + gap + arm, cy);
       ctx.moveTo(cx, cy - gap - arm); ctx.lineTo(cx, cy - gap);

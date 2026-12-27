@@ -1,3 +1,4 @@
+import {hint} from '../core/preferences.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { state } from '../state.js';
 import * as WeaponsMod from '../config/weapons.js';
@@ -246,19 +247,22 @@ export function initPracticePanel() {
   bar.querySelector('#pr-btn-refill').onclick = refillPlayerSupplies;
   modal.querySelector('#pr-close').onclick = () => { modal.style.display = 'none'; };
 
-  // 快捷键：[B] 打开/关闭改枪面板，[T] 一键补给
+  window.addEventListener('bindings-changed',()=>{
+    bar.querySelector('#pr-btn-armory').textContent=hint('KeyB')+'　枪械改装';
+    bar.querySelector('#pr-btn-refill').textContent=hint('KeyT')+'　补给';
+    modal.querySelector('#pr-close').textContent='关闭 ('+hint('KeyB')+')';
+  });
+  window.addEventListener('practice-command',e=>{
+    if(!isInPractice())return;
+    if(e.detail==='KeyB')toggleModal();
+    else refillPlayerSupplies();
+  });
   window.addEventListener('keydown', (e) => {
     if (!isInPractice()) return;
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
-    if (e.code === 'KeyB') {
-      e.preventDefault();
-      toggleModal();
-    } else if (e.code === 'KeyT') {
-      e.preventDefault();
-      refillPlayerSupplies();
-    } else if (e.code === 'Escape' && modal.style.display !== 'none') {
+    if (e.code === 'Escape' && modal.style.display !== 'none') {
       modal.style.display = 'none';
     }
   });

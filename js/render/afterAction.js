@@ -1,3 +1,4 @@
+import {hint} from '../core/preferences.js';
 import {rankedTeam} from './combatInfo.js';
 import {getProfile,getXpForNextLevel} from '../core/progression.js';
 import {VIEW_W,VIEW_H} from '../state.js';
@@ -71,7 +72,7 @@ export function drawReport(c,s,mode,map){
     items.slice(0,2).forEach((name,i)=>text(name+(i===1&&items.length>2?' 等':''),591,404+i*24,14,white,'left',258));
   }
   box(0,476,900,1,line);
-  text('按住 TAB   查看全场战绩',30,504,14,muted);
+  text('按住 '+hint('Tab')+'   查看全场战绩',30,504,14,muted);
   text('ESC   返回大厅',658,504,14,white,'right');
   box(685,487,185,35,gold);text(s.isOnline?'ENTER   返回大厅':'ENTER   再来一局',778,505,15,ink,'center');
   c.restore();

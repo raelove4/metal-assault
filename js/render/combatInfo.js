@@ -1,3 +1,4 @@
+import {hint as keyHint} from '../core/preferences.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { VISUAL_CONFIG } from '../config/visualConfig.js';
 
@@ -27,11 +28,11 @@ export function ammoInfo(p){
     hint=p.gadget.short+' · '+p.gadgetCastTimer.toFixed(1)+'s';
   }else if(p.reloadTimer>0){
     progress=1-fraction(p.reloadTimer,p.reloadTotal);
-    hint=(shell&&ammo?'装填 · 左键打断':'换弹中')+' '+p.reloadTimer.toFixed(1)+'s';
+    hint=(shell&&ammo?'装填 · '+keyHint('Mouse0')+'打断':'换弹中')+' '+p.reloadTimer.toFixed(1)+'s';
   }else if(p.isAimingGrenade)hint='松开 G 投掷';
   else if(w.isMelee)hint='近战 · 移速 +15%';
   else if(!ammo&&!reserve)hint='弹药耗尽 · 切换武器';
-  else if(low&&reserve)hint='R  换弹';
+  else if(low&&reserve)hint=keyHint('KeyR')+'  换弹';
   else if(!reserve)hint='无备弹';
   else if(w.silentRadar)hint+=' · 消音';
   return {ammo,reserve,low,hint,progress};

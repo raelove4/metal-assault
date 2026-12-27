@@ -1,3 +1,4 @@
+import {hint,presetHint} from '../core/preferences.js';
 import {drawFrag} from './combatFx.js';
 import {VIEW_W as W,VIEW_H as H,WORLD_VIEW_W,WORLD_VIEW_H} from '../state.js';
 import {GAMEPLAY_CONFIG} from '../config/gameplay.js';
@@ -64,7 +65,7 @@ export function drawRadar(c,s,map){
   const x=W-w-right,sx=w/map.width,sy=h/map.height,me=s.player;
   rect(c,x-1,y-1,w+2,h+21,panel,edge);
   label(c,map.name.split('/')[0].trim(),x+6,y+h+10,11,muted,'left',w-92);
-  label(c,'M  战术地图',x+w-6,y+h+10,11,gold,'right');
+  label(c,hint('KeyM')+'  战术地图',x+w-6,y+h+10,11,gold,'right');
   c.beginPath();c.rect(x,y,w,h);c.clip();
   for(const p of map.platforms)rect(c,x+p.x*sx,y+p.y*sy,Math.max(1.5,p.w*sx),Math.max(1.5,p.h*sy),'#526679');
   for(const d of s.doors)rect(c,x+d.x*sx,y+d.y*sy,2,d.h*sy,d.openAmount>.5?green:gold);
@@ -88,7 +89,7 @@ export function drawRadar(c,s,map){
 function slot(c,x,y,key,caption,active,color,icon,status){
   const {slotSize:w}=cfg.bottom;
   rect(c,x,y,w,56,active?'#393125':'#132333',active?gold:edge);
-  label(c,key,x+5,y+9,11,active?gold:muted);
+  label(c,hint(typeof key==='number'?'Digit'+key:'Key'+key),x+5,y+9,11,active?gold:muted,'left',w-10);
   if(icon){
     c.drawImage(weaponCanvas(icon),x+4,y+14,w-8,22);
     label(c,caption,x+w/2,y+46,11,active?gold:white,'center',w-4);
@@ -182,7 +183,7 @@ export function drawBoard(c,s,mode,map,avatar){
       label(c,net?ping+' ms':f.isBot?'BOT':'—',left+pos[3],cy,12,net?(ping<80?green:ping<150?gold:red):muted,'center',62);
     });
   });
-  label(c,'松开 TAB 返回',x+20,y+h-20,12,muted);
+  label(c,'松开 '+hint('Tab')+' 返回',x+20,y+h-20,12,muted);
   label(c,'配置 0'+(s.activePresetIdx+1)+'　 /　 '+(s.isOnline?'联机':mode.isPractice?'靶场':'人机练习'),x+w-20,y+h-20,12,gold,'right');
   c.restore();
 }
@@ -195,7 +196,7 @@ export function drawCountdown(c,s,map,mode){
   rect(c,x-196,y-75,392,3,gold);
   label(c,map.name.split('/')[0].trim()+'　/　'+mode.short,x,y-50,17,white,'center',360);
   label(c,Math.max(1,Math.ceil(s.countdownTimer)),x,y-3,56,gold,'center');
-  label(c,'TAB  计分板　　 M  战术地图　　 F1–F5  切换配置',x,y+49,13,muted,'center');
+  label(c,hint('Tab')+'  计分板　 '+hint('KeyM')+'  战术地图　 '+presetHint()+'  切换配置',x,y+49,13,muted,'center',465);
   c.restore();
 }
 
