@@ -16,7 +16,7 @@ export function layer(){
  return {
   get hardware(){return !!renderer&&!renderer.getContext().isContextLost()},
   draw(c,s,cam,dt){
-   if(this.hardware)fleet.update(s.cars,cam);
+   if(this.hardware)fleet.update(s.cars,cam,performance.now()*.001);
    for(const [id,r] of rigs)if(!s.people[id]){release(r);rigs.delete(id)}else r.root.visible=false;
    for(const p of Object.values(s.people)){
     if(p.waiting||!p.hp||p.car>=0&&!vehicles[s.cars[p.car].type].exposed)continue;

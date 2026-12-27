@@ -22,3 +22,9 @@
 .vh-note{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;background:#091724f7;border:1px solid #486079;padding:36px 60px;border-radius:6px}
 .vh-note h2{color:#ffcf71}
 .vh-note[hidden]{display:none}
+.vh-rack{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#0b1724;border:1px solid #344655;flex-wrap:wrap}
+.vh-rack b{border-left:3px solid #ffd16d;padding-left:10px;margin-right:8px}
+#vehicle-hub .vh-rack button{padding:7px 13px;display:flex;gap:8px;align-items:center}
+.vh-rack button::before{content:"";width:22px;height:15px;background:var(--coat,linear-gradient(120deg,#9f906b 50%,#536050 50%));border:1px solid #ffffff45}
+.vh-rack small{margin-left:auto;color:#b3c7d7}
+@media(max-height:760px){.vh-panel main>canvas{height:100px;object-fit:cover}.vh-panel main{padding:10px 20px}.vh-panel header,.vh-panel footer{padding:10px 18px}}

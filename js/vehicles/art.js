@@ -1,5 +1,7 @@
 import {chassis} from './armorParts.js';
-import {armored,drawArmor,accents} from './armor.js';
+import {palette} from '../config/vehicleSkins.js';
+import {aircraft} from './airframe.js';
+import {modeled,drawArmor,accents} from './armor.js';
 import {vehicles as V,ground,arms as A,rules as R} from '../config/vehicles.js';
 export const teal='#64e4cd',gold='#ffd26d',red='#ff6860',ink='#101925',white='#f2f6ee';
 const teams={blue:'#50b9ff',red};
@@ -96,37 +98,21 @@ function wheel(x,y,r,t){
  for(let i=0;i<5;i++)disc(x+Math.cos(t+i*1.257)*r*.48,y+Math.sin(t+i*1.257)*r*.48,1.25,'#c6c7ac');
 }
 export function paintCar(ctx,v,time){
- if(armored(v.type)){drawArmor(ctx,v);return}
+ if(modeled(v.type)){drawArmor(ctx,v,time);return}
  c=ctx;
  const k=v.type,d=V[k],w=d.w/2,h=d.h/2,flip=Math.cos(v.aim)<0?-1:1;
- const base=({apache:'#525a45',hawk:'#424f59',medic:'#c8c6ad',gun:'#596851'})[k],accent=teams[v.team];
+ const skin=palette(k,v.skin);
+ const base=skin?.[0]||(k==='gun'?'#596851':'#c8c6ad'),accent=teams[v.team];
  c.save();c.translate(v.x,v.y);c.rotate(v.tilt);c.scale(flip,1);
- if(d.air){
-  const cargo=k==='hawk';
-  shape(base,-31,3,-119,-9,-138,-36,-123,-37,-103,-21,-17,-19);
-  disc(-119,-20,5,ink);
-  const t=time*28;
-  line('#17232c',2,-119+Math.cos(t)*19,-20+Math.sin(t)*19,-119-Math.cos(t)*19,-20-Math.sin(t)*19);
-  shape(base,-69,-17,-39,-31,28,-29,54,-15,73,6,56,20,-37,19,-62,5);
-  shape('#193344',17,-26,33,-23,61,0,18,-2);
-  line('#84c8d8',3,22,-21,33,-18,50,-5);
-  shape('#263947',-6,-25,12,-26,12,-2,-6,-5);
-  shape('#313e38',-54,-33,-39,-42,3,-42,16,-31);
-  rect(-15,-54,6,16,ink);rect(-25,-52,27,5,ink);
-  line('#12203377',3,-146,-51,119,-51);
-  const span=126*Math.sin(time*32);
-  line(ink,4,-13-span,-51,-13+span,-51);
-  rect(-39,-19,28,30,cargo?'#101922':'#323b35');
-  if(cargo)rect(-35,-16,19,13,'#4d7382');
-  else for(let j=0;j<3;j++)disc(-37+j*10,11,5,ink,'#90978b');
-  for(const x of [-43,40]){line(ink,3,x,11,x-6,h-5);wheel(x-6,h-5,6,0)}
- }else if(k==='gun'){
+ if(k==='gun'){
   shape(base,-55,23,-17,-10,22,-8,55,21,42,24,0,10,-43,25);
+  if(skin)shape(skin[1],-35,12,-8,-7,5,-6,27,13,-1,7);
   wheel(-9,10,14,0);rect(-24,-13,42,13,base);
  }else{
   shape(base,-w,10,-w,-h+6,w-31,-h+6,w-15,-9,w,-4,w,12,-w+6,16);
   shape('#1e3440',w-35,-h+9,w-30,-h+9,w-16,-7,w-35,-7);
   rect(w-32,-h+10,5,11,'#75afba');
+  if(skin)shape(skin[1],-w+4,8,5,-6,18,3,40,0,46,9);
   rect(-w+5,-h+10,48,31,'#eee6cd');rect(-35,-18,10,23,'#d34639');rect(-42,-11,24,9,'#d34639');
   rect(13,-h,14,6,Math.sin(time*10)>0?red:teal);
   for(const x of [-w+18,w-18])wheel(x,h-13,13,v.x/13);
@@ -155,8 +141,8 @@ export function scene(ctx,s,cam,back,players,useArmor=false){
   const cfg=V[v.type],t=s.time;
   if(v.active)disc(v.x,v.y,cfg.aura,'#35ef9922',teal);
   if(v.shield)disc(v.x,v.y,95,'#ffe49835',gold);
-  if(armored(v.type))accents(c,v);
-  if(!useArmor||!armored(v.type))paintCar(c,v,t);
+  if(modeled(v.type))accents(c,v);
+  if(!useArmor||!modeled(v.type))paintCar(c,v,cfg.air?performance.now()*.001:t);
  }
  players();
  for(const v of s.cars){
@@ -165,8 +151,8 @@ export function scene(ctx,s,cam,back,players,useArmor=false){
   if(v.hp<cfg.hp*R.critical)for(let i=0;i<9;i++){
    const f=(t+i/9)%1;disc(v.x-15-f*42+Math.sin(f*13)*9,v.y-12-f*110,6+21*f,'rgba(18,22,26,'+(.81-f*.79)+')');
   }
-  const clearance=armored(v.type)?Math.max(63,-Math.sin(v.aim)*chassis[v.type].gun+cfg.h*.34+22):63;
-  const y=v.y-(cfg.air?84:clearance);
+  const clearance=chassis[v.type]?Math.max(63,-Math.sin(v.aim)*chassis[v.type].gun+cfg.h*.34+22):63;
+  const y=v.y-(aircraft[v.type]?85+Math.abs(v.tilt)*70:clearance);
   label(c,(v.target?'靶标':cfg.name)+' '+Math.ceil(v.hp),v.x,y,teams[v.team],14);
   rect(v.x-42,y+4,84,5,ink);rect(v.x-42,y+4,84*v.hp/cfg.hp,5,v.hp/cfg.hp<.3?red:teams[v.team]);
   if(v.crew.some(Boolean))label(c,v.crew.filter(Boolean).map(id=>s.people[id]?.name).join(' / ').slice(0,27),v.x,y-18,white,13);

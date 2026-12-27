@@ -38,7 +38,7 @@ export class VehicleRoom extends colyseus.Room{
   const g=this.game,all=Object.values(g.people);
   const bot=all.filter(p=>p.bot).sort((a,b)=>all.filter(p=>p.bot&&p.team===b.team).length-all.filter(p=>p.bot&&p.team===a.team).length)[0];
   g.remove(bot.id);
-  const p=g.add(client.sessionId,String(o.name||'驾驶员').slice(0,14),bot.team,o.kit,false,normalizeLook(o.look));
+  const p=g.add(client.sessionId,String(o.name||'驾驶员').slice(0,14),bot.team,o.kit,false,normalizeLook(o.look),o.skins);
   if(g.map.only){g.leave(p,true);p.choice=String(o.choice||'').slice(0,10);g.assign(p)}
   this.last.set(p.id,g.time);
  }

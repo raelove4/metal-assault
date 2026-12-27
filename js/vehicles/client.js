@@ -1,3 +1,4 @@
+import {vehicleSkins,skinId,skinLoadout} from '../config/vehicleSkins.js';
 import {armored} from './armor.js';
 import {Battle,clean,clamp} from './simulation.js';
 import {background,scene,paintCar} from './art.js';
@@ -18,6 +19,24 @@ root.id='vehicle-hub';document.body.append(root);
 const query=q=>root.querySelector(q);
 let arena='runway',choice='tank',closeGame,task,session=0,records;
 const storage=()=>'ma_h5_vehicle_course_v1:'+(getSavedAccount()?.uid||'guest');
+const skinKey=()=>'ma_h5_vehicle_skins_v1:'+(getSavedAccount()?.uid||'guest');
+const memory=new Map();
+function readSkins(){
+ const key=skinKey();
+ if(memory.has(key))return memory.get(key);
+ let raw;
+ try{raw=JSON.parse(localStorage.getItem(key))}catch{}
+ const skins=skinLoadout(raw);memory.set(key,skins);return skins;
+}
+function drawCard(canvas,type,skin){
+ const c=canvas.getContext('2d');
+ c.clearRect(0,0,canvas.width,canvas.height);c.save();
+ if(armored(type)){c.translate(type==='tank'?132:151,77);c.scale(1.65,1.65)}
+ else if(V[type].air){c.translate(168,84);c.scale(1.01,1.01)}
+ else {c.translate(138,77);c.scale(1.48,1.48)}
+ paintCar(c,{x:0,y:0,aim:V[type].air ? .08 : -.12,type,team:'blue',tilt:0,skin},.018);
+ c.restore();
+}
 function save(){
  try{localStorage.setItem(storage(),JSON.stringify(records));return true}catch{return false}
 }
@@ -41,15 +60,35 @@ function menu(course,error=''){
   main.innerHTML='<div class="vh-tabs">'+['runway','bridge','armor'].map(id=>'<button data-map="'+id+'" aria-pressed="'+(arena===id)+'">'+arenas[id].name+'　'+(arenas[id].only?'纯载具':'联合')+'</button>').join('')+'</div><canvas width="1120" height="175"></canvas><p>'+(arenas[arena].only?'纯载具　/　选择优先车型，已占用时分配空车。全程锁定载具，阵亡后重新配车。':'步坦协同　/　E 登乘或脱离　C 换座　F 干扰　1 主枪　2 RPG　3 / 4 补给台领弹')+'</p><div class="vh-fleet"></div><p id="vh-info"></p>';
   const bg=background(arenas[arena]);query('canvas').getContext('2d').drawImage(bg,0,0,1120,175);
   for(const b of main.querySelectorAll('[data-map]'))b.onclick=()=>{arena=b.dataset.map;menu(false)};
-  const fleet=query('.vh-fleet');
+  const fleet=query('.vh-fleet'),skins=readSkins();
+  const rack=document.createElement('div');rack.className='vh-rack';main.append(rack);
+  function showSkins(type,canvas){
+   rack.replaceChildren();
+   const title=document.createElement('b');title.textContent='载具涂装';rack.append(title);
+   const status=document.createElement('small');status.textContent='按车型保存在本机 · 驾驶时生效';
+   for(const [id,def] of Object.entries(vehicleSkins)){
+    if(skinId(type,id)!==id)continue;
+    const b=document.createElement('button');b.textContent=def.name;
+    b.setAttribute('aria-pressed',skins[type]===id);
+    if(def.paint)b.style.setProperty('--coat','linear-gradient(120deg,'+def.paint[0]+' 50%,'+def.paint[1]+' 50%)');
+    b.onclick=()=>{
+     skins[type]=id;
+     for(const a of rack.querySelectorAll('button'))a.setAttribute('aria-pressed',a===b);
+     drawCard(canvas,type,id);
+     try{localStorage.setItem(skinKey(),JSON.stringify(skins));status.textContent=V[type].name+' · 已保存至本机'}
+     catch{status.textContent='存储不可用 · 本次会话生效'}
+    };
+    rack.append(b);
+   }
+   rack.append(status);
+  }
   const types=[...new Set(arenas[arena].spawns.map(s=>s.type))];
   if(!types.includes(choice))choice=types[0];
   for(const type of types){
    const b=document.createElement('button');b.innerHTML='<canvas width="310" height="136"></canvas>'+V[type].name;
-   const c=b.firstChild.getContext('2d');if(armored(type)){c.translate(type==='tank'?132:151,77);c.scale(1.65,1.65)}
-   paintCar(c,{x:armored(type)?0:175,y:armored(type)?0:86,aim:armored(type)?-.12:0,type,team:'blue',tilt:0},.046);
+   drawCard(b.firstChild,type,skins[type]);
    b.onclick=()=>{
-    choice=type;
+    choice=type;showSkins(type,b.firstChild);
     for(const a of fleet.children)a.setAttribute('aria-pressed',a===b);
     const d=V[type];query('#vh-info').textContent=d.hp+' 耐久　 /　'+d.seats+' 座　 /　'+['主炮破障，右键同轴机枪','左键航炮，右键火箭，W / S 升降','第二座控制舱门机枪，E 空降','大仰角速射，对空增伤','高速突袭，重机枪压制','鼠标调仰角，距离控制力度','停稳治疗并补充弹药'][Object.keys(V).indexOf(type)];
    };fleet.append(b);
@@ -81,17 +120,17 @@ async function start(i,online=false){
  if(online){
   try{
    const client=new Client(resolveMatchEndpoint(location));
-   room=await client.joinOrCreate('combined',{arena,choice,protocol:PROTOCOL,name,kit:{primaryId:kit.primaryId,attachments:kit.attachments},look});
+   room=await client.joinOrCreate('combined',{arena,choice,skins:readSkins(),protocol:PROTOCOL,name,kit:{primaryId:kit.primaryId,attachments:kit.attachments},look});
    if(token!==session){room.leave();return}
    id=room.sessionId;
    room.onMessage('frame',data=>{if(token===session){s={...data,map:arenas[level]}}});
    room.onLeave(()=>{if(token===session&&!done)menu(false,'载具房间连接已断开')});
-  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V');return}
+  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-01B');return}
  }else{
   s=new Battle(level,i);
-  if(training)s.people.me.appearance=look;
+  if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins())}
   else{
-   const p=s.add('me',name,'blue',kit,false,look);
+   const p=s.add('me',name,'blue',kit,false,look,readSkins());
    if(s.map.only){s.leave(p,true);p.choice=choice;s.assign(p)}
    for(let j=1;j<10;j++)s.add('b'+j,'支援 '+j,j<5?'blue':'red',{},true);
   }

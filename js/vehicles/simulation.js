@@ -1,4 +1,5 @@
-import {vehicles as V,arms as A,arenas,rules as R,ground} from '../config/vehicles.js';
+import {skinLoadout} from '../config/vehicleSkins.js';
+import {vehicles as V,arms as A,arenas,rules as R,ground,gunSocket} from '../config/vehicles.js';
 import {WEAPONS_DB,computeWeaponStats,findWeaponAttachment} from '../config/weapons.js';
 import {begin,courseTick} from './course.js';
 export const clamp=(n,l,h)=>Math.max(l,Math.min(h,n));
@@ -17,7 +18,7 @@ export function atDepot(m,p){return p.y>620&&m.stations.some(x=>Math.abs(x-p.x)<
 export function pitch(v,x,y){
  const cfg=V[v.type],left=x<v.x;
  const a=Math.atan2(y-v.y+cfg.h*.34,Math.abs(x-v.x));
- if(cfg.air)return left?Math.PI-a:a;
+ if(cfg.air){const o=gunSocket(v);return Math.atan2(y-v.y-o.y,x-v.x-o.x)}
  const slope=left?-v.tilt:v.tilt;
  const b=slope+clamp(a-slope,-cfg.up*Math.PI/180,cfg.down*Math.PI/180);
  return left?Math.PI-b:b;
@@ -37,10 +38,10 @@ export class Battle{
  }
  spawn(sp){
   const cfg=V[sp.type];
-  const v={...sp,home:sp,id:this.cars.length,hp:cfg.hp,vx:0,vy:0,tilt:0,aim:sp.team==='red'?Math.PI:0,crew:Array(cfg.seats).fill(''),cd:[0,0],def:0,shield:0,idle:0,tick:0,power:0,warning:0};
+  const v={...sp,home:sp,skin:'stock',id:this.cars.length,hp:cfg.hp,vx:0,vy:0,tilt:0,aim:sp.team==='red'?Math.PI:0,crew:Array(cfg.seats).fill(''),cd:[0,0],def:0,shield:0,idle:0,tick:0,power:0,warning:0};
   this.cars.push(v);return v;
  }
- add(id,name,team,kit={},bot=false,appearance){
+ add(id,name,team,kit={},bot=false,appearance,skins){
   let key=kit?.primaryId;
   if(typeof key!=='string'||!Object.hasOwn(WEAPONS_DB,key)||WEAPONS_DB[key].slot!=='primary'||key==='rpg')key='m4a1';
   const parts={};
@@ -49,7 +50,17 @@ export class Battle{
   }
   const w=computeWeaponStats(key,parts);
   const p={id,name,team,appearance,bot,key,w,score:0,deaths:0};
+  this.setSkins(p,skins);
   this.people[id]=p;this.reset(p);return p;
+ }
+ setSkins(p,skins,owned=[]){
+  // 玩家全量配置仅在模拟层使用，快照只发送驾驶中车辆的涂装 ID。
+  Object.defineProperty(p,'skins',{value:skinLoadout(skins,owned),configurable:true});
+  const v=this.cars[p.car];
+  if(v?.crew[0]===p.id)this.applyDriver(v);
+ }
+ applyDriver(v){
+  v.skin=this.people[v.crew[0]]?.skins?.[v.type]||'stock';
  }
  reset(p){
   Object.assign(p,{x:p.team==='blue'?153:this.map.width-153,y:705,vx:0,vy:0,hp:100,ap:50,car:-1,
@@ -65,13 +76,13 @@ export class Battle{
  board(p,v){
   const i=v.crew.indexOf('');
   if(i<0||p.car>=0||v.team!==p.team||!v.hp)return;
-  p.waiting=false;v.crew[i]=p.id;p.car=v.id;p.x=v.x;p.y=v.y;p.chute=false;p.lock=0;p.target=-1;p.immune=0;p.vx=p.vy=0;
+  p.waiting=false;v.crew[i]=p.id;this.applyDriver(v);p.car=v.id;p.x=v.x;p.y=v.y;p.chute=false;p.lock=0;p.target=-1;p.immune=0;p.vx=p.vy=0;
  }
  leave(p,force=false){
   const v=this.cars[p.car];if(!v)return;
   const exit=this.exit(v);
   if(!exit&&!force)return;
-  v.crew[v.crew.indexOf(p.id)]='';p.car=-1;
+  v.crew[v.crew.indexOf(p.id)]='';this.applyDriver(v);p.car=-1;
   if(exit)Object.assign(p,exit);
   p.chute=!!V[v.type].air&&p.y<597;p.exitX=v.x;p.exitType=v.type;p.grounded=false;p.vx=p.vy=0;
  }
@@ -114,7 +125,7 @@ export class Battle{
    const cfg=V[v.type],i=v.crew.indexOf(p.id);
    if(u.seat&&!this.map.only){
     for(let k=1;k<v.crew.length;k++){
-     const j=(i+k)%v.crew.length;if(!v.crew[j]){v.crew[i]='';v.crew[j]=p.id;break}
+     const j=(i+k)%v.crew.length;if(!v.crew[j]){v.crew[i]='';v.crew[j]=p.id;this.applyDriver(v);break}
     }
    }
    if(v.crew[0]===p.id){
@@ -130,7 +141,7 @@ export class Battle{
    const gun=A[type];
    v.power=type==='howitzer'?clamp(dist(v,u)/620,gun.min/gun.speed,1):1;
    if((u.fire||slot)&&v.cd[slot]<=0){
-    const x=v.x,y=v.y-cfg.h*.34;
+    const o=gunSocket(v),x=v.x+o.x,y=v.y+o.y;
     this.launch(p,type,x,y,v.aim,v.power);
     v.cd[slot]=gun.cd;v.recoil=gun.kick?1:.24;
    }

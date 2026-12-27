@@ -1,13 +1,20 @@
 // 坐标以车身中心计，射角相对车体，时间单位为秒。
 export const vehicles={
  tank:{name:'主战坦克',w:132,h:61,hp:780,armor:.88,speed:116,seats:2,up:29,down:12,guns:['shell','mg'],defense:18},
- apache:{name:'阿帕奇',w:142,h:55,hp:390,armor:.56,speed:265,air:true,lift:198,seats:2,guns:['auto','rocket'],defense:15},
- hawk:{name:'UH-60 黑鹰',w:156,h:64,hp:495,armor:.61,speed:230,air:true,lift:174,seats:5,guns:['mg'],door:true},
+ apache:{name:'阿帕奇',socket:[40,17],w:142,h:55,hp:390,armor:.56,speed:265,air:true,lift:198,seats:2,guns:['auto','rocket'],defense:15},
+ hawk:{name:'UH-60 黑鹰',socket:[-9,5],w:156,h:64,hp:495,armor:.61,speed:230,air:true,lift:174,seats:5,guns:['mg'],door:true},
  apc:{name:'防空装甲车',w:119,h:59,hp:540,armor:.76,speed:174,seats:3,up:86,down:19,guns:['flak']},
  jeep:{name:'悍马',w:104,h:52,hp:310,armor:.48,speed:292,seats:2,up:84,down:21,guns:['heavy']},
  gun:{name:'阵地榴弹炮',w:102,h:48,hp:420,armor:.64,speed:0,seats:1,up:79,down:-12,guns:['howitzer'],exposed:true},
  medic:{name:'野战救护车',w:111,h:63,hp:370,armor:.53,speed:194,seats:3,guns:[],aura:175,heal:10,resupply:5}
 };
+// 渲染与模拟共用挂点。这里只计算炮座位置，后坐仅作用于显示。
+export function gunSocket(v){
+ const d=vehicles[v.type];
+ if(!d.socket)return {x:0,y:-d.h*.34};
+ const x=d.socket[0]*(v.team==='red'?-1:1),y=d.socket[1],a=v.tilt||0;
+ return {x:x*Math.cos(a)-y*Math.sin(a),y:x*Math.sin(a)+y*Math.cos(a)};
+}
 export const arms={
  shell:{name:'加农炮',speed:825,cd:2.4,dmg:119,r:108,vehicleDmgMult:2.25,pen:.87,kick:310},
  mg:{name:'机枪',speed:1080,cd:.096,dmg:13,kick:24},
