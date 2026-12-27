@@ -1,3 +1,5 @@
+import {randomUUID} from 'node:crypto';
+import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
 import { NETWORK_CONFIG, NETWORK_CLOSE_CODE } from '../../js/config/networkConfig.js';
 import { encodeRoomLook, unpackAvatar } from '../../js/shared/roomLook.js';
 import { killSource } from '../../js/shared/killSource.js';
@@ -63,6 +65,7 @@ class MatchState extends Schema {
     this.blueScore = 0;
     this.redScore = 0;
     this.damageFeed = 2;
+    this.protocol = PROTOCOL;
     this.players = new MapSchema();
   }
 }
@@ -73,7 +76,7 @@ defineTypes(MatchState, {
   matchState: 'string', waitCountdown: 'number',
   countdownTimer: 'number', matchTimeLeft: 'number',
   blueScore: 'number', redScore: 'number',
-  players: { map: PlayerState }, damageFeed:'number'
+  players: { map: PlayerState }, damageFeed:'number',protocol:'uint8'
 });
 
 export class MatchRoom extends Room {
@@ -138,6 +141,9 @@ export class MatchRoom extends Room {
       }
     }, sync.simulationIntervalMs);
 
+    this.onMessage('resume_result',client=>{
+      if(this.finalResult)client.send('match_ended',this.finalResult);
+    });
     this.onMessage('update_password', (client, data) => {
       if (!this.state.isPrivate || client.sessionId !== this.state.hostId) return;
       this.roomPassword = (data?.password || '').trim();
@@ -232,16 +238,16 @@ export class MatchRoom extends Room {
     this.onMessage('sync', (client, data) => {
       const p = this.state.players.get(client.sessionId);
       if (!p || !p.alive || !data) return;
-      if (typeof data.x === 'number') p.x = data.x;
-      if (typeof data.y === 'number') p.y = data.y;
-      if (typeof data.vx === 'number') p.vx = data.vx;
-      if (typeof data.vy === 'number') p.vy = data.vy;
-      if (typeof data.aimAngle === 'number') p.aimAngle = data.aimAngle;
-      if (typeof data.stance === 'string') p.stance = data.stance;
-      if (Number.isInteger(data.motionFlags)) p.motionFlags = data.motionFlags & 255;
-      if (typeof data.weaponIdx === 'number') p.weaponIdx = data.weaponIdx;
-      if (typeof data.primaryId === 'string') p.primaryId = data.primaryId;
-      if (typeof data.activeWeaponId === 'string') p.activeWeaponId = data.activeWeaponId;
+      const map=getMapData(this.state.resolvedMapId||'port_s');
+      if(Number.isFinite(data.x))p.x=Math.max(-50,Math.min(map.width+50,data.x));
+      if(Number.isFinite(data.y))p.y=Math.max(-200,Math.min(map.height+100,data.y));
+      for(const k of ['vx','vy'])if(Number.isFinite(data[k]))p[k]=Math.min(2500,Math.max(-2500,data[k]));
+      if(Number.isFinite(data.aimAngle))p.aimAngle=data.aimAngle;
+      if(['stand','crouch','prone'].includes(data.stance))p.stance=data.stance;
+      if(Number.isInteger(data.motionFlags))p.motionFlags=data.motionFlags&255;
+      if(Number.isInteger(data.weaponIdx)&&data.weaponIdx>=0&&data.weaponIdx<=3)p.weaponIdx=data.weaponIdx;
+      for(const k of ['primaryId','activeWeaponId'])
+        if(typeof data[k]==='string'&&Object.hasOwn(WEAPONS_DB,data[k]))p[k]=data[k];
       p.visualParts = Number.isInteger(data.visualParts) ? data.visualParts & 31 : 0;
       if (typeof data.hasLaser === 'boolean') p.hasLaser = data.hasLaser;
     });
@@ -276,6 +282,7 @@ export class MatchRoom extends Room {
     });
 
     this.onMessage('shoot', (client, data) => {
+      if(!data||typeof data.weaponId!=='string'||!Object.hasOwn(WEAPONS_DB,data.weaponId))return;
       if (data?.weaponId === 'rpg') this.rememberLaunch(client.sessionId, data.launchId, 'rpg');
       const meta=this.getMeta(client.sessionId);
       const revealSec=meta.suppressedWeapons?.has(data?.weaponId)?0:(meta.revealSec??GAMEPLAY_CONFIG.radar.firingRevealSec);
@@ -314,10 +321,16 @@ export class MatchRoom extends Room {
       if (this.state.matchState !== 'playing' || !data || data.isBlast) return;
       const attacker = this.state.players.get(client.sessionId);
       const victim = this.state.players.get(data.targetId);
-      if (!attacker || !victim) return;
-      this.applyDamage(attacker, victim, Math.min(150, Number(data.dmg) || 0),
-        data.weapon || data.weaponName, !!data.isHeadshot,
-        Number(data.apDmgMult) || 1, false, Number(data.headshotMult) || 1, data.weaponId);
+      if(!attacker||!victim||!Number.isFinite(data.dmg)||data.dmg<=0)return;
+      // 在途子弹可能来自已切走的武器。按发射来源限定伤害，不按当前手持武器计算。
+      const source=killSource(data.weaponId,false,data.weapon||data.weaponName);
+      const w=WEAPONS_DB[source.id];
+      if(!w||w.explosive)return;
+      const ap=w.isMelee?GAMEPLAY_CONFIG.combat.meleeApDmgMult:
+        (findWeaponAttachment(w.id,'ammo','ap_rounds')?.mods.apDmgMult||1);
+      const scale=Number.isFinite(data.apDmgMult)?Math.max(.5,Math.min(ap,data.apDmgMult)):1;
+      this.applyDamage(attacker,victim,Math.min(w.dmg,data.dmg),w.short,
+        data.isHeadshot===true,scale,false,w.headshotMult,w.id);
     });
   }
 
@@ -429,7 +442,11 @@ export class MatchRoom extends Room {
     if (victim.hp <= 0) {
       victim.alive = false;
       victim.deaths++;
-      if (!self) attacker.kills++;
+      if(!self){
+        attacker.kills++;
+        const meta=this.getMeta(attacker.id);
+        if(victim.isBot)meta.botKills=(meta.botKills||0)+1;
+      }
 
       for (const [aid, ts] of victimMeta.assistTimers.entries()) {
         if (!self && aid !== attacker.id && now - ts <= combatCfg.assistWindowMs) {
@@ -491,6 +508,7 @@ export class MatchRoom extends Room {
   }
 
   onAuth(client, options) {
+    if(options.protocol!==PROTOCOL)throw new Error('游戏版本不一致，请刷新后再加入');
     if (this.state.matchState !== 'waiting' || this.state.players.size >= this.maxClients) throw new Error('ROOM_FULL');
     if (this.state.isPrivate && this.roomPassword && this.clients.length > 0) {
       if (!options.password) throw new Error('PASSWORD_REQUIRED');
@@ -626,6 +644,7 @@ export class MatchRoom extends Room {
       while (this.getTeamCount('red') < this.state.teamSize) this.spawnBot('red', MATCHMAKING.botDifficulty);
     }
 
+    this.matchId='m_'+randomUUID();
     this.state.resolvedMapId = resolveMapFromPool(this.state.modeId, this.state.mapId);
     this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
 
@@ -724,12 +743,25 @@ export class MatchRoom extends Room {
     this.state.matchState = 'ended';
     if (this.gameTickTimer) { this.gameTickTimer.clear(); this.gameTickTimer = null; }
     this.broadcastPatch();
-    this.broadcast('match_ended', { winner, reason, teamScore: {
-      blue: this.state.blueScore, red: this.state.redScore
-    } });
+    const split={};
+    this.state.players.forEach(p=>{
+      if(p.isBot)return;
+      const botKills=this.getMeta(p.id).botKills||0;
+      split[p.id]={humanKills:Math.max(0,p.kills-botKills),botKills};
+    });
+    this.finalResult={winner,reason,matchId:this.matchId,split,
+      teamScore:{blue:this.state.blueScore,red:this.state.redScore}};
+    this.broadcast('match_ended',this.finalResult);
   }
 
-  onLeave(client) {
+  async onLeave(client,consented) {
+    if(consented===false&&this.state.players.has(client.sessionId)&&
+        ['countdown','playing','round_end'].includes(this.state.matchState)){
+      try{
+        await this.allowReconnection(client,REJOIN_SECONDS);
+        return;
+      }catch{ /* 预留超时，继续执行原离场规则 */ }
+    }
     for (const [uid, sid] of this.uidToSession.entries()) {
       if (sid === client.sessionId) {
         this.uidToSession.delete(uid);

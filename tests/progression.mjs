@@ -100,10 +100,13 @@ assert((await bootstrapAuthSession()).authenticated);
 assert.deepEqual(balances(),[2,300,0]); assert.deepEqual(p.missions,fixture.missions);
 let settled;
 window.reportMatchSettlement = payload => settled=(async()=>{
-  assert(await syncAccountProfileToCloud({immediate:true})); await recordMatchToCloud(payload);
+  assert(await syncAccountProfileToCloud({immediate:true,record:payload}));
 })();
 const summary=play();
+assert.equal(game.settleMatch({winner:'blue'},player),summary);
 await settled;
+assert.equal((await server.getSessionByToken(token)).profile.matchHistory.length,1);
+assert.deepEqual(await Promise.all([syncAccountProfileToCloud(),syncAccountProfileToCloud({immediate:true})]),[true,true]);
 assert.deepEqual([summary.newLevel,summary.levelsGained,...balances()],[3,1,3,175,268]);
 assert.deepEqual(p.missions.map(m=>m.progress),[6,1,0]);
 const expected=structuredClone(p);

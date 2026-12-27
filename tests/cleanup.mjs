@@ -54,7 +54,9 @@ try {
     return data;
   }
 
-  await request('/health');
+  const health=await request('/health');
+  assert.equal(health.protocol,3);
+  assert.equal(health.build,'P03-00');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
@@ -69,7 +71,12 @@ try {
   assert.equal(updated.account.uid,uid);
   assert(!('passwordHash' in updated.account));
   const stats = {m4a1:{kills:3,headshots:1,wins:1,matches:2}};
-  const saved = await request(sync,{credits:234,weaponStats:stats},token);
+  const saved = await request(sync,{revision:0,credits:234,weaponStats:stats},token);
+  assert.equal(saved.profile.revision,1);
+  await request(sync,{revision:0,credits:99},token,409);
+  await request(sync,{revision:1,credits:999999},token,400);
+  await request(sync,{revision:1,level:-1},token,400);
+  await request(sync,{credits:99},token,409);
   assert.deepEqual(saved.profile.weaponStats,stats);
   await request('/api/matches/record',{kills:3,result:'win'},token);
   const login = await request('/api/auth/login',account);

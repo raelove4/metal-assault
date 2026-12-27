@@ -1,3 +1,5 @@
+import {PROTOCOL} from '../shared/version.js';
+import {refreshCourseBadge,stopCourse} from './tutorial.js';
 import {hint} from '../core/preferences.js';
 import {boardOpen} from '../render/combatInfo.js';
 import {thumb} from '../render/armoryView.js';
@@ -27,7 +29,7 @@ import {
   updateNicknameClient,
   updateAvatarClient,
   syncAccountProfileToCloud,
-  recordMatchToCloud,
+
   openAuthModal,
   compressAvatarFile
 } from '../core/authClient.js';
@@ -81,6 +83,7 @@ export function togglePause() {
 export function setScreen(scr) {
   window.dispatchEvent(new Event('clear-game-input'));
   if(scr!=='lobby') leaveCloset();
+  if(scr!=='game'&&state.tutorial)stopCourse();
   if(scr==='lobby')leaveRange(state);
   state.currentScreen = scr;
   refreshTuningScope();
@@ -137,6 +140,7 @@ export function syncInGameUI() {
 }
 
 function renderLobby() {
+  refreshCourseBadge();
   if(state.currentScreen==='lobby') refreshCloset();
   const prof = getProfile();
   const nextXp = getXpForNextLevel(prof.level);
@@ -494,7 +498,12 @@ export function initUI() {
     if (currentRoom !== room) return;
     setScreen('wait');
     let started = false;
+    const incompatible=()=>{
+      if(currentRoom!==room)return;
+      setScreen('lobby');alert('联机服务版本不一致，请检查 /health 并刷新游戏。');
+    };
     const start = () => {
+      if(room.state?.players?.has(room.sessionId)&&room.state.protocol!==PROTOCOL)return incompatible();
       if (started || currentRoom !== room || state.currentScreen !== 'wait' || !room.state.players?.has(room.sessionId)) return;
       started = true;
       initOnlineMatchState(room);
@@ -503,6 +512,7 @@ export function initUI() {
     };
     const renderWait = (st) => {
       if (currentRoom !== room || !st.players?.has(room.sessionId)) return;
+      if(st.protocol!==PROTOCOL)return incompatible();
       if (st.matchState === 'countdown' || st.matchState === 'playing') return start();
       if (state.currentScreen !== 'wait') return;
       const isHost = st.hostId === room.sessionId;
@@ -802,7 +812,7 @@ export function initUI() {
             const cls = m.result === 'win' ? 'res-win' : (m.result === 'loss' ? 'res-loss' : 'res-draw');
             const label = m.result === 'win' ? '胜利' : (m.result === 'loss' ? '失败' : '平局');
             const t = new Date(m.playedAt).toLocaleString();
-            return `<tr><td>${t}</td><td>${esc(m.mode)}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
+            return `<tr><td>${t}</td><td>${m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(m.mode)}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}${Number.isInteger(m.humanKills)?'<br><small>真人 '+Number(m.humanKills)+' · Bot '+Number(m.botKills)+'</small>':''}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
           }).join('')
         }</tbody></table>`;
       }
@@ -860,8 +870,7 @@ export function initUI() {
 
   window.reportMatchSettlement = async (payload) => {
     if (isGuestSession()) return;
-    await syncAccountProfileToCloud({ immediate: true });
-    await recordMatchToCloud(payload);
+    await syncAccountProfileToCloud({immediate:true,record:payload});
   };
 
   window.addEventListener('ma:profile-synced', () => {

@@ -52,7 +52,18 @@ export async function saveAccountLook(appearance) {
   } finally { clearTimeout(timeout); }
 }
 
-let syncTimer = null;
+let syncTimer=null,waiters=[],queue=Promise.resolve();
+let session={revision:0,records:[]};
+function notice(message=''){
+  const box=globalThis.document?.getElementById?.('cloud-status');
+  if(box){box.textContent=message;box.hidden=!message}
+}
+function resetSync(profile){
+  clearTimeout(syncTimer);
+  for(const resolve of waiters.splice(0))resolve(false);
+  session={revision:profile?.revision??0,token:getAuthToken(),records:[],outdated:!!profile&&!Number.isSafeInteger(profile.revision)};
+  notice();
+}
 let currentAccount = getSavedAccount();
 let isGuestMode = false;
 
@@ -102,6 +113,7 @@ export function compressAvatarFile(file, { size = 160, quality = 0.82 } = {}) {
 }
 
 function applyCloudProfileToState(profile) {
+  resetSync(profile);
   // 先彻底重置为全新初始状态，禁止用 localStorage 旧数据兜底
   const localProf = resetProfileToDefault({ clearStorage: true });
 
@@ -155,8 +167,11 @@ export async function bootstrapAuthSession() {
 
   try {
     const res = await fetch(`${API_BASE}/api/auth/me`, { headers: getAuthHeaders() });
+    if(getAuthToken()!==token)return {authenticated:false};
+    if(res.status===401)apiLogout();
     if (!res.ok) throw new Error('unauthorized');
     const data = await res.json();
+    if(getAuthToken()!==token)return {authenticated:false};
     if (data?.ok) {
       isGuestMode = false;
       currentAccount = data.account;
@@ -167,7 +182,6 @@ export async function bootstrapAuthSession() {
       return { authenticated: true, account: currentAccount };
     }
   } catch {
-    apiLogout();
     currentAccount = null;
     isGuestMode = true;
     openAuthModal('login');
@@ -211,6 +225,7 @@ export async function registerAccountClient(username, password, nickname) {
 
 export function logoutAccountClient() {
   apiLogout();
+  resetSync();
   currentAccount = null;
   isGuestMode = true;
   state.account = null;
@@ -222,6 +237,9 @@ export function logoutAccountClient() {
 }
 
 export function continueAsGuest() {
+  if(getAuthToken())apiLogout();
+  currentAccount=state.account=null;
+  resetSync();
   isGuestMode = true;
   closeAuthModal();
   characterReady();
@@ -277,12 +295,19 @@ export async function updateAvatarClient({ avatarId, avatarUrl } = {}) {
   return data;
 }
 
-export async function syncAccountProfileToCloud({ immediate = false } = {}) {
-  if (!getAuthToken()) {
-    console.warn('[AuthSync] 当前未登录（无 token），仅保存在本地，未同步到账号数据库');
-    return false;
+// 同一会话串行写入，延迟合并的调用者共享结果。切换账号时撤销尚未发送的旧请求。
+export async function syncAccountProfileToCloud({ immediate=false, record }={}) {
+  const token=getAuthToken(),active=session;
+  if(!token||isGuestMode)return false;
+  if(active.outdated){notice('云存档服务版本过旧，已暂停上传，请先更新后端。');return false}
+  if(active.token!==undefined&&active.token!==token){
+    notice('登录已变更，已停止同步。请重新登录。');return false;
   }
-  const run = async () => {
+  if(record&&!active.records.some(r=>r.id===record.id))active.records.push(record);
+  const valid=()=>active===session&&token===getAuthToken()&&!isGuestMode;
+  const run=async()=>{
+    if(!valid())return false;
+    const records=active.records.slice(-25);
     const prof = getProfile();
     const payload = {
       level: prof.level,
@@ -305,33 +330,47 @@ export async function syncAccountProfileToCloud({ immediate = false } = {}) {
       missions: prof.missions,
       presets: state.presets,
       statsByMode: prof.statsByMode,
-      matchHistory: prof.matchHistory || [],
+      revision:active.revision, records,
     };
-    const res = await fetch(`${API_BASE}/api/profile/sync`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) {
-      console.error('[AuthSync] 同步失败:', res.status, await res.text());
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),8000);
+    try{
+      const res=await fetch(`${API_BASE}/api/profile/sync`,{
+        method:'POST',signal:controller.signal,
+        headers:{'Content-Type':'application/json',...getAuthHeaders()},body:JSON.stringify(payload)
+      });
+      const data=await res.json();
+      if(!valid())return false;
+      if(res.status===409){notice('云端已有新存档。本次修改未上传，请重新登录读取云端进度。');return false}
+      if(res.status===401){notice('登录已失效，请重新登录后核对云端进度。');return false}
+      if(res.status===400){notice('服务器未通过存档校验，本次修改未上传。');return false}
+      if(!res.ok||!data?.ok)throw new Error('SAVE_FAILED');
+      if(!Number.isSafeInteger(data.profile?.revision)||data.profile.revision!==active.revision+1){
+        notice('服务器未确认存档版本，请检查前后端版本。');return false;
+      }
+      active.revision=data.profile.revision;
+      if(records.length)active.records.splice(0,active.records.indexOf(records.at(-1))+1);
+      notice();return true;
+    }catch{
+      if(valid())notice('云端保存未确认，请检查网络。下次保存时会再次尝试。');
       return false;
-    }
-    const data = await res.json();
-    return !!data?.ok;
+    }finally{clearTimeout(timeout)}
   };
-
-  if (immediate) {
-    clearTimeout(syncTimer);
-    return run();
-  }
   clearTimeout(syncTimer);
-  return new Promise(resolve => {
-    syncTimer = setTimeout(async () => resolve(await run()), NETWORK_CONFIG.accountSync.debounceMs);
-  });
+  const result=new Promise(resolve=>waiters.push(resolve));
+  function flush(){
+    const waiting=waiters.splice(0);
+    queue=queue.then(run).catch(()=>false);
+    queue.then(ok=>waiting.forEach(resolve=>resolve(ok)));
+  }
+  if(immediate)flush();
+  else syncTimer=setTimeout(flush,NETWORK_CONFIG.accountSync.debounceMs);
+  return result;
 }
 
 export async function recordMatchToCloud(summary) {
   if (!getAuthToken()) return null;
+  const active=session;
   const payload = { ...summary };
   delete payload._skipLocalDoubleCount;
   const res = await fetch(`${API_BASE}/api/matches/record`, {
@@ -340,6 +379,7 @@ export async function recordMatchToCloud(summary) {
     body: JSON.stringify(payload)
   });
   const data = await res.json().catch(() => null);
+  if(active===session&&data?.profile?.revision===active.revision+1)active.revision++;
   return data?.entry || null;
 }
 

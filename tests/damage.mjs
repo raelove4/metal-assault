@@ -53,8 +53,8 @@ Object.assign(a,{hp:100,alive:true});Object.assign(v,{hp:100,alive:true,ap:50})
 const meta=room.getMeta(v.id);meta.blastResist=.5
 room.applyBlast(a,110,110,120,100,'手雷')
 assert.equal(v.hp,57.5);assert.equal(v.ap,42.5)
-meta.rollUntil=Date.now()+2000;msg('hit',{targetId:v.id,dmg:20});assert.equal(v.hp,57.5);meta.rollUntil=0
-msg('hit',{targetId:v.id,dmg:20,apDmgMult:2});assert.equal(v.hp,40.5);assert.equal(v.ap,36.5)
+meta.rollUntil=Date.now()+2000;msg('hit',{weaponId:'deagle',targetId:v.id,dmg:20});assert.equal(v.hp,57.5);meta.rollUntil=0
+msg('hit',{weaponId:'deagle',targetId:v.id,dmg:20,apDmgMult:2});assert.equal(v.hp,40.5);assert.equal(v.ap,36.5)
 const f=new Fighter('local','test','red',true)
 Object.assign(f,{hp:100,ap:50,invulnTimer:0,rollTimer:0,x:100,y:100,armor:{blastResist:.25},perkMods:{blastResistAdd:.3}})
 state.player={cx:110,cy:110,team:'blue'};state.fighters=[f];state.isOnline=false

@@ -1,4 +1,5 @@
 import http from 'http';
+import {BUILD,PROTOCOL} from '../js/shared/version.js';
 import { NETWORK_CONFIG } from '../js/config/networkConfig.js';
 import express from 'express';
 import colyseus from 'colyseus';
@@ -39,7 +40,8 @@ app.use((req, res, next) => {
 
 // 云平台健康检查接口（Render 保活/探针用）
 app.get('/health', (_req, res) => {
-  res.json({ ok: true, time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1 });
+  res.set('Cache-Control','no-store');
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,profileRevision:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1 });
 });
 
 const httpServer = http.createServer(app);
@@ -103,6 +105,8 @@ app.get('/api/profile/:uid', requireAuth, (req, res) => {
 });
 
 app.post('/api/profile/sync', requireAuth, route(async (req, res) => {
+  if(req.body?.revision===undefined)
+    return res.status(409).json({ok:false,error:'客户端版本过旧，请刷新页面'});
   const profile = await syncAccountProfile(req.session.account.uid, req.body || {});
   res.json({ ok: true, profile });
 }));
@@ -114,6 +118,7 @@ app.post('/api/matches/record', requireAuth, route(async (req, res) => {
 
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
+  if(err.status===409)return res.status(409).json({ok:false,error:err.message});
   const status = err.status === 400 || err.status === 413 ? err.status : 500;
   if (status === 500) console.error('[API]', req.path, err.message);
   res.status(status).json({ ok: false, error: status === 500 ? '服务器处理请求失败' : '请求数据无效或过大' });

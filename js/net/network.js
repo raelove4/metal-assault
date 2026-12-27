@@ -1,3 +1,4 @@
+import {PROTOCOL,REJOIN_SECONDS} from '../shared/version.js';
 import { GAME_MODES, MATCHMAKING } from '../config/modes.js';
 import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
 import { NETWORK_CONFIG, resolveMatchEndpoint } from '../config/networkConfig.js';
@@ -13,7 +14,7 @@ function getJoinVisuals(user) {
   const prof = getProfile();
   const appearance=loadLook(ownerKey(user.provider==='account'?user:null));
   return {
-    appearance,
+    protocol:PROTOCOL,appearance,
     avatarId: packAvatar(acc?.avatarId || prof?.avatarId || 'vanguard',appearance,prof?.equippedVisor),
     avatarUrl: acc ? (acc.avatarUrl || '') : (prof?.avatarUrl || '')
   };
@@ -32,13 +33,59 @@ function getClient() {
 }
 
 
-function adoptRoom(room) {
-  currentRoom = room;
-  room.onLeave?.((code) => {
-    if (currentRoom !== room) return; // 旧房间回调不能清除新房间
-    currentRoom = null;
-    // 被动断线：保留服务端退出规则，不自动重连、不生成本地结算。
-    window.dispatchEvent(new CustomEvent('ma:room-disconnected', { detail: { room, code } }));
+let recovery=null;
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function status(message){
+  const el=globalThis.document?.getElementById?.('room-status');
+  if(el){el.textContent=message;el.hidden=!message}
+}
+export function reconnecting(){return !!recovery}
+async function restoreRoom(previous,code){
+  const attempt=recovery={};
+  const deadline=Date.now()+REJOIN_SECONDS*1000;
+  status('连接中断，正在返回原对局…');
+  window.dispatchEvent(new CustomEvent('clear-game-input'));
+  for(const wait of [250,500,900,1400,1700,1800]){
+    await delay(wait);
+    if(recovery!==attempt)return;
+    if(Date.now()>=deadline)break;
+    let next;
+    try{
+      const pending=getClient().reconnect(previous.reconnectionToken);
+      next=await Promise.race([pending,delay(deadline-Date.now())]);
+      if(!next){pending.then(r=>r.leave()).catch(()=>{});break}
+      if(recovery!==attempt){next.leave();return}
+      if(next.sessionId!==previous.sessionId||next.roomId!==previous.roomId)throw Error('ROOM_CHANGED');
+      const ready=new Promise(resolve=>{
+        const check=st=>{if(st?.players?.has(next.sessionId))resolve(true)};
+        next.onStateChange(check);check(next.state);
+      });
+      if(!await Promise.race([ready,delay(2000)])||next.connection?.isOpen===false)throw Error('NO_SNAPSHOT');
+      if(recovery!==attempt){next.leave();return}
+      if(!previous.resumeMatch(next))throw Error('STALE_ROOM');
+      adoptRoom(next);
+      recovery=null;status('');
+      window.dispatchEvent(new CustomEvent('clear-game-input'));
+      return;
+    }catch{
+      if(next){next.leave();break}
+    }
+  }
+  if(recovery!==attempt)return;
+  recovery=null;status('');
+  lost(previous,code);
+}
+function lost(room,code){
+  window.dispatchEvent(new CustomEvent('ma:room-disconnected',{detail:{room,code}}));
+}
+function adoptRoom(room){
+  currentRoom=room;
+  room.onLeave?.(code=>{
+    if(currentRoom!==room)return;
+    currentRoom=null;
+    if(room.resumeMatch&&room.reconnectionToken&&[1001,1005,1006,1011,1012,1013].includes(code)
+      &&room.canResume())return void restoreRoom(room,code);
+    lost(room,code);
   });
   return room;
 }
@@ -104,6 +151,7 @@ export async function joinRoomById(roomId, fallbackName = '挑战者', password 
 }
 
 export async function leaveRoom() {
+  recovery=null;status('');
   // 返回大厅后立即匹配时，等待上次关闭完成，且不会对旧房间重复调用 leave。
   if (pendingLeave) await pendingLeave;
   const leavingRoom = currentRoom;

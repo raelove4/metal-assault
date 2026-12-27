@@ -8,7 +8,7 @@ export const API_BASE = NETWORK_CONFIG.endpoints.apiBase;
 
 function getOrCreateGuestUid() {
   let uid = localStorage.getItem(UID_KEY);
-  if (!uid) {
+  if (!uid || uid.startsWith('acc_')) {
     uid = 'guest_' + Math.random().toString(36).slice(2, 10);
     localStorage.setItem(UID_KEY, uid);
   }

@@ -17,7 +17,7 @@ function make(options = {}) {
   r.onCreate(options);
   r.join = sessionId => {
     const client = { sessionId };
-    r.onAuth(client, {});
+    r.onAuth(client, {protocol:3});
     r.onJoin(client, {});
     r.clients.push(client);
     return client;

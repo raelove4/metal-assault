@@ -34,7 +34,8 @@ export function drawReport(c,s,mode,map){
     box(x-50,114,100,3,color);
   }
   text(':',717,76,35,muted,'center');
-  text('个人表现',30,163,19);text(p.name,142,164,15,gold,'left',215);
+  text('个人表现',30,163,19);text(p.name,142,164,15,gold,'left',132);
+  if(Number.isInteger(r?.humanKills))text('真人 '+r.humanKills+'   Bot '+r.botKills,287,164,13,muted,'left',125);
   const place=team.indexOf(p);
   if(place>=0)text('队内排名   '+(place+1)+' / '+team.length,541,164,14,muted,'right');
   const kda=((p.kills+p.assists)/Math.max(1,p.deaths)).toFixed(2);

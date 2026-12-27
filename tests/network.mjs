@@ -82,7 +82,7 @@ if (process.argv[2] === '--client') {
       let data;
       if(cmd==='enter')data=await enter(args.kind,args);
       else if(cmd==='hitTest'){
-        for(let i=0;i<3;i++)attached.send('hit',{targetId:args.id,dmg:150,weaponId:'m4a1'});
+        for(let i=0;i<14;i++)attached.send('hit',{targetId:args.id,dmg:11,weaponId:'m4a1'});
       }
       else if(cmd==='start')net.sendStartPrivate();
       else if(cmd==='snapshot')data=snapshot();
@@ -108,6 +108,15 @@ if (process.argv[2] === '--client') {
       } else if(cmd==='ping')net.sendPing(Date.now()-30,73);
       else if(cmd==='leave'){
         await net.leaveRoom();state.isOnline=false;
+      } else if(cmd==='recover'){
+        const previous=net.currentRoom;
+        const me=state.player;
+        previous.connection.close();
+        await until(()=>net.currentRoom&&net.currentRoom!==previous,'恢复原房间',9000);
+        attached=net.currentRoom;
+        assert.equal(previous.sessionId,attached.sessionId);
+        assert.equal(state.player,me);
+        data=snapshot();
       } else if(cmd==='disconnect'){
         const room=net.currentRoom;assert(room);
         room.connection.close(4001,'test-lost');
@@ -237,19 +246,27 @@ if (process.argv[2] === '--client') {
         assert.deepEqual((await victim()).look,before);
         for(const client of [first,second]){
           const damage=(await client.call('snapshot')).damage.filter(t=>t.startsWith('-'));
-          assert.equal(damage.reduce((sum,t)=>sum-Number(t),0),100,'双方客户端只显示实际扣血量');
+          assert.equal(damage.reduce((sum,t)=>sum+Math.round(-Number(t)*10),0),1000,'双方客户端只显示实际扣血量');
         }
         console.log('PASS 真人互打，双方飘字总和均与实际扣血一致');
         console.log('PASS 双端外观一致，后加入与复活保留搭配');
       }
       await first.call('ping');
       await until(async()=> (await second.call('snapshot')).players.some(p=>p.sid===f.sid&&p.ping===73),'RTT 上报');
-      // 模拟第二个玩家断开：不自动重连、不计本地假战果，另一端保留服务端原有获胜规则。
-      await second.call('disconnect');
-      const lose=await second.call('snapshot');
-      assert.equal(lose.connected,false);assert.deepEqual(lose.lost,[4001]);
+      if(!custom&&first===A){
+        const resumed=await second.call('recover');
+        assert.equal(resumed.sid,s.sid);assert.equal(resumed.rows.length,2);
+        assert.deepEqual(resumed.lost,[]);
+        console.log('PASS 短断线返回原房间并保留角色');
+      }
+      // 不可恢复的异常退出等待服务器释放预留席位。
+      if(!custom&&first===A){
+        await second.call('disconnect');
+        const lose=await second.call('snapshot');
+        assert.equal(lose.connected,false);assert.deepEqual(lose.lost,[4001]);
+      }else await second.call('leave');
       const end=await until(async()=>{const snap=await first.call('snapshot');
-        return snap.screenState==='ended'&&snap.rows.length===1?snap:null;},'退出者移除和比赛结束');
+        return snap.screenState==='ended'&&snap.rows.length===1?snap:null;},'退出者移除和比赛结束',11000);
       assert.equal(end.result,left.rows.find(r=>r.id===left.sid).team);
       await first.call('leave');
       assert.deepEqual((await first.call('snapshot')).lost,[],'主动退出不触发被动断线提示');

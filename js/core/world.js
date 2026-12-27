@@ -141,9 +141,11 @@ export function initOnlineMatchState(room) {
   initMatchState();
   activeOnlineRoom = room;
   const isActiveRoom = () => state.isOnline && activeOnlineRoom === room;
-  const listen = (type, handler) => room.onMessage(type, (...args) => {
-    if (isActiveRoom()) handler(...args);
-  });
+  const handlers=new Map();
+  function bind(target,type,fn){
+    target.onMessage(type,(...args)=>{if(target===room&&isActiveRoom())fn(...args)});
+  }
+  function listen(type,fn){handlers.set(type,fn);bind(room,type,fn)}
   state.isPrivateRoom = !!room.state.isPrivate;
   state.fighters = [];
 
@@ -352,7 +354,28 @@ export function initOnlineMatchState(room) {
   syncPlayersFromState(room.state);
   // 第二位入场者同样从自己的真实出生点开始镜头跟随。
   Object.assign(state.camera, cameraTarget(getMapData(state.currentMapId), state.player.cx, state.player.cy));
-  room.onStateChange(syncPlayersFromState);
+  function watch(target){
+    target.onStateChange(st=>{if(target===room)syncPlayersFromState(st)});
+    target.canResume=()=>isActiveRoom()&&state.matchState!=='ended';
+    target.resumeMatch=next=>{
+      if(!target.canResume()||room!==target)return false;
+      const me=next.state.players.get(next.sessionId);
+      if(!me)return false;
+      room=activeOnlineRoom=next;
+      for(const [type,handler] of handlers)bind(next,type,handler);
+      watch(next);
+      lastHealth.clear();reportedLoss.clear();receivedHits=0;receivedHead=false;
+      state.bullets.length=state.grenades.length=state.bulletTrails.length=0;
+      const f=state.player;
+      if(me.alive&&(!f.alive||me.deaths>f.deaths))f.respawn();
+      Object.assign(f,{x:me.x,y:me.y,vx:0,vy:0});
+      syncPlayersFromState(next.state);
+      if(next.state.matchState==='round_end')state.matchState='round_end';
+      if(next.state.matchState==='ended')next.send('resume_result');
+      return true;
+    };
+  }
+  watch(room);
 
   pingAccum = 0;
   listen('pong', ({ t }) => {

@@ -256,6 +256,7 @@ export function sanitizePreset(preset) {
   return safe;
 }
 
+let settled=null;
 let matchStats = {
   kills: 0,
   headshots: 0,
@@ -265,6 +266,7 @@ let matchStats = {
 };
 
 export function resetMatchStats() {
+  settled=null;
   matchStats = { kills: 0, headshots: 0, blastKills: 0, meleeKills: 0, weaponStats: {} };
 }
 
@@ -311,6 +313,7 @@ export function settleMatch(result, player) {
     };
   }
 
+  if(settled)return settled;
   const isWin = result && result.winner === player.team;
   const isDraw = result && result.winner === 'draw';
   const matchResult = isWin ? 'win' : (isDraw ? 'draw' : 'loss');
@@ -405,8 +408,9 @@ export function settleMatch(result, player) {
   const levelsGained = addXp(xpGained);
 
   const entry = {
-    id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    id: result?.matchId || `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     queueType,
+    ...(queueType==='bot'?{humanKills:0,botKills:kills}:result?.split?.[player.id]||{}),
     mode: state.currentModeId || 'tdm',
     mapId: state.currentMapId || 'unknown',
     result: matchResult,
@@ -433,7 +437,8 @@ export function settleMatch(result, player) {
     }).catch(() => {});
   }
 
-  return {
+  return settled={
+    humanKills:entry.humanKills,botKills:entry.botKills,
     isCustomRoom: false,
     xpGained,
     creditsGained,

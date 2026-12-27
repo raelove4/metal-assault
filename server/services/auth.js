@@ -1,5 +1,6 @@
 import { normalizeLook, presets, options } from '../../js/render/assets/wardrobe.js';
 import crypto from 'crypto';
+import {checkProgress} from './profileGuard.js';
 import { MongoClient } from 'mongodb';
 import { loadProfile, saveProfile } from './db.js';
 import { PROGRESSION_CONFIG as RULES, DEFAULT_UNLOCKED_WEAPONS } from '../../js/config/progressionConfig.js';
@@ -21,7 +22,7 @@ async function getAccountsCollection() {
     clientPromise = new MongoClient(MONGODB_URI, {
       maxPoolSize: 10,
       serverSelectionTimeoutMS: 5000
-    }).connect();
+    }).connect().catch(e=>{clientPromise=null;throw e});
   }
   const client = await clientPromise;
   const db = client.db(MONGODB_DB);
@@ -78,6 +79,12 @@ function sanitizeAccount(acc) {
   };
 }
 
+async function accountProfile(uid){
+  const doc=await loadProfile(uid);
+  if(!doc)throw new Error('PROFILE_NOT_FOUND');
+  return {revision:0,...doc};
+}
+
 export async function registerAccount({ username, password, nickname }) {
   const cleanUser = String(username || '').trim().toLowerCase();
   const cleanNick = String(nickname || '').trim().slice(0, 12) || cleanUser;
@@ -91,6 +98,7 @@ export async function registerAccount({ username, password, nickname }) {
 
   const defaultProfile = {
     uid,
+    revision:0,
     ...RULES.starting,
     totalKills: 0,
     totalDeaths: 0,
@@ -127,7 +135,7 @@ export async function registerAccount({ username, password, nickname }) {
       lastLoginAt: now
     };
     await col.insertOne(accountDoc);
-    await saveProfile(uid, defaultProfile);
+    if(!await saveProfile(uid, defaultProfile))throw new Error('PROFILE_WRITE_FAILED');
     return { ok: true, token, account: sanitizeAccount(accountDoc), profile: defaultProfile };
   }
 
@@ -146,7 +154,7 @@ export async function registerAccount({ username, password, nickname }) {
   };
   memoryAccounts.set(cleanUser, accountDoc);
   memoryTokens.set(token, uid);
-  await saveProfile(uid, defaultProfile);
+  if(!await saveProfile(uid, defaultProfile))throw new Error('PROFILE_WRITE_FAILED');
   return { ok: true, token, account: sanitizeAccount(accountDoc), profile: defaultProfile };
 }
 
@@ -162,7 +170,7 @@ export async function loginAccount({ username, password }) {
     }
     await col.updateOne({ uid: acc.uid }, { $set: { token, lastLoginAt: Date.now() } });
     acc.token = token;
-    const profile = await loadProfile(acc.uid);
+    const profile = await accountProfile(acc.uid);
     return { ok: true, token, account: sanitizeAccount(acc), profile };
   }
 
@@ -173,7 +181,7 @@ export async function loginAccount({ username, password }) {
   if (acc.token) memoryTokens.delete(acc.token);
   acc.token = token;
   memoryTokens.set(token, acc.uid);
-  const profile = await loadProfile(acc.uid);
+  const profile = await accountProfile(acc.uid);
   return { ok: true, token, account: sanitizeAccount(acc), profile };
 }
 
@@ -183,14 +191,14 @@ export async function getSessionByToken(token) {
     const col = await getAccountsCollection();
     const acc = await col.findOne({ token }, { projection: { passwordHash: 0 } });
     if (!acc) return null;
-    const profile = await loadProfile(acc.uid);
+    const profile = await accountProfile(acc.uid);
     return { account: sanitizeAccount(acc), profile };
   }
   const uid = memoryTokens.get(token);
   if (!uid) return null;
   const acc = [...memoryAccounts.values()].find(a => a.uid === uid);
   if (!acc) return null;
-  const profile = await loadProfile(uid);
+  const profile = await accountProfile(uid);
   return { account: sanitizeAccount(acc), profile };
 }
 
@@ -264,8 +272,55 @@ function mergeModeStats(previous, incoming) {
   return result;
 }
 
+function reject(status,message){throw Object.assign(new Error(message),{status})}
+function count(value,max=2147483647){
+  if(value===undefined)return 0;
+  if(!Number.isSafeInteger(value)||value<0||value>max)reject(400,'计数超出有效范围');
+  return value;
+}
+function historyEntry(r){
+  if(!r||typeof r!=='object'||Array.isArray(r))reject(400,'战绩格式无效');
+  const id=r.id??('m_'+crypto.randomUUID());
+  if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(id))reject(400,'战绩编号无效');
+  return {id,mode:String(r.mode||'tdm').slice(0,32),mapId:String(r.mapId||'unknown').slice(0,64),
+    queueType:['match','bot'].includes(r.queueType)?r.queueType:'unknown',
+    result:['win','loss','draw'].includes(r.result)?r.result:'draw',
+    kills:count(r.kills,10000),deaths:count(r.deaths,10000),assists:count(r.assists,10000),
+    ...(r.humanKills===undefined&&r.botKills===undefined?{}:
+      {humanKills:count(r.humanKills,10000),botKills:count(r.botKills,10000)}),
+    scoreBlue:count(r.scoreBlue,10000),scoreRed:count(r.scoreRed,10000),
+    xpGained:count(r.xpGained,1000000),creditsGained:count(r.creditsGained,1000000),
+    playedAt:Date.now()};
+}
+function addRecords(existing,records){
+  const history=[...(existing.matchHistory||[])];
+  for(const r of records){
+    const entry=historyEntry(r);
+    if(entry.botKills+entry.humanKills>entry.kills)reject(400,'战绩分类不符');
+    if(!history.some(item=>item.id===entry.id))history.unshift(entry);
+  }
+  return history.slice(0,RULES.matchHistoryLimit);
+}
+async function commit(uid,old,next){
+  const rev=old.revision??0;
+  next.revision=rev+1;
+  if(!await saveProfile(uid,next,rev))reject(409,'云存档已更新，请重新登录读取最新进度');
+  return next;
+}
 export async function syncAccountProfile(uid, payload = {}) {
   const existing = (await loadProfile(uid)) || {};
+  if(payload.revision!==undefined&&count(payload.revision)!==(existing.revision??0))
+    reject(409,'云存档已更新，请重新登录读取最新进度');
+  if(payload.revision!==undefined&&existing.uid)checkProgress(existing,payload);
+  for(const key of ['level','xp','credits','totalKills','totalDeaths','totalAssists','totalWins','totalMatches'])
+    count(payload[key]);
+  if(payload.level===0||payload.level>100000)reject(400,'等级无效');
+  if(payload.presets!==undefined&&(!Array.isArray(payload.presets)||payload.presets.length!==5))reject(400,'配装数量无效');
+  if(payload.records!==undefined&&(!Array.isArray(payload.records)||payload.records.length>RULES.matchHistoryLimit))
+    reject(400,'战绩数量无效');
+  for(const n of Object.values(payload.weaponKills||{}))count(n);
+  for(const bucket of Object.values(payload.weaponStats||{}))
+    for(const k of ['kills','headshots','matches','wins'])count(bucket?.[k]);
   const merged = {
     ...existing,
     level: payload.level ?? existing.level ?? RULES.starting.level,
@@ -297,34 +352,17 @@ export async function syncAccountProfile(uid, payload = {}) {
     equippedVisor: payload.equippedVisor ?? existing.equippedVisor ?? 'default',
     missions: Array.isArray(payload.missions) ? payload.missions : (existing.missions || []),
     presets: Array.isArray(payload.presets) ? payload.presets : (existing.presets || null),
-    matchHistory: Array.isArray(existing.matchHistory) ? existing.matchHistory : []
+    matchHistory:addRecords(existing,payload.records||[])
   };
-  await saveProfile(uid, merged);
-  return merged;
+  return commit(uid,existing,merged);
 }
 
+// 保留旧版单条写入入口。新客户端把战绩和奖励放在同一次存档写入。
 export async function appendMatchRecord(uid, record = {}) {
-  const existing = (await loadProfile(uid)) || {};
-  const entry = {
-    id: `m_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
-    mode: String(record.mode || 'tdm'),
-    mapId: String(record.mapId || 'unknown'),
-    result: ['win', 'loss', 'draw'].includes(record.result) ? record.result : 'draw',
-    kills: Math.max(0, Number(record.kills || 0)),
-    deaths: Math.max(0, Number(record.deaths || 0)),
-    assists: Math.max(0, Number(record.assists || 0)),
-    scoreBlue: Math.max(0, Number(record.scoreBlue || 0)),
-    scoreRed: Math.max(0, Number(record.scoreRed || 0)),
-    xpGained: Number(record.xpGained || 0),
-    creditsGained: Number(record.creditsGained || 0),
-    playedAt: Date.now()
-  };
-
-  const history = [entry, ...(Array.isArray(existing.matchHistory) ? existing.matchHistory : [])].slice(0, RULES.matchHistoryLimit);
-  const updated = {
-    ...existing,
-    matchHistory: history
-  };
-  await saveProfile(uid, updated);
-  return { entry, profile: updated };
+  const existing=(await loadProfile(uid))||{};
+  const entry=historyEntry(record);
+  const prev=existing.matchHistory?.find(r=>r.id===entry.id);
+  if(prev)return {entry:prev,profile:existing};
+  const matchHistory=addRecords(existing,[entry]);
+  return {entry:matchHistory[0],profile:await commit(uid,existing,{...existing,matchHistory})};
 }

@@ -1,3 +1,5 @@
+import {reconnecting} from './net/network.js';
+import {initCourse,syncCourse} from './ui/tutorial.js';
 import {actionFor,prefs} from './core/preferences.js';
 import {initSettings} from './ui/settings.js';
 import { enterRange } from './ui/lobbyActions.js';
@@ -54,7 +56,7 @@ function press(e,physical){
     else togglePause();
     return;
   }
-  if(state.isPaused||e.target.closest?.('input,select,textarea,[contenteditable]'))return;
+  if(reconnecting()||state.isPaused||e.target.closest?.('input,select,textarea,[contenteditable]'))return;
   e.preventDefault();
   if(e.repeat||held.has(physical))return;
   held.add(physical);
@@ -133,10 +135,11 @@ function loop(now) {
   lastTime = now;
   if (state.currentScreen === 'game') {
     const shouldFreeze = state.isPaused && (state.isBotMatch || state.currentModeId === 'practice');
-    if (!shouldFreeze) {
+    if (!shouldFreeze&&!reconnecting()) {
       if (state.hitStopTimer > 0) state.hitStopTimer -= dt;
       else updateWorld(dt);
     }
+    if(state.tutorial)syncCourse(dt);
     syncInGameUI();
     render(ctx);
     if (state.showTacticalMap && !state.isPaused && state.matchState !== 'ended') {
@@ -148,14 +151,15 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-document.getElementById('btn-practice-range')?.addEventListener('click', () => {
+function openRange(){
   state.isOnline = false;
   state.isBotMatch = false;
   enterRange(state);
   initMatchState();
   setScreen('game');
-});
-
+}
+document.getElementById('btn-practice-range').addEventListener('click',openRange);
+initCourse({enter:openRange,lobby:()=>setScreen('lobby'),restart:()=>{releaseAll();initMatchState()}});
 initUI();
 syncHints();
 bootstrapAuthSession();
