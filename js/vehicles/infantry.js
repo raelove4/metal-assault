@@ -1,3 +1,4 @@
+import {fleetLayer} from './armorRig.js';
 import * as T from 'three';
 import {StylePipeline} from '../render/stylePipeline.js';
 import {createRig} from '../render/assets/fighterFactory.js';
@@ -10,13 +11,16 @@ export function layer(){
  world.add(sun,new T.HemisphereLight(0xffffff,0xe4e9ff,1.7));
  let renderer;
  try{renderer=new T.WebGLRenderer({alpha:true,antialias:true});renderer.setSize(1440,810,false)}catch{}
+ const fleet=fleetLayer(style,world);
  const release=r=>{world.remove(r.root);style.releaseTree(r.root)};
  return {
+  get hardware(){return !!renderer&&!renderer.getContext().isContextLost()},
   draw(c,s,cam,dt){
+   if(this.hardware)fleet.update(s.cars,cam);
    for(const [id,r] of rigs)if(!s.people[id]){release(r);rigs.delete(id)}else r.root.visible=false;
    for(const p of Object.values(s.people)){
     if(p.waiting||!p.hp||p.car>=0&&!vehicles[s.cars[p.car].type].exposed)continue;
-    if(!renderer||renderer.getContext().isContextLost()){
+    if(!this.hardware){
      c.save();c.translate(p.x,p.y);c.fillStyle='#223544';c.fillRect(-11,-17,22,32);
      c.fillStyle=p.team==='blue'?'#498fff':'#e25b51';c.fillRect(-11,-21,22,9);
      c.fillStyle='#162333';c.fillRect(-10,15,8,8);c.fillRect(3,15,8,8);c.rotate(p.aim);c.fillRect(0,-4,35,8);c.restore();continue;
@@ -26,8 +30,8 @@ export function layer(){
     if(!rigs.has(p.id)){const r=createRig(style,f);world.add(r.root);rigs.set(p.id,r)}
     const r=rigs.get(p.id);r.root.visible=true;r.root.position.set(p.x*.02,-p.y*.02,.25);r.update(f,dt);
    }
-   if(renderer){camera.position.x=cam*.02;renderer.render(world,camera);c.drawImage(renderer.domElement,cam,0)}
+   if(this.hardware){camera.position.x=cam*.02;renderer.render(world,camera);c.drawImage(renderer.domElement,cam,0)}
   },
-  dispose(){for(const r of rigs.values())release(r);renderer?.dispose();renderer?.forceContextLoss()}
+  dispose(){fleet.dispose();for(const r of rigs.values())release(r);renderer?.dispose();renderer?.forceContextLoss()}
  };
 }

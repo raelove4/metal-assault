@@ -1,3 +1,4 @@
+import {armored} from './armor.js';
 import {Battle,clean,clamp} from './simulation.js';
 import {background,scene,paintCar} from './art.js';
 import {hud} from './hud.js';
@@ -45,7 +46,8 @@ function menu(course,error=''){
   if(!types.includes(choice))choice=types[0];
   for(const type of types){
    const b=document.createElement('button');b.innerHTML='<canvas width="310" height="136"></canvas>'+V[type].name;
-   const c=b.firstChild.getContext('2d');paintCar(c,{x:175,y:86,aim:0,type,team:'blue',tilt:0},.046);
+   const c=b.firstChild.getContext('2d');if(armored(type)){c.translate(type==='tank'?132:151,77);c.scale(1.65,1.65)}
+   paintCar(c,{x:armored(type)?0:175,y:armored(type)?0:86,aim:armored(type)?-.12:0,type,team:'blue',tilt:0},.046);
    b.onclick=()=>{
     choice=type;
     for(const a of fleet.children)a.setAttribute('aria-pressed',a===b);
@@ -156,7 +158,7 @@ async function start(i,online=false){
   const alarm=v?.warning||v&&v.hp<V[v.type].hp*.3;
   if((alarm||p.lock)&&now>lastBeep){playGadget('sonar_pulse');lastBeep=now+(alarm?240:620-460*p.lock)}
   const shake=v?.recoil*6||0,offset=cam+Math.sin(now)*shake;
-  scene(c,s,offset,back,()=>models.draw(c,s,offset,dt));hud(c,s,p,cam,input);
+  scene(c,s,offset,back,()=>models.draw(c,s,offset,dt),models.hardware);hud(c,s,p,cam,input);
   if(s.over||s.course?.done)end();
  }
  raf=requestAnimationFrame(frame);

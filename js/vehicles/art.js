@@ -1,3 +1,5 @@
+import {chassis} from './armorParts.js';
+import {armored,drawArmor,accents} from './armor.js';
 import {vehicles as V,ground,arms as A,rules as R} from '../config/vehicles.js';
 export const teal='#64e4cd',gold='#ffd26d',red='#ff6860',ink='#101925',white='#f2f6ee';
 const teams={blue:'#50b9ff',red};
@@ -94,9 +96,10 @@ function wheel(x,y,r,t){
  for(let i=0;i<5;i++)disc(x+Math.cos(t+i*1.257)*r*.48,y+Math.sin(t+i*1.257)*r*.48,1.25,'#c6c7ac');
 }
 export function paintCar(ctx,v,time){
+ if(armored(v.type)){drawArmor(ctx,v);return}
  c=ctx;
  const k=v.type,d=V[k],w=d.w/2,h=d.h/2,flip=Math.cos(v.aim)<0?-1:1;
- const base=({apache:'#525a45',hawk:'#424f59',tank:'#998865',apc:'#758475',medic:'#c8c6ad',jeep:'#a98254',gun:'#596851'})[k],accent=teams[v.team];
+ const base=({apache:'#525a45',hawk:'#424f59',medic:'#c8c6ad',gun:'#596851'})[k],accent=teams[v.team];
  c.save();c.translate(v.x,v.y);c.rotate(v.tilt);c.scale(flip,1);
  if(d.air){
   const cargo=k==='hawk';
@@ -121,44 +124,27 @@ export function paintCar(ctx,v,time){
   shape(base,-55,23,-17,-10,22,-8,55,21,42,24,0,10,-43,25);
   wheel(-9,10,14,0);rect(-24,-13,42,13,base);
  }else{
-  if(k==='tank'){
-   shape(ink,-61,5,62,5,52,29,-49,29);
-   for(let i=-2;i<=2;i++)wheel(i*21,17,11,v.x/11);
-   shape(base,-62,5,-51,-10,33,-13,67,2,60,13,-60,13);
-   shape('#716347',-36,-9,-25,-29,14,-33,39,-20,35,-8);
-   rect(-23,-37,20,6,ink);line(ink,1,-31,-22,-37,-56);
-  }else{
-   const ambulance=k==='medic',apc=k==='apc';
-   shape(base,-w,10,-w,-h+6,w-31,-h+6,w-15,-9,w,-4,w,12,-w+6,16);
-   shape('#1e3440',w-35,-h+9,w-30,-h+9,w-16,-7,w-35,-7);
-   rect(w-32,-h+10,5,11,'#75afba');
-   if(ambulance){
-    rect(-w+5,-h+10,48,31,'#eee6cd');rect(-35,-18,10,23,'#d34639');rect(-42,-11,24,9,'#d34639');
-    rect(13,-h,14,6,Math.sin(time*10)>0?red:teal);
-   }else{
-    rect(-27,-h+12,32,13,apc?'#3f5148':'#2f4a5b');rect(-14,-h-5,26,13,ink);
-   }
-   for(const x of apc?[-40,-13,13,40]:[-w+18,w-18])wheel(x,h-13,13,v.x/13);
-  }
-  if(k!=='medic'){
-   for(let i=0;i<5;i++)rect(-w+8+i*6,-5,3,11,'#373b37');
-   shape('#22291977',-14,-6,3,-6,12,7,-7,7);
-  }
+  shape(base,-w,10,-w,-h+6,w-31,-h+6,w-15,-9,w,-4,w,12,-w+6,16);
+  shape('#1e3440',w-35,-h+9,w-30,-h+9,w-16,-7,w-35,-7);
+  rect(w-32,-h+10,5,11,'#75afba');
+  rect(-w+5,-h+10,48,31,'#eee6cd');rect(-35,-18,10,23,'#d34639');rect(-42,-11,24,9,'#d34639');
+  rect(13,-h,14,6,Math.sin(time*10)>0?red:teal);
+  for(const x of [-w+18,w-18])wheel(x,h-13,13,v.x/13);
   rect(-w+4,9,w*2-10,3,'#111923');rect(w-8,1,7,5,'#ffdf90');
  }
  rect(-w*.68,-9,6,15,accent);rect(-w*.68+9,-9,3,15,accent);
  c.restore();
  if(d.guns.length){
   c.save();c.translate(v.x,v.y-d.h*.34);c.rotate(v.aim);
-  const len=(k==='gun'?88:k==='tank'?92:d.air?41:52)-(v.recoil||0)*11;
-  const r=k==='tank'||k==='gun'?5:3;
+  const len=(k==='gun'?88:41)-(v.recoil||0)*11;
+  const r=k==='gun'?5:3;
   rect(-4,-r,len,r*2,ink);rect(1,-r+1,len-6,r,'#83908c');rect(len-13,-r-2,12,2*r+4,ink);
   disc(0,0,8,base,ink);disc(0,0,3,'#b2b198');
   if(v.recoil>.19)shape('#ffce70',len,0,len+13,-7,len+32,0,len+11,5);
   c.restore();
  }
 }
-export function scene(ctx,s,cam,back,players){
+export function scene(ctx,s,cam,back,players,useArmor=false){
  c=ctx;c.drawImage(back,-cam,0);c.save();c.translate(-cam,0);
  for(const r of s.walls)if(r.hp){
   rect(r.x,r.y,r.w,r.h,ink);
@@ -169,16 +155,22 @@ export function scene(ctx,s,cam,back,players){
   const cfg=V[v.type],t=s.time;
   if(v.active)disc(v.x,v.y,cfg.aura,'#35ef9922',teal);
   if(v.shield)disc(v.x,v.y,95,'#ffe49835',gold);
-  paintCar(c,v,t);
+  if(armored(v.type))accents(c,v);
+  if(!useArmor||!armored(v.type))paintCar(c,v,t);
+ }
+ players();
+ for(const v of s.cars){
+  if(!v.hp)continue;
+  const cfg=V[v.type],t=s.time;
   if(v.hp<cfg.hp*R.critical)for(let i=0;i<9;i++){
    const f=(t+i/9)%1;disc(v.x-15-f*42+Math.sin(f*13)*9,v.y-12-f*110,6+21*f,'rgba(18,22,26,'+(.81-f*.79)+')');
   }
-  const y=v.y-(cfg.air?84:63);
+  const clearance=armored(v.type)?Math.max(63,-Math.sin(v.aim)*chassis[v.type].gun+cfg.h*.34+22):63;
+  const y=v.y-(cfg.air?84:clearance);
   label(c,(v.target?'靶标':cfg.name)+' '+Math.ceil(v.hp),v.x,y,teams[v.team],14);
   rect(v.x-42,y+4,84,5,ink);rect(v.x-42,y+4,84*v.hp/cfg.hp,5,v.hp/cfg.hp<.3?red:teams[v.team]);
   if(v.crew.some(Boolean))label(c,v.crew.filter(Boolean).map(id=>s.people[id]?.name).join(' / ').slice(0,27),v.x,y-18,white,13);
  }
- players();
  for(const p of Object.values(s.people))if(!p.waiting&&p.hp&&(p.car<0||V[s.cars[p.car].type].exposed)){
   if(p.chute){shape(teal,p.x-50,p.y-71,p.x-36,p.y-95,p.x,p.y-104,p.x+36,p.y-95,p.x+50,p.y-71);line(white,1,p.x-50,p.y-71,p.x,p.y,p.x+50,p.y-71)}
   label(c,p.name,p.x,p.y-39,teams[p.team],14);
