@@ -56,7 +56,7 @@ for(const type of ['tank','jeep','apc','medic']){
  act(120,{d:true});assert.equal(v.x,250);
 }
 for(const type of ['apache','hawk']){
- const {s,v,p,act}=setup(type,1150);
+ const {s,v,p,act}=setup(type,832); // 机翼覆盖旧测试点，改用停机坪;
  act(260,{w:true});assert.equal(v.y,rules.ceiling);
  act(30,{d:true,s:true});assert(v.vx>0&&v.vy>0&&v.tilt>0);
  act(25,{brake:true});assert.equal(v.vx,0);assert.equal(v.vy,0);

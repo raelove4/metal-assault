@@ -1,3 +1,4 @@
+import {battlefield} from './vehicleMaps.js';
 // 坐标以车身中心计，射角相对车体，时间单位为秒。
 export const vehicles={
  tank:{name:'主战坦克',w:132,h:61,hp:780,armor:.88,speed:116,seats:2,up:29,down:12,guns:['shell','mg'],defense:18},
@@ -33,25 +34,22 @@ const names=['tank','jeep','apc','apache','hawk','medic','gun'];
 function arena(name,width,scene,types,only=false){
  const mirror=x=>width-x;
  const spawns=types.flatMap((type,i)=>['blue','red'].map(team=>{
-   const x=180+163*i;
+   const x=only&&i===5?968:180+163*i;
    return {type,team,x:team==='blue'?x:mirror(x),y:728-vehicles[type].h/2,respawn:type==='tank'?23:15};
  }));
- const decks=[];
- for(const x of [575,width/2,width-575]){
-   const y=scene==='bridge'?430:494;
-   decks.push({x:x-202,y,w:404,h:17,ladder:x-155},{x:x-74,y:y-135,w:148,h:16,ladder:x+50});
- }
- return {name,width,scene,only,spawns,decks,stations:only?[]:[100,1320,width-1320,width-100],
-  hills:scene==='bridge'?[]:[[width/2-680,280,60],[width/2+400,280,60]],
-  walls:[{x:width/2-35,y:548,w:70,h:180,hp:420}]};
+ const map={name,width,scene,only,spawns,...battlefield(scene,width)};
+ for(const p of spawns)p.y=ground(map,p.x)-vehicles[p.type].h/2;
+ return map;
 }
 export const arenas={
  runway:arena('西风机场',4800,'air',names),
  bridge:arena('锚湾钢桥',5200,'bridge',['apache','tank','apc','jeep','hawk','medic','gun']),
  armor:arena('钢铁盆地',4400,'armor',['tank','apc','apache','gun','jeep','tank'],true),
- drill:{name:'联合兵种训练场',width:3000,scene:'air',spawns:[],decks:[],stations:[],walls:[],hills:[]}
+ drill:{training:true,name:'联合兵种训练场',width:3000,scene:'air',spawns:[],decks:[],stations:[],walls:[],hills:[]}
 };
 export function ground(m,x){
- for(const [start,w,h] of m.hills)if(x>=start&&x<=start+w)return 728-h*(1-Math.abs(2*(x-start)/w-1));
+ for(const [start,w,h,flat=0] of m.hills)if(x>=start&&x<=start+w){
+  return 728-h*Math.min(1,2*Math.min(x-start,start+w-x)/(w-flat));
+ }
  return 728;
 }

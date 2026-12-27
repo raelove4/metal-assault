@@ -33,6 +33,9 @@ export function hud(c,s,p,cam,u){
   const scale=289/s.map.width;
   box(25+cam.left*scale,21,cam.width*scale,77,'#87c8e81e');
   for(const x of [cam.left,cam.left+cam.width])box(25+x*scale,21,1,77,'#93b7d6');
+  for(const d of s.map.decks)box(25+d.x*scale,24+d.y*.09,d.w*scale,2,'#9aaebf');
+  for(const a of s.map.caches||[])box(23+a.x*scale,19+a.y*.09,5,5,teal);
+  for(const a of s.walls)if(a.hp)box(25+a.x*scale,24+a.y*.09,Math.max(2,a.w*scale),a.h*.09,'#c5a071');
   for(const a of Object.values(s.people))if(a.hp&&!a.waiting&&a.car<0){
    const x=25+a.x*scale,y=24+a.y*.09;
    box(x-2,y-2,4,4,a.id===p.id?gold:a.team==='blue'?'#4baaff':red);

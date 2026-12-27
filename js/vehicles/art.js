@@ -1,3 +1,4 @@
+import {landmarks,obstacle} from './scenery.js';
 import {chassis} from './armorParts.js';
 import {support} from './support.js';
 import {aircraft} from './airframe.js';
@@ -52,13 +53,16 @@ function tower(x,bridge){
 }
 export function background(m){
  const out=document.createElement('canvas');out.width=m.width;out.height=810;c=out.getContext('2d');
+ const basin=m.scene==='armor';
  const bridge=m.scene==='bridge',g=c.createLinearGradient(0,0,0,720);
- g.addColorStop(0,bridge?'#5c607a':'#37648b');g.addColorStop(.65,bridge?'#eda073':'#acd5dc');g.addColorStop(1,'#ffdfa3');rect(0,0,m.width,810,g);
+ g.addColorStop(0,basin?'#674e4a':bridge?'#5c607a':'#37648b');g.addColorStop(.65,basin?'#d6a067':bridge?'#eda073':'#acd5dc');g.addColorStop(1,'#ffdfa3');rect(0,0,m.width,810,g);
  disc(m.width*.5-230,220,73,'#fff4ceab');
  for(let i=0;i<3;i++)for(let x=-300;x<m.width;x+=181){
   const y=350+i*90+90*Math.sin(x*3.11+i);
   shape(['#92a4ac','#738697','#526977'][i],x-250,730,x,y,x+75,y+77,x+126,y+60,x+302,730);
  }
+ if(!m.training)landmarks(c,m,{rect,shape,line,disc,truss,tower,label});
+ else{
  for(let x=0;x<m.width;x+=190){
   rect(x,589,188,155,'#3f505d');rect(x+5,597,150,43,'#233846');
   for(let j=0;j<8;j++)rect(x+7+j*19,599,14,32,j===3?'#d3a86b':'#536b76');
@@ -75,11 +79,16 @@ export function background(m){
   for(const j of [-122,183]){rect(j,34,7,38,ink);disc(j,67,14,ink)}
   c.restore();
  }
+ }
  rect(0,0,m.width,810,'#12213432');
  for(const d of m.decks){
   const x=d.ladder;rect(x-14,d.y,4,728-d.y,'#3e4950');rect(x+10,d.y,4,728-d.y,'#3e4950');
   for(let y=d.y;y<728;y+=14)rect(x-12,y,24,3,'#b9c3b2');
-  truss(d.x,d.y+27,Math.round(d.w/50),d.w/Math.round(d.w/50),'#29333f');
+  if(d.kind==='container'){
+   rect(d.x,d.y,d.w,d.h,ink);rect(d.x+4,d.y+5,d.w-8,d.h-10,'#984732');
+   for(let i=8;i<d.w-6;i+=15){rect(d.x+i,d.y+6,7,d.h-12,'#bb6445');rect(d.x+i+7,d.y+6,2,d.h-12,'#703627')}
+   label(c,'CARGO   /   07',d.x+d.w/2,d.y+52,white,19);
+  }else if(d.kind!=='wing')truss(d.x,d.y+27,Math.round(d.w/50),d.w/Math.round(d.w/50),'#29333f');
   rect(d.x,d.y,d.w,d.h,'#323f4b');rect(d.x,d.y,d.w,4,'#c2bda1');
   for(let i=0;i<d.w;i+=23)rect(d.x+i,d.y+5,9,5,'#e5ac4b');
  }
@@ -88,6 +97,10 @@ export function background(m){
   if(x%64<36)rect(x,y+10,2,3,gold);
  }
  truss(0,789,Math.ceil(m.width/94),94,'#121e2a');
+ for(const a of m.caches||[]){
+  rect(a.x-29,a.y-36,58,36,ink);rect(a.x-26,a.y-33,52,29,'#35565a');
+  label(c,'AT',a.x,a.y-11,teal,17);label(c,'3 / 4',a.x,a.y-44,teal,14);
+ }
  for(const x of m.stations){
   rect(x-35,680,70,48,ink);rect(x-31,684,62,37,'#435950');rect(x-23,692,46,6,teal);
   label(c,'AT  /  3 · 4',x,674,teal,14);
@@ -99,9 +112,9 @@ export function paintCar(ctx,v,time){
 }
 export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
  c=ctx;c.drawImage(back,-cam,0);c.save();c.translate(-cam,0);
- for(const r of s.walls)if(r.hp){
+ for(const r of s.walls)if(r.kind)obstacle(c,r);else if(r.hp){
   rect(r.x,r.y,r.w,r.h,ink);
-  for(let y=r.y;y<728;y+=16)rect(r.x+2,y+1,r.w-4,14,y%32<16?'#a58d62':'#7e704e');
+  for(let y=r.y;y<r.y+r.h;y+=16)rect(r.x+2,y+1,r.w-4,14,y%32<16?'#a58d62':'#7e704e');
  }
  behind(c,s,cam,trails);
  for(const v of s.cars){

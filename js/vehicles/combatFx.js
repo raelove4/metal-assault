@@ -239,6 +239,15 @@ export function effects(c,s,cam){
   if(e.kind==='fire')muzzle(c,e,t,s);
   if(e.kind==='boom')explosion(c,s,e,t);
   if(e.kind==='metal')sparks(c,e.x,e.y,t,e.normal??-Math.PI/2,e.n);
+  if(e.kind==='break'&&t<.56){
+   const color=e.value==='crate'?'#c18c54':e.value==='barrier'?'#bbc7cd':'#d0af79';
+   dust(c,e.x,e.y+24,t,65,e.n);
+   for(let i=0;i<count(12);i++){
+    const speed=rand(e.n+i);
+    const x=e.x+(speed-.5)*289*t,y=e.y-(90+rand(e.n+i+18)*136)*t+516*t*t;
+    if(y<ground(s.map,x))streak(c,x,y,x+7*speed,y-5,4,color,1-t/.56);
+   }
+  }
   if(e.kind==='smoke')for(let i=0;i<count(14);i++){
    const r=rand(i+e.n);
    oval(c,e.x+(r-.5)*210*t,e.y-t*(20+r*70),12+35*t,19+30*t,'#bac0b6',.46*(1-t));

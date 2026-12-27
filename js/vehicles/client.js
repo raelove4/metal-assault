@@ -4,6 +4,7 @@ import {armored} from './armor.js';
 import {makeTrails,shake as impactShake} from "./combatFx.js";
 import {Battle,clean,clamp} from './simulation.js';
 import {background,scene,paintCar} from './art.js';
+import {obstacle} from './scenery.js';
 import {view} from './view.js';
 import {hud} from './hud.js';
 import {lessons} from './course.js';
@@ -62,7 +63,10 @@ function menu(course,error=''){
   footer.textContent=error||'各科目可以单独重玩。跳过不计通过，进度保存在本机。';
  }else{
   main.innerHTML='<div class="vh-tabs">'+['runway','bridge','armor'].map(id=>'<button data-map="'+id+'" aria-pressed="'+(arena===id)+'">'+arenas[id].name+'　'+(arenas[id].only?'纯载具':'联合')+'</button>').join('')+'</div><canvas width="1120" height="175"></canvas><p>'+(arenas[arena].only?'纯载具　/　选择优先车型，已占用时分配空车。全程锁定载具，阵亡后重新配车。':'步坦协同　/　E 登乘或脱离　C 换座　F 干扰　1 主枪　2 RPG　3 / 4 补给台领弹')+'</p><div class="vh-fleet"></div><p id="vh-info"></p>';
-  const bg=background(arenas[arena]);query('canvas').getContext('2d').drawImage(bg,0,0,1120,175);
+  const map=arenas[arena],bg=background(map),ctx=bg.getContext('2d');
+  for(const wall of map.walls)obstacle(ctx,wall);
+  query('canvas').getContext('2d').drawImage(bg,0,0,1120,175);
+  main.querySelector('p').textContent=map.brief+'　/　'+(map.only?'优先车型 · 阵亡自动配车':'W / S 爬梯　E 登乘　F 干扰　3 / 4 补给');
   for(const b of main.querySelectorAll('[data-map]'))b.onclick=()=>{arena=b.dataset.map;menu(false)};
   const fleet=query('.vh-fleet'),skins=readSkins();
   const rack=document.createElement('div');rack.className='vh-rack';main.append(rack);
@@ -133,7 +137,7 @@ async function start(i,online=false){
    id=room.sessionId;
    room.onMessage('frame',data=>{if(token===session){s={...data,map:arenas[level]}}});
    room.onLeave(()=>{if(token===session&&!done)menu(false,'载具房间连接已断开')});
-  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-05');return}
+  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-06');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins())}

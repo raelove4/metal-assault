@@ -25,7 +25,7 @@ export function nearby(s,p){
  return s.cars.filter(v=>(!expected||expected===v.type)&&v.hp>0&&v.team===p.team&&v.crew.includes('')&&dist(v,p)<R.board)
  .sort((a,b)=>dist(a,p)-dist(b,p))[0];
 }
-export function atDepot(m,p){return p.y>620&&m.stations.some(x=>Math.abs(x-p.x)<85)}
+export function atDepot(m,p){return (p.y>620&&m.stations.some(x=>Math.abs(x-p.x)<85))||!!m.caches?.some(a=>Math.abs(p.x-a.x)<64&&Math.abs(p.y+23-a.y)<32)}
 export function pitch(v,x,y){
  const cfg=V[v.type],left=x<v.x;
  const a=Math.atan2(y-v.y+cfg.h*.34,Math.abs(x-v.x));
@@ -183,6 +183,8 @@ export class Battle{
    if(d.hp===0||d.ladder&&u.s)continue;
    if(p.x>d.x-11&&p.x<d.x+d.w+11&&p.y+23<=d.y+.1)floor=Math.min(floor,d.y);
   }
+  // 抵达梯顶时收住向上速度，避免越过落脚面后反复弹跳。
+  if(climb&&u.w&&y<=ladder.y-23){y=ladder.y-23;floor=ladder.y}
   p.grounded=y+23>=floor;
   if(p.grounded){
    if(p.chute){p.landing=descent.landing;this.event('land',p.x,floor)}
@@ -292,6 +294,12 @@ export class Battle{
   for(const wall of this.walls)if(wall.hp&&(!wall.require||wall.require===b.type&&this.course.step>=3)){
    const f=wall===direct?1:factor({x:wall.x+wall.w/2,y:wall.y+wall.h/2});
    wall.hp=Math.max(0,wall.hp-f*g.dmg);
+   if(!wall.hp&&wall.kind){
+    const x=wall.x+wall.w/2,y=wall.y+wall.h/2;
+    this.event('break',x,y,wall.kind,b.owner);
+    // 先置零再传播，连锁引爆不会重复触发原油桶。
+    if(wall.kind==='fuel')this.impact({type:'fuel',owner:b.owner,team:b.team,x,y,r:154,dmg:130,pen:.55,kick:165});
+   }
   }
   for(const v of this.cars)if(v.hp&&factor(v))this.damage(v,g.dmg*factor(v),b);
   for(const p of Object.values(this.people))if(p.hp&&factor(p)&&(p.car<0||V[this.cars[p.car].type].exposed))this.hurt(p,g.dmg*factor(p),b,g.kick);
@@ -356,15 +364,16 @@ export class Battle{
   u.d=dest>p.x+25;u.a=dest<p.x-25;u.x=t.x;u.y=t.y;
   if(v?.type==='apache'){
    u.w=p.y>269;u.s=p.y<216;
-   const obstacle=this.map.decks.find(d=>Math.abs(d.ladder-v.x)<250&&v.y>d.y);
+   const obstacle=this.map.decks.find(d=>v.x+80>d.x&&v.x-80<d.x+d.w&&v.y>d.y);
    if(obstacle&&v.y>535){u.w=false;u.d=dir>0;u.a=dir<0}
   }
   if(v?.type==='gun'){
    const distance=Math.min(615,Math.sqrt(Math.abs(t.x-p.x)*A.howitzer.gravity)*620/A.howitzer.speed);
    u.x=p.x+dir*distance*.707;u.y=p.y-distance*.707;
   }
-  const barrier=this.walls.find(r=>r.hp&&Math.abs(r.x-p.x)<620);
-  if(barrier&&Math.abs(p.y-700)<97&&v?.type!=='gun'){u.x=barrier.x+barrier.w/2;u.y=681}
+  const barrier=this.walls.filter(r=>r.hp&&r.y+r.h>620&&Math.abs(r.x-p.x)<620)
+   .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0];
+  if(barrier&&Math.abs(p.y-700)<97&&v?.type!=='gun'){u.x=barrier.x+barrier.w/2;u.y=barrier.y+barrier.h*.38}
   u.fire=(!!barrier||dist(t,p)<(v?.type==='gun'?2900:970))&&Math.sin(this.time*5+p.x*.0001)>-.5;
   u.alt=!!v&&v.type==='apache'&&Math.sin(this.time*3)>.85;
   u.flare=v?.warning===2;
