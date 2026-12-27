@@ -1,3 +1,4 @@
+import { VehicleRoom } from './rooms/VehicleRoom.js';
 import http from 'http';
 import {BUILD,PROTOCOL} from '../js/shared/version.js';
 import { NETWORK_CONFIG } from '../js/config/networkConfig.js';
@@ -41,13 +42,14 @@ app.use((req, res, next) => {
 // 云平台健康检查接口（Render 保活/探针用）
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
-  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,profileRevision:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1 });
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,profileRevision:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1 });
 });
 
 const httpServer = http.createServer(app);
 const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer,
   pingInterval: net.heartbeatIntervalMs, pingMaxRetries: net.heartbeatMaxRetries }) });
 
+gameServer.define('combined', VehicleRoom).filterBy(['arena']);
 gameServer.define('match', MatchRoom).filterBy(['isPrivate', 'modeId', 'mapId', 'fillBots']);
 
 // Express 4 不会自动转发异步回调抛出的异常。

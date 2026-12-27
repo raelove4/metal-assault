@@ -1,0 +1,343 @@
+import {vehicles as V,arms as A,arenas,rules as R,ground} from '../config/vehicles.js';
+import {WEAPONS_DB,computeWeaponStats,findWeaponAttachment} from '../config/weapons.js';
+import {begin,courseTick} from './course.js';
+export const clamp=(n,l,h)=>Math.max(l,Math.min(h,n));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
+const point=(r,x,y,w=0,h=0)=>x+w>r.x&&x-w<r.x+r.w&&y+h>r.y&&y-h<r.y+r.h;
+const dt=1/60;
+export function nearby(s,p){
+ // 训练中上一辆车可能与下一辆停在一起，优先选择本步骤的车型。
+ const q=s.course;
+ const expected=q&&[['tank','tank','tank','tank','jeep','apc'],['apache','apache','apache','apache','hawk']][q.i]?.[q.step-1];
+ return s.cars.filter(v=>(!expected||expected===v.type)&&v.hp>0&&v.team===p.team&&v.crew.includes('')&&dist(v,p)<R.board)
+ .sort((a,b)=>dist(a,p)-dist(b,p))[0];
+}
+export function atDepot(m,p){return p.y>620&&m.stations.some(x=>Math.abs(x-p.x)<85)}
+export function pitch(v,x,y){
+ const cfg=V[v.type],left=x<v.x;
+ const a=Math.atan2(y-v.y+cfg.h*.34,Math.abs(x-v.x));
+ if(cfg.air)return left?Math.PI-a:a;
+ const slope=left?-v.tilt:v.tilt;
+ const b=slope+clamp(a-slope,-cfg.up*Math.PI/180,cfg.down*Math.PI/180);
+ return left?Math.PI-b:b;
+}
+export function clean(o={}){
+ const q={x:clamp(Number.isFinite(o.x)?o.x:0,-50,5400),y:clamp(Number.isFinite(o.y)?o.y:0,-200,820)};
+ for(const k of ['a','d','w','s','fire','alt','use','seat','flare','jump','frag','reload'])q[k]=o[k]===true;
+ q.slot=['rifle','rpg','beam','seeker'].includes(o.slot)?o.slot:'';
+ return q;
+}
+export class Battle{
+ constructor(id,lesson){
+  this.id=id;this.map=structuredClone(arenas[id]);this.people={};this.cars=[];this.shots=[];this.events=[];
+  this.walls=this.map.walls;this.time=0;this.score={blue:0,red:0};this.counter=0;this.inputs=new Map();
+  for(const sp of this.map.spawns)this.spawn(sp);
+  if(id==='drill')begin(this,this.add('me','你','blue'),lesson);
+ }
+ spawn(sp){
+  const cfg=V[sp.type];
+  const v={...sp,home:sp,id:this.cars.length,hp:cfg.hp,vx:0,vy:0,tilt:0,aim:sp.team==='red'?Math.PI:0,crew:Array(cfg.seats).fill(''),cd:[0,0],def:0,shield:0,idle:0,tick:0,power:0,warning:0};
+  this.cars.push(v);return v;
+ }
+ add(id,name,team,kit={},bot=false,appearance){
+  let key=kit?.primaryId;
+  if(typeof key!=='string'||!Object.hasOwn(WEAPONS_DB,key)||WEAPONS_DB[key].slot!=='primary'||key==='rpg')key='m4a1';
+  const parts={};
+  for(const slot of ['ammo','muzzle','magazine','underbarrel']){
+   const a=kit?.attachments?.[slot];if(typeof a==='string'&&findWeaponAttachment(key,slot,a))parts[slot]=a;
+  }
+  const w=computeWeaponStats(key,parts);
+  const p={id,name,team,appearance,bot,key,w,score:0,deaths:0};
+  this.people[id]=p;this.reset(p);return p;
+ }
+ reset(p){
+  Object.assign(p,{x:p.team==='blue'?153:this.map.width-153,y:705,vx:0,vy:0,hp:100,ap:50,car:-1,
+    cd:0,frag:0,respawn:0,slot:'rifle',lock:0,target:-1,chute:false,aim:0,mag:p.w.mag,loading:0,
+    ammo:{rpg:A.rpg.ammo,beam:0,seeker:0},grounded:true,immune:this.course?0:2,held:false});
+  p.waiting=false;if(this.map.only)this.assign(p);
+ }
+ assign(p){
+  const free=this.cars.filter(v=>v.team===p.team&&v.hp>0&&!v.crew[0]);
+  const v=free.find(a=>a.type===p.choice)||free.find(a=>a.type!=='gun')||free[0];
+  p.waiting=!v;if(v)this.board(p,v);
+ }
+ board(p,v){
+  const i=v.crew.indexOf('');
+  if(i<0||p.car>=0||v.team!==p.team||!v.hp)return;
+  p.waiting=false;v.crew[i]=p.id;p.car=v.id;p.x=v.x;p.y=v.y;p.chute=false;p.lock=0;p.target=-1;p.immune=0;p.vx=p.vy=0;
+ }
+ leave(p,force=false){
+  const v=this.cars[p.car];if(!v)return;
+  const exit=this.exit(v);
+  if(!exit&&!force)return;
+  v.crew[v.crew.indexOf(p.id)]='';p.car=-1;
+  if(exit)Object.assign(p,exit);
+  p.chute=!!V[v.type].air&&p.y<597;p.exitX=v.x;p.exitType=v.type;p.grounded=false;p.vx=p.vy=0;
+ }
+ exit(v){
+  for(const dx of [-1,1,0,-2,2]){
+   const x=v.x+dx*(V[v.type].w/2+19),y=Math.min(ground(this.map,x)-23,v.y-(dx?0:V[v.type].h/2+26));
+   if(x>14&&x<this.map.width-14&&y>24&&!this.blocked(x,y,13,22))return {x,y};
+  }
+ }
+ remove(id){const p=this.people[id];if(p)this.leave(p,true);delete this.people[id];this.inputs.delete(id)}
+ blocked(x,y,w=0,h=0){return this.walls.some(r=>r.hp&&point(r,x,y,w,h))}
+ clear(a,b){
+  const n=Math.ceil(dist(a,b)/10);
+  for(let i=1;i<n;i++){
+   const x=a.x+(b.x-a.x)*i/n,y=a.y+(b.y-a.y)*i/n;
+   if(this.blocked(x,y)||y>ground(this.map,x)||this.map.decks.some(r=>point(r,x,y)))return false;
+  }
+  return true;
+ }
+ event(kind,x,y,value='',id=''){
+  this.events.push({n:++this.counter,t:this.time,kind,x,y,value,id});
+ }
+ launch(p,type,x,y,a,power=1,target=-1){
+  const spec=type==='rifle'?p.w:A[type],speed=spec.speed*power;
+  const b={id:++this.counter,owner:p.id,team:p.team,type,x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+    speed,target,age:0,guide:spec.guide||'',life:(spec.range||spec.maxRange||3300)/speed,gun:type==='rifle'?p.key:type};
+  if(type==='rifle'){b.dmg=spec.dmg;b.ap=spec.apDmgMult;b.pen=b.ap>1?.46:0}
+  if(type==='howitzer')b.life=6;
+  this.shots.push(b);this.event('fire',x,y,b.gun,p.id);return b;
+ }
+ input(p,u){
+  if(p.hp<=0)return;
+  let v=this.cars[p.car];
+  if(u.use&&!this.map.only){
+   if(v){this.leave(p);return}
+   const next=nearby(this,p);if(next)this.board(p,next);
+   v=this.cars[p.car];
+  }
+  if(v){
+   const cfg=V[v.type],i=v.crew.indexOf(p.id);
+   if(u.seat&&!this.map.only){
+    for(let k=1;k<v.crew.length;k++){
+     const j=(i+k)%v.crew.length;if(!v.crew[j]){v.crew[i]='';v.crew[j]=p.id;break}
+    }
+   }
+   if(v.crew[0]===p.id){
+    v.drive=+u.d-+u.a;v.lift=+u.s-+u.w;
+    if(u.flare&&cfg.defense&&v.def<=0){
+     v.shield=2.2;v.def=cfg.defense;this.event('flare',v.x,v.y);
+    }
+   }
+   const gunner=v.crew[1]||(!cfg.door&&v.crew[0]);
+   if(gunner!==p.id||!cfg.guns.length)return;
+   v.aim=pitch(v,u.x,u.y);
+   const slot=u.alt&&cfg.guns.length>1?1:0,type=cfg.guns[slot];
+   const gun=A[type];
+   v.power=type==='howitzer'?clamp(dist(v,u)/620,gun.min/gun.speed,1):1;
+   if((u.fire||slot)&&v.cd[slot]<=0){
+    const x=v.x,y=v.y-cfg.h*.34;
+    this.launch(p,type,x,y,v.aim,v.power);
+    v.cd[slot]=gun.cd;v.recoil=gun.kick?1:.24;
+   }
+   return;
+  }
+  if(this.map.only){this.assign(p);return}
+  if(u.slot){
+   if(atDepot(this.map,p)&&['beam','seeker'].includes(u.slot)&&!p.ammo[u.slot])p.ammo[u.slot]=A[u.slot].ammo;
+   if(u.slot==='rifle'||p.ammo[u.slot])p.slot=u.slot;
+  }
+  const guided=this.shots.some(b=>b.owner===p.id&&b.guide==='beam');
+  const speed=guided?198*A.beam.slow:198;
+  const ladder=this.map.decks.find(d=>Math.abs(p.x-d.ladder)<23&&p.y>=d.y-24&&p.y<730);
+  p.vx+=(speed*(+u.d-+u.a)-p.vx)*.23;
+  if(u.jump&&p.grounded)p.vy=-502;
+  const climb=ladder&&(u.w||u.s);
+  p.vy=climb?(u.w?-174:174):Math.min(p.chute?112:660,p.vy+1070*dt);
+  const x=clamp(p.x+p.vx*dt,14,this.map.width-14);
+  if(!this.blocked(x,p.y,12,22))p.x=x;
+  let y=p.y+p.vy*dt,floor=ground(this.map,p.x);
+  for(const d of [...this.map.decks,...this.walls]){
+   if(d.hp===0||d.ladder&&u.s)continue;
+   if(p.x>d.x-11&&p.x<d.x+d.w+11&&p.y+23<=d.y+.1)floor=Math.min(floor,d.y);
+  }
+  p.grounded=y+23>=floor;
+  if(p.grounded){y=floor-23;p.vy=0;p.chute=false}
+  p.y=clamp(y,26,705);p.aim=angle(p,u);
+  let target;
+  if(p.slot==='seeker'){
+   target=this.cars.filter(t=>t.hp&&t.team!==p.team&&!t.shield&&dist(t,u)<A.seeker.ring&&dist(t,p)<1800&&this.clear(p,t)).sort((a,b)=>dist(a,u)-dist(b,u))[0];
+  }
+  if(target){
+   p.lock=p.target===target.id?Math.min(1,p.lock+dt/A.seeker.lock):0;p.target=target.id;
+   target.warning=Math.max(target.warning,1);target.from=p.x;
+  }else{p.lock=0;p.target=-1}
+  if(!this.course&&u.frag&&p.frag<=0){this.launch(p,'frag',p.x,p.y,p.aim);p.frag=5}
+  const w=p.slot==='rifle'?p.w:A[p.slot];
+  if(p.loading>0&&(p.loading-=dt)<=0)p.mag=p.w.mag;
+  if((u.reload||!p.mag)&&p.mag<p.w.mag&&p.loading<=0)p.loading=p.w.reload;
+  const fire=u.fire&&(!p.held||w.auto);p.held=u.fire;
+  if(!fire||p.cd>0||w.lockOnly&&p.lock<1)return;
+  if(p.slot==='rifle'){
+   if(!p.mag||p.loading>0)return;
+   p.mag--;
+  }else if(!p.ammo[p.slot])return;
+  else p.ammo[p.slot]--;
+  p.cd=w.cd||w.fireRate;
+  for(let j=0;j<(w.pellets||1);j++){
+   const b=this.launch(p,p.slot,p.x,p.y,p.aim+(Math.random()-.5)*(w.baseSpread||0),1,p.target);
+   if(b.guide==='beam'&&!u.alt)b.guide='';
+   if(b.guide==='lock'&&p.lock<1)b.guide='';
+  }
+  p.lock=0;
+ }
+ move(v){
+  const cfg=V[v.type],w=cfg.w/2,h=cfg.h/2;
+  if(!v.hp){
+   if(!this.course&&(v.tick-=dt)<=0){
+    const n=this.spawn(v.home);this.cars.pop();this.cars[v.id]={...n,id:v.id};
+   }
+   return;
+  }
+  const used=v.crew.some(Boolean);
+  v.idle=used||dist(v,v.home)<48?0:v.idle+dt;
+  if(!this.course&&v.idle>R.abandon){v.hp=0;v.tick=v.respawn;return}
+  v.vx+=((v.drive||0)*cfg.speed-v.vx)*(cfg.air?.047:.16);
+  const x=clamp(v.x+v.vx*dt,w,this.map.width-w);
+  const crash=(x,y)=>this.blocked(x,y,w,h-2)||cfg.air&&this.map.decks.some(r=>point(r,x,y,w,h-2));
+  if(!crash(x,v.y))v.x=x;else v.vx=0;
+  const floor=ground(this.map,v.x)-h;
+  if(cfg.air){
+   v.vy+=((v.crew[0]?(v.lift||0)*cfg.lift:78)-v.vy)*.069;
+   const y=clamp(v.y+v.vy*dt,R.ceiling,floor);
+   if(!crash(v.x,y))v.y=y;else v.vy=0;
+   v.tilt=v.vx*.00068;
+  }else{
+   v.y=floor;v.tilt=Math.atan2(ground(this.map,v.x+w*.7)-ground(this.map,v.x-w*.7),w*1.4);
+  }
+  v.active=!!(cfg.aura&&used&&Math.abs(v.vx)<6);
+  if(v.active){
+   v.tick-=dt;
+   for(const p of Object.values(this.people))if(p.hp&&p.team===v.team&&dist(v,p)<cfg.aura){
+    p.hp=Math.min(100,p.hp+cfg.heal*dt);p.ap=Math.min(50,p.ap+5*dt);
+    if(v.tick<=0){p.mag=p.w.mag;p.ammo.rpg=Math.min(6,p.ammo.rpg+1);this.event('heal',p.x,p.y,'+ 补给')}
+   }
+   if(v.tick<=0)v.tick=cfg.resupply;
+  }
+  for(const id of v.crew)if(id){const p=this.people[id];p.x=v.x;p.y=v.y;p.aim=v.aim}
+ }
+ hurt(p,dmg,b,kick=0){
+  if(p.waiting||!p.hp||p.immune>0||p.team===b.team)return;
+  const absorb=Math.min(p.ap,dmg*.5);p.ap-=absorb;p.hp=Math.max(0,p.hp-dmg+absorb);
+  p.vx+=Math.sign(p.x-b.x)*kick;
+  this.event('hit',p.x,p.y-27,Math.ceil(dmg),b.owner);
+  if(!p.hp){
+   this.leave(p,true);p.respawn=4;p.deaths++;
+   this.score[b.team]++;const killer=this.people[b.owner];if(killer)killer.score++;
+   this.event('kill',p.x,p.y,p.name,b.owner);
+  }
+ }
+ damage(v,base,b){
+  if(!v.hp||v.team===b.team)return;
+  const cfg=V[v.type],g=A[b.type]||b;
+  if(this.course&&v.target){
+   const c=this.course;
+   const req=[c.step>=6?'flak':'mg',v.type==='apache'?'auto':'rocket','howitzer','',v.type==='apache'?'seeker':'beam'][c.i];
+   if(b.type!==req||c.i===0&&(c.step<3||this.walls[0].hp)||c.i===1&&c.step<3||c.i===4&&(!b.guide||c.step!==(v.type==='apache'?4:2)))return;
+  }
+  const n=base*(g.vehicleDmgMult||1)*(1-cfg.armor*(1-(g.pen||0)))*(cfg.air?g.vsAir||1:1);
+  v.hp=Math.max(0,v.hp-n);this.event('metal',v.x,v.y,Math.ceil(n),b.owner);
+  if(v.hp)return;
+  if(this.course&&v.target)this.course[b.type]=true;
+  v.tick=v.respawn;this.event('boom',v.x,v.y);
+  const burst={...b,type:'wreck',x:v.x,y:v.y,pen:.52};
+  for(const id of [...v.crew])if(id){const p=this.people[id];p.immune=0;this.hurt(p,999,burst)}
+  for(const p of Object.values(this.people))if(p.car<0&&dist(p,v)<R.blast)this.hurt(p,R.blastDmg*(1-dist(p,v)/R.blast),burst,340);
+  for(const t of this.cars)if(t.hp&&dist(t,v)<R.blast)this.damage(t,150*(1-dist(t,v)/R.blast),burst);
+ }
+ impact(b,direct){
+  const g=A[b.type]||b,r=g.r||0;
+  if(r)this.event('boom',b.x,b.y,r);
+  const factor=o=>o===direct?1:r?clamp(1-dist(o,b)/r,0,1):0;
+  for(const wall of this.walls)if(wall.hp&&(!wall.require||wall.require===b.type&&this.course.step>=3)){
+   const f=wall===direct?1:factor({x:wall.x+wall.w/2,y:wall.y+wall.h/2});
+   wall.hp=Math.max(0,wall.hp-f*g.dmg);
+  }
+  for(const v of this.cars)if(v.hp&&factor(v))this.damage(v,g.dmg*factor(v),b);
+  for(const p of Object.values(this.people))if(p.hp&&factor(p)&&(p.car<0||V[this.cars[p.car].type].exposed))this.hurt(p,g.dmg*factor(p),b,g.kick);
+ }
+ projectile(b){
+  const g=A[b.type]||b,p=this.people[b.owner];b.age+=dt;
+  if(g.guide){
+   const u=this.inputs.get(b.owner),t=this.cars[b.target];
+   for(const v of this.cars)if(v.hp&&v.team!==b.team&&dist(v,b)<800){
+    v.warning=2;v.from=b.x;
+    if(v.shield&&dist(v,b)<550&&b.guide){
+     b.guide='';b.vy=-b.speed*.86;b.vx*=.54;
+     if(this.course&&b.owner==='drone')this.course.evaded=true;
+    }
+   }
+   const a=Math.atan2(b.vy,b.vx),to=g.guide==='beam'?u:t;
+   const delta=to?angle(b,to)-a:0,turn=Math.atan2(Math.sin(delta),Math.cos(delta));
+   if(g.guide==='beam'?(!p?.hp||p.car>=0||p.slot!=='beam'||!u?.alt):
+     (!t?.hp||t.shield||Math.abs(turn)>g.cone||b.age>g.duration||!this.clear(b,t)))b.guide='';
+   if(b.guide&&b.age>g.boost){
+    const next=a+clamp(turn,-g.turn*dt,g.turn*dt);
+    b.vx=b.speed*Math.cos(next);b.vy=b.speed*Math.sin(next);
+   }
+  }
+  b.vy+=(g.gravity||0)*dt;
+  const steps=Math.ceil(Math.hypot(b.vx,b.vy)*dt/8);
+  for(let i=0;i<steps;i++){
+   b.x+=b.vx*dt/steps;b.y+=b.vy*dt/steps;
+   if(b.x<0||b.x>this.map.width||b.y< -950)return false;
+   const wall=this.walls.find(r=>r.hp&&point(r,b.x,b.y));
+   const person=Object.values(this.people).find(a=>!a.waiting&&a.hp&&a.team!==b.team&&(a.car<0||V[this.cars[a.car].type].exposed)&&Math.abs(b.x-a.x)<13&&Math.abs(b.y-a.y)<24);
+   const hit=wall||person||this.cars.find(v=>v.hp&&v.team!==b.team&&Math.abs(b.x-v.x)<V[v.type].w/2&&Math.abs(b.y-v.y)<V[v.type].h/2);
+   if(hit||b.y>=ground(this.map,b.x)||this.map.decks.some(d=>point(d,b.x,b.y))){this.impact(b,hit);return false}
+  }
+  return b.age<b.life;
+ }
+ bot(p){
+  const u=clean(),v=this.cars[p.car],dir=p.team==='blue'?1:-1;
+  const enemies=[...this.cars.filter(a=>a.crew.some(Boolean)),...Object.values(this.people).filter(a=>a.car<0)].filter(a=>!a.waiting&&a.hp&&a.team!==p.team);
+  const t=enemies.sort((a,b)=>dist(a,p)-dist(b,p))[0]||{x:this.map.width/2,y:684};
+  const reserved=a=>!this.map.only&&this.time<18&&Math.min(a.home.x,this.map.width-a.home.x)<300;
+  const next=this.cars.filter(a=>a.hp&&a.team===p.team&&!reserved(a)&&!a.crew[0]&&!['medic','hawk','gun'].includes(a.type)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
+  if(!v&&!this.map.only&&next&&dist(next,p)<R.board){this.board(p,next);return u}
+  let dest=!v&&next?next.x:t.x;
+  if(v&&Math.abs(dest-p.x)<430)dest=p.x;
+  u.d=dest>p.x+25;u.a=dest<p.x-25;u.x=t.x;u.y=t.y;
+  if(v?.type==='apache'){
+   u.w=p.y>269;u.s=p.y<216;
+   const obstacle=this.map.decks.find(d=>Math.abs(d.ladder-v.x)<250&&v.y>d.y);
+   if(obstacle&&v.y>535){u.w=false;u.d=dir>0;u.a=dir<0}
+  }
+  if(v?.type==='gun'){
+   const distance=Math.min(615,Math.sqrt(Math.abs(t.x-p.x)*A.howitzer.gravity)*620/A.howitzer.speed);
+   u.x=p.x+dir*distance*.707;u.y=p.y-distance*.707;
+  }
+  const barrier=this.walls.find(r=>r.hp&&Math.abs(r.x-p.x)<620);
+  if(barrier&&Math.abs(p.y-700)<97&&v?.type!=='gun'){u.x=barrier.x+barrier.w/2;u.y=681}
+  u.fire=(!!barrier||dist(t,p)<(v?.type==='gun'?2900:970))&&Math.sin(this.time*5+p.x*.0001)>-.5;
+  u.alt=!!v&&v.type==='apache'&&Math.sin(this.time*3)>.85;
+  u.flare=v?.warning===2;
+  if(!v){u.slot=t.type&&p.ammo.rpg?'rpg':'rifle';u.jump=this.blocked(p.x+dir*32,p.y)}
+  return u;
+ }
+ step(){
+  if(this.over||this.course?.done)return;
+  this.time+=dt;
+  for(const v of this.cars){
+   v.drive=v.lift=0;v.warning=0;
+   v.shield=Math.max(0,v.shield-dt);v.def=Math.max(0,v.def-dt);
+   v.cd=v.cd.map(t=>Math.max(0,t-dt));v.recoil=Math.max(0,(v.recoil||0)-dt*4);
+  }
+  for(const p of Object.values(this.people)){
+   if(!p.hp){if((p.respawn-=dt)<=0)this.reset(p);continue}
+   for(const k of ['cd','frag','immune'])p[k]=Math.max(0,p[k]-dt);
+   const u=p.bot?this.bot(p):this.inputs.get(p.id)||clean();
+   this.input(p,u);
+   for(const k of ['seat','use','jump','flare','frag','reload','slot'])u[k]=false;
+  }
+  for(const v of this.cars)if(!v.target)this.move(v);
+  this.shots=this.shots.filter(b=>this.projectile(b));
+  if(this.course)courseTick(this,this.people.me,this.cars[this.people.me.car]);
+  else if(Math.max(...Object.values(this.score))>=R.score||this.time>=R.seconds)this.over=this.score.blue===this.score.red?'平局':this.score.blue>this.score.red?'蓝队胜利':'红队胜利';
+  while(this.events.length&&this.events[0].t<this.time-.9)this.events.shift();
+ }
+}
