@@ -1,3 +1,5 @@
+import {drawWorldFx,drawKill} from './combatFx.js';
+import {drawReport} from './afterAction.js';
 import { drawProjectiles } from './projectileFx.js';
 import { reportRenderIssue } from './renderIssues.js';
 import { getMapData } from '../config/maps.js';
@@ -180,11 +182,6 @@ export function render(ctx) {
     }
     for (const f of state.fighters) f.draw(ctx);
 
-    for (const g of state.grenades) {
-      ctx.fillStyle = '#22c55e';
-      ctx.beginPath(); ctx.arc(g.x, g.y, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 1.8; ctx.stroke();
-    }
   }
 
   if(use3D)drawFriendlyMarkers(ctx,state);
@@ -238,6 +235,7 @@ export function render(ctx) {
   }
 
   drawProjectiles(ctx, state.bullets, state.bulletTrails);
+  drawWorldFx(ctx,state,use3D);
 
   // 粒子与浮空伤害字保留在顶层（2D/3D 共用）
  for (const p of state.particles) {
@@ -306,20 +304,12 @@ export function render(ctx) {
   const feedRightX = VIEW_W - hud.minimap.right;
   let feedY = radarBottom + hud.killFeed.topGap;
 
-  const getWeaponBadge = (w) => {
-    if (!w) return '🔫 击杀';
-    if (w.includes('爆炸') || w.includes('雷')) return `💥 ${w}`;
-    if (w.includes('刀') || w.includes('近战')) return `🔪 ${w}`;
-    if (w.includes('狙')) return `🎯 ${w}`;
-    return `🔫 ${w}`;
-  };
-
   for (const k of state.killFeed) {
     const killerName = k.killer || '未知';
     const victimName = k.victim || '未知';
-    const weaponText = getWeaponBadge(k.weapon);
-    const hsText = k.isHeadshot ? ' 💀爆头' : '';
-    const revText = k.isRevenge ? ' 🔥复仇' : '';
+    const weaponText = k.weapon || '击杀';
+    const hsText = k.isHeadshot ? ' 爆头' : '';
+    const revText = k.isRevenge ? ' 复仇' : '';
 
     const killerColor = k.killerTeam === 'blue' ? '#60a5fa' : '#f87171';
     const victimColor = k.victimTeam === 'blue' ? '#60a5fa' : '#f87171';
@@ -497,72 +487,12 @@ export function render(ctx) {
     }
   }
 
-  if (state.matchState === 'ended' && state.matchResult) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(9, 12, 16, 0.82)';
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    ctx.textAlign = 'center';
-
-    const { winner, reason } = state.matchResult;
-    const isWin = winner === state.player.team;
-    const title = winner === 'draw' ? '平 局' : (isWin ? '胜 利' : '失 败');
-    const titleColor = winner === 'draw' ? '#facc15' : (isWin ? '#4ade80' : '#ff4d6d');
-
-    ctx.fillStyle = titleColor;
-    ctx.font = 'bold 58px sans-serif';
-    ctx.fillText(title, VIEW_W / 2, VIEW_H / 2 - 68);
-
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillText(reason, VIEW_W / 2, VIEW_H / 2 - 24);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 22px monospace';
-    ctx.fillText(`最终比分  蓝队 ${state.teamScore.blue} : ${state.teamScore.red} 红队`, VIEW_W / 2, VIEW_H / 2 + 16);
-
-    if (state.matchSettlement) {
-      const s = state.matchSettlement;
-      const boxW = 540, boxH = 86;
-      const boxX = VIEW_W / 2 - boxW / 2;
-      const boxY = VIEW_H / 2 + 38;
-
-      ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-      ctx.fillRect(boxX, boxY, boxW, boxH);
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(boxX, boxY, boxW, boxH);
-
-      if (s.isCustomRoom) {
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = 'bold 16px sans-serif';
-        ctx.fillText('自定义房间 · 无经验与金币奖励', VIEW_W / 2, boxY + 34);
-
-        ctx.fillStyle = '#64748b';
-        ctx.font = '13px sans-serif';
-        ctx.fillText('自定义对局不计入匹配/人机战绩与任务进度', VIEW_W / 2, boxY + 64);
-      } else {
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = 'bold 16px monospace';
-        const rewardLine = `+${s.xpGained} XP   |   +💰 ${s.creditsGained} 金币` + (s.levelsGained > 0 ? `   🎉 升至 Lv.${s.newLevel}!` : '');
-        ctx.fillText(rewardLine, VIEW_W / 2, boxY + 32);
-
-        ctx.fillStyle = '#4ade80';
-        ctx.font = '13px sans-serif';
-        const unlockLine = s.newlyUnlockedAtts.length > 0
-          ? `新解锁配件：${s.newlyUnlockedAtts.join('、')}`
-          : (s.missionsCompletedNow > 0 ? `✨ 完成 ${s.missionsCompletedNow} 个悬赏任务（返回大厅领取）` : '武器熟练度与任务进度已保存');
-        ctx.fillText(unlockLine, VIEW_W / 2, boxY + 64);
-      }
-    }
-
-    ctx.fillStyle = '#facc15';
-    ctx.font = '15px sans-serif';
-    const endTip = state.isOnline
-      ? '按 [Enter] 或 [ESC] 返回大厅'
-      : '按 [Enter] 再来一局   |   按 [ESC] 返回大厅';
-    ctx.fillText(endTip, VIEW_W / 2, VIEW_H / 2 + 158);
-    ctx.restore();
+  if(state.matchState==='ended'&&state.matchResult){
+    const h=state.highlights;
+    if(h?.ribbon?.age<.48 && (h.endAge===0||h.endAge<h.reportDelay))drawKill(ctx,h,VIEW_W/2,112);
+    else drawReport(ctx,state,mode,map);
   }
+  else if(state.matchState==='playing'||state.matchState==='round_end')drawKill(ctx,state.highlights,VIEW_W/2,112);
 
   if(boardOpen(state)){
     drawBoard(ctx,state,mode,map,drawCanvasAvatar);

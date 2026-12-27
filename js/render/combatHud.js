@@ -1,3 +1,4 @@
+import {drawFrag} from './combatFx.js';
 import {VIEW_W as W,VIEW_H as H,WORLD_VIEW_W,WORLD_VIEW_H} from '../state.js';
 import {GAMEPLAY_CONFIG} from '../config/gameplay.js';
 import {VISUAL_CONFIG} from '../config/visualConfig.js';
@@ -92,7 +93,8 @@ function slot(c,x,y,key,caption,active,color,icon,status){
     c.drawImage(weaponCanvas(icon),x+4,y+14,w-8,22);
     label(c,caption,x+w/2,y+46,11,active?gold:white,'center',w-4);
   }else{
-    label(c,caption,x+w/2,y+25,12,color,'center',w-5);
+    if(key==='G')drawFrag(c,x+w/2,y+24,.35,1.22);
+    else label(c,caption,x+w/2,y+25,12,color,'center',w-5);
     label(c,status,x+w/2,y+45,13,color,'center',w-5);
   }
 }

@@ -1,3 +1,4 @@
+import {slashPose,guardHand} from '../../shared/meleePose.js';
 import * as THREE from 'three';
 
 // 绘制单位为世界坐标的千分之一。
@@ -41,7 +42,9 @@ export function bindPose({root,body,team,gun,head,torso,legs,arms,setLens}) {
   function update(f,dt=0,tint=null) {
     const prone=f.stance==='prone', crouch=f.stance==='crouch';
     const a=f.aimAngle, facing=Math.cos(a)>=0?1:-1;
-    const c=Math.abs(Math.cos(a)), s=-Math.sin(a);
+    const slash=slashPose(gun.userData.weaponProfile?.blade&&f.meleeSlashTimer);
+    const angle=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)))+slash.angle;
+    const c=Math.cos(angle),s=Math.sin(angle);
     body.scale.x=facing;
     setLens(tint);
     const speed=Math.abs(f.vx||0);
@@ -52,12 +55,13 @@ export function bindPose({root,body,team,gun,head,torso,legs,arms,setLens}) {
     torso.position.set(prone?-.185:0,(prone ? .002:crouch?-.101:.064)+bob,0);
     torso.rotation.z=prone?-Math.PI/2:crouch?-.25:-.09;
     head.position.set(prone ? .137:crouch ? .061:.027,(prone ? .159:crouch ? .224:.403)+bob,0);
-    gun.rotation.z=Math.atan2(s,c);
+    gun.rotation.z=angle;
+    torso.rotation.z-=.19*slash.weight;
     head.rotation.z=gun.rotation.z*.1;
     // 卧姿缩短侧视投影，给弹匣留出离地空间。握点和激光共用同一变换。
     const reach=prone ? .84 : 1;
     gun.scale.setScalar(reach);
-    gun.position.set(prone ? .274:.02,(prone ? .077:crouch?-.056:.08)+bob,.238);
+    gun.position.set((prone ? .274:.02)+slash.x,(prone ? .077:crouch?-.056:.08)+bob+slash.y,.238);
     const tip=gun.userData.weaponProfile?.tip??.9135;
     muzzle.set(facing*(gun.position.x+reach*(tip*c-.02125*s)),gun.position.y+reach*(tip*s+.02125*c));
     for(const {side,thigh,shin,boot} of legs){
@@ -73,6 +77,7 @@ export function bindPose({root,body,team,gun,head,torso,legs,arms,setLens}) {
       link(shin,kx,ky,z,footX,footY+.096,z,.15);
     }
     for(const {upper,lower,hand,near} of arms){
+      if(!near&&slash.weight)guardHand(hand,gun,c,s,reach,slash.weight);
       const hx=gun.position.x+reach*(c*hand.position.x-s*hand.position.y);
       const hy=gun.position.y+reach*(s*hand.position.x+c*hand.position.y);
       const sx=prone ? .028:near?-.062:.074, sy=torso.position.y+(prone ? .024:.079);

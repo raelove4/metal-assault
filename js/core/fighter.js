@@ -1,3 +1,5 @@
+import {drawKnife} from '../render/combatFx.js';
+import {SLASH_SECONDS} from '../shared/meleePose.js';
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
 import { killSource } from '../shared/killSource.js';
@@ -206,7 +208,7 @@ export class Fighter {
 
     this.cancelGrenadeAim();
 
-    this.weaponIdx = idx;
+    this.weaponIdx = idx; this.meleeSlashTimer = 0;
     this.reloadTimer = 0;
     this.reloadTotal = 0;
     const baseSwap = idx === 2 ? 0.12 : 0.18;
@@ -372,7 +374,7 @@ export class Fighter {
 
     if (w.isMelee) {
       const combatCfg = GAMEPLAY_CONFIG.combat;
-      this.fireTimer = w.fireRate; this.meleeSlashTimer = 0.14;
+      this.fireTimer = w.fireRate; this.meleeSlashTimer = SLASH_SECONDS;
       playWeaponSound(this, w);
       const rx = this.cx + Math.cos(this.aimAngle) * 32;
       const ry = this.cy + Math.sin(this.aimAngle) * 32;
@@ -556,7 +558,7 @@ export class Fighter {
       let isRevenge = false;
       if (attacker === state.player) {
         recordPlayerKill(source.id, isHeadshot, isBlast);
-        isRevenge = notifyPlayerKill(attacker, this.id, this.name);
+        isRevenge = notifyPlayerKill(attacker, this.id, this.name, {source,headshot:isHeadshot,victim:this});
       }
 
       const now = performance.now();
@@ -822,11 +824,6 @@ export class Fighter {
       ctx.restore();
     }
 
-    if (this.meleeSlashTimer > 0) {
-      ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(this.cx, this.cy, 38, this.aimAngle - 0.7, this.aimAngle + 0.7); ctx.stroke(); ctx.restore();
-    }
-
     for (const img of this.afterimages) {
       ctx.fillStyle = `rgba(120, 210, 255, ${img.alpha * this.visAlpha})`;
       ctx.fillRect(img.x, img.y, this.w, this.h);
@@ -875,8 +872,8 @@ export class Fighter {
       ctx.save(); ctx.translate(this.cx, this.cy); ctx.rotate(this.aimAngle);
       const rx = -this.recoilOffset;
       if (w.isMelee) {
-        ctx.fillStyle = '#cbd5e1';
-        ctx.beginPath(); ctx.moveTo(4, -2); ctx.lineTo(22, 0); ctx.lineTo(4, 3); ctx.closePath(); ctx.fill();
+        ctx.rotate(-this.aimAngle);
+        drawKnife(ctx,this);
       } else {
         ctx.fillStyle = '#2b2d42'; ctx.strokeStyle = '#0d1117'; ctx.lineWidth = 1.6;
         ctx.fillRect(rx, -3.5, w.len, 7); ctx.strokeRect(rx, -3.5, w.len, 7);

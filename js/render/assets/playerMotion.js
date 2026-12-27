@@ -1,3 +1,4 @@
+import {slashPose,guardHand} from '../../shared/meleePose.js';
 import * as T from 'three';
 import {link} from './rigCore.js';
 import {GAMEPLAY_CONFIG} from '../../config/gameplay.js';
@@ -80,15 +81,16 @@ export function bindPlayerMotion({root,body,team,gun,head,torso,legs,arms,setLen
     // 枪口、双手和激光取同一个武器变换；射击仅沿枪管方向回缩。
     const item=gun.userData.weaponProfile;
     const tip=item?.tip??.9135;
-    const slash=item?.blade?Math.sin(Math.PI*clamp((f.meleeSlashTimer||0)/.14)):0;
-    const angle=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)))-.58*slash;
+    const slash=slashPose(item?.blade&&f.meleeSlashTimer);
+    const angle=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)))+slash.angle;
+    torso.rotation.z-=.19*slash.weight;
     const c=Math.cos(angle),s=Math.sin(angle);
     head.rotation.z=angle*.1-lean*.3;
     const reach=(1-.16*P)*(1-.39*tuck);
     gun.rotation.z=angle;
     gun.scale.setScalar(reach);
-    gun.position.set(.02+(item?.short ? .14 : 0)+.18*slash+.254*P+lean*.51-recoil*c-.18*tuck-.065*reload,
-      .08*S-.056*C+.077*P+bob*.86-recoil*s+.036*reload,.238);
+    gun.position.set(.02+(item?.short ? .14 : 0)+slash.x+.254*P+lean*.51-recoil*c-.18*tuck-.065*reload,
+      .08*S-.056*C+.077*P+bob*.86-recoil*s+slash.y+.036*reload,.238);
     const mx=face*(gun.position.x+reach*(tip*c-.02125*s));
     const my=gun.position.y+reach*(tip*s+.02125*c);
     const cr=Math.cos(body.rotation.z),sr=Math.sin(body.rotation.z);
@@ -129,6 +131,7 @@ export function bindPlayerMotion({root,body,team,gun,head,torso,legs,arms,setLen
         hand.position.x=mix(mix(handX,(item?.mag??290)/1000,reload),(c*rx+s*ry)/reach,grip);
         hand.position.y=mix(mix(handY,-.163,reload),(c*ry-s*rx)/reach,grip);
       }
+      if(!near&&slash.weight)guardHand(hand,gun,c,s,reach,slash.weight);
       const hx=gun.position.x+reach*(c*hand.position.x-s*hand.position.y);
       const hy=gun.position.y+reach*(s*hand.position.x+c*hand.position.y);
       const hz=gun.position.z+reach*hand.position.z;

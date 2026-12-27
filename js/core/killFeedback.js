@@ -1,3 +1,4 @@
+import {creditKill,newHighlights} from './highlights.js';
 import { state } from '../state.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { VISUAL_CONFIG } from '../config/visualConfig.js';
@@ -9,7 +10,7 @@ function announce(style, sub = style.sub) {
 }
 
 // 同一击杀只调用一次。复仇可以叠加，多杀优先于连续存活击杀。
-export function notifyPlayerKill(player, victimId, victimName) {
+export function notifyPlayerKill(player, victimId, victimName, event) {
   const rules = VISUAL_CONFIG.hud.announcements;
   playKill();
   const revenge = state.nemesisId != null && state.nemesisId === victimId;
@@ -27,5 +28,6 @@ export function notifyPlayerKill(player, victimId, victimName) {
     announce(style, style.sub.replace('{count}', String(player.multiKill)));
     playStreak();
   }
+  creditKill(state.highlights??=newHighlights(),player,victimName,revenge,event);
   return revenge;
 }

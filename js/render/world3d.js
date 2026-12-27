@@ -1,3 +1,4 @@
+import {buildFrag} from './assets/fragGrenade.js';
 import { renderIssues, reportRenderIssue } from './renderIssues.js';
 import { getEquippedCosmetics } from '../core/progression.js';
 import * as THREE from 'three';
@@ -459,10 +460,11 @@ export class World3D {
       active.add(g);
       let mesh=this.projectileMeshes.get(g);
       if (!mesh) {
-        mesh=new THREE.Mesh(new THREE.SphereGeometry(0.12,8,8),new THREE.MeshBasicMaterial({color:0x22c55e}));
+        mesh=buildFrag(S);
         this.projectileMeshes.set(g,mesh);this.fxGroup.add(mesh);
       }
-      mesh.position.set(toX(g.x),toY(g.y),0.3);
+      mesh.position.set(toX(g.x),toY(g.y),0.7);
+      mesh.rotation.z=-(g.spin||0);
     }
     for (const [item,mesh] of this.projectileMeshes) if (!active.has(item)) {
       this.fxGroup.remove(mesh);disposeVisualTree(mesh);this.projectileMeshes.delete(item);

@@ -1,3 +1,5 @@
+import {SLASH_SECONDS} from '../shared/meleePose.js';
+import {newHighlights,tickHighlights} from './highlights.js';
 import {pushDamageFloat} from './damageFloats.js';
 import {roomVisual} from '../shared/roomLook.js';
 import {loadLook,ownerKey} from './localLook.js';
@@ -121,6 +123,7 @@ export function initMatchState() {
   state.matchTimeLeft = mode.timeLimitSec;
   state.matchResult = null;
   state.matchSettlement = null;
+  state.highlights = newHighlights();
   resetMatchStats();
 
   Object.assign(state.camera, cameraTarget(map, state.player.cx, state.player.cy));
@@ -304,7 +307,7 @@ export function initOnlineMatchState(room) {
       }
 
       if (f.isRemote) {
-        if((p.motionFlags&128)&&!(f.motionFlags&128)) f.meleeSlashTimer=.14;
+        if((p.motionFlags&128)&&!(f.motionFlags&128)) f.meleeSlashTimer=SLASH_SECONDS;
         f.motionFlags = p.motionFlags || 0;
         const nextVx = p.vx || 0;
         const nextVy = p.vy || 0;
@@ -454,7 +457,7 @@ export function initOnlineMatchState(room) {
     if (!k.self && k.killerId === room.sessionId && state.player) {
       const me = state.player;
       recordPlayerKill(source.id, !!k.isHeadshot, isBlast);
-      isRevenge = notifyPlayerKill(me, k.victimId, k.victimName);
+      isRevenge = notifyPlayerKill(me, k.victimId, k.victimName,{source,headshot:k.isHeadshot,victim:victimObj});
       state.screenShake = Math.max(state.screenShake, visual.fx.eliminationShake);
 
       if (me.alive) {
@@ -653,6 +656,13 @@ export function triggerExplosion(x, y, radius, maxDmg, knockback, owner, launchI
 }
 
 export function updateWorld(dt) {
+  tickHighlights(state.highlights,dt,state.matchState==='ended');
+  // 结算后只推进表现计时，避免残留弹道和 Bot 在战报下继续计分。
+  if(state.matchState==='ended'||state.matchState==='round_end'){
+    state.screenShake=0;
+    for(const f of state.fighters)if(f.meleeSlashTimer>0)f.meleeSlashTimer=Math.max(0,f.meleeSlashTimer-dt);
+    if(state.matchState==='ended')return;
+  }
   const { player, camera, mouse } = state;
   if (state.matchState === 'round_end') {
     state.roundEndTimer = Math.max(0, (state.roundEndTimer || 0) - dt);
@@ -774,6 +784,7 @@ export function updateWorld(dt) {
 
   for (let i = state.grenades.length - 1; i >= 0; i--) {
     const g = state.grenades[i];
+    g.spin=(g.spin||0)+Math.max(-15,Math.min(15,g.vx/31))*dt;
     g.fuse -= dt; g.vy += GAMEPLAY_CONFIG.fighter.gravity * gc.gravityMult * dt; g.x += g.vx * dt; g.y += g.vy * dt;
     for (const p of solids) {
       if (g.x > p.x && g.x < p.x + p.w && g.y > p.y && g.y < p.y + p.h) {

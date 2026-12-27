@@ -1,0 +1,78 @@
+import {rankedTeam} from './combatInfo.js';
+import {getProfile,getXpForNextLevel} from '../core/progression.js';
+import {VIEW_W,VIEW_H} from '../state.js';
+
+const gold='#ffcb6a',ink='#081420',white='#f3f7ff',muted='#a6bdce',line='#354957';
+const blue='#65caff',red='#ff8580';
+export function drawReport(c,s,mode,map){
+  const p=s.player,h=s.highlights,r=s.matchSettlement,{winner,reason}=s.matchResult;
+  const win=winner===p.team,draw=winner==='draw',accent=draw?gold:win?blue:red;
+  const team=rankedTeam(s.fighters,p.team);
+  const age=h?Math.max(0,h.endAge-h.reportDelay):1,enter=1-Math.max(0,1-age*2.8)**3;
+  const box=(x,y,w,d,color)=>{c.fillStyle=color;c.fillRect(x,y,w,d)};
+  function text(t,x,y,size,color=white,align='left',width=500){
+    c.fillStyle=color;c.font='bold '+size+'px "Segoe UI","Microsoft YaHei",sans-serif';
+    c.textAlign=align;c.textBaseline='middle';c.fillText(String(t),x,y,width);
+  }
+  c.save();
+  box(0,0,VIEW_W,VIEW_H,'#030914ce');
+  c.translate((VIEW_W-900)/2,(VIEW_H-532)/2+16*(1-enter));
+  box(-1,-1,902,534,line);box(0,0,900,532,ink);
+  const gradient=c.createLinearGradient(0,0,900,0);
+  gradient.addColorStop(0,accent+'48');gradient.addColorStop(.6,'#132332');gradient.addColorStop(1,'#182b39');
+  box(0,0,900,132,gradient);box(0,0,900*enter,3,accent);
+  c.save();c.transform(1,0,-.42,1,0,0);
+  for(let i=0;i<5;i++)box(486+i*19,4,10,128,'#ffffff09');
+  c.restore();
+  text('行动战报    /    '+mode.short+'    ·    '+map.name.split('/')[0],30,26,14,muted,'left',365);
+  text(draw?'平 局':win?'胜 利':'失 败',28,79,48,accent);
+  text(reason||'对局结束',172,83,16,white,'left',240);
+  for(const [x,id,name,color] of [[636,'blue','蓝队',blue],[798,'red','红队',red]]){
+    text(name+(id===p.team?' · 我方':''),x,34,15,color,'center');
+    text(s.teamScore[id],x,81,50,white,'center');
+    box(x-50,114,100,3,color);
+  }
+  text(':',717,76,35,muted,'center');
+  text('个人表现',30,163,19);text(p.name,142,164,15,gold,'left',215);
+  const place=team.indexOf(p);
+  if(place>=0)text('队内排名   '+(place+1)+' / '+team.length,541,164,14,muted,'right');
+  const kda=((p.kills+p.assists)/Math.max(1,p.deaths)).toFixed(2);
+  for(const [i,[label,n]] of [['击杀',p.kills],['阵亡',p.deaths],['助攻',p.assists],['KDA',kda]].entries()){
+    const x=30+i*130;
+    box(x,189,122,85,'#152636');text(label,x+15,210,14,muted);
+    text(n,x+14,247,31,i===0?gold:white);
+  }
+  for(const [i,[label,n]] of [['爆头',h?.heads],['近战',h?.knives],['爆破',h?.blasts],['复仇',h?.revenge],['最高连杀',h?.multi],['单命最高击杀',h?.streak]].entries()){
+    const x=30+(i%3)*174,y=305+Math.floor(i/3)*42;
+    text(label,x,y,14,muted);text(n||0,x+145,y,19,white,'right');box(x,y+19,146,1,line);
+  }
+  text('主要击杀来源',30,396,14,muted);
+  text(h?.leader?h.leader.name+'   /   '+h.leader.count+' 杀':'暂无击杀',155,396,17,gold,'left',380);
+  text('队内击杀最多',30,435,14,muted);
+  text(team[0]?.kills?team[0].name+'   /   '+team[0].kills+' 杀':'—',155,435,16,white,'left',370);
+  box(570,151,300,307,'#122330');box(570,151,3,25,gold);
+  text('作战奖励',591,165,18);
+  if(!r||r.isCustomRoom){
+    text(r?'自定义房间':'暂无结算数据',591,249,23,gold);
+    if(r){
+      text('本局不发放经验和金币',591,295,15);
+      text('不计入战绩与任务进度',591,327,14,muted);
+    }
+  }else{
+    const profile=getProfile(),next=getXpForNextLevel(profile.level);
+    text('+'+r.xpGained+' XP',591,217,24,blue,'left',135);
+    text('+'+r.creditsGained+' 金币',850,217,19,gold,'right',118);
+    text((r.levelsGained?'升级至 ':'')+'Lv. '+r.newLevel,591,268,16,r.levelsGained?gold:white);
+    text(profile.xp+' / '+next,850,268,14,muted,'right');
+    box(591,289,258,6,line);box(591,289,258*enter*Math.min(1,profile.xp/next),6,blue);
+    text(r.missionsCompletedNow?'完成 '+r.missionsCompletedNow+' 项悬赏 · 返回大厅领取':'悬赏任务进度已记录',591,329,14,'#81e6bf');
+    const items=r.newlyUnlockedAtts;
+    text(items.length?'新解锁配件   × '+items.length:'本局无新解锁配件',591,374,14,items.length?gold:muted);
+    items.slice(0,2).forEach((name,i)=>text(name+(i===1&&items.length>2?' 等':''),591,404+i*24,14,white,'left',258));
+  }
+  box(0,476,900,1,line);
+  text('按住 TAB   查看全场战绩',30,504,14,muted);
+  text('ESC   返回大厅',658,504,14,white,'right');
+  box(685,487,185,35,gold);text(s.isOnline?'ENTER   返回大厅':'ENTER   再来一局',778,505,15,ink,'center');
+  c.restore();
+}
