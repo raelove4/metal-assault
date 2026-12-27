@@ -1,3 +1,4 @@
+import { buildSceneModule } from './assets/sceneModules.js';
 import * as THREE from 'three';
 import { buildPropMesh, buildSkylineMesh } from './assets/propLibrary.js';
 
@@ -49,6 +50,7 @@ export function decorateMap(group, map, style, timeOfDay) {
   // 3. 严格按 map.props 渲染所有装饰/钢柱/警示带
   for (const pr of (map.props || [])) {
     const mesh = buildPropMesh(style, pr.type, {
+      mapId: map.id, tod: timeOfDay,
       w: pr.w ? pr.w * S : undefined,
       h: pr.h ? pr.h * S : undefined
     });
@@ -62,4 +64,27 @@ export function decorateMap(group, map, style, timeOfDay) {
     decal.position.set(toX(lb.x), toY(lb.y), -2.85);
     group.add(decal);
   }
+}
+
+// 预览与实战使用同一装配流程。只读取地图定义，不添加物理对象。
+export function buildStaticScene(group,map,style,tod) {
+  function place(type,r,z) {
+    const mesh=buildSceneModule(style,type,{w:r.w,h:r.h,mapId:map.id,tod,zone:r.type});
+    mesh.position.set(toX(r.x+r.w/2),toY(r.y+r.h/2),z);
+    group.add(mesh);
+  }
+  for(const r of map.rooms || []) if(r.type!=='sky') place('wall',r,-3);
+  for(const p of map.platforms || []) place(p.type==='solid'?'solid':'oneWay',p,0);
+  for(const l of map.ladders || []) place('ladder',l,-.6);
+  decorateMap(group,map,style,tod);
+}
+
+export function buildGate(style,d,map,tod) {
+  return buildSceneModule(style,'door',{w:d.w,h:d.h,mapId:map.id,tod});
+}
+
+export function positionGate(mesh,d) {
+  const scale=Math.max(.02,1-(d.openAmount||0));
+  mesh.scale.y=scale;
+  mesh.position.set(toX(d.x+d.w/2),toY(d.y+d.h*scale/2),0);
 }

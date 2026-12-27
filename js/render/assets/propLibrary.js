@@ -1,3 +1,4 @@
+import { sceneProps, buildSceneModule } from './sceneModules.js';
 import * as THREE from 'three';
 import { VISUAL_CONFIG } from '../../config/visualConfig.js';
 import { applyWorldUV } from '../stylePipeline.js';
@@ -10,14 +11,9 @@ export const PROP_CATALOG = {
   supply_med:        { category: 'supply',  name: '战地医疗补给箱', defaultW: 36,  defaultH: 34 },
 
   // === 军事场景叙事与建筑装饰（背景层，无碰撞） ===
+  ...sceneProps,
   prop_mil_truck:    { category: 'prop',    name: '军用战术卡车',   defaultW: 150, defaultH: 76 },
-  prop_blast_door:   { category: 'prop',    name: '重型铆钉防爆门', defaultW: 85,  defaultH: 115 },
-  prop_steel_pillar: { category: 'prop',    name: '垂直承重钢柱',   defaultW: 22,  defaultH: 180 },
   prop_hazard_strip: { category: 'prop',    name: '黄黑警示饰条',   defaultW: 160, defaultH: 6 },
-  prop_sandbag:      { category: 'prop',    name: '沙袋掩体堆',     defaultW: 54,  defaultH: 26 },
-  prop_crate_mil:    { category: 'prop',    name: '军用弹药箱组',   defaultW: 56,  defaultH: 34 },
-  prop_console:      { category: 'prop',    name: '战术雷达终端',   defaultW: 46,  defaultH: 36 },
-  prop_container:    { category: 'prop',    name: '港口集装箱',     defaultW: 160, defaultH: 85 },
   prop_pine_tree:    { category: 'prop',    name: '林地松树',       defaultW: 70,  defaultH: 140 },
   prop_snow_pine:    { category: 'prop',    name: '积雪冷杉',       defaultW: 70,  defaultH: 140 },
   prop_rock:         { category: 'prop',    name: '野外岩石',       defaultW: 50,  defaultH: 30 },
@@ -156,13 +152,17 @@ export function buildSkylineMesh(type, isDay, scale = 1) {
 export function buildPropMesh(style, type, opts = {}) {
   const g = new THREE.Group();
 
-  if (type === 'prop_steel_pillar') {
-    const h = opts.h ?? 3.6;
-    const colGeo = applyWorldUV(new THREE.BoxGeometry(0.42, h, 0.35), 0.42, h, 0.35, 1.4);
-    const col = style.createMesh(colGeo, 'steel_pillar', 0x3b4759, { outline: false, edges: true, texType: 'metal' });
-    col.position.set(0, h / 2, -1.9);
-    g.add(col);
-  } else if (type === 'prop_hazard_strip') {
+  if (Object.hasOwn(sceneProps,type)) {
+    const S=VISUAL_CONFIG.renderer.worldScale;
+    const w=opts.w ? opts.w/S : sceneProps[type].defaultW;
+    const h=opts.h ? opts.h/S : sceneProps[type].defaultH;
+    const part=buildSceneModule(style,type,{...opts,w,h});
+    const z={prop_steel_pillar:-1.9,prop_blast_door:-1.9,prop_container:-1.1};
+    part.position.set(0,h*S/2,z[type]??0);
+    g.add(part);
+    return g;
+  }
+  if (type === 'prop_hazard_strip') {
     const w = opts.w ?? 3.2;
     const stripGeo = applyWorldUV(new THREE.BoxGeometry(w, 0.08, 0.05), w, 0.08, 0.05, 0.4);
     const strip = style.createMesh(stripGeo, 'hazard_strip', 0xffffff, { outline: false, edges: false, texType: 'hazard' });
@@ -184,40 +184,6 @@ export function buildPropMesh(style, type, opts = {}) {
       g.add(w);
     });
     g.add(bed, cab, win, bumper);
-  } else if (type === 'prop_blast_door') {
-    const frame = style.createMesh(new THREE.BoxGeometry(1.75, 2.35, 0.14), 'blast_frame', 0x181d26, { outline: false, edges: true, texType: 'metal' });
-    frame.position.set(0, 1.175, -1.9);
-    const door = style.createMesh(applyWorldUV(new THREE.BoxGeometry(1.52, 2.15, 0.16), 1.52, 2.15, 0.16, 1.1), 'blast_door', 0x262d38, { outline: false, edges: true, texType: 'metal' });
-    door.position.set(0, 1.12, -1.86);
-    const lintel = style.createMesh(applyWorldUV(new THREE.BoxGeometry(1.56, 0.18, 0.18), 1.56, 0.18, 0.18, 0.35), 'hazard_strip', 0xffffff, { outline: false, edges: false, texType: 'hazard' });
-    lintel.position.set(0, 2.12, -1.84);
-    g.add(frame, door, lintel);
-  } else if (type === 'prop_sandbag') {
-    const bagGeo = new THREE.BoxGeometry(0.44, 0.17, 0.30);
-    [[-0.24, 0.085], [0.24, 0.085], [-0.14, 0.25], [0.20, 0.25], [0.02, 0.41]].forEach(([ox, oy]) => {
-      const m = style.createMesh(bagGeo, 'prop_sandbag', 0xb6a88c, { outline: true, edges: true, texType: 'concrete' });
-      m.position.set(ox, oy, 0);
-      m.castShadow = m.receiveShadow = true;
-      g.add(m);
-    });
-  } else if (type === 'prop_crate_mil') {
-    const c1 = style.createMesh(new THREE.BoxGeometry(0.72, 0.56, 0.58), 'prop_crate_olive', 0x556648, { outline: true, edges: true, texType: 'metal' });
-    c1.position.set(0, 0.28, 0);
-    c1.castShadow = c1.receiveShadow = true;
-    const c2 = style.createMesh(new THREE.BoxGeometry(0.52, 0.42, 0.46), 'prop_crate_tan', 0x8f7758, { outline: true, edges: true, texType: 'generic' });
-    c2.position.set(0.46, 0.21, -0.06);
-    c2.castShadow = c2.receiveShadow = true;
-    g.add(c1, c2);
-  } else if (type === 'prop_console') {
-    const base = style.createMesh(new THREE.BoxGeometry(0.92, 0.72, 0.42), 'prop_console', 0x334155, { outline: true, edges: true, texType: 'metal' });
-    base.position.set(0, 0.36, 0);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.26), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-    screen.position.set(-0.1, 0.52, 0.22);
-    g.add(base, screen);
-  } else if (type === 'prop_container') {
-    const body = style.createMesh(applyWorldUV(new THREE.BoxGeometry(3.2, 1.7, 1.2), 3.2, 1.7, 1.2, 1.2), 'container_blue', 0x25497d, { outline: true, edges: true, texType: 'metal' });
-    body.position.set(0, 0.85, -1.1);
-    g.add(body);
   } else if (type === 'prop_pine_tree' || type === 'prop_snow_pine') {
     const isSnow = type === 'prop_snow_pine';
     const trunk = style.createMesh(new THREE.CylinderGeometry(0.12, 0.16, 0.9, 6), 'tree_trunk', 0x4a3525, { outline: false, edges: false });

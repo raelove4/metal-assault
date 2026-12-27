@@ -2,9 +2,9 @@ import { renderIssues, reportRenderIssue } from './renderIssues.js';
 import { getEquippedCosmetics } from '../core/progression.js';
 import * as THREE from 'three';
 import { renderConfig } from './renderConfig.js';
-import { StylePipeline, applyWorldUV } from './stylePipeline.js';
+import { StylePipeline } from './stylePipeline.js';
 import { LightingRig } from './lightingRig.js';
-import { decorateMap } from './mapDecorator.js';
+import { buildStaticScene, buildGate, positionGate } from './mapDecorator.js';
 import { createRig, modelFor, syncAppearance } from './assets/fighterFactory.js';
 import { buildBarrelMesh, buildSupplyMesh } from './assets/propLibrary.js';
 import { VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
@@ -151,80 +151,8 @@ export class World3D {
     this.currentMapId = this.currentMapRef = null;
 
     const tod = this.lighting.resolveTimeOfDay(map);
-    const isDay = tod === 'day';
     this.lighting.apply(map);
-
-    const dayRoomColors = {
-      blueBase: 0x5c738f, redBase: 0x875f63, stairwell: 0x6b7280,
-      cargo1F: 0x6e757d, corridor2F: 0x767f8a, atrium: 0x7b8c9e,
-      bunker3F: 0x697078
-    };
-    const nightRoomColors = {
-      blueBase: 0x26354d, redBase: 0x3d2229, stairwell: 0x27303f,
-      cargo1F: 0x232a38, corridor2F: 0x293447, atrium: 0x202e45,
-      bunker3F: 0x2a3547
-    };
-    const palette = isDay ? dayRoomColors : nightRoomColors;
-
-    for (const r of (map.rooms || [])) {
-      if (r.type === 'sky') continue;
-      const w = r.w * S, h = r.h * S;
-      const geo = applyWorldUV(new THREE.PlaneGeometry(w, h), w, h, 1, 2.2);
-      const mesh = this.style.createMesh(
-        geo,
-        `room_${r.type}_${tod}`,
-        palette[r.type] || (isDay ? 0x6b7280 : 0x27303f),
-        { outline: false, edges: false, texType: 'concrete' }
-      );
-      mesh.position.set(toX(r.x + r.w / 2), toY(r.y + r.h / 2), -3.0);
-      mesh.receiveShadow = true;
-      this.mapGroup.add(mesh);
-    }
-
-    for (const p of (map.platforms || [])) {
-      const isSolid = p.type === 'solid';
-      const w = p.w * S, h = p.h * S, depth = isSolid ? 2.2 : 1.1;
-      const geo = applyWorldUV(new THREE.BoxGeometry(w, h, depth), w, h, depth, 1.5);
-      const mesh = this.style.createMesh(
-        geo,
-        isSolid ? `plat_solid_${tod}` : `plat_oneway_${tod}`,
-        isSolid ? (isDay ? 0x8a94a0 : 0x3d485c) : (isDay ? 0x64748b : 0x4b586e),
-        { outline: false, edges: true, texType: isSolid ? 'concrete' : 'metal' }
-      );
-      mesh.position.set(toX(p.x + p.w / 2), toY(p.y + p.h / 2), 0);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      this.mapGroup.add(mesh);
-
-      const capGeo = new THREE.BoxGeometry(w, 0.07, depth + 0.04);
-      const cap = this.style.createMesh(
-        capGeo,
-        isSolid ? `cap_solid_${tod}` : 'cap_oneway',
-        isSolid ? (isDay ? 0xcbd5e1 : 0x73849c) : 0xf59e0b,
-        { outline: false, edges: false, texType: 'metal' }
-      );
-      cap.position.set(toX(p.x + p.w / 2), toY(p.y) - 0.025, 0);
-      cap.receiveShadow = true;
-      this.mapGroup.add(cap);
-    }
-
-    for (const l of (map.ladders || [])) {
-      const railGeo = new THREE.BoxGeometry(0.08, l.h * S, 0.1);
-      const leftRail = this.style.createMesh(railGeo, 'ladder', 0xb0bec5, { outline: false, edges: true, texType: 'metal' });
-      leftRail.position.set(toX(l.x + 4), toY(l.y + l.h / 2), -0.6);
-      const rightRail = this.style.createMesh(railGeo, 'ladder', 0xb0bec5, { outline: false, edges: true, texType: 'metal' });
-      rightRail.position.set(toX(l.x + l.w - 4), toY(l.y + l.h / 2), -0.6);
-      this.mapGroup.add(leftRail, rightRail);
-
-      const rungGeo = new THREE.BoxGeometry((l.w - 8) * S, 0.06, 0.08);
-      for (let ry = l.y + 12; ry < l.y + l.h; ry += 16) {
-        const rung = this.style.createMesh(rungGeo, 'ladder', 0xb0bec5, { outline: false, edges: false, texType: 'metal' });
-        rung.position.set(toX(l.x + l.w / 2), toY(ry), -0.6);
-        this.mapGroup.add(rung);
-      }
-    }
-
-    decorateMap(this.mapGroup, map, this.style, tod);
+    buildStaticScene(this.mapGroup,map,this.style,tod);
     this.currentMapId = map.id;
     this.currentMapRef = map;
   }
@@ -317,17 +245,11 @@ export class World3D {
       activeIds.add(d.id);
       let mesh = this.doorMeshes.get(d.id);
       if (!mesh) {
-        const w = d.w * S, h = d.h * S;
-        const geo = applyWorldUV(new THREE.BoxGeometry(w, h, 1.8), w, h, 1.8, 1.0);
-        mesh = this.style.createMesh(geo, 'door', 0x7b8a9e, { outline: false, edges: true, texType: 'metal' });
-        mesh.castShadow = mesh.receiveShadow = true;
+        mesh = buildGate(this.style,d,map,this.lighting.resolveTimeOfDay(map));
         this.mapEntityGroup.add(mesh);
         this.doorMeshes.set(d.id, mesh);
       }
-      const closedScale = Math.max(0.02, 1 - d.openAmount);
-      mesh.scale.y = closedScale;
-      const closedH = d.h * closedScale;
-      mesh.position.set(toX(d.x + d.w / 2), toY(d.y + closedH / 2), 0);
+      positionGate(mesh,d);
     }
 
     for (const [id, mesh] of this.doorMeshes.entries()) {

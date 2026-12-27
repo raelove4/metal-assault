@@ -312,9 +312,18 @@ export class StylePipeline {
 
   _buildMat(hexColor, texType = 'generic') {
     const mode = renderConfig.get('shading');
-    const vertexColors = texType === 'operator';
-    const map = this.textures[texType] || null;
-    const color = texType === 'hazard' ? 0xffffff : hexColor;
+    const scenePart = texType.startsWith('scene');
+    const vertexColors = texType === 'operator' || scenePart;
+    const surface = scenePart ? (texType.startsWith('sceneWall') ? 'concrete' : 'generic') : texType;
+    const map = this.textures[surface] || null;
+    const color = new THREE.Color(texType === 'hazard' ? 0xffffff : hexColor);
+    // 夜景冷光会压低暖色标线的亮度。仅补偿受光表面，保留墙板的较暗层次。
+    if (scenePart && mode !== 'flat') {
+      const night=texType.endsWith('Night');
+      if(night) color.setRGB(4.2,3.1,2.2);
+      else color.multiplyScalar(1.35);
+      if(surface==='concrete')color.multiplyScalar(.72);
+    }
 
     if (mode === 'toon') {
       return new THREE.MeshToonMaterial({ vertexColors, color, gradientMap: this.toonGradient, map });
