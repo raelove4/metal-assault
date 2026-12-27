@@ -116,6 +116,7 @@ export function computePerksModifiers(perkSelection = {}) {
     mods.activeNames.push({ name: perk.name, desc: perk.desc, color: slot.color });
     const m = perk.mods || {};
     if (m.moveMult) mods.moveMult *= m.moveMult;
+    if (m.radarRevealMult) mods.radarRevealMult *= m.radarRevealMult;
     if (m.staminaRegenMult) mods.staminaRegenMult *= m.staminaRegenMult;
     if (m.stealthMoveMult) mods.stealthMoveMult *= m.stealthMoveMult;
     if (m.silentRoll) mods.silentRoll = true;

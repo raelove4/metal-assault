@@ -149,6 +149,7 @@ export function sendPlayerSync(p) {
     weaponIdx: p.weaponIdx,
     primaryId: p.weapons[0]?.id || 'm4a1',
     activeWeaponId: p.weapon?.id || p.weapons[0]?.id || 'm4a1',
+    visualParts: p.weapon?.visualParts || 0,
     hasLaser: !!(p.weapon && !p.weapon.isMelee && p.weapon.hasLaser)
   });
 }

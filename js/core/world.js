@@ -152,7 +152,10 @@ export function initOnlineMatchState(room) {
   const sendLoadoutMeta = (f) => {
     if (!f) return;
     const blastResist = blastResistance(f.armor, f.perkMods);
-    room.send('set_loadout', { maxAp: f.maxAp, blastResist });
+    room.send('set_loadout', { maxAp: f.maxAp, blastResist,
+      suppressedWeapons:f.weapons.filter(w=>w?.silentRadar).map(w=>w.id),
+      ghost:f.perkMods.radarRevealMult<1
+    });
   };
 
   const handleRemoteShoot = (data) => {
@@ -161,8 +164,9 @@ export function initOnlineMatchState(room) {
 
     const w = data.weaponId ? computeWeaponStats(data.weaponId, {}, 'pvp') : shooter.weapon;
     shooter.recoilOffset = w.recoil || 4;
-    if (!w.silentRadar) shooter.radarRevealTimer = Math.max(shooter.radarRevealTimer || 0, GAMEPLAY_CONFIG.radar.firingRevealSec);
-    // 消音标记只选择本地音色，不参与雷达显形或伤害计算。
+    // 房间提供开火暴露时长。消音不能抹掉已有的声呐标记，旧版房间沿用原规则。
+    const duration=Number.isFinite(data.revealSec)?data.revealSec:GAMEPLAY_CONFIG.radar.firingRevealSec;
+    if(duration>0)shooter.radarRevealTimer=Math.max(shooter.radarRevealTimer||0,duration);
     playWeaponSound(shooter, w, data.suppressed === true || w.silentRadar);
 
     const pellets = w.pellets || 1;
@@ -315,6 +319,7 @@ export function initOnlineMatchState(room) {
 
         if (typeof p.weaponIdx === 'number') f.weaponIdx = p.weaponIdx;
         f.hasLaser = !!p.hasLaser;
+        f.visualParts = p.visualParts || 0;
         if (p.activeWeaponId) {
           if (!f.weapons[f.weaponIdx] || f.weapons[f.weaponIdx].id !== p.activeWeaponId) {
             f.weapons[f.weaponIdx] = computeWeaponStats(p.activeWeaponId, {}, 'pvp');

@@ -222,14 +222,16 @@ export function sanitizePreset(preset) {
     ...preset,
     attachments: { ...(preset.attachments || {}) },
     attachments2: { ...(preset.attachments2 || {}) },
+    sideAttachments: { ...(preset.sideAttachments || {}) },
     perks: { ...(preset.perks || {}) }
   };
+  if(safe.perks.slot1==='dead_silence')safe.perks.slot1='ghost';
   if (isPracticeMode()) return safe; // 👈 靶场不拦截任何武器和配件
-  if (!isWeaponUnlocked(safe.primaryId)) safe.primaryId = 'm4a1';
-  if (!isWeaponUnlocked(safe.secondaryId)) safe.secondaryId = 'deagle';
+  if (WEAPONS_DB[safe.primaryId]?.slot!=='primary'||!isWeaponUnlocked(safe.primaryId)) safe.primaryId = 'm4a1';
+  if (WEAPONS_DB[safe.secondaryId]?.slot!=='secondary'||!isWeaponUnlocked(safe.secondaryId)) safe.secondaryId = 'deagle';
 
   // 校验主武器 2：必须已解锁，且不能与主武器 1 相同
-  if (!safe.primary2Id || !isWeaponUnlocked(safe.primary2Id) || safe.primary2Id === safe.primaryId) {
+  if (WEAPONS_DB[safe.primary2Id]?.slot!=='primary' || !isWeaponUnlocked(safe.primary2Id) || safe.primary2Id === safe.primaryId) {
     const alt = Object.values(WEAPONS_DB).find(
       w => w.slot === 'primary' && w.id !== safe.primaryId && isWeaponUnlocked(w.id)
     );
@@ -238,6 +240,8 @@ export function sanitizePreset(preset) {
 
   for (const slot of ATTACHMENT_SLOTS) {
     if (!slot.active) continue;
+    const side=safe.sideAttachments[slot.key] || 'none';
+    if(!isAttachmentUnlocked(safe.secondaryId,side,slot.key))safe.sideAttachments[slot.key]='none';
     const attId = safe.attachments[slot.key] || 'none';
     if (!isAttachmentUnlocked(safe.primaryId, attId, slot.key)) {
       safe.attachments[slot.key] = 'none';

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {WEAPON_ATTACHMENTS_DB,PART_FLAGS as flags} from '../../config/weapons.js';
 import {geometry} from './rigCore.js';
 
 // 武器局部坐标，握把与枪口均以同一原点定义，单位为模型单位的千分之一。
@@ -15,7 +16,7 @@ export const profiles={
 };
 const ink=0x131b24, dark=0x283342, steel=0x56697b, edge=0x96acbb, brass=0xe7ab4c;
 const templates=new Map();
-function drawModel(id,suppressed,laser){
+function drawModel(id,suppressed,laser,parts){
   const tip=profiles[id].tip;
   return geometry((b,p)=>{
     // 侧视轮廓、金属切面和局部高光合并为一个顶点色网格。
@@ -84,6 +85,11 @@ function drawModel(id,suppressed,laser){
       p(0x85904a,60,10,[611,63,743,129,899,98,1039,21,895,-53,743,-87,611,-22]);
       p(0x454b2d,69,4,[614,20,1039,21,895,-53,743,-87,614,-22]);
       b(brass,764,21,76,31,205,5);
+      if(parts&flags.fast_mag){
+        b(ink,566,22,81,98,234,16,9);
+        b(steel,566,22,92,72,208,9,5);
+        b(brass,566,22,100,40,185,5,5);
+      }
       return;
     }else{
       const short=id==='mp5',heavy=id==='lmg',sniper=id==='awp',pump=id==='m870';
@@ -164,6 +170,38 @@ function drawModel(id,suppressed,laser){
       if(heavy)rib(260,-49,5,23,68,brass);
       if(pump)rib(25,4,4,24,65,0xd08948);
     }
+    const pistol=id==='deagle'||id==='g18';
+    if((parts&flags.comp)&&!suppressed){
+      const x=tip+43;
+      panel(x,21,116,98,steel,8);
+      rib(x-34,21,3,30,63);
+      b(brass,x-46,21,60,7,75,4);
+    }
+    if(parts&flags.grip){
+      panel(551,-76,121,46,dark);
+      panel(551,-155,80,145,steel,9);
+      for(let i=0;i<4;i++)b(ink,551,-112-i*24,64,72,10,6);
+    }
+    if(parts&(flags.fast_mag|flags.ext_mag)){
+      const ext=!!(parts&flags.ext_mag);
+      const [x,y,width]=({mp5:[329,-274,100],lmg:[307,-235,212],awp:[265,-132,125],
+        g18:[65,-207,102],deagle:[59,-164,105]})[id]||[291,-230,110];
+      if(id==='m870'){
+        b(steel,879,-31,60,137,39,30,8);
+        b(brass,929,-31,80,17,37,8);
+      }else{
+        const height=ext?93:48;
+        b(ink,x,y-height/2+14,62,width+14,height,34,7);
+        b(ext?steel:0xb58243,x,y-height/2+14,82,width,height-10,9,5);
+        b(ext?0x98b3c9:brass,x,y-height+28,91,width-9,10,4);
+        if(!ext)b(ink,x,y-9,94,width*.52,17,5,4);
+      }
+    }
+    if(parts&flags.ap_rounds){
+      const x=pistol?265:186;
+      b(ink,x,26,93,100,40,6,5);
+      for(let i=0;i<3;i++)b(0xff7954,x-27+27*i,26,100,15,24,6,3);
+    }
     if(suppressed){
       panel(tip+76,21,166,84,dark,10);rib(tip+22,21,3,16,63,steel);
     }
@@ -175,6 +213,9 @@ function drawModel(id,suppressed,laser){
 }
 
 // 每个持有者只挂当前武器。模板按有限的武器和配件组合缓存，换枪释放旧网格。
+const masks=Object.fromEntries(Object.entries(WEAPON_ATTACHMENTS_DB).map(([id,pool])=>[
+  id,Object.values(pool).flat().reduce((n,a)=>n|(flags[a.id]||0),0)
+]));
 export function buildWeapon(style){
   const container=new THREE.Group();
   container.name='loadoutWeapon';
@@ -185,9 +226,13 @@ export function buildWeapon(style){
     const suppressed=['mp5','m4a1','awp','g18'].includes(id)&&
       !!(f.isRemote?f.motionFlags&64:w?.silentRadar);
     const laser=['mp5','m4a1','m870','lmg'].includes(id)&&!!(f.isRemote?f.hasLaser:w?.hasLaser);
-    const key=id+Number(suppressed)+Number(laser);
+    let parts=(f.isRemote?f.visualParts:w?.visualParts)&masks[id];
+    if(suppressed)parts&=~flags.comp;
+    if(laser)parts&=~flags.grip;
+    if(parts&flags.ext_mag)parts&=~flags.fast_mag;
+    const key=id+Number(suppressed)+Number(laser)+'/'+parts;
     if(key===previous)return;
-    if(!templates.has(key))templates.set(key,drawModel(id,suppressed,laser));
+    if(!templates.has(key))templates.set(key,drawModel(id,suppressed,laser,parts));
     const mesh=style.createMesh(templates.get(key).clone(),'heldWeapon',0xffffff,
       {texType:'operator',outline:false,edges:false});
     mesh.castShadow=true;mesh.name=id;
@@ -195,8 +240,8 @@ export function buildWeapon(style){
     if(old){container.remove(old);style.releaseTree(old);}
     container.add(mesh);
     const profile=profiles[id];
-    container.userData.profile={...profile,id,tip:(profile.tip+(suppressed?159:0))/1000,
-      short:id==='deagle'||id==='g18',blade:id==='knife',suppressed,laser};
+    container.userData.profile={...profile,id,tip:(profile.tip+(suppressed?159:parts&flags.comp?101:0))/1000,
+      short:id==='deagle'||id==='g18',blade:id==='knife',suppressed,laser,parts};
     previous=key;
   };
   return container;

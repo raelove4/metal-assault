@@ -19,7 +19,7 @@ function loadPresets() {
         return parsed.map((p, i) => ({
           ...DEFAULT_PRESETS[i],
           ...p,
-          attachments: { ...DEFAULT_PRESETS[i].attachments, ...(p.attachments || {}) },
+          attachments: { ...(p.attachments ?? DEFAULT_PRESETS[i].attachments) },
           perks: { ...DEFAULT_PRESETS[i].perks, ...(p.perks || {}) }
         }));
       }

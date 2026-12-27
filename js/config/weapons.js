@@ -239,12 +239,12 @@ export const DEFAULT_PRESETS = [
   {
     name: '配置 2 (潜行)', primaryId: 'mp5', primary2Id: 'm870', secondaryId: 'g18', armorId: 'light', gadgetId: 'sonar_pulse',
     attachments: { muzzle: 'suppressor', underbarrel: 'laser', magazine: 'fast_mag', ammo: 'none' },
-    perks: { slot1: 'dead_silence', slot2: 'steady_aim', slot3: 'hardline' }
+    perks: { slot1: 'ghost', slot2: 'steady_aim', slot3: 'hardline' }
   },
   {
     name: '配置 3 (狙击)', primaryId: 'awp', primary2Id: 'mp5', secondaryId: 'g18', armorId: 'light', gadgetId: 'armor_plate',
     attachments: { muzzle: 'none', underbarrel: 'none', magazine: 'none', ammo: 'ap_rounds' },
-    perks: { slot1: 'dead_silence', slot2: 'sleight_of_hand', slot3: 'quick_fix' }
+    perks: { slot1: 'ghost', slot2: 'sleight_of_hand', slot3: 'quick_fix' }
   },
   {
     name: '配置 4 (破点)', primaryId: 'm870', primary2Id: 'm4a1', secondaryId: 'deagle', armorId: 'standard', gadgetId: 'stim',
@@ -258,6 +258,8 @@ export const DEFAULT_PRESETS = [
   }
 ];
 
+// 只传递外观。消音器和激光继续复用原有联机字段。
+export const PART_FLAGS=Object.freeze({comp:1,grip:2,fast_mag:4,ext_mag:8,ap_rounds:16});
 export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp', pveData = null, extraMods = null) {
   const base = WEAPONS_DB[weaponId];
   const res = {
@@ -266,6 +268,7 @@ export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp
     soundMult: 1.0,
     apDmgMult: 1.0,
     silentRadar: false,
+    visualParts: 0,
     hasLaser: false
   };
 
@@ -278,6 +281,7 @@ export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp
     const att = findWeaponAttachment(weaponId, slot.key, attId);
     if (!att || !att.mods) continue;
     const m = att.mods;
+    res.visualParts |= PART_FLAGS[att.id] || 0;
     if (m.dmgMult) res.dmg *= m.dmgMult;
     if (m.fireRateMult) res.fireRate *= m.fireRateMult;
     if (m.spreadMult) res.baseSpread *= m.spreadMult;

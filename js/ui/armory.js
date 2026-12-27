@@ -1,0 +1,202 @@
+import {state,savePresets} from '../state.js';
+import {WEAPONS_DB,ARMORS_DB,ATTACHMENT_SLOTS,getWeaponAttachments,computeWeaponStats} from '../config/weapons.js';
+import {PERK_SLOTS,PERKS_DB,GADGETS_DB} from '../config/perks.js';
+import {getProfile,getWeaponStats,sanitizePreset,isWeaponUnlocked,isAttachmentUnlocked,getAttachmentUnlockText,buyWeapon,WEAPON_COSTS,COSMETICS_DB,buyOrEquipCosmetic,isCosmeticUnlocked} from '../core/progression.js';
+import {syncAccountProfileToCloud} from '../core/authClient.js';
+import {slots,weaponFor,compareKits} from '../core/armoryStats.js';
+import {mountView,thumb} from '../render/armoryView.js';
+import {badge,partIcon} from './armoryIcons.js';
+
+const $=id=>document.getElementById(id);
+const labels={muzzle:'枪口',underbarrel:'下挂',magazine:'弹匣',ammo:'弹药'};
+const pages={attachments:'枪械改装',perks:'战斗天赋',gear:'战术装备',cosmetics:'外观商店'};
+const fmt=v=>String(+v.toFixed(3));
+const pressed=b=>'aria-pressed="'+Boolean(b)+'"';
+const clone=p=>structuredClone(p);
+const stat=(title,v)=>`<div><small>${title}</small><strong>${v}</strong></div>`;
+
+export function openArmory(exit){
+  const root=$('loadout-screen');
+  let base,draft,slot,focus,page,comparison=0,notice='',gear='armorId';
+  function select(i){
+    state.activePresetIdx=state.pendingPresetIdx=state.editingPresetIdx=i;
+    base=sanitizePreset(state.presets[i]);
+    for(const [id,key] of slots){
+      for(const k of Object.keys(getWeaponAttachments(base[id])))base[key][k] ||= 'none';
+    }
+    draft=clone(base);
+    slot=0;focus='muzzle';page='attachments';notice='';comparison=0;
+    render();
+  }
+  const dirty=()=>JSON.stringify(draft)!==JSON.stringify(base);
+  const leave=()=>!dirty()||window.confirm('有未应用的试装，确定放弃改动吗？');
+  function lockInfo(){
+    for(const [id,key,label] of slots){
+      const w=draft[id];
+      if(!w)continue;
+      if(!isWeaponUnlocked(w))return label+' · '+WEAPONS_DB[w].name+' 尚未解锁';
+      for(const [k,v] of Object.entries(draft[key])){
+        if(!isAttachmentUnlocked(w,v,k))return '未解锁 · '+label+' · '+labels[k]+'　'+getAttachmentUnlockText(w,k,v);
+      }
+    }
+    return '';
+  }
+  function details(){
+    const w=weaponFor(draft,slot);
+    const key=slots[slot][1];
+    const mode=page==='attachments'?comparison:comparison%2;
+    const baseline=mode===2?{...draft,[key]:{...draft[key],[focus]:'none'}}:
+      mode===1?{...draft,[key]:{},perks:{},armorId:'standard'}:base;
+    const compare=compareKits(baseline,draft,slot);
+    const order=page==='perks'||page==='gear'
+      ? ['mobility','stealth','regen','roll','swap','reload','spread','bloom','ap','blast','cooldown','grenades','loot','heal','radar']
+      : ['damage','rpm','mag','reload','spread','bloom','recoil','mobility','apDamage','radar','range','reserve','laser'];
+    const rank=r=>(r.delta?0:100)+(order.includes(r.key)?order.indexOf(r.key):50);
+    const rows=compare.filter(r=>r.delta||order.includes(r.key)).sort((a,b)=>rank(a)-rank(b));
+    const stats=getWeaponStats(w.id);
+    const bars=rows.map(r=>{
+      const color=r.delta?(r.benefit?'gain':'loss'):'';
+      const label=r.key==='reload'&&w.reloadType==='shell'?'逐发装填':r.key==='damage'&&w.pellets>1?'全弹命中':r.label;
+      const format=v=>r.key==='laser'?(v?'开启':'关闭'):fmt(v)+r.unit;
+      const delta=r.delta?`<em>${r.delta>0?'+':''}${fmt(r.delta)}</em>`:'';
+      const length=v=>Math.min(100,100*v/r.max);
+      return `<div class="ar-stat ${color}" data-stat="${r.key}" title="${label}　${format(r.before)} → ${format(r.value)}">
+        <div>${label}<span>${r.delta?'<s>'+format(r.before)+'</s>':''}<b>${format(r.value)}</b>${delta}</span></div>
+        <div class="ar-bar"><i style="width:${length(r.value)}%"></i><u style="left:${length(r.before)}%"></u></div>
+      </div>`;
+    }).join('');
+    return `<h3>性能对比 <button data-act="base">对比${['已装备','原厂','单槽'][mode]} ⇄</button></h3>
+      <div class="ar-key">${['同配置已装备方案','原厂配件 · 无天赋 · 标准甲','仅移除'+labels[focus]+'配件作对比'][mode]}<span>提升</span><em>降低</em></div>
+      <div id="gunsmith-stats">${bars}</div>
+      <details class="ar-record"><summary>枪械战绩　${stats.kills} 击杀</summary>
+      <div>${stat('爆头',stats.headshots)}${stat('爆头率',stats.headshotRate)}${stat('场次',stats.matches)}${stat('胜场',stats.wins)}${stat('胜率',stats.winRate)}</div></details>`;
+  }
+  function equipment(){
+    return `<h3>随身装备</h3>`+slots.map(([id,parts,label],i)=>{
+      const w=weaponFor(draft,i);
+      return `<button class="ar-kit" data-slot="${i}" ${pressed(slot===i&&['attachments','weapons'].includes(page))}>
+        <small>${label} <span>更换 ⇄</span></small>${w?thumb(w):''}<b>${w?.name||'未装备'}</b></button>`;
+    }).join('')+['armorId','gadgetId'].map(k=>{
+      const armor=k==='armorId',item=armor?ARMORS_DB[draft[k]]:GADGETS_DB[draft[k]];
+      return `<button class="ar-gear-link" data-gear="${k}" ${pressed(page==='gear'&&gear===k)}>
+        ${badge(armor?'armor':item.id)}<span><small>${armor?'护甲':'战术道具 Q'}</small>${item.name}</span></button>`;
+    }).join('');
+  }
+  function weaponList(){
+    const [id]=slots[slot];
+    return `<div class="ar-choices weapons">`+Object.values(WEAPONS_DB).filter(w=>w.slot===(slot===2?'secondary':'primary')).map(w=>{
+      const used=slot<2&&draft[slots[1-slot][0]]===w.id;
+      return `<button data-weapon="${w.id}" ${pressed(w.id===draft[id])} ${used?'disabled':''}>
+        ${thumb(computeWeaponStats(w.id))}<b>${w.name}</b><small>${used?'另一主武器已装备':isWeaponUnlocked(w.id)?'已解锁':WEAPON_COSTS[w.id]+' 金币'}</small></button>`;
+    }).join('')+'</div>';
+  }
+  function workshop(w,available){
+    const a=draft[slots[slot][1]];
+    const list=getWeaponAttachments(w.id,focus);
+    const selected=list.find(o=>o.id===a[focus])||list[0];
+    const locked=!isWeaponUnlocked(w.id);
+    const controls=page==='weapons'?weaponList():`
+      <div class="ar-rail">${available.map(s=>{
+        const choices=getWeaponAttachments(w.id,s.key);
+        const current=choices.find(o=>o.id===a[s.key])||choices[0];
+        return `<button data-socket="${s.key}" ${pressed(focus===s.key)}><small>${labels[s.key]}</small>${current.name}</button>`;
+      }).join('')}</div>
+      <div class="ar-choices parts">${list.map(o=>{
+        const ok=isAttachmentUnlocked(w.id,o.id,focus);
+        return `<button data-part="${o.id}" ${pressed(selected===o)}>
+          ${partIcon(focus,o.id,w.id)}<b>${o.name}</b><small>${ok?(o.id===(base[slots[slot][1]][focus]||'none')&&w.id===base[slots[slot][0]]?'已装备':'可装备'):'未解锁 · 可试装'}</small>
+        </button>`;
+      }).join('')}</div><div class="ar-desc">${selected.desc}</div>`;
+    return `<div class="ar-model">
+      <header><div><small>${slots[slot][2]}　/　${w.auto?'全自动':'单发'}　${w.pellets>1?w.pellets+' 弹丸':''}</small>
+      <h2>${w.name}</h2></div><button data-view>放大</button></header>
+      <canvas width="1160" height="386" aria-label="${w.name}，拖动查看，双击复位"></canvas>
+      <small class="ar-hint">拖动查看　·　点击圆点改装</small></div>
+      <div class="ar-sub"><b>${page==='weapons'?'选择武器':'配件槽位'}</b>
+      ${locked?`<button data-act="buy" ${getProfile().credits<WEAPON_COSTS[w.id]?'disabled':''}>解锁 · ${WEAPON_COSTS[w.id]} 金币</button>`:''}
+      <button data-act="picker">${page==='weapons'?'改装此枪 →':'更换武器 ⇄'}</button></div>${controls}`;
+  }
+  function perks(){
+    return `<div class="ar-perks">`+PERK_SLOTS.filter(s=>s.active).map(s=>`
+      <section style="--team:${s.color}"><h3>${s.label} <small>单选</small></h3>
+      <div>${PERKS_DB[s.key].map(o=>`<button data-perk="${o.id}" data-group="${s.key}" ${pressed(o.id===draft.perks[s.key])}>
+        ${badge(o.id)}<b>${o.name}</b><small>${o.id==='sleight_of_hand'?'换弹用时 −25% / 切枪用时 −30%':o.desc}</small>
+      </button>`).join('')}</div></section>`).join('')+'</div>';
+  }
+  function equipmentPage(){
+    return `<div class="ar-perks gear">`+['armorId','gadgetId'].map(k=>{
+      const armor=k==='armorId';
+      return `<section style="--team:${armor?'#88c9ea':'#90dfa9'}"><h3>${armor?'防护方案':'战术道具 Q'}</h3>
+        <div>${Object.values(armor?ARMORS_DB:GADGETS_DB).map(o=>`<button data-equipment="${o.id}" data-group="${k}" ${pressed(draft[k]===o.id)}>
+        ${badge(armor?'armor':o.id)}<b>${o.name}</b><small>${o.desc}</small></button>`).join('')}</div></section>`;
+    }).join('')+'</div>';
+  }
+  function store(){
+    return `<div class="ar-store">`+['tracers','visors'].map(cat=>{
+      const key=cat==='tracers'?'equippedTracer':'equippedVisor';
+      return `<h3>${cat==='tracers'?'曳光弹道':'战术护目镜'}</h3><div>`+COSMETICS_DB[cat].map(o=>`<button data-shop="${o.id}" data-group="${cat}" ${pressed((getProfile()[key]||'default')===o.id)}>
+      <i style="background:${o.color||'#91a3bb'}"></i>${o.name}<small>${isCosmeticUnlocked(cat,o.id)?'已拥有':o.cost+' 金币'}</small></button>`).join('')+'</div>';
+    }).join('')+'</div>';
+  }
+  function render(){
+    const w=weaponFor(draft,slot);
+    const available=ATTACHMENT_SLOTS.filter(s=>s.active&&getWeaponAttachments(w.id,s.key).length);
+    if(!available.some(s=>s.key===focus))focus=available[0].key;
+    const lock=lockInfo();
+    const preview=dirty();
+    $('gunsmith-credits').textContent=getProfile().credits+' 金币';
+    $('preset-tabs').innerHTML=state.presets.map((p,i)=>`<button data-preset="${i}" ${pressed(i===state.editingPresetIdx)}>配置 ${i+1}</button>`).join('');
+    $('ar-left').innerHTML=equipment();
+    $('ar-tabs').innerHTML=Object.entries(pages).map(([id,name])=>`<button id="tab-${id}" data-page="${id}" ${pressed(page===id||(id==='attachments'&&page==='weapons'))}>${name}</button>`).join('');
+    $('ar-center').innerHTML=page==='perks'?perks():page==='gear'?equipmentPage():page==='cosmetics'?store():workshop(w,available);
+    if(page!=='attachments'&&comparison===2)comparison=0;
+    $('ar-right').innerHTML=details();
+    $('ar-right').scrollTop=0;
+    $('ar-message').textContent=notice||lock||(preview?'试装中 · 确认应用后生效':'已装备 · 选择配件或天赋可试装');
+    $('ar-message').className=lock?'warn':'';
+    $('ar-apply').disabled=!!lock||!preview;
+    $('ar-revert').disabled=!preview;
+    const stage=root.querySelector('.ar-model');
+    if(stage)mountView(stage,w,available,focus,k=>{notice='';focus=k;page='attachments';render()});
+  }
+  root.onclick=e=>{
+    const b=e.target.closest('button');
+    if(!b||b.disabled)return;
+    const d=b.dataset;
+    const [id,key]=slots[slot];
+    notice='';
+    if(d.exit){if(leave())exit(d.exit);return}
+    if(d.preset!=null){if(+d.preset!==state.editingPresetIdx&&leave())select(+d.preset);return}
+    if(d.slot!=null){slot=+d.slot;page='weapons'}
+    else if(d.page)page=d.page;
+    else if(d.gear){page='gear';gear=d.gear}
+    else if(d.socket)focus=d.socket;
+    else if(d.part)draft[key][focus]=d.part;
+    else if(d.weapon){
+      if(draft[id]!==d.weapon){
+        draft[id]=d.weapon;
+        draft[key]=d.weapon===base[id]?clone(base[key]):Object.fromEntries(Object.keys(getWeaponAttachments(d.weapon)).map(k=>[k,'none']));
+      }
+    }else if(d.perk)draft.perks[d.group]=d.perk;
+    else if(d.equipment){draft[d.group]=d.equipment;gear=d.group}
+    else if(d.shop){
+      const o=COSMETICS_DB[d.group].find(t=>t.id===d.shop);
+      if(!isCosmeticUnlocked(d.group,d.shop)&&!confirm('花费 '+o.cost+' 金币购买并装备'+o.name+'？'))return;
+      if(buyOrEquipCosmetic(d.group,d.shop)){syncAccountProfileToCloud();notice='外观已独立装备'}else notice='金币不足';
+    }else if(d.act==='picker')page=page==='weapons'?'attachments':'weapons';
+    else if(d.act==='buy'){
+      if(!confirm('花费 '+WEAPON_COSTS[draft[id]]+' 金币解锁 '+WEAPONS_DB[draft[id]].name+'？解锁后仍需应用配装。'))return;
+      if(buyWeapon(draft[id])){syncAccountProfileToCloud();notice='武器已解锁';page='attachments'}
+    }else if(d.act==='base')comparison=(comparison+1)%(page==='attachments'?3:2);
+    else if(d.act==='revert'){draft=clone(base);page=page==='weapons'?'attachments':page}
+    else if(d.act==='apply'){
+      if(lockInfo()||!dirty())return;
+      base=sanitizePreset(draft);
+      state.presets[state.editingPresetIdx]=base;
+      draft=clone(base);
+      savePresets();syncAccountProfileToCloud();notice='配置 '+(state.editingPresetIdx+1)+' 已应用';
+    }else return;
+    render();
+  };
+  select(state.activePresetIdx);
+}

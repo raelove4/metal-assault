@@ -72,7 +72,7 @@ export class Fighter {
     this.reserveAmmo = [];
     this.equipSlot(0, preset.primaryId, preset.attachments);
     this.equipSlot(1, preset.primary2Id !== preset.primaryId ? preset.primary2Id : null, preset.attachments2);
-    this.equipSlot(2, preset.secondaryId);
+    this.equipSlot(2, preset.secondaryId, preset.sideAttachments);
     this.equipSlot(3, 'knife');
     this.armor = ARMORS_DB[preset.armorId] || ARMORS_DB.standard;
     this.gadget = GADGETS_DB[preset.gadgetId] || GADGETS_DB.stim;

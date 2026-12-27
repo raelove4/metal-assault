@@ -4,7 +4,8 @@ import { killSource } from '../../js/shared/killSource.js';
 import { GAME_MODES, MATCHMAKING, getMapPool, resolveMapFromPool, isMatchMode,
   matchResult, roundResult, bothTeamsPresent } from '../../js/config/modes.js';
 import { blastFactor, resolveDamage } from '../../js/shared/damage.js';
-import { WEAPONS_DB } from '../../js/config/weapons.js';
+import {computePerksModifiers} from '../../js/config/perks.js';
+import { WEAPONS_DB,findWeaponAttachment } from '../../js/config/weapons.js';
 import colyseus from 'colyseus';
 import { Schema, MapSchema, defineTypes } from '@colyseus/schema';
 import { BotSimulation } from '../game/botSim.js';
@@ -29,7 +30,7 @@ class PlayerState extends Schema {
     this.x = 100; this.y = 500; this.vx = 0; this.vy = 0;
     this.aimAngle = 0; this.stance = 'stand';
     this.weaponIdx = 0; this.primaryId = 'm4a1'; this.activeWeaponId = 'm4a1';
-    this.hasLaser = false;
+    this.hasLaser = false; this.visualParts = 0;
     this.hp = GAMEPLAY_CONFIG.fighter.maxHp; this.ap = 50; this.maxAp = 50; this.alive = true;
     this.kills = 0; this.deaths = 0; this.assists = 0;
   }
@@ -41,7 +42,7 @@ defineTypes(PlayerState, {
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
   hasLaser: 'boolean',
   hp: 'number', ap: 'number', maxAp: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number',
-  appearance: 'string', motionFlags:'uint8'
+  appearance: 'string', motionFlags:'uint8', visualParts:'uint8'
 });
 
 class MatchState extends Schema {
@@ -120,7 +121,7 @@ export class MatchRoom extends Room {
             x: Math.round(x),
             y: Math.round(y),
             angle: Number(angle.toFixed(sync.anglePrecision)),
-            weaponId, suppressed
+            weaponId, suppressed, revealSec:suppressed?0:GAMEPLAY_CONFIG.radar.firingRevealSec
           });
         },
         onHit: (...args) => this.applyDamage(...args),
@@ -187,6 +188,10 @@ export class MatchRoom extends Room {
       const meta = this.getMeta(client.sessionId);
       p.maxAp = meta.maxAp = maxAp;
       meta.blastResist = blastResist;
+      const ids=Array.isArray(data.suppressedWeapons)?data.suppressedWeapons.slice(0,3):[];
+      meta.suppressedWeapons=new Set(ids.filter(id=>typeof id==='string'&&Object.hasOwn(WEAPONS_DB,id)
+        &&findWeaponAttachment(id,'muzzle','suppressor')?.mods.silentRadar));
+      meta.revealSec=GAMEPLAY_CONFIG.radar.firingRevealSec*computePerksModifiers(data.ghost===true?{slot1:'ghost'}:{}).radarRevealMult;
       if (this.state.matchState === 'countdown' || Date.now() < meta.invulnUntil) {
         p.ap = maxAp;
       }
@@ -237,6 +242,7 @@ export class MatchRoom extends Room {
       if (typeof data.weaponIdx === 'number') p.weaponIdx = data.weaponIdx;
       if (typeof data.primaryId === 'string') p.primaryId = data.primaryId;
       if (typeof data.activeWeaponId === 'string') p.activeWeaponId = data.activeWeaponId;
+      p.visualParts = Number.isInteger(data.visualParts) ? data.visualParts & 31 : 0;
       if (typeof data.hasLaser === 'boolean') p.hasLaser = data.hasLaser;
     });
 
@@ -271,7 +277,9 @@ export class MatchRoom extends Room {
 
     this.onMessage('shoot', (client, data) => {
       if (data?.weaponId === 'rpg') this.rememberLaunch(client.sessionId, data.launchId, 'rpg');
-      this.broadcast('shoot', { ...data, senderId: client.sessionId }, { except: client });
+      const meta=this.getMeta(client.sessionId);
+      const revealSec=meta.suppressedWeapons?.has(data?.weaponId)?0:(meta.revealSec??GAMEPLAY_CONFIG.radar.firingRevealSec);
+      this.broadcast('shoot', { ...data, revealSec, senderId: client.sessionId }, { except: client });
     });
 
     this.onMessage('grenade', (client, data) => {
