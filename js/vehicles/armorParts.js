@@ -1,3 +1,4 @@
+import {finish} from './finish.js';
 // 共用侧视图零件。以世界像素定义轮廓，坐标向右、向下；后画的板件在外层。
 export const chassis={
  tank:{wheels:[-43,-26,-9,8,25,42],r:8.4,axle:19.4,gun:96,travel:10,track:true,
@@ -7,11 +8,11 @@ export const chassis={
  jeep:{wheels:[-32,32],r:13,axle:13,gun:44,travel:2,
   paint:['#bc874b','#835730','#ffcb79','#4a4134']}
 };
-const ink='#111924',rubber='#212c35',steel='#576570',edge='#9ba9a9',lens='#8be6ee',brass='#ffc15c';
+const {ink,rubber,metal:steel,edge,lens,gold:brass}=finish;
 const digits=['1111110','0110000','1101101','1111001','0110011','1011011','1011111','1110000','1111111','1111011'];
 export function partsFor(type,team,paint=chassis[type].paint){
  const spec=chassis[type],tank=type==='tank',apc=type==='apc';
- const [base,shade,light,deep]=paint,band=team==='blue'?'#279aff':'#fa5041';
+ const [base,shade,light,deep]=paint,band=finish[team];
  const parts={};let plates;
  function start(name){plates=parts[name]=[]}
  function poly(color,...points){plates.push({color,points})}

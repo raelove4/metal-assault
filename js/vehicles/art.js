@@ -1,5 +1,5 @@
 import {chassis} from './armorParts.js';
-import {palette} from '../config/vehicleSkins.js';
+import {support} from './support.js';
 import {aircraft} from './airframe.js';
 import {modeled,drawArmor,accents} from './armor.js';
 import {vehicles as V,ground,arms as A,rules as R} from '../config/vehicles.js';
@@ -93,42 +93,8 @@ export function background(m){
  }
  return out;
 }
-function wheel(x,y,r,t){
- disc(x,y,r,ink,'#080c0f');disc(x,y,r*.67,'#596268','#283342');disc(x,y,r*.31,'#1b2228');
- for(let i=0;i<5;i++)disc(x+Math.cos(t+i*1.257)*r*.48,y+Math.sin(t+i*1.257)*r*.48,1.25,'#c6c7ac');
-}
 export function paintCar(ctx,v,time){
- if(modeled(v.type)){drawArmor(ctx,v,time);return}
- c=ctx;
- const k=v.type,d=V[k],w=d.w/2,h=d.h/2,flip=Math.cos(v.aim)<0?-1:1;
- const skin=palette(k,v.skin);
- const base=skin?.[0]||(k==='gun'?'#596851':'#c8c6ad'),accent=teams[v.team];
- c.save();c.translate(v.x,v.y);c.rotate(v.tilt);c.scale(flip,1);
- if(k==='gun'){
-  shape(base,-55,23,-17,-10,22,-8,55,21,42,24,0,10,-43,25);
-  if(skin)shape(skin[1],-35,12,-8,-7,5,-6,27,13,-1,7);
-  wheel(-9,10,14,0);rect(-24,-13,42,13,base);
- }else{
-  shape(base,-w,10,-w,-h+6,w-31,-h+6,w-15,-9,w,-4,w,12,-w+6,16);
-  shape('#1e3440',w-35,-h+9,w-30,-h+9,w-16,-7,w-35,-7);
-  rect(w-32,-h+10,5,11,'#75afba');
-  if(skin)shape(skin[1],-w+4,8,5,-6,18,3,40,0,46,9);
-  rect(-w+5,-h+10,48,31,'#eee6cd');rect(-35,-18,10,23,'#d34639');rect(-42,-11,24,9,'#d34639');
-  rect(13,-h,14,6,Math.sin(time*10)>0?red:teal);
-  for(const x of [-w+18,w-18])wheel(x,h-13,13,v.x/13);
-  rect(-w+4,9,w*2-10,3,'#111923');rect(w-8,1,7,5,'#ffdf90');
- }
- rect(-w*.68,-9,6,15,accent);rect(-w*.68+9,-9,3,15,accent);
- c.restore();
- if(d.guns.length){
-  c.save();c.translate(v.x,v.y-d.h*.34);c.rotate(v.aim);
-  const len=(k==='gun'?88:41)-(v.recoil||0)*11;
-  const r=k==='gun'?5:3;
-  rect(-4,-r,len,r*2,ink);rect(1,-r+1,len-6,r,'#83908c');rect(len-13,-r-2,12,2*r+4,ink);
-  disc(0,0,8,base,ink);disc(0,0,3,'#b2b198');
-  if(v.recoil>.19)shape('#ffce70',len,0,len+13,-7,len+32,0,len+11,5);
-  c.restore();
- }
+ if(modeled(v.type))drawArmor(ctx,v,time);
 }
 export function scene(ctx,s,cam,back,players,useArmor=false){
  c=ctx;c.drawImage(back,-cam,0);c.save();c.translate(-cam,0);
@@ -151,7 +117,8 @@ export function scene(ctx,s,cam,back,players,useArmor=false){
   if(v.hp<cfg.hp*R.critical)for(let i=0;i<9;i++){
    const f=(t+i/9)%1;disc(v.x-15-f*42+Math.sin(f*13)*9,v.y-12-f*110,6+21*f,'rgba(18,22,26,'+(.81-f*.79)+')');
   }
-  const clearance=chassis[v.type]?Math.max(63,-Math.sin(v.aim)*chassis[v.type].gun+cfg.h*.34+22):63;
+  const length=(chassis[v.type]||support[v.type])?.gun||0;
+  const clearance=Math.max(63,-Math.sin(v.aim)*length+cfg.h*.34+22);
   const y=v.y-(aircraft[v.type]?85+Math.abs(v.tilt)*70:clearance);
   label(c,(v.target?'靶标':cfg.name)+' '+Math.ceil(v.hp),v.x,y,teams[v.team],14);
   rect(v.x-42,y+4,84,5,ink);rect(v.x-42,y+4,84*v.hp/cfg.hp,5,v.hp/cfg.hp<.3?red:teams[v.team]);

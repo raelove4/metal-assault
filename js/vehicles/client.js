@@ -33,8 +33,9 @@ function drawCard(canvas,type,skin){
  c.clearRect(0,0,canvas.width,canvas.height);c.save();
  if(armored(type)){c.translate(type==='tank'?132:151,77);c.scale(1.65,1.65)}
  else if(V[type].air){c.translate(168,84);c.scale(1.01,1.01)}
- else {c.translate(138,77);c.scale(1.48,1.48)}
- paintCar(c,{x:0,y:0,aim:V[type].air ? .08 : -.12,type,team:'blue',tilt:0,skin},.018);
+ else if(type==='gun'){c.translate(125,89);c.scale(1.65,1.65)}
+ else {c.translate(155,68);c.scale(1.9,1.9)}
+ paintCar(c,{x:0,y:0,aim:V[type].air ? .08 : type==='gun' ? -.39 : 0,type,team:'blue',tilt:0,skin},.018);
  c.restore();
 }
 function save(){
@@ -125,7 +126,7 @@ async function start(i,online=false){
    id=room.sessionId;
    room.onMessage('frame',data=>{if(token===session){s={...data,map:arenas[level]}}});
    room.onLeave(()=>{if(token===session&&!done)menu(false,'载具房间连接已断开')});
-  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-01B');return}
+  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-01C');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins())}

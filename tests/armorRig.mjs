@@ -49,3 +49,45 @@ fleet.update([{...car,type:'jeep'}],0);assert.equal(world.children[0].name,'jeep
 fleet.update([],0);assert.equal(world.children.length,0);
 fleet.dispose();assert(!armored('hawk')&&!armored('medic'));
 console.log('PASS 三款装甲、双阵营、轮组、反向瞄准、后坐与资源释放');
+
+const {support}=await import('../js/vehicles/support.js');
+const {blueprint,modeled}=await import('../js/vehicles/armor.js');
+const {finish}=await import('../js/vehicles/finish.js');
+const {gunSocket}=await import('../js/config/vehicles.js');
+for(const type of Object.keys(vehicles))for(const team of ['blue','red']){
+ assert(modeled(type));
+ for(const skin of ['stock','tundra','midnight']){
+  const plates=blueprint(type,team,skin);
+  assert.equal(plates,blueprint(type,team,skin));
+  const layers=Object.values(plates).flat();
+  assert(layers.some(l=>l.color===finish[team]));
+  if(!support[type])continue;
+  const v={type,team,skin,x:240,y:680,tilt:0,aim:0};
+  const rig=createArmor(style,type,team,skin);
+  const obj=name=>rig.root.getObjectByName(name);
+  rig.update(v);
+  if(type==='gun'){
+   const base=obj('outriggers').scale.x;
+   for(const aim of [-.21,-1.37,Math.PI+.9])for(const recoil of [0,1]){
+    v.aim=aim;v.recoil=recoil;rig.update(v);rig.root.updateMatrixWorld(true);
+    assert.equal(obj('outriggers').scale.x,base);
+    const tube=obj('tube');tube.geometry.computeBoundingBox();
+    const tip=tube.localToWorld(new T.Vector3(tube.geometry.boundingBox.max.x,0,0));
+    const origin=gunSocket(v),len=support.gun.gun-recoil*support.gun.travel;
+    assert(Math.abs(tip.x/.02-v.x-origin.x-len*Math.cos(aim))<.001);
+    assert(Math.abs(-tip.y/.02-v.y-origin.y-len*Math.sin(aim))<.001);
+   }
+  }else{
+   assert.equal(layers.filter(l=>l.color==='#eb4b3e').length,2);
+   assert(!obj('supply').visible&&!obj('beacon').visible);
+   const wheel=obj('wheel'),before=wheel.rotation.z;
+   v.active=true;v.x+=6;v.tilt=.2;rig.update(v,.2);
+   assert(obj('supply').visible&&obj('beacon').visible);
+   assert.notEqual(wheel.rotation.z,before);
+   rig.update(v,.7);assert(!obj('beacon').visible&&obj('supply').visible);
+   v.active=false;rig.update(v,.2);assert(!obj('supply').visible&&!obj('beacon').visible);
+  }
+  style.releaseTree(rig.root);
+ }
+}
+console.log('PASS 全车型三涂装、阵营色、炮座后坐、医疗标识与补给灯');

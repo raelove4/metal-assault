@@ -1,3 +1,4 @@
+import {finish} from './finish.js';
 import {gunSocket} from '../config/vehicles.js';
 // 侧视图共用板件，机头和舱门的武器独立于机体。
 export const aircraft={
@@ -7,7 +8,7 @@ export const aircraft={
 export function airParts(type,team,paint=aircraft[type].paint){
  const cargo=type==='hawk',spec=aircraft[type],parts={};
  const [base,shade,light,deep]=paint;
- const ink='#101822',metal='#4d5d64',steel='#a6b9bd',gold='#ffbc4d',band=team==='red'?'#ff5146':'#279aff';
+ const {ink,metal,edge:steel,gold}=finish,band=finish[team];
  let layer;
  const start=name=>layer=parts[name]=[];
  const poly=(color,...points)=>layer.push({color,points});
@@ -23,7 +24,7 @@ export function airParts(type,team,paint=aircraft[type].paint){
  function glass(x,y,w,h){
   box(ink,x,y,w,h);box('#203a4b',x+1.4,y+1.4,w-2.8,h-2.8);
   poly('#4f8297',x+2,y+2,x+w-2,y+2,x+2,y+h-2);
-  box('#ade6ee',x+2,y+2,w-4,1);
+  box(finish.lens,x+2,y+2,w-4,1);
  }
  start('airTail');
  const t=spec.tail;
