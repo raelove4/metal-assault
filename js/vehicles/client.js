@@ -2,12 +2,14 @@ import {launchers,courseKey,courseRecords,required,normalizeLauncher} from '../c
 import {vehicleSkins,skinId,skinLoadout} from '../config/vehicleSkins.js';
 import {armored} from './armor.js';
 import {makeTrails,shake as impactShake} from "./combatFx.js";
-import {Battle,clean,clamp} from './simulation.js';
+import {Battle,clean,clamp,nearby} from './simulation.js';
 import {background,scene,paintCar} from './art.js';
 import {obstacle} from './scenery.js';
 import {slots} from './soldier.js';
 import {actionFor,hint} from '../core/preferences.js';
 import {settleMatch,sanitizePreset} from '../core/progression.js';
+import {networkView} from './netView.js';
+import {record,maxTicks} from './drillLog.js';
 import {view} from './view.js';
 import {hud} from './hud.js';
 import {lessons} from './course.js';
@@ -15,9 +17,9 @@ import {layer} from './infantry.js';
 import {vehicles as V,arenas} from '../config/vehicles.js';
 import {state} from '../state.js';
 import {loadLook,ownerKey} from '../core/localLook.js';
-import {getSavedNickname,getSavedAccount} from '../net/authAdapter.js';
+import {getSavedNickname,getSavedAccount,getAuthToken,API_BASE} from '../net/authAdapter.js';
 import {resolveMatchEndpoint} from '../config/networkConfig.js';
-import {PROTOCOL} from '../shared/version.js';
+import {PROTOCOL,REJOIN_SECONDS} from '../shared/version.js';
 import {unlockAudio,playShoot,playExplosion,playHit,playGadget,playRoundEnd} from '../core/audio.js';
 import {Client} from 'https://esm.sh/colyseus.js@0.15';
 
@@ -63,7 +65,7 @@ function menu(course,error=''){
  if(course){
   main.innerHTML='<p>独立训练场　 /　完成 '+lessons.filter((_,i)=>records[i]).length+' / 5　 ·　'+hint('KeyN')+' 跳过　'+hint('KeyT')+' 重练　Esc 返回</p>'+lessons.map(([name],i)=>'<button class="vh-course" data-i="'+i+'"><strong>0'+(i+1)+'　'+name+'</strong>  '+['坦克 · 悍马 · 防空装甲车','阿帕奇 · 黑鹰 · 空降','仰角 · 力度 · 越障射击','治疗 · 弹药 · 护甲','驾束 · 软锁 · 干扰弹'][i]+'<b>'+(records[i]?'已通过　重练':'开始训练 ›')+'</b></button>').join('');
   for(const b of main.querySelectorAll('button'))b.onclick=()=>start(+b.dataset.i);
-  footer.textContent=error||'各科目可以单独重玩。跳过不计通过，进度保存在本机。';
+  footer.textContent=error||'跳过不计通过。登录后完成 02、05 可核验联机资格，旧版记录需重练。';
  }else{
   main.innerHTML='<div class="vh-tabs">'+['runway','bridge','armor'].map(id=>'<button data-map="'+id+'" aria-pressed="'+(arena===id)+'">'+arenas[id].name+'　'+(arenas[id].only?'纯载具':'联合')+'</button>').join('')+'</div><canvas width="1120" height="175"></canvas><p>'+(arenas[arena].only?'纯载具　/　选择优先车型，已占用时分配空车。全程锁定载具，阵亡后重新配车。':'步坦协同　/　E 登乘或脱离　C 换座　F 干扰　1 主枪　2 RPG　3 / 4 补给台领弹')+'</p><div class="vh-fleet"></div><p id="vh-info"></p>';
   const map=arenas[arena],bg=background(map),ctx=bg.getContext('2d');
@@ -146,13 +148,16 @@ async function start(i,online=false,opts={}){
  root.innerHTML='<div class="vh-stage"><canvas width="1440" height="810"></canvas><button class="vh-quit">Esc　返回</button><div class="vh-note">准备战场…</div></div>';
  query('.vh-quit').onclick=()=>menu(training);
  const canvas=query('canvas'),c=canvas.getContext('2d'),note=query('.vh-note');
- let back,models;
+ let back,models,wire,recovering=false,requested=-Infinity;
+ const log=[],captureCourse=training&&[1,4].includes(i)&&getAuthToken();
+ let ticks=0;
  const trails=makeTrails(),cam=view();
  closeGame=()=>{ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
  if(online){
   try{
-   const client=new Client(resolveMatchEndpoint(location));
-   const login={arena,choice,skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
+   const endpoint=resolveMatchEndpoint(location),client=new Client(endpoint);
+   const accountToken=endpoint===API_BASE&&!new URLSearchParams(location.search).has('server')?getAuthToken():'';
+   const login={arena,choice,vehicleSync:1,accountToken,skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
    room=opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login);
    if(opts.code&&room.name!=='combined_private'){room.leave();throw Error('房间类型错误')}
    if(token!==session){room.leave();return}
@@ -169,13 +174,45 @@ async function start(i,online=false,opts={}){
     begin.hidden=!l.custom||id!==l.host;begin.disabled=!l.fill&&count<2;
     if(begin.disabled)begin.textContent='等待对方加入';else begin.textContent='开始作战';
    });
-   room.onMessage('frame',data=>{
-    if(token!==session)return;
-    if(data.arena&&data.arena!==level){arena=level=data.arena;back=background(arenas[level])}
-    s={...data,map:arenas[level]};
-   });
-   room.onLeave(()=>{if(token===session&&!done)menu(false,'载具房间连接已断开')});
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-07');return}
+   wire=networkView(id,arenas);
+   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+   function attach(link){
+    link.onMessage('frame',packet=>{
+     if(token!==session||link!==room||done)return;
+     const data=wire.receive(packet,performance.now());
+     if(!data){if(performance.now()-requested>700){requested=performance.now();link.send('sync')}return}
+     if(data.arena!==level){arena=level=data.arena;back=background(arenas[level])}
+     if(recovering){recovering=false;prev=performance.now();held.clear();input=clean();trails.paths.clear()}
+     s={...data,map:arenas[level]};
+    });
+    link.onLeave(async code=>{
+     if(token!==session||done||link!==room)return;
+     if(!s||!link.reconnectionToken||![1001,1005,1006,1011,1012,1013].includes(code)){
+      menu(false,'载具房间连接已断开');return;
+     }
+     recovering=true;wire.reset();held.clear();input=clean();
+     note.hidden=false;note.textContent='连接中断 · 正在返回原对局…';
+     const until=performance.now()+REJOIN_SECONDS*1000;
+     for(const wait of [180,380,650,1050,1350,1700,1900]){
+      await delay(wait);
+      if(token!==session||done||link!==room)return;
+      if(performance.now()>=until)break;
+      try{
+       const pending=client.reconnect(link.reconnectionToken);
+       const next=await Promise.race([pending,delay(until-performance.now())]);
+       if(!next){pending.then(r=>r.leave()).catch(()=>{});break}
+       if(token!==session||done||link!==room){next.leave();return}
+       if(next.sessionId!==id||next.roomId!==link.roomId){next.leave();break}
+       room=next;attach(next);next.send('sync');
+       setTimeout(()=>{if(token===session&&room===next&&recovering&&!done)menu(false,'未收到恢复快照')},3500);
+       return;
+      }catch{}
+     }
+     if(token===session&&link===room)menu(false,'重连超时，已离开载具对局');
+    });
+   }
+   attach(room);
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-08');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins())}
@@ -188,8 +225,14 @@ async function start(i,online=false,opts={}){
  back=background(s?.map||arenas[level]);models=layer();
  let input=clean({x:740,y:570}),mx=740,my=570;
  const send=()=>{
-  if(!room||done||!s)return;
-  room.send('drive',input);lastSend=performance.now();
+  if(!room||done||!s||recovering)return;
+  lastSend=performance.now();
+  const cmd=wire.send(input,lastSend),me=s.people[id];
+  if(input.use&&me){
+   cmd.seated=me.car;
+   cmd.vehicle=me.car>=0?me.car:nearby(s,me)?.id??-1;
+  }
+  room.send('drive',cmd);
   for(const k of ['use','seat','jump','flare','frag','slot','reload','roll','gadget'])input[k]=false;
  };
  const move=e=>{const r=canvas.getBoundingClientRect();mx=(e.clientX-r.left)*1440/r.width;my=(e.clientY-r.top)*810/r.height;cam.aim(input,mx,my)};
@@ -197,7 +240,7 @@ async function start(i,online=false,opts={}){
  const held=new Set();
  function press(code,down){
   const k=actionFor(code);
-  if(!k||done||!s?.people[id])return;
+  if(!k||done||recovering||!s?.people[id])return;
   if(down)held.add(code);else held.delete(code);
   const on=down||[...held].some(key=>actionFor(key)===k);
   if(training&&down&&k==='KeyT'){start(i);return}
@@ -238,6 +281,14 @@ async function start(i,online=false,opts={}){
   }
   note.hidden=false;note.innerHTML='<h2>'+title+'</h2><p>'+info+'</p><button data-home>返回</button> <button data-redo>重玩</button>'+(training&&i<4?' <button class="vh-gold" data-next>下一科 ›</button>':'');
   query('[data-home]').onclick=()=>menu(training);query('[data-redo]').onclick=()=>opts.code||opts.create?menu(false):start(i,online,opts);
+  if(!skip&&captureCourse){
+   const status=document.createElement('p');note.append(status);
+   status.textContent='正在核验联机资格…';
+   if(ticks>maxTicks)status.textContent='本机通过 · 联机核验需在 5 分钟内完成本科目';
+   else fetch(API_BASE+'/api/account/vehicle-course',{method:'POST',headers:{Authorization:'Bearer '+captureCourse,'Content-Type':'application/json'},body:JSON.stringify({i,log})})
+    .then(async res=>{if(!res.ok||!(await res.json()).ok)throw Error();status.textContent='本科目联机资格已核验'})
+    .catch(()=>{status.textContent='本机已通过 · 联机核验失败，请登录后重练'});
+  }
   if(query('[data-next]'))query('[data-next]').onclick=()=>start(i+1);
  }
  for(const type of ['keydown','keyup'])listen(window,type,e=>{
@@ -251,10 +302,11 @@ async function start(i,online=false,opts={}){
   if(done||session!==token)return;
   raf=requestAnimationFrame(frame);
   dt=Math.min(.08,(now-prev)/1000);prev=now;
-  if(!s?.people[id])return;
+  if(recovering||!s?.people[id])return;
+  if(online)s=wire.draw(input,now,dt);
   note.hidden=true;const p=s.people[id];
   if(online){if(now-lastSend>=33)send()}
-  else{acc+=dt;s.inputs.set(id,input);while(acc>=1/60){s.step();acc-=1/60}}
+  else{acc+=dt;s.inputs.set(id,input);while(acc>=1/60){if(captureCourse&&++ticks<=maxTicks){Object.assign(input,clean(input));record(log,input)}s.step();acc-=1/60}}
   const v=s.cars[p.car];
   cam.step(p,v,mx,dt,s.map.width);cam.aim(input,mx,my);
   for(const e of s.events)if(e.n>heard){

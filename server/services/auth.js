@@ -70,6 +70,7 @@ function sanitizeAvatarUrl(rawUrl, fallback = '') {
 function sanitizeAccount(acc) {
   return {
     uid: acc.uid,
+    vehicleCourses: acc.vehicleCourses || {},
     username: acc.username,
     appearance: acc.appearance ? normalizeLook(acc.appearance) : null,
     nickname: acc.nickname,
@@ -203,6 +204,18 @@ export async function getSessionByToken(token) {
 }
 
 // 独立于战绩同步，避免旧客户端及结算请求覆盖衣柜。
+export async function markVehicleCourse(uid,i){
+  if(![1,4].includes(i))return false;
+  if(DB_PROVIDER==='mongodb'&&MONGODB_URI){
+    const col=await getAccountsCollection();
+    const result=await col.updateOne({uid},{$set:{['vehicleCourses.'+i]:true}});
+    return !!result.matchedCount;
+  }
+  const acc=[...memoryAccounts.values()].find(a=>a.uid===uid);
+  if(!acc)return false;
+  (acc.vehicleCourses??={})[i]=true;return true;
+}
+
 export async function updateAccountAppearance(uid, input) {
   if (!input || typeof input.preset !== 'string' || !Object.hasOwn(presets, input.preset) ||
       Object.entries(options).some(([slot, [, ...ids]]) => !ids.includes(input[slot]))) {

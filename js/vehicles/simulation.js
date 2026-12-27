@@ -87,15 +87,28 @@ export class Battle{
   p.waiting=!v;if(v)this.board(p,v);
  }
  board(p,v){
+  // 每次只认服务端当前空位，同一帧的后续请求不能覆盖先到者。
   const i=v.crew.indexOf('');
   if(i<0||p.car>=0||v.team!==p.team||!v.hp)return;
   p.waiting=false;v.crew[i]=p.id;this.applyDriver(v);p.car=v.id;p.x=v.x;p.y=v.y;p.chute=false;p.canopy=p.landing=0;p.lock=0;p.target=-1;p.immune=0;p.vx=p.vy=0;
+ }
+ transfer(p){
+  const v=this.cars[p.car];
+  if(!v||v.crew[0]!==p.id||!v.hp)return;
+  const next=v.crew.findIndex((id,i)=>i>0&&id&&this.people[id]?.hp&&!this.people[id].offline);
+  if(next<0)return;
+  [v.crew[0],v.crew[next]]=[v.crew[next],v.crew[0]];
+  this.applyDriver(v);
  }
  leave(p,force=false){
   const v=this.cars[p.car];if(!v)return;
   const exit=this.exit(v);
   if(!exit&&!force)return;
-  v.crew[v.crew.indexOf(p.id)]='';this.applyDriver(v);p.car=-1;
+  const slot=v.crew.indexOf(p.id);
+  if(slot===0&&force)this.transfer(p);
+  const index=v.crew.indexOf(p.id);
+  if(index>=0)v.crew[index]='';
+  this.applyDriver(v);p.car=-1;
   if(exit)Object.assign(p,exit);
   p.chute=!!V[v.type].air&&p.y<597;p.canopy=p.landing=0;p.exitX=v.x;p.exitType=v.type;p.grounded=false;p.vx=p.vy=0;
  }
@@ -130,8 +143,16 @@ export class Battle{
   tickSoldier(p,u);
   let v=this.cars[p.car];
   if(u.use&&!this.map.only){
+   if(u.seated!==undefined&&u.seated!==p.car)return;
    if(v){this.leave(p);return}
-   const next=nearby(this,p);if(next)this.board(p,next);
+   const next=nearby(this,p);
+   if(u.vehicle!==undefined&&next?.id!==u.vehicle){
+    this.event('seatBusy',p.x,p.y,'座位已满或超出距离',p.id);return;
+   }
+   if(next){
+    this.board(p,next);
+    if(this.people[next.crew[0]]?.offline)this.transfer(this.people[next.crew[0]]);
+   }
    v=this.cars[p.car];
   }
   if(v){
@@ -147,7 +168,7 @@ export class Battle{
      v.shield=2.2;v.def=cfg.defense;this.event(cfg.air?'flare':'smoke',v.x,v.y);
     }
    }
-   const gunner=v.crew[1]||(!cfg.door&&v.crew[0]);
+   const gunner=(this.people[v.crew[1]]?.offline?'':v.crew[1])||(!cfg.door&&v.crew[0]);
    if(gunner!==p.id||!cfg.guns.length)return;
    const aligned=slew(v,pitch(v,u.x,u.y),dt);
    const slot=u.alt&&cfg.guns.length>1?1:0,type=cfg.guns[slot];
@@ -232,7 +253,7 @@ export class Battle{
   else p.ammo[p.slot]--;
   p.cd=w.cd||w.fireRate;
   for(let j=0;j<(w.pellets||1);j++){
-   const b=this.launch(p,firearm(p.slot)?'rifle':p.slot,p.x,p.y,p.aim+(Math.random()-.5)*((w.baseSpread||0)+p.bloom),1,p.target);
+   const b=this.launch(p,firearm(p.slot)?'rifle':p.slot,p.x,p.y,p.aim+(this.course?0:Math.random()-.5)*((w.baseSpread||0)+p.bloom),1,p.target);
    if(b.guide==='beam'&&!u.alt){b.guide='';this.event('lost',p.x,p.y,'未按住右键 · 直飞',p.id)}
    if(b.guide==='lock'&&p.lock<1)b.guide='';
   }
@@ -425,6 +446,7 @@ export class Battle{
   for(const p of Object.values(this.people)){
    if(!p.hp){if((p.respawn-=dt)<=0)this.reset(p);continue}
    for(const k of ['cd','frag','immune'])p[k]=Math.max(0,p[k]-dt);
+   if(p.offline)continue;
    const u=p.bot?this.bot(p):this.inputs.get(p.id)||clean();
    this.input(p,u);
    for(const k of ['seat','use','jump','flare','frag','reload','slot','roll','gadget'])u[k]=false;

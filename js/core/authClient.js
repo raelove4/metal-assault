@@ -1,3 +1,4 @@
+import {courseRecords,courseKey} from '../config/antiArmor.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
 import { state, savePresets } from '../state.js';
 import {
@@ -113,6 +114,12 @@ export function compressAvatarFile(file, { size = 160, quality = 0.82 } = {}) {
 }
 
 function applyCloudProfileToState(profile) {
+  if(currentAccount?.vehicleCourses){
+    const uid=currentAccount.uid;
+    const saved=courseRecords(uid);
+    for(const i of [1,4])if(currentAccount.vehicleCourses[i])saved[i]=true;
+    try{localStorage.setItem(courseKey(uid),JSON.stringify(saved))}catch{}
+  }
   resetSync(profile);
   // 先彻底重置为全新初始状态，禁止用 localStorage 旧数据兜底
   const localProf = resetProfileToDefault({ clearStorage: true });

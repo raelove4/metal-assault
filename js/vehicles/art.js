@@ -123,7 +123,7 @@ export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
   if(v.active)disc(v.x,v.y,cfg.aura,'#35ef9922',teal);
   if(v.shield&&cfg.air)disc(v.x,v.y,95,'#ffe49835',gold);
   if(modeled(v.type))accents(c,v);
-  if(!useArmor||!modeled(v.type))paintCar(c,v,cfg.air?performance.now()*.001:t);
+  if(!useArmor||!modeled(v.type))paintCar(c,v,t);
  }
  players();effects(c,s,cam);
  for(const v of s.cars){

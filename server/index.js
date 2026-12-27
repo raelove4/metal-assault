@@ -1,3 +1,4 @@
+import {verifyCourse} from './services/vehicleRules.js';
 import { VehicleRoom } from './rooms/VehicleRoom.js';
 import http from 'http';
 import {BUILD,PROTOCOL} from '../js/shared/version.js';
@@ -7,6 +8,7 @@ import colyseus from 'colyseus';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { MatchRoom } from './rooms/MatchRoom.js';
 import {
+  markVehicleCourse,
   ensureAuthIndexes,
   registerAccount,
   loginAccount,
@@ -42,7 +44,7 @@ app.use((req, res, next) => {
 // 云平台健康检查接口（Render 保活/探针用）
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
-  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,profileRevision:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1 });
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,profileRevision:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1 });
 });
 
 const httpServer = http.createServer(app);
@@ -80,6 +82,19 @@ app.post('/api/auth/login', route(async (req, res) => {
 app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ ok: true, account: req.session.account, profile: req.session.profile });
 });
+
+const reviewing=new Set();
+app.post('/api/account/vehicle-course', requireAuth, route(async (req,res)=>{
+  const {uid,vehicleCourses}=req.session.account,{i,log}=req.body||{};
+  if(![1,4].includes(i))return res.status(400).json({ok:false});
+  if(vehicleCourses[i])return res.json({ok:true});
+  if(reviewing.has(uid)||reviewing.size>=4)return res.status(429).json({ok:false});
+  reviewing.add(uid);
+  try{
+    const ok=await verifyCourse(i,log)&&await markVehicleCourse(uid,i);
+    res.status(ok?200:422).json({ok});
+  }finally{reviewing.delete(uid)}
+}));
 
 app.post('/api/account/appearance', requireAuth, route(async (req, res) => {
   const uid = req.session.account.uid;

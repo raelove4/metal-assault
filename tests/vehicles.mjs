@@ -1,12 +1,15 @@
+import {verifyCourse} from '../server/services/vehicleRules.js';
+import {record} from '../js/vehicles/drillLog.js';
+let log=[];
 import assert from 'node:assert/strict';
 import {Battle,clean,nearby} from '../js/vehicles/simulation.js';
 import {vehicles,arms} from '../js/config/vehicles.js';
 let s,p;
 function act(n,u={}){
  const input=clean(u);s.inputs.set('me',input);
- for(let j=0;j<n;j++)s.step();
+ for(let j=0;j<n;j++){if(s.course)record(log,input);s.step()}
 }
-function begin(i){s=new Battle('drill',i);p=s.people.me;act(1,{use:true})}
+function begin(i){log=[];s=new Battle('drill',i);p=s.people.me;act(1,{use:true})}
 function check(k){
  const c=s.course;
  assert(k?c.step===k:c.done,JSON.stringify([c,p.x,p.y,p.car,s.cars.map(v=>[v.type,v.x,v.y,v.hp]),s.shots.map(b=>[b.type,b.x,b.y,b.guide])]));
@@ -22,6 +25,7 @@ act(60,{fire:true,x:s.cars.at(-1).x,y:360});check();
 begin(1);act(107,{w:true});act(25);check(2);drive(613);check(3);
 act(93,{fire:true,x:1040,y:255});act(75,{alt:true,x:1110,y:699});check(4);
 drive(1220);act(1,{use:true});check(5);act(225);board('hawk');act(110,{w:true});drive(1755);act(1,{use:true});check();
+assert.ok(await verifyCourse(1,log));
 begin(2);act(220,{fire:true,x:465,y:438});check(3);act(1,{use:true});check();
 begin(3);drive(830);act(390);check();
 begin(4);act(1,{slot:'beam'});check(2);
@@ -29,6 +33,7 @@ for(let i=0;i<300&&s.course.step===2;i++)act(1,{fire:i===0,alt:true,x:s.cars[0].
 check(3);act(1,{slot:'seeker'});
 for(let i=0;i<330&&s.course.step===4;i++)act(1,{fire:i===136,x:s.cars[1].x,y:s.cars[1].y});
 check(5);act(1,{use:true});check(6);act(116);act(60,{flare:true});check();
+assert.ok(await verifyCourse(4,log));
 s=new Battle('runway');p=s.add('me','甲','blue');const buddy=s.add('mate','乙','blue');
 const v=s.cars.find(c=>c.type==='hawk');s.board(p,v);s.board(buddy,v);assert.deepEqual(v.crew.slice(0,2),['me','mate']);
 act(1,{seat:true});assert.equal(v.crew[2],'me');
