@@ -2,7 +2,8 @@ import {chassis} from './armorParts.js';
 import {support} from './support.js';
 import {aircraft} from './airframe.js';
 import {modeled,drawArmor,accents} from './armor.js';
-import {vehicles as V,ground,arms as A,rules as R} from '../config/vehicles.js';
+import {behind,effects} from './combatFx.js';
+import {vehicles as V,ground} from '../config/vehicles.js';
 export const teal='#64e4cd',gold='#ffd26d',red='#ff6860',ink='#101925',white='#f2f6ee';
 const teams={blue:'#50b9ff',red};
 let c;
@@ -96,27 +97,25 @@ export function background(m){
 export function paintCar(ctx,v,time){
  if(modeled(v.type))drawArmor(ctx,v,time);
 }
-export function scene(ctx,s,cam,back,players,useArmor=false){
+export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
  c=ctx;c.drawImage(back,-cam,0);c.save();c.translate(-cam,0);
  for(const r of s.walls)if(r.hp){
   rect(r.x,r.y,r.w,r.h,ink);
   for(let y=r.y;y<728;y+=16)rect(r.x+2,y+1,r.w-4,14,y%32<16?'#a58d62':'#7e704e');
  }
+ behind(c,s,cam,trails);
  for(const v of s.cars){
-  if(!v.hp){if(!v.target)label(c,Math.ceil(v.tick)+'s',v.x,v.y,gold);continue}
+  if(!v.hp){if(!v.target)label(c,Math.ceil(v.tick)+'s',v.x,v.y-40,gold);continue}
   const cfg=V[v.type],t=s.time;
   if(v.active)disc(v.x,v.y,cfg.aura,'#35ef9922',teal);
   if(v.shield)disc(v.x,v.y,95,'#ffe49835',gold);
   if(modeled(v.type))accents(c,v);
   if(!useArmor||!modeled(v.type))paintCar(c,v,cfg.air?performance.now()*.001:t);
  }
- players();
+ players();effects(c,s,cam);
  for(const v of s.cars){
   if(!v.hp)continue;
   const cfg=V[v.type],t=s.time;
-  if(v.hp<cfg.hp*R.critical)for(let i=0;i<9;i++){
-   const f=(t+i/9)%1;disc(v.x-15-f*42+Math.sin(f*13)*9,v.y-12-f*110,6+21*f,'rgba(18,22,26,'+(.81-f*.79)+')');
-  }
   const length=(chassis[v.type]||support[v.type])?.gun||0;
   const clearance=Math.max(63,-Math.sin(v.aim)*length+cfg.h*.34+22);
   const y=v.y-(aircraft[v.type]?85+Math.abs(v.tilt)*70:clearance);
@@ -140,23 +139,10 @@ export function scene(ctx,s,cam,back,players,useArmor=false){
   label(c,p.name,p.x,p.y-39,teams[p.team],14);
   rect(p.x-22,p.y-35,44,4,ink);rect(p.x-22,p.y-35,p.hp*.44,4,teal);
  }
- for(const b of s.shots){
-  c.save();c.translate(b.x,b.y);c.rotate(Math.atan2(b.vy,b.vx));
-  const big=A[b.type]?.r>30;
-  line(b.guide?teal:gold,big?5:2,-(big?37:18),0,0,0);
-  if(big){rect(-13,-4,15,8,ink);rect(0,-3,6,6,red)}
-  c.restore();
- }
  for(const e of s.events){
   const f=(s.time-e.t)/.9;
   c.globalAlpha=Math.max(0,1-f);
-  if(e.kind==='boom'||e.kind==='flare'){
-   const r=(Number(e.value)||113)*Math.sqrt(f);
-   disc(e.x,e.y,r,'#ff88393a',gold);
-   for(let i=0;i<9;i++)disc(e.x+r*.56*Math.cos(i*7),e.y+r*.53*Math.sin(i*7),r*.42,i%2?'#ff872d95':'#ffdd8577');
-  }
   if(e.kind==='land')for(const sign of [-1,1])disc(e.x+sign*f*45,e.y-f*12,4+f*10,'#d7c19965');
-  if(e.kind==='metal')for(let j=0;j<8;j++)line(gold,2,e.x+Math.cos(j)*f*99,e.y+Math.sin(j)*f*99,e.x+Math.cos(j)*f*113,e.y+Math.sin(j)*f*113);
   if(['hit','metal','heal'].includes(e.kind))label(c,typeof e.value==='string'?e.value:'−'+e.value,e.x+Math.sin(e.n)*24,e.y-32-f*67,e.kind==='heal'?teal:gold,20);
   c.globalAlpha=1;
  }

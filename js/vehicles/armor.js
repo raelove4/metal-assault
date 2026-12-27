@@ -1,7 +1,7 @@
 import {wheelTravel} from './physics.js';
 import {support,supportParts,supportPose} from './support.js';
 import {weather} from './finish.js';
-import {aircraft,airParts,airPose,gunPose} from './airframe.js';
+import {aircraft,airParts,airPose} from './airframe.js';
 import {palette,displayId} from '../config/vehicleSkins.js';
 import {chassis,partsFor} from './armorParts.js';
 import {vehicles} from '../config/vehicles.js';
@@ -60,17 +60,9 @@ export function drawArmor(c,v,time=0){
  c.restore();
 }
 export function accents(c,v){
- const air=aircraft[v.type],spec=air||chassis[v.type]||support[v.type],h=vehicles[v.type].h;
+ const air=aircraft[v.type],h=vehicles[v.type].h;
  if(!air){
  c.save();c.translate(v.x,v.y);c.rotate(v.tilt);
  c.fillStyle='#09121d88';c.beginPath();c.ellipse(0,h*.5,vehicles[v.type].w*.55,4,0,0,Math.PI*2);c.fill();c.restore();
- }
- if(spec.gun&&v.recoil>.19&&Math.abs(v.yaw??1)>.98){
-  const g=air?gunPose(v):{x:0,y:-h*.34};
-  c.save();c.translate(v.x+g.x,v.y+g.y);c.rotate(v.aim);c.translate(spec.gun-(air?0:v.recoil*spec.travel),0);
-  const flash=v.recoil>.5?1:.48;c.scale(flash,flash);
-  c.beginPath();c.moveTo(0,0);c.lineTo(14,-8);c.lineTo(11,-3);c.lineTo(33,0);
-  c.lineTo(12,3);c.lineTo(16,8);c.closePath();c.fillStyle='#ffba3f';c.fill();
-  c.fillStyle='#fff8d7';c.fillRect(0,-1.7,16,3.4);c.restore();
  }
 }

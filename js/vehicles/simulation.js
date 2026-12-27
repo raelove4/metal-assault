@@ -107,8 +107,8 @@ export class Battle{
   }
   return true;
  }
- event(kind,x,y,value='',id=''){
-  this.events.push({n:++this.counter,t:this.time,kind,x,y,value,id});
+ event(kind,x,y,value='',id='',fx){
+  this.events.push({n:++this.counter,t:this.time,kind,x,y,value,id,...fx});
  }
  launch(p,type,x,y,a,power=1,target=-1){
   const spec=type==='rifle'?p.w:A[type],speed=spec.speed*power;
@@ -116,7 +116,9 @@ export class Battle{
     speed,target,age:0,guide:spec.guide||'',life:(spec.range||spec.maxRange||3300)/speed,gun:type==='rifle'?p.key:type};
   if(type==='rifle'){b.dmg=spec.dmg;b.ap=spec.apDmgMult;b.pen=b.ap>1?.46:0}
   if(type==='howitzer')b.life=6;
-  this.shots.push(b);this.event('fire',x,y,b.gun,p.id);return b;
+  this.shots.push(b);
+  const vehicle=this.cars[p.car];
+  this.event('fire',x,y,b.gun,p.id,vehicle?{model:vehicle.type,a}:undefined);return b;
  }
  input(p,u){
   if(p.hp<=0)return;
@@ -254,10 +256,16 @@ export class Battle{
    if(b.type!==req||c.i===0&&(c.step<3||this.walls[0].hp)||c.i===1&&c.step<3||c.i===4&&(!b.guide||c.step!==(v.type==='apache'?4:2)))return;
   }
   const n=base*(g.vehicleDmgMult||1)*(1-cfg.armor*(1-(g.pen||0)))*(cfg.air?g.vsAir||1:1);
-  v.hp=Math.max(0,v.hp-n);this.event('metal',v.x,v.y,Math.ceil(n),b.owner);
+  v.hp=Math.max(0,v.hp-n);
+  const dx=Number.isFinite(b.x)?b.x-v.x:0,dy=Number.isFinite(b.y)?b.y-v.y:0;
+  const dir=dx||dy?Math.atan2(dy,dx):Math.atan2(-(b.vy||0),-(b.vx||1));
+  const reach=1/Math.max(Math.abs(Math.cos(dir))*2/cfg.w,Math.abs(Math.sin(dir))*2/cfg.h);
+  this.event('metal',v.x+Math.cos(dir)*reach,v.y+Math.sin(dir)*reach,Math.ceil(n),b.owner,{normal:dir});
   if(v.hp)return;
   if(this.course&&v.target)this.course[b.type]=true;
-  v.tick=v.respawn;this.event('boom',v.x,v.y);
+  v.tick=v.respawn;
+  v.wreck={t:this.time,x:v.x,y:v.y+cfg.h/2,slope:Math.atan2(ground(this.map,v.x+35)-ground(this.map,v.x-35),70)};
+  this.event('boom',v.x,v.y,'',b.owner,{wreck:true});
   const burst={...b,type:'wreck',x:v.x,y:v.y,pen:.52};
   for(const id of [...v.crew])if(id){const p=this.people[id];p.immune=0;this.hurt(p,999,burst)}
   for(const p of Object.values(this.people))if(p.car<0&&dist(p,v)<R.blast)this.hurt(p,R.blastDmg*(1-dist(p,v)/R.blast),burst,340);

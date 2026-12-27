@@ -1,5 +1,6 @@
 import {vehicleSkins,skinId,skinLoadout} from '../config/vehicleSkins.js';
 import {armored} from './armor.js';
+import {makeTrails,shake as impactShake} from "./combatFx.js";
 import {Battle,clean,clamp} from './simulation.js';
 import {background,scene,paintCar} from './art.js';
 import {hud} from './hud.js';
@@ -117,6 +118,7 @@ async function start(i,online=false){
  query('.vh-quit').onclick=()=>menu(training);
  const canvas=query('canvas'),c=canvas.getContext('2d'),note=query('.vh-note');
  let back,models;
+ const trails=makeTrails();
  closeGame=()=>{ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
  if(online){
   try{
@@ -126,7 +128,7 @@ async function start(i,online=false){
    id=room.sessionId;
    room.onMessage('frame',data=>{if(token===session){s={...data,map:arenas[level]}}});
    room.onLeave(()=>{if(token===session&&!done)menu(false,'载具房间连接已断开')});
-  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-02');return}
+  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-03');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins())}
@@ -192,14 +194,14 @@ async function start(i,online=false){
    heard=e.n;
    const volume=clamp(1-Math.abs(p.x-e.x)/950,0,1);
    if(!volume)continue;
-   if(e.kind==='boom')playExplosion(volume);
+   if(e.kind==='boom')playExplosion(volume*(e.wreck?1:clamp(Number(e.value||90)/95,.1,1)));
    if(e.kind==='fire')playShoot(['howitzer','rocket','shell','beam','seeker'].includes(e.value)?'rpg':e.value,false,volume*.57);
    if(['metal','hit'].includes(e.kind)&&e.id===id)playHit(false);
   }
   const alarm=v?.warning||v&&v.hp<V[v.type].hp*.3;
   if((alarm||p.lock)&&now>lastBeep){playGadget('sonar_pulse');lastBeep=now+(alarm?240:620-460*p.lock)}
-  const shake=v?.recoil*6||0,offset=cam+Math.sin(now)*shake;
-  scene(c,s,offset,back,()=>models.draw(c,s,offset,dt),models.hardware);hud(c,s,p,cam,input);
+  const magnitude=impactShake(s,p,v),offset=clamp(cam+Math.sin(now*.097)*magnitude,0,s.map.width-1440);
+  scene(c,s,offset,back,()=>models.draw(c,s,offset,dt),models.hardware,trails);hud(c,s,p,cam,input);
   if(s.over||s.course?.done)end();
  }
  raf=requestAnimationFrame(frame);
