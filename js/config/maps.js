@@ -1,3 +1,4 @@
+import {frontlines} from './frontlines.js';
 export const MAPS_DB = {
 
   range_practice: {
@@ -842,6 +843,7 @@ export const MAPS_DB = {
   ]
 },
 
+  ...frontlines,
   memory_forest: {
     id: 'memory_forest',
     name: '记忆森林 / Memory Forest',

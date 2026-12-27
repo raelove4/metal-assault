@@ -34,7 +34,7 @@ body:has(:is(#profile-drawer,#mode-screen,#wait-screen).active) #fps-monitor-bad
 #mode-screen .op-modes button{display:flex;gap:1em;align-items:center;text-align:left;font-size:1.08em;font-weight:700;padding:1em}
 .op-modes svg,.file-icons svg{width:2.3em;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;flex:none}
 .op-modes small,.file-icons small{margin-top:.22em}
-.op-maps{grid-auto-rows:145px;overflow:auto;grid-template-rows:repeat(2,minmax(0,1fr))}
+.op-maps{grid-auto-rows:145px;overflow:auto;grid-template-rows:repeat(3,minmax(0,1fr))}
 #mode-screen .op-maps button{position:relative;overflow:hidden;isolation:isolate;text-align:left;padding:0}
 .op-maps img,.map-mix,.op-pan img{height:100%;width:100%;object-fit:cover;min-width:0;display:block}
 .op-maps img{transition:transform .25s}

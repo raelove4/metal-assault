@@ -1,7 +1,7 @@
 import { MAPS_DB } from './maps.js';
 
 // 每个模式保留独立地图池。新增地图后在对应模式的 mapPool 中登记。
-const standardMaps = ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest'];
+const standardMaps = ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory_forest', 'dust_relay', 'neon_cross', 'iron_works'];
 export const MATCHMAKING = {
   fillDelaySec: 8,           // 双方都有真人后，每次加入重新计时
   botDifficulty: 'veteran',

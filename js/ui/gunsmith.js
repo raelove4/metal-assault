@@ -247,7 +247,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const mapName=id=>id==='random'?'随机地图':MAPS_DB[id]?.name.split('/')[0].trim()||id;
 function mapArt(id,pool){
   const image=k=>'<img alt="" src="./assets/maps/'+encodeURIComponent(k)+'.webp">';
-  return id==='random'?'<span class="map-mix">'+pool.slice(0,3).map(image).join('')+'</span>':image(id);
+  return id==='random'?'<span class="map-mix">'+pool.slice(-3).map(image).join('')+'</span>':image(id);
 }
 const modeGlyph={
  tdm:'M3 9l9-6 9 6v8l-9 5-9-5zM7 11l5 3 5-3M7 15l5 3 5-3',

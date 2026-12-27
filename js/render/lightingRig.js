@@ -1,3 +1,4 @@
+import {panorama} from './assets/frontlineArt.js';
 import * as THREE from 'three';
 import { renderConfig } from './renderConfig.js';
 import { buildLightItem } from './assets/propLibrary.js';
@@ -121,9 +122,12 @@ export class LightingRig {
       }
       sctx.fillStyle = grad;
       sctx.fillRect(0, 0, 16, 256);
+      const background=map.backdrop?panorama(map,isNight):skyCvs;
+      const texture=new THREE.CanvasTexture(background);
+      if(map.backdrop)texture.colorSpace=THREE.SRGBColorSpace;
       const skyPlane = new THREE.Mesh(
-        new THREE.PlaneGeometry(map.width * S * 1.4, map.height * S * 2.2),
-        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(skyCvs), depthWrite: false })
+        new THREE.PlaneGeometry(map.width*S*(map.backdrop?1:1.4),map.height*S*(map.backdrop?1:2.2)),
+        new THREE.MeshBasicMaterial({ map: texture, depthWrite: false })
       );
       skyPlane.position.set(toX(map.width / 2), toY(map.height / 2), -12);
       this.skyGroup.add(skyPlane);

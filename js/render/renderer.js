@@ -1,10 +1,11 @@
+import {panorama} from './assets/frontlineArt.js';
 import {hint,prefs} from '../core/preferences.js';
 import {drawWorldFx,drawKill} from './combatFx.js';
 import {drawReport} from './afterAction.js';
 import { drawProjectiles } from './projectileFx.js';
 import { reportRenderIssue } from './renderIssues.js';
 import { getMapData } from '../config/maps.js';
-import {drawFriendlyMarkers,drawCountdown,drawMatch,drawBoard,drawRadar,drawLoadout} from './combatHud.js';
+import {drawCourseMarker,drawFriendlyMarkers,drawCountdown,drawMatch,drawBoard,drawRadar,drawLoadout} from './combatHud.js';
 import {boardOpen} from './combatInfo.js';
 import { GAME_MODES } from '../config/modes.js';
 import { state, VIEW_W, VIEW_H, ZOOM } from '../state.js';
@@ -98,7 +99,9 @@ export function render(ctx) {
   ctx.translate(-origin.x, -origin.y);
 
   if (!use3D) {
+    if(map.backdrop)ctx.drawImage(panorama(map),0,0);
     for (const r of map.rooms) {
+      if(map.backdrop&&r.type==='sky')continue;
       const bgMap = {
         blueBase: '#131d2e', redBase: '#261419', stairwell: '#181c24',
         cargo1F: '#141820', corridor2F: '#19202b', atrium: '#111927',
@@ -186,6 +189,7 @@ export function render(ctx) {
   }
 
   if(use3D)drawFriendlyMarkers(ctx,state);
+  if(state.tutorial)drawCourseMarker(ctx,state,origin);
   // 手雷预备投掷虚线抛物线（2D/3D 模式均叠加在顶层显示）
   if (player.alive && player.isAimingGrenade && state.matchState === 'playing') {
     const gc = GAMEPLAY_CONFIG.grenade;
