@@ -15,8 +15,8 @@ export function layer(){
  const release=r=>{world.remove(r.root);style.releaseTree(r.root)};
  return {
   get hardware(){return !!renderer&&!renderer.getContext().isContextLost()},
-  draw(c,s,cam,dt){
-   if(this.hardware)fleet.update(s.cars,cam,performance.now()*.001);
+  draw(c,s,cam,dt,width=1440){
+   if(this.hardware)fleet.update(s.cars,cam,performance.now()*.001,width);
    for(const [id,r] of rigs)if(!s.people[id]){release(r);rigs.delete(id)}else r.root.visible=false;
    for(const p of Object.values(s.people)){
     if(p.waiting||!p.hp||p.car>=0&&!vehicles[s.cars[p.car].type].exposed)continue;
@@ -30,7 +30,9 @@ export function layer(){
     if(!rigs.has(p.id)){const r=createRig(style,f);world.add(r.root);rigs.set(p.id,r)}
     const r=rigs.get(p.id);r.root.visible=true;r.root.position.set(p.x*.02,-p.y*.02,.25);r.update(f,dt);
    }
-   if(this.hardware){camera.position.x=cam*.02;renderer.render(world,camera);c.drawImage(renderer.domElement,cam,0)}
+   if(this.hardware){camera.position.x=cam*.02;
+    if(camera.right!==width*.02){camera.right=width*.02;camera.updateProjectionMatrix()}
+    renderer.render(world,camera);c.drawImage(renderer.domElement,cam,0,width,810)}
   },
   dispose(){fleet.dispose();for(const r of rigs.values())release(r);renderer?.dispose();renderer?.forceContextLoss()}
  };

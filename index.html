@@ -4,101 +4,102 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>弹头奇兵 H5 - 长线成长 & 战术配装</title>
-  <link rel="stylesheet" href="./css/style.css?v=V03">
+  <link rel="stylesheet" href="./css/style.css?v=V04">
   <link rel="stylesheet" href="./css/tuning.css">
   <script type="importmap">
   {
     "imports": {
-      "./js/vehicles/combatFx.js": "./js/vehicles/combatFx.js?v=V03",
-      "./js/config/vehicleHandling.js": "./js/config/vehicleHandling.js?v=V03",
-      "./js/vehicles/physics.js": "./js/vehicles/physics.js?v=V03",
-      "./js/vehicles/hud.js": "./js/vehicles/hud.js?v=V03",
+      "./js/vehicles/view.js": "./js/vehicles/view.js?v=V04",
+      "./js/vehicles/combatFx.js": "./js/vehicles/combatFx.js?v=V04",
+      "./js/config/vehicleHandling.js": "./js/config/vehicleHandling.js?v=V04",
+      "./js/vehicles/physics.js": "./js/vehicles/physics.js?v=V04",
+      "./js/vehicles/hud.js": "./js/vehicles/hud.js?v=V04",
 
-      "./js/vehicles/support.js": "./js/vehicles/support.js?v=V03",
-      "./js/vehicles/finish.js": "./js/vehicles/finish.js?v=V03",
+      "./js/vehicles/support.js": "./js/vehicles/support.js?v=V04",
+      "./js/vehicles/finish.js": "./js/vehicles/finish.js?v=V04",
 
-      "./js/config/vehicles.js": "./js/config/vehicles.js?v=V03",
-      "./js/config/vehicleSkins.js": "./js/config/vehicleSkins.js?v=V03",
-      "./js/vehicles/airframe.js": "./js/vehicles/airframe.js?v=V03",
-      "./js/vehicles/simulation.js": "./js/vehicles/simulation.js?v=V03",
+      "./js/config/vehicles.js": "./js/config/vehicles.js?v=V04",
+      "./js/config/vehicleSkins.js": "./js/config/vehicleSkins.js?v=V04",
+      "./js/vehicles/airframe.js": "./js/vehicles/airframe.js?v=V04",
+      "./js/vehicles/simulation.js": "./js/vehicles/simulation.js?v=V04",
 
-      "./js/vehicles/art.js": "./js/vehicles/art.js?v=V03",
-      "./js/vehicles/infantry.js": "./js/vehicles/infantry.js?v=V03",
-      "./js/vehicles/armor.js": "./js/vehicles/armor.js?v=V03",
-      "./js/vehicles/armorRig.js": "./js/vehicles/armorRig.js?v=V03",
-      "./js/vehicles/armorParts.js": "./js/vehicles/armorParts.js?v=V03",
+      "./js/vehicles/art.js": "./js/vehicles/art.js?v=V04",
+      "./js/vehicles/infantry.js": "./js/vehicles/infantry.js?v=V04",
+      "./js/vehicles/armor.js": "./js/vehicles/armor.js?v=V04",
+      "./js/vehicles/armorRig.js": "./js/vehicles/armorRig.js?v=V04",
+      "./js/vehicles/armorParts.js": "./js/vehicles/armorParts.js?v=V04",
 
-      "./js/shared/movement.js": "./js/shared/movement.js?v=V03",
-      "./js/render/projectileFx.js": "./js/render/projectileFx.js?v=V03",
-      "./js/core/killFeedback.js": "./js/core/killFeedback.js?v=V03",
-      "./js/core/highlights.js": "./js/core/highlights.js?v=V03",
-      "./js/shared/meleePose.js": "./js/shared/meleePose.js?v=V03",
-      "./js/render/assets/fragGrenade.js": "./js/render/assets/fragGrenade.js?v=V03",
-      "./js/render/combatFx.js": "./js/render/combatFx.js?v=V03",
-      "./js/render/afterAction.js": "./js/render/afterAction.js?v=V03",
-      "./js/core/preferences.js": "./js/core/preferences.js?v=V03",
-      "./js/ui/settings.js": "./js/ui/settings.js?v=V03",
-      "./js/core/tutorial.js": "./js/core/tutorial.js?v=V03",
-      "./js/ui/tutorial.js": "./js/ui/tutorial.js?v=V03",
-      "./js/net/authAdapter.js": "./js/net/authAdapter.js?v=V03",
-      "./js/core/authClient.js": "./js/core/authClient.js?v=V03",
-      "./js/shared/version.js": "./js/shared/version.js?v=V03",
-      "./js/config/maps.js": "./js/config/maps.js?v=V03",
-      "./js/config/modes.js": "./js/config/modes.js?v=V03",
-      "./js/config/frontlines.js": "./js/config/frontlines.js?v=V03",
-      "./js/render/assets/frontlineArt.js": "./js/render/assets/frontlineArt.js?v=V03",
-      "./js/state.js": "./js/state.js?v=V03",
-      "./js/render/mapDecorator.js": "./js/render/mapDecorator.js?v=V03",
-      "./js/render/stylePipeline.js": "./js/render/stylePipeline.js?v=V03",
-      "./js/render/assets/propLibrary.js": "./js/render/assets/propLibrary.js?v=V03",
-      "./js/render/assets/sceneModules.js": "./js/render/assets/sceneModules.js?v=V03",
-      "./js/render/lightingRig.js": "./js/render/lightingRig.js?v=V03",
-      "./js/render/viewGeometry.js": "./js/render/viewGeometry.js?v=V03",
-      "./js/render/assets/surfaceWear.js": "./js/render/assets/surfaceWear.js?v=V03",
-      "./js/render/assets/cargoTruck.js": "./js/render/assets/cargoTruck.js?v=V03",
-      "./js/config/perks.js": "./js/config/perks.js?v=V03",
-      "./js/config/audioConfig.js": "./js/config/audioConfig.js?v=V03",
-      "./js/config/progressionConfig.js": "./js/config/progressionConfig.js?v=V03",
-      "./js/config/weapons.js": "./js/config/weapons.js?v=V03",
-      "./js/core/progression.js": "./js/core/progression.js?v=V03",
-      "./js/core/armoryStats.js": "./js/core/armoryStats.js?v=V03",
-      "./js/render/armoryView.js": "./js/render/armoryView.js?v=V03",
-      "./js/ui/armoryIcons.js": "./js/ui/armoryIcons.js?v=V03",
-      "./js/ui/armory.js": "./js/ui/armory.js?v=V03",
-      "./js/net/network.js": "./js/net/network.js?v=V03",
-      "./js/shared/roomLook.js": "./js/shared/roomLook.js?v=V03",
-      "./js/core/world.js": "./js/core/world.js?v=V03",
-      "./js/core/fighter.js": "./js/core/fighter.js?v=V03",
-      "./js/core/damageFloats.js": "./js/core/damageFloats.js?v=V03",
-      "./js/render/world3d.js": "./js/render/world3d.js?v=V03",
-      "./js/render/combatInfo.js": "./js/render/combatInfo.js?v=V03",
-      "./js/render/combatHud.js": "./js/render/combatHud.js?v=V03",
-      "./js/render/tacticalMap.js": "./js/render/tacticalMap.js?v=V03",
-      "./js/config/visualConfig.js": "./js/config/visualConfig.js?v=V03",
-      "./js/render/renderer.js": "./js/render/renderer.js?v=V03",
-      "./js/ui/lobbyActions.js": "./js/ui/lobbyActions.js?v=V03",
-      "./js/ui/practicePanel.js": "./js/ui/practicePanel.js?v=V03",
-      "./js/ui/gunsmith.js": "./js/ui/gunsmith.js?v=V03",
-      "./js/render/devGraphicsPanel.js": "./js/render/devGraphicsPanel.js?v=V03",
-      "./js/render/assets/playerModel.js": "./js/render/assets/playerModel.js?v=V03",
-      "./js/render/assets/rigCore.js": "./js/render/assets/rigCore.js?v=V03",
-      "./js/render/assets/playerMotion.js": "./js/render/assets/playerMotion.js?v=V03",
-      "./js/render/assets/weaponModels.js": "./js/render/assets/weaponModels.js?v=V03",
-      "./js/render/assets/fighterFactory.js": "./js/render/assets/fighterFactory.js?v=V03",
-      "./js/render/lobbyModel.js": "./js/render/lobbyModel.js?v=V03",
-      "./js/ui/closet.js": "./js/ui/closet.js?v=V03",
+      "./js/shared/movement.js": "./js/shared/movement.js?v=V04",
+      "./js/render/projectileFx.js": "./js/render/projectileFx.js?v=V04",
+      "./js/core/killFeedback.js": "./js/core/killFeedback.js?v=V04",
+      "./js/core/highlights.js": "./js/core/highlights.js?v=V04",
+      "./js/shared/meleePose.js": "./js/shared/meleePose.js?v=V04",
+      "./js/render/assets/fragGrenade.js": "./js/render/assets/fragGrenade.js?v=V04",
+      "./js/render/combatFx.js": "./js/render/combatFx.js?v=V04",
+      "./js/render/afterAction.js": "./js/render/afterAction.js?v=V04",
+      "./js/core/preferences.js": "./js/core/preferences.js?v=V04",
+      "./js/ui/settings.js": "./js/ui/settings.js?v=V04",
+      "./js/core/tutorial.js": "./js/core/tutorial.js?v=V04",
+      "./js/ui/tutorial.js": "./js/ui/tutorial.js?v=V04",
+      "./js/net/authAdapter.js": "./js/net/authAdapter.js?v=V04",
+      "./js/core/authClient.js": "./js/core/authClient.js?v=V04",
+      "./js/shared/version.js": "./js/shared/version.js?v=V04",
+      "./js/config/maps.js": "./js/config/maps.js?v=V04",
+      "./js/config/modes.js": "./js/config/modes.js?v=V04",
+      "./js/config/frontlines.js": "./js/config/frontlines.js?v=V04",
+      "./js/render/assets/frontlineArt.js": "./js/render/assets/frontlineArt.js?v=V04",
+      "./js/state.js": "./js/state.js?v=V04",
+      "./js/render/mapDecorator.js": "./js/render/mapDecorator.js?v=V04",
+      "./js/render/stylePipeline.js": "./js/render/stylePipeline.js?v=V04",
+      "./js/render/assets/propLibrary.js": "./js/render/assets/propLibrary.js?v=V04",
+      "./js/render/assets/sceneModules.js": "./js/render/assets/sceneModules.js?v=V04",
+      "./js/render/lightingRig.js": "./js/render/lightingRig.js?v=V04",
+      "./js/render/viewGeometry.js": "./js/render/viewGeometry.js?v=V04",
+      "./js/render/assets/surfaceWear.js": "./js/render/assets/surfaceWear.js?v=V04",
+      "./js/render/assets/cargoTruck.js": "./js/render/assets/cargoTruck.js?v=V04",
+      "./js/config/perks.js": "./js/config/perks.js?v=V04",
+      "./js/config/audioConfig.js": "./js/config/audioConfig.js?v=V04",
+      "./js/config/progressionConfig.js": "./js/config/progressionConfig.js?v=V04",
+      "./js/config/weapons.js": "./js/config/weapons.js?v=V04",
+      "./js/core/progression.js": "./js/core/progression.js?v=V04",
+      "./js/core/armoryStats.js": "./js/core/armoryStats.js?v=V04",
+      "./js/render/armoryView.js": "./js/render/armoryView.js?v=V04",
+      "./js/ui/armoryIcons.js": "./js/ui/armoryIcons.js?v=V04",
+      "./js/ui/armory.js": "./js/ui/armory.js?v=V04",
+      "./js/net/network.js": "./js/net/network.js?v=V04",
+      "./js/shared/roomLook.js": "./js/shared/roomLook.js?v=V04",
+      "./js/core/world.js": "./js/core/world.js?v=V04",
+      "./js/core/fighter.js": "./js/core/fighter.js?v=V04",
+      "./js/core/damageFloats.js": "./js/core/damageFloats.js?v=V04",
+      "./js/render/world3d.js": "./js/render/world3d.js?v=V04",
+      "./js/render/combatInfo.js": "./js/render/combatInfo.js?v=V04",
+      "./js/render/combatHud.js": "./js/render/combatHud.js?v=V04",
+      "./js/render/tacticalMap.js": "./js/render/tacticalMap.js?v=V04",
+      "./js/config/visualConfig.js": "./js/config/visualConfig.js?v=V04",
+      "./js/render/renderer.js": "./js/render/renderer.js?v=V04",
+      "./js/ui/lobbyActions.js": "./js/ui/lobbyActions.js?v=V04",
+      "./js/ui/practicePanel.js": "./js/ui/practicePanel.js?v=V04",
+      "./js/ui/gunsmith.js": "./js/ui/gunsmith.js?v=V04",
+      "./js/render/devGraphicsPanel.js": "./js/render/devGraphicsPanel.js?v=V04",
+      "./js/render/assets/playerModel.js": "./js/render/assets/playerModel.js?v=V04",
+      "./js/render/assets/rigCore.js": "./js/render/assets/rigCore.js?v=V04",
+      "./js/render/assets/playerMotion.js": "./js/render/assets/playerMotion.js?v=V04",
+      "./js/render/assets/weaponModels.js": "./js/render/assets/weaponModels.js?v=V04",
+      "./js/render/assets/fighterFactory.js": "./js/render/assets/fighterFactory.js?v=V04",
+      "./js/render/lobbyModel.js": "./js/render/lobbyModel.js?v=V04",
+      "./js/ui/closet.js": "./js/ui/closet.js?v=V04",
       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
     }
   }
   </script>
-  <link rel="stylesheet" href="./css/armory.css?v=V03">
+  <link rel="stylesheet" href="./css/armory.css?v=V04">
   <link rel="stylesheet" href="./css/closet.css">
-  <link rel="stylesheet" href="./css/lobby.css?v=V03">
-  <link rel="stylesheet" href="./css/operations.css?v=V03">
-  <link rel="stylesheet" href="./css/settings.css?v=V03">
-  <link rel="stylesheet" href="./css/tutorial.css?v=V03">
-  <link rel="stylesheet" href="./css/vehicles.css?v=V03">
+  <link rel="stylesheet" href="./css/lobby.css?v=V04">
+  <link rel="stylesheet" href="./css/operations.css?v=V04">
+  <link rel="stylesheet" href="./css/settings.css?v=V04">
+  <link rel="stylesheet" href="./css/tutorial.css?v=V04">
+  <link rel="stylesheet" href="./css/vehicles.css?v=V04">
 </head>
 
 <div id="cloud-status" role="alert" hidden style="position:fixed;bottom:3%;left:50%;transform:translateX(-50%);z-index:11000;background:#351e17;color:#ffdc92;padding:10px 18px;border:1px solid #ce9b56;pointer-events:none"></div>
@@ -333,13 +334,13 @@
 
   
 
-<script type="module" src="./js/main.js?v=V03"></script>
+<script type="module" src="./js/main.js?v=V04"></script>
 <script type="module">
 for(const id of ['btn-combined','btn-vehicle-course']){
  const button=document.getElementById(id);
  button.onclick=async()=>{
   button.disabled=true;
-  try{(await import('./js/vehicles/client.js?v=V03')).open(id==='btn-vehicle-course')}
+  try{(await import('./js/vehicles/client.js?v=V04')).open(id==='btn-vehicle-course')}
   catch(e){console.error(e);alert('载具模块加载失败，请刷新后重试')}
   finally{button.disabled=false}
  };

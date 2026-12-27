@@ -187,7 +187,7 @@ export class Battle{
   }
   if(target){
    p.lock=p.target===target.id?Math.min(1,p.lock+dt/A.seeker.lock):0;p.target=target.id;
-   target.warning=Math.max(target.warning,1);target.from=p.x;
+   target.warning=1;target.from=p.x;target.fromY=p.y;
   }else{p.lock=0;p.target=-1}
   if(!this.course&&u.frag&&p.frag<=0){this.launch(p,'frag',p.x,p.y,p.aim);p.frag=5}
   const w=p.slot==='rifle'?p.w:A[p.slot];
@@ -287,7 +287,9 @@ export class Battle{
   if(g.guide){
    const u=this.inputs.get(b.owner),t=this.cars[b.target];
    for(const v of this.cars)if(v.hp&&v.team!==b.team&&dist(v,b)<800){
-    v.warning=2;v.from=b.x;
+    if(v.warning!==2||dist(v,b)<Math.hypot(v.from-v.x,v.fromY-v.y)){
+     v.warning=2;v.from=b.x;v.fromY=b.y;
+    }
     if(v.shield&&dist(v,b)<550&&b.guide){
      b.guide='';b.vy=-b.speed*.86;b.vx*=.54;
      if(this.course&&b.owner==='drone')this.course.evaded=true;

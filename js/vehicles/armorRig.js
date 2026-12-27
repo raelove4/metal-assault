@@ -54,14 +54,14 @@ export function fleetLayer(style,world){
  const pool=new Map();
  function remove(r){world.remove(r.root);style.releaseTree(r.root)}
  return {
-  update(cars,cam,time=0){
+  update(cars,cam,time=0,width=1440){
    for(const [id,r] of pool){
     const v=cars[id];
     if(!v||v.type!==r.type||v.team!==r.team||displayId(v.type,v.skin)!==r.skin){remove(r);pool.delete(id)}
     else r.root.visible=false;
    }
    for(const v of cars){
-    if(!v.hp||!modeled(v.type)||v.x<cam-165||v.x>cam+1605)continue;
+    if(!v.hp||!modeled(v.type)||v.x<cam-165||v.x>cam+width+165)continue;
     let r=pool.get(v.id);
     if(!r){r=createArmor(style,v.type,v.team,v.skin);world.add(r.root);pool.set(v.id,r)}
     r.root.visible=true;r.update(v,time);

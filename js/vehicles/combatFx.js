@@ -12,7 +12,7 @@ const TAU=Math.PI*2;
 const clamp=x=>Math.max(0,Math.min(1,x));
 const rand=n=>{const a=Math.sin(n*78.233+17)*43758.5453;return a-Math.floor(a)};
 const count=n=>Math.ceil(n*({low:.35,medium:.6,high:.85,ultra:1}[prefs.quality]||1));
-const visible=(x,cam,margin=190)=>x>=cam-margin&&x<=cam+1440+margin;
+const visible=(x,cam,margin=190)=>x>=cam-margin&&x<=cam+Math.ceil(1440/.84)+margin;
 const stages=[1,.7,.4,.2,0];
 export const wreckTime=5;
 export function damageLevel(fraction){

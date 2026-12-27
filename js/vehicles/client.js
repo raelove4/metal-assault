@@ -3,6 +3,7 @@ import {armored} from './armor.js';
 import {makeTrails,shake as impactShake} from "./combatFx.js";
 import {Battle,clean,clamp} from './simulation.js';
 import {background,scene,paintCar} from './art.js';
+import {view} from './view.js';
 import {hud} from './hud.js';
 import {lessons} from './course.js';
 import {layer} from './infantry.js';
@@ -112,13 +113,13 @@ async function start(i,online=false){
  stop();const token=session;unlockAudio();
  const training=i!=null,level=training?'drill':arena,look=loadLook(ownerKey(getSavedAccount())),kit=state.presets[state.activePresetIdx];
  const name=getSavedNickname()||'驾驶员';
- let id='me',s,room,raf,done=false,cam=0,dt=0,prev=performance.now(),lastSend=0,lastBeep=0,heard=0,acc=0;
+ let id='me',s,room,raf,done=false,dt=0,prev=performance.now(),lastSend=0,lastBeep=0,heard=0,acc=0;
  const ctrl=new AbortController(),listen=(el,t,fn)=>el.addEventListener(t,fn,{capture:true,signal:ctrl.signal});
  root.innerHTML='<div class="vh-stage"><canvas width="1440" height="810"></canvas><button class="vh-quit">Esc　返回</button><div class="vh-note">准备战场…</div></div>';
  query('.vh-quit').onclick=()=>menu(training);
  const canvas=query('canvas'),c=canvas.getContext('2d'),note=query('.vh-note');
  let back,models;
- const trails=makeTrails();
+ const trails=makeTrails(),cam=view();
  closeGame=()=>{ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
  if(online){
   try{
@@ -128,7 +129,7 @@ async function start(i,online=false){
    id=room.sessionId;
    room.onMessage('frame',data=>{if(token===session){s={...data,map:arenas[level]}}});
    room.onLeave(()=>{if(token===session&&!done)menu(false,'载具房间连接已断开')});
-  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-03');return}
+  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-04');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins())}
@@ -145,7 +146,7 @@ async function start(i,online=false){
   room.send('drive',input);lastSend=performance.now();
   for(const k of ['use','seat','jump','flare','frag','slot','reload'])input[k]=false;
  };
- const move=e=>{const r=canvas.getBoundingClientRect();mx=(e.clientX-r.left)*1440/r.width;my=(e.clientY-r.top)*810/r.height;input.x=mx+cam;input.y=my};
+ const move=e=>{const r=canvas.getBoundingClientRect();mx=(e.clientX-r.left)*1440/r.width;my=(e.clientY-r.top)*810/r.height;cam.aim(input,mx,my)};
  listen(canvas,'pointermove',move);
  listen(canvas,'pointerdown',e=>{move(e);canvas.setPointerCapture(e.pointerId);input[e.button===2?'alt':'fire']=true;send()});
  listen(window,'mouseup',e=>{input[e.button===2?'alt':'fire']=false;send()});
@@ -188,8 +189,8 @@ async function start(i,online=false){
   note.hidden=true;const p=s.people[id];
   if(online){if(now-lastSend>=33)send()}
   else{acc+=dt;s.inputs.set(id,input);while(acc>=1/60){s.step();acc-=1/60}}
-  const v=s.cars[p.car],target=clamp(p.x-720+(mx-720)*.29,0,s.map.width-1440);
-  cam+=(target-cam)*(1-Math.exp(-dt*8));input.x=mx+cam;input.y=my;
+  const v=s.cars[p.car];
+  cam.step(p,v,mx,dt,s.map.width);cam.aim(input,mx,my);
   for(const e of s.events)if(e.n>heard){
    heard=e.n;
    const volume=clamp(1-Math.abs(p.x-e.x)/950,0,1);
@@ -200,8 +201,16 @@ async function start(i,online=false){
   }
   const alarm=v?.warning||v&&v.hp<V[v.type].hp*.3;
   if((alarm||p.lock)&&now>lastBeep){playGadget('sonar_pulse');lastBeep=now+(alarm?240:620-460*p.lock)}
-  const magnitude=impactShake(s,p,v),offset=clamp(cam+Math.sin(now*.097)*magnitude,0,s.map.width-1440);
-  scene(c,s,offset,back,()=>models.draw(c,s,offset,dt),models.hardware,trails);hud(c,s,p,cam,input);
+  const magnitude=impactShake(s,p,v),offset=clamp(cam.left+Math.sin(now*.097)*magnitude/cam.z,0,s.map.width-cam.width);
+  c.save();
+  c.translate(0,cam.top);c.scale(cam.z,cam.z);
+  const pad=cam.top/cam.z;
+  if(pad){
+   c.drawImage(back,offset,0,cam.width,1,0,-pad,cam.width,pad+1);
+   c.drawImage(back,offset,809,cam.width,1,0,809,cam.width,pad+1);
+  }
+  scene(c,s,offset,back,()=>models.draw(c,s,offset,dt,cam.width),models.hardware,trails);
+  c.restore();hud(c,s,p,cam,input);
   if(s.over||s.course?.done)end();
  }
  raf=requestAnimationFrame(frame);
