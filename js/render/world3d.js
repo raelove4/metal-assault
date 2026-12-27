@@ -509,7 +509,6 @@ export class World3D {
   _syncProjectiles(bullets, grenades, dt) {
     const active=new Set();
     for (const b of bullets) {
-      active.add(b);
       if (!this.seenBullets.has(b)) {
         this.seenBullets.add(b);
         const owner=b.owner;
@@ -518,13 +517,6 @@ export class World3D {
           this._spawnMuzzleFlash(rig.root.position.x+rig.muzzle.x,rig.root.position.y+rig.muzzle.y);
         }else this._spawnMuzzleFlash(toX(b.x),toY(b.y));
       }
-      let mesh=this.projectileMeshes.get(b);
-      if (!mesh) {
-        mesh = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.065,0.065),new THREE.MeshBasicMaterial({color:b.color||0xfacc15}));
-        this.projectileMeshes.set(b,mesh);this.fxGroup.add(mesh);
-      }
-      mesh.position.set(toX(b.x),toY(b.y),0.3);
-      mesh.rotation.z=-Math.atan2(b.vy,b.vx);
     }
     for (const slot of this.flashPool) {
       if (slot.life>0) {

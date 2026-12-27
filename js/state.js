@@ -62,6 +62,7 @@ export const state = {
 
   teamScore: { blue: 0, red: 0 },
   bullets: [],
+  bulletTrails: [],
   grenades: [],
   particles: [],
   shells: [],

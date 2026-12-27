@@ -6,7 +6,7 @@ import { blastResistance, resolveDamage } from '../shared/damage.js';
 
 let launchSeq = 0;
 import { getHeadBox, muzzlePoint } from '../shared/hitbox.js';
-import { stepLadder, accelerate, jump, applyGravity, moveBody } from '../shared/movement.js';
+import { stepLadder, accelerate, jump, applyGravity, moveBody, applyImpact } from '../shared/movement.js';
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
@@ -134,7 +134,7 @@ export class Fighter {
     const sp = pool[Math.floor(Math.random() * pool.length)];
     this.x = sp.x + (Math.random() * 20 - 10);
     this.y = sp.y;
-    this.vx = 0; this.vy = 0;
+    this.vx = 0; this.vy = 0; this.liftUsed = 0;
     this.hp = fc.maxHp; this.maxHp = fc.maxHp; this.stamina = fc.stamina.max;
     this.alive = true; this.respawnTimer = 0;
     this.combatTimer = 0;
@@ -487,7 +487,7 @@ export class Fighter {
     }
 
     this.hp = result.hp; this.hitFlash = 0.12;
-    this.vx += knockX; this.vy += knockY;
+    applyImpact(this, knockX, knockY, isBlast);
 
     if (attacker === state.player && this !== state.player) {
       state.hitmarker.timer = visual.fx.hitMarkerSec; state.hitmarker.isHeadshot = isHeadshot;

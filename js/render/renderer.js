@@ -1,3 +1,4 @@
+import { drawProjectiles } from './projectileFx.js';
 import { reportRenderIssue } from './renderIssues.js';
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES, modeGoal } from '../config/modes.js';
@@ -233,18 +234,7 @@ export function render(ctx) {
     ctx.restore();
   }
 
-  if (!use3D) {
-    for (const b of state.bullets) {
-      ctx.save();
-      if (b.isCustomTracer) { ctx.shadowColor = b.color; ctx.shadowBlur = 8; }
-      ctx.strokeStyle = b.color;
-      ctx.lineWidth = b.explosive ? 4.5 : (b.isCustomTracer ? 3.0 : (b.pierce ? 2.8 : 2.2));
-      ctx.beginPath(); ctx.moveTo(b.x, b.y);
-      ctx.lineTo(b.x - b.vx * (b.isCustomTracer ? 0.032 : 0.02), b.y - b.vy * (b.isCustomTracer ? 0.032 : 0.02));
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
+  drawProjectiles(ctx, state.bullets, state.bulletTrails);
 
   // 粒子与浮空伤害字保留在顶层（2D/3D 共用）
  for (const p of state.particles) {

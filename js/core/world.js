@@ -68,7 +68,7 @@ export function initMatchState() {
   state.isPrivateRoom = false;
 
   state.teamScore.blue = 0; state.teamScore.red = 0;
-  state.bullets.length = 0; state.grenades.length = 0; state.particles.length = 0;
+  state.bullets.length = 0; state.bulletTrails.length = 0; state.grenades.length = 0; state.particles.length = 0;
   state.shells.length = 0; state.floatTexts.length = 0; state.killFeed.length = 0;
   state.damageIndicators.length = 0; state.announcements.length = 0;
   state.deathReport = null;
@@ -518,7 +518,7 @@ export function initOnlineMatchState(room) {
 
   listen('round_start', () => {
     const map = getMapData(state.currentMapId);
-    state.bullets.length = 0;
+    state.bullets.length = 0; state.bulletTrails.length = 0;
     state.grenades.length = 0;
     state.deathReport = null;
     state.doors = map.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
@@ -546,7 +546,7 @@ function resetEliminationRound() {
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.elimination;
   const barrelCfg = GAMEPLAY_CONFIG.interactables.barrel;
 
-  state.bullets.length = 0; state.grenades.length = 0; state.particles.length = 0;
+  state.bullets.length = 0; state.bulletTrails.length = 0; state.grenades.length = 0; state.particles.length = 0;
   state.shells.length = 0; state.floatTexts.length = 0; state.damageIndicators.length = 0;
   state.deathReport = null;
 
@@ -788,6 +788,9 @@ export function updateWorld(dt) {
     }
   }
 
+  for (let i = state.bulletTrails.length - 1; i >= 0; i--) {
+    if ((state.bulletTrails[i].fade -= dt) <= 0) state.bulletTrails.splice(i, 1);
+  }
   for (let i = state.bullets.length - 1; i >= 0; i--) {
     const b = state.bullets[i];
     const x = b.x, y = b.y;
@@ -838,7 +841,15 @@ export function updateWorld(dt) {
       b.life -= dt;
     }
     if (stopped || b.life <= 0 || time >= remaining / speed ||
-        b.x < 0 || b.x > map.width || b.y < 0 || b.y > map.height) state.bullets.splice(i, 1);
+        b.x < 0 || b.x > map.width || b.y < 0 || b.y > map.height) {
+      // 贴脸命中时，子弹可能在首次渲染前已销毁。仅保留到实际撞点的残影。
+      if (!b.explosive) {
+        const traveled = b.traveled + (stopped ? Math.hypot(b.x-x,b.y-y) : 0);
+        const {x: endX,y: endY,vx,vy,color,weaponId,isCustomTracer} = b;
+        state.bulletTrails.push({x:endX,y:endY,vx,vy,color,weaponId,isCustomTracer,traveled,fade:0.06});
+      }
+      state.bullets.splice(i, 1);
+    }
   }
 
   for (let i = state.shells.length - 1; i >= 0; i--) {

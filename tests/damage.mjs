@@ -134,3 +134,13 @@ const list=[]
 for(const amount of [11.7,11.7,6.6])pushDamageFloat(list,{id:'a',cx:40,y:100},amount,4,amount===11.7)
 assert.deepEqual(list.map(f=>f.text),['爆头 -11.7!','爆头 -11.7!','-6.6'])
 assert.equal(new Set(list.map(f=>f.y)).size,3)
+
+for(const isBot of [true,false]){
+  const target=new Fighter('impact','test','red',isBot);
+  Object.assign(target,{hp:100,ap:0,invulnTimer:0,rollTimer:0,vy:0,vx:0,onGround:true});
+  for(let i=0;i<6;i++)target.takeDamage(2,84,-147,{id:'source',team:'blue'},false,1,false,null,'m870');
+  assert.equal(target.hp,88);
+  assert.equal(target.vy,-125);
+  assert.equal(target.vx,320);
+  assert.equal(target.onGround,false);
+}

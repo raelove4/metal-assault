@@ -43,6 +43,13 @@ for (const id of ['m4a1','rpg']) {
   for(let i=0;i<15 && victim.alive;i++) updateWorld(1/60);
   assert(!victim.alive);
   assert.equal(state.killFeed[0].weaponId,id);
+  if(id==='m4a1'){
+    const trail=state.bulletTrails.at(-1);
+    assert.equal(trail.weaponId,id);
+    assert.ok(trail.traveled>0 && trail.x<=victim.x+victim.w);
+    for(let i=0;i<4;i++)updateWorld(1/60);
+    assert.equal(state.bulletTrails.length,0);
+  } else assert.equal(state.bulletTrails.length,0);
   state.bullets.length=0;
 }
 target();
