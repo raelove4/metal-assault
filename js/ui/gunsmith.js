@@ -395,6 +395,11 @@ function renderModeSelection() {
       catch (e) { console.error(e); alert('加入失败：' + (e.message || e)); }
     };
   }
+  const combined=document.createElement('button');
+  combined.className='btn-primary';
+  combined.textContent='载具作战 · 匹配 / 自定义房';
+  combined.onclick=()=>document.getElementById('btn-combined').click();
+  actionSec.append(combined);
 }
 
 export function renderRespawnPresets() {

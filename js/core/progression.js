@@ -299,11 +299,13 @@ function addXp(amount) {
   return profile.level - startLevel;
 }
 
-export function settleMatch(result, player) {
+export function settleMatch(result, player, context=null) {
+  const vehicle=!!context;
+  const summary=vehicle?context.stats:matchStats;
   // 自定义房间：不计入任何战绩，也不获得经验、金币、熟练度与任务进度
-  if (state.isPrivateRoom || isPracticeMode()) {
+  if (vehicle?context.custom:(state.isPrivateRoom || isPracticeMode())) {
     return {
-      isCustomRoom: !!state.isPrivateRoom,
+      isCustomRoom: vehicle||!!state.isPrivateRoom,
       xpGained: 0,
       creditsGained: 0,
       levelsGained: 0,
@@ -313,18 +315,19 @@ export function settleMatch(result, player) {
     };
   }
 
-  if(settled)return settled;
+  if(vehicle&&context.reward)return context.reward;
+  if(!vehicle&&settled)return settled;
   const isWin = result && result.winner === player.team;
   const isDraw = result && result.winner === 'draw';
   const matchResult = isWin ? 'win' : (isDraw ? 'draw' : 'loss');
-  const queueType = state.isOnline ? 'match' : 'bot';
+  const queueType = (vehicle?context.online:state.isOnline) ? 'match' : 'bot';
 
   const kills = Number(player?.kills || 0);
   const deaths = Number(player?.deaths || 0);
   const assists = Number(player?.assists || 0);
 
   const { xp, credits } = RULES.settlement;
-  const xpGained = xp[matchResult] + kills * xp.kill + assists * xp.assist + matchStats.headshots * xp.headshot;
+  const xpGained = xp[matchResult] + kills * xp.kill + assists * xp.assist + summary.headshots * xp.headshot;
   const creditsGained = credits[matchResult] + kills * credits.kill + assists * credits.assist;
 
   const newlyUnlockedAtts = [];
@@ -333,7 +336,7 @@ export function settleMatch(result, player) {
   }
 
   // 规则：单局内至少击杀过 1 人的武器，才记录该武器的击杀、爆头、使用场次与胜场
-  for (const [wid, delta] of Object.entries(matchStats.weaponStats)) {
+  for (const [wid, delta] of Object.entries(summary.weaponStats)) {
     if (!delta || delta.kills < 1) continue;
 
     const prev = getWeaponStats(wid);
@@ -374,10 +377,10 @@ export function settleMatch(result, player) {
   let missionsCompletedNow = 0;
   for (const m of profile.missions) {
     const before = m.progress;
-    if (m.type === 'kills') m.progress = Math.min(m.target, m.progress + matchStats.kills);
-    else if (m.type === 'headshots') m.progress = Math.min(m.target, m.progress + matchStats.headshots);
-    else if (m.type === 'blast') m.progress = Math.min(m.target, m.progress + matchStats.blastKills);
-    else if (m.type === 'melee') m.progress = Math.min(m.target, m.progress + matchStats.meleeKills);
+    if (m.type === 'kills') m.progress = Math.min(m.target, m.progress + summary.kills);
+    else if (m.type === 'headshots') m.progress = Math.min(m.target, m.progress + summary.headshots);
+    else if (m.type === 'blast') m.progress = Math.min(m.target, m.progress + summary.blastKills);
+    else if (m.type === 'melee') m.progress = Math.min(m.target, m.progress + summary.meleeKills);
     else if (m.type === 'wins' && isWin) m.progress = Math.min(m.target, m.progress + 1);
     if (before < m.target && m.progress >= m.target) missionsCompletedNow++;
   }
@@ -392,7 +395,7 @@ export function settleMatch(result, player) {
   b.kills += kills;
   b.deaths += deaths;
   b.assists += assists;
-  b.headshots += matchStats.headshots;
+  b.headshots += summary.headshots;
 
   // 旧档可能只有总览、没有分模式归属。保留既有总数，不把未知记录算进匹配或人机。
   const total = (field, bucketKey, delta) => Math.max(
@@ -411,14 +414,14 @@ export function settleMatch(result, player) {
     id: result?.matchId || `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     queueType,
     ...(queueType==='bot'?{humanKills:0,botKills:kills}:result?.split?.[player.id]||{}),
-    mode: state.currentModeId || 'tdm',
-    mapId: state.currentMapId || 'unknown',
+    mode: vehicle?context.mode:state.currentModeId || 'tdm',
+    mapId: vehicle?context.mapId:state.currentMapId || 'unknown',
     result: matchResult,
     kills,
     deaths,
     assists,
-    scoreBlue: Number(state.teamScore?.blue || 0),
-    scoreRed: Number(state.teamScore?.red || 0),
+    scoreBlue: Number((vehicle?context.score:state.teamScore)?.blue || 0),
+    scoreRed: Number((vehicle?context.score:state.teamScore)?.red || 0),
     xpGained,
     creditsGained,
     playedAt: Date.now()
@@ -437,7 +440,7 @@ export function settleMatch(result, player) {
     }).catch(() => {});
   }
 
-  return settled={
+  const reward={
     humanKills:entry.humanKills,botKills:entry.botKills,
     isCustomRoom: false,
     xpGained,
@@ -447,6 +450,8 @@ export function settleMatch(result, player) {
     newlyUnlockedAtts,
     missionsCompletedNow
   };
+  if(vehicle)context.reward=reward;else settled=reward;
+  return reward;
 }
 export function claimMission(missionId) {
   const idx = profile.missions.findIndex(m => m.id === missionId);

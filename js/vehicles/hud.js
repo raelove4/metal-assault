@@ -1,4 +1,9 @@
 import {vehicles as V,arms as A,rules as R,ground,gunSocket} from '../config/vehicles.js';
+import {hint} from '../core/preferences.js';
+import {slots,firearm} from './soldier.js';
+import {WEAPONS_DB} from '../config/weapons.js';
+import {GADGETS_DB} from '../config/perks.js';
+import {GAMEPLAY_CONFIG as cfgGame} from '../config/gameplay.js';
 import {launcherStats} from '../config/antiArmor.js';
 import {nearby,atDepot,laserStop} from './simulation.js';
 import {teal,red,gold,white,label,ink} from './art.js';
@@ -7,12 +12,13 @@ export function hud(c,s,p,cam,u){
  const v=s.cars[p.car],cfg=V[v?.type],q=s.course,flash=Math.sin(s.time*14)>0?red:gold;
  function box(x,y,w,h,col='#0a1625e8'){c.fillStyle=col;c.fillRect(x,y,w,h)}
  function text(t,x,y,color=white,size=16,a){label(c,t,x,y,color,size,a)}
+ function keys(t){return t.replace(/左键|右键|空格|[WASDEFCNT]/g,k=>hint(({左键:'Mouse0',右键:'Mouse2',空格:'Space'})[k]||'Key'+k)).replace(/([34]) 领取/g,(_,n)=>hint('Digit'+n)+' 领取')}
  function ring(x,y,r,color){c.strokeStyle=color;c.lineWidth=2;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.stroke()}
  const left=(t,x,y,col,size)=>text(t,x,y,col,size,'left');
  if(q){
   box(264,10,890,79);box(264,10,5,79,gold);
   text('科目 0'+(q.i+1)+'   /   '+lessons[q.i][0]+'   ·   '+q.step+' / '+(lessons[q.i].length-1),710,36,gold);
-  text(lessons[q.i][q.step],710,69,white,21);
+  text(keys(lessons[q.i][q.step]),710,69,white,21);
   function mark(x,y,r,caption){
    const pos=Math.max(52,Math.min(1388,cam.x(x)));
    y=cam.y(y);r*=cam.z;
@@ -24,7 +30,7 @@ export function hud(c,s,p,cam,u){
   if(q.i===1&&q.step===4)mark(1290,370,90,'机降区');
   if(q.i===1&&q.step===5)mark(1820,374,65,'黑鹰空投');
   if(q.i===2&&q.step===2)text('参考  /  45°   ·   约 58% 力度',734,125,gold);
-  text('N 跳过科目　 T 重练　 Esc 返回',1260,72,white,14);
+  text(hint('KeyN')+' 跳过科目　 '+hint('KeyT')+' 重练　 Esc 返回',1260,72,white,14);
  }else{
   box(489,12,461,61);text('蓝队  '+s.score.blue,570,52,'#69bbff',23);text('红队  '+s.score.red,865,52,red,23);
   const t=Math.max(0,Math.ceil(R.seconds-s.time));text(Math.floor(t/60)+':'+String(t%60).padStart(2,'0'),720,40,gold,22);
@@ -37,6 +43,7 @@ export function hud(c,s,p,cam,u){
   for(const a of s.map.caches||[])box(23+a.x*scale,19+a.y*.09,5,5,teal);
   for(const a of s.walls)if(a.hp)box(25+a.x*scale,24+a.y*.09,Math.max(2,a.w*scale),a.h*.09,'#c5a071');
   for(const a of Object.values(s.people))if(a.hp&&!a.waiting&&a.car<0){
+   if(a.team!==p.team&&!a.reveal&&!(p.sonar&&Math.hypot(a.x-p.x,a.y-p.y)<=650))continue;
    const x=25+a.x*scale,y=24+a.y*.09;
    box(x-2,y-2,4,4,a.id===p.id?gold:a.team==='blue'?'#4baaff':red);
    if(a.id===p.id)ring(x,y,5,gold);
@@ -80,7 +87,7 @@ export function hud(c,s,p,cam,u){
   right(state+' · 基础减伤 '+Math.round(cfg.armor*100)+'%',284,764,frac<R.critical?flash:teal,13);
   for(const x of [300,520,1082])box(x,752,1,40,'#435566');
   left(role(seat)+' 0'+(seat+1)+'   /   '+v.crew.length+' 座',316,765,gold);
-  left(s.map.only?'专属载具':(cfg.seats>1?'C 换座　':'')+'E 脱离',316,790,white,14);
+  left(keys(s.map.only?'专属载具':(cfg.seats>1?'C 换座　':'')+'E 脱离'),316,790,white,14);
   const row=q?104:137;
   v.crew.forEach((id,i)=>{
    const y=row+24*i,own=id===p.id;
@@ -94,7 +101,7 @@ export function hud(c,s,p,cam,u){
    left((i?'副':'主')+'  '+g.name,x,764,white);
    right('∞  '+(t>0?t.toFixed(1)+' s':'就绪'),x+246,764,col);
    meter(x,771,246,1-t/g.cd,col);
-   left(gunner?(i?'右键':'左键')+' 开火':cfg.door&&!v.crew[1]?'等待舱门炮手':'由炮手操作',x,795,gunner?gold:white,13);
+   left(gunner?hint(i?'Mouse2':'Mouse0')+' 开火':cfg.door&&!v.crew[1]?'等待舱门炮手':'由炮手操作',x,795,gunner?gold:white,13);
   });
   if(cfg.aura){
    left(v.active?'医疗光环生效　+'+cfg.heal+' HP/s':'停稳后开启医疗与补给光环',539,765,teal);
@@ -108,10 +115,10 @@ export function hud(c,s,p,cam,u){
   }
   if(cfg.speed){
    left(v.brake?'制动中':Math.round(Math.hypot(v.vx,v.vy))+' px/s',1100,766,v.brake?gold:teal,17);
-   left(cfg.air?'W / S 升降　A / D 平飞　空格悬停':'A / D 行驶　空格急刹',1100,791,white,14);
+   left(keys(cfg.air?'W / S 升降　A / D 平飞　空格悬停':'A / D 行驶　空格急刹'),1100,791,white,14);
   }
   if(cfg.defense){
-   right((seat===0?'F ':'驾驶员 ')+(cfg.air?'热诱弹 ':'烟幕弹 ')+(v.shield?'生效中':v.def?v.def.toFixed(1)+'s':'就绪'),1400,766,v.def&&!v.shield?gold:teal);
+   right((seat===0?hint('KeyF')+' ':'驾驶员 ')+(cfg.air?'热诱弹 ':'烟幕弹 ')+(v.shield?'生效中':v.def?v.def.toFixed(1)+'s':'就绪'),1400,766,v.def&&!v.shield?gold:teal);
    meter(1234,772,166,1-v.def/cfg.defense,teal);
   }
   if(cfg.air){
@@ -143,15 +150,32 @@ export function hud(c,s,p,cam,u){
    c.save();c.translate(827,150);c.rotate(a);c.scale(.66,.66);c.translate(-101,0);
    c.fillStyle=flash;c.beginPath();c.moveTo(113,0);c.lineTo(87,-13);c.lineTo(93,0);c.lineTo(87,13);c.closePath();c.fill();c.restore();
   }
-  if(frac<R.critical)text(s.map.only?'装甲危急':'装甲危急   E 立即跳车',720,208,flash,22);
+  if(frac<R.critical)text(s.map.only?'装甲危急':keys('装甲危急   E 立即跳车'),720,208,flash,22);
  }else{
   const n=nearby(s,p);
-  if(n)text('E  '+(n.crew[0]?'搭乘':'操作')+' '+V[n.type].name,720,688,gold,21);
-  if(atDepot(s.map,p))text('补给台　3 领取驾束弹　4 领取软锁弹',720,630,teal,19);
-  ['rifle','rpg','beam','seeker'].forEach((k,i)=>left((i+1)+'  '+(A[k]?.name||p.key.toUpperCase())+'  '+(i?p.ammo[k]:p.mag),310+i*190,767,p.slot===k?gold:white));
-  left(q?'A D 移动　空格跳跃　E 登乘　驾束弹须按住右键　软锁弹等待锁定':'A D 移动　空格跳跃　W S 爬梯　G 手雷　R 换弹　驾束弹须按住右键　软锁弹等待锁定',310,791,white,14);
-  const wait=p.slot==='rifle'?p.loading:p.cd;
-  left(wait>0?'装填 '+wait.toFixed(1)+'s':'武器就绪',1208,777,teal);
+  if(n)text(hint('KeyE')+'  '+(n.crew[0]?'搭乘':'操作')+' '+V[n.type].name,720,688,gold,21);
+  if(atDepot(s.map,p))text(keys('补给台　3 领取驾束弹　4 领取软锁弹'),720,630,teal,19);
+  const names=[WEAPONS_DB[p.primary]?.short,'RPG','追光','猎空',WEAPONS_DB[p.backup]?.short||'—',WEAPONS_DB[p.side]?.short,'匕首'];
+  slots.forEach((k,i)=>{
+   if(q&&i>3)return;
+   const x=298+i*131;
+   if(k===p.slot)box(x-6,746,126,26,'#614725');
+   left(hint('Digit'+(i+1))+' '+names[i]+(A[k]?' ×'+p.ammo[k]:''),x,765,p.slot===k?gold:white,14);
+  });
+  const wait=p.loading||p.cd,g=GADGETS_DB[p.gadget];
+  const status=p.cast?'使用中 '+p.cast.toFixed(1)+'s':p.gcd?p.gcd.toFixed(1)+'s':'×'+p.charges;
+  left(q?keys('A D 移动　空格跳跃　E 登乘　驾束须按住右键　软锁等待锁定'):
+   hint('ShiftLeft')+' 翻滚 · 耐力 '+Math.floor(p.stamina)+'　'+hint('KeyG')+' 手雷 ×'+p.grenades+'　'+hint('KeyQ')+' '+g.short+' '+status+'　'+hint('KeyR')+' 换弹　'+(p.sonar?'声呐 '+p.sonar.toFixed(1)+'s':''),298,792,white,14);
+  left(firearm(p.slot)?p.mag+' / '+p.reserve:WEAPONS_DB[p.slot]?.name||A[p.slot]?.name,1230,767,gold,17);
+  left(wait>0?'就绪倒计时 '+wait.toFixed(1)+'s':'武器就绪',1230,791,teal,14);
+  if(p.throwing){
+   const g=cfgGame.grenade;
+   for(let t=.05;t<.8;t+=.05){
+    const x=p.x+(Math.cos(p.aim)*g.throwSpeed+p.vx*g.inheritVx)*t,y=p.y+(Math.sin(p.aim)*g.throwSpeed+g.liftVy)*t+cfgGame.fighter.gravity*g.gravityMult*t*t/2;
+    if(y>=ground(s.map,x)||[...s.map.decks,...s.walls].some(r=>r.hp!==0&&x>r.x&&x<r.x+r.w&&y>=r.y&&y<=r.y+r.h))break;
+    box(cam.x(x),cam.y(y),4,4,gold);
+   }
+  }
   const lost=s.events.findLast(e=>e.kind==='lost'&&e.id===p.id&&s.time-e.t<.86);
   const missile=s.shots.find(b=>b.owner===p.id&&b.guide);
   if(lost)text(lost.value+' · 失去制导',720,564,red,18);

@@ -10,11 +10,11 @@ const rooms=[],frames=[];
 try{
  let url;
  child.stdout.on('data',data=>{url=String(data).match(/ws:\/\/127\.0\.0\.1:\d+/)?.[0]||url});
- async function wait(check){for(let i=0;i<140;i++){if(check())return;await sleep(25)}throw Error('超时')}
+ async function wait(check){for(let i=0;i<440;i++){if(check())return;await sleep(25)}throw Error('超时')}
  await wait(()=>url);
  for(let i=0;i<2;i++){
   const r=await new Client(url).joinOrCreate('combined',{arena:'runway',kit:{launcher:{type:'seeker',mod:'pack'}},skins:{tank:'tundra'},protocol:PROTOCOL,name:'试车'+i});
-  rooms.push(r);r.onMessage('frame',s=>frames[i]=s);
+  rooms.push(r);r.onMessage('lobby',()=>{});r.onMessage('frame',s=>frames[i]=s);
  }
  assert.equal(rooms[0].roomId,rooms[1].roomId);
  const id=rooms[0].sessionId;
@@ -31,5 +31,18 @@ try{
  await wait(()=>frames[1].cars[frames[1].people[id].car].brake&&frames[1].cars[frames[1].people[id].car].vx===0);
  rooms[0].send('drive',{fire:true,x:700,y:677});
  await wait(()=>frames[1].events.some(e=>e.kind==='fire'&&e.id===id&&e.model==='tank'&&Number.isFinite(e.a)));
+ const opts={arena:'bridge',password:'abc',protocol:PROTOCOL,fillBots:false};
+ const host=await new Client(url).create('combined_private',opts);
+ rooms.push(host);
+ let lobby;
+ host.onMessage('lobby',s=>lobby=s);host.onMessage('frame',s=>frames[2]=s);
+ await assert.rejects(new Client(url).joinById(host.roomId,{...opts,password:'wrong'}));
+ const guest=await new Client(url).joinById(host.roomId,opts);
+ rooms.push(guest);guest.onMessage('lobby',()=>{});guest.onMessage('frame',s=>frames[3]=s);
+ await wait(()=>lobby?.players.length===2);
+ assert.equal(lobby.custom,true);assert.equal(lobby.host,host.sessionId);
+ host.send('start');await wait(()=>frames[3]);
+ assert.equal(Object.keys(frames[3].people).length,2);assert.equal(frames[3].custom,true);
+ console.log('PASS 私人房密码与双人无 Bot 开局');
  console.log('PASS 双客户端登乘、移动、涂装与炮口事件同步');
 }finally{for(const r of rooms)r.leave();child.kill()}
