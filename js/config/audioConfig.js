@@ -13,11 +13,15 @@ export const AUDIO_CONFIG = {
   door: { openBelow: 0.05, defaultVolume: 0.5 },
   shotGain: 0.28,
   weaponSounds: {
+    akm:'akm', vector:'vector', svd:'svd',
     m4a1: 'rifle', lmg: 'rifle', deagle: 'rifle', mp5: 'compact', g18: 'compact',
     awp: 'awp', rpg: 'rpg', m870: 'm870', knife: 'knife'
   },
   // 同一音效的多个声层共用起始时间。未单独指定的枪械使用 rifle。
   sounds: {
+    akm:[noise('lowpass',1450,.135,1.12),tone('sawtooth',185,49,.12,.86)],
+    vector:[noise('bandpass',2450,.045,.68),tone('square',365,126,.035,.38)],
+    svd:[noise('lowpass',1250,.215,1.22),tone('triangle',215,42,.19,1.18)],
     knife: [noise('bandpass', 1800, 0.09, 0.8)],
     suppressed: [noise('bandpass', 1100, 0.055, 0.55), tone('triangle', 260, 80, 0.05, 0.5)],
     awp: [noise('lowpass', 700, 0.28, 1.4), tone('sawtooth', 160, 38, 0.25, 1.2)],

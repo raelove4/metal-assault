@@ -23,6 +23,9 @@ export const WEAPON_COSTS = {
   g18: 200,
   mp5: 250,
   m870: 350,
+  akm: 350,
+  vector: 400,
+  svd: 450,
   awp: 500,
   rpg: 650
 };

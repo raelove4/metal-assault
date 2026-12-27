@@ -60,7 +60,7 @@
 .ar-rail button[aria-pressed=true]:after,.ar-perks button[aria-pressed=true]:after,.ar-choices button[aria-pressed=true]:after{content:'✓';position:absolute;right:.48cqw;top:.26cqw;color:var(--team)}
 .ar-choices button{display:flex;flex-direction:column;align-items:center;gap:.17cqw;padding:.42cqw 0}
 .ar-choices svg{height:4.1cqw;max-width:88%;filter:drop-shadow(0 3px 2px #0006)}
-.ar-choices.weapons{display:grid;grid-template-columns:repeat(3,1fr)}
+.ar-choices.weapons{max-height:16cqw;overflow-y:auto;scrollbar-width:thin;display:grid;grid-template-columns:repeat(3,1fr)}
 .ar-choices.weapons button{height:7.4cqw}
 .ar-desc{color:#c1d3df;min-height:1.55cqw;font-size:1.06cqw;padding-left:.5cqw;border-left:2px solid #7995af}
 .ar-perks{display:flex;flex-direction:column;gap:.8cqw;flex:1}
@@ -112,6 +112,7 @@ body:has(#loadout-screen.active) #fps-monitor-badge{display:none!important}
  #loadout-screen .ar-pin{width:22px;height:22px}
  .ar-pin:before{font-size:16px}
  .ar-choices svg{height:40px}
+ .ar-choices.weapons{max-height:none}
  .ar-choices.weapons button{height:74px}
  .ar-perks,.ar-perks section{gap:8px}
  .ar-perks button svg,.ar-gear-link svg{width:24px;height:24px}

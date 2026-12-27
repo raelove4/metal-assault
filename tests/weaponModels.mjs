@@ -65,4 +65,4 @@ for(const isBot of [true,false]){
   assert.equal(rig.weapon.children[0].name,'m4a1');
 }
 assert(removed.size>=18);
-console.log('PASS 九种武器、三姿态、玩家与 Bot、握点、枪口、配件、远端显示、换枪释放')
+console.log('PASS 全部武器、三姿态、玩家与 Bot、握点、枪口、配件、远端显示、换枪释放')

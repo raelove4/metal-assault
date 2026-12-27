@@ -886,6 +886,18 @@ export class Fighter {
         ctx.fillStyle = '#2b2d42'; ctx.strokeStyle = '#0d1117'; ctx.lineWidth = 1.6;
         ctx.fillRect(rx, -3.5, w.len, 7); ctx.strokeRect(rx, -3.5, w.len, 7);
         ctx.fillStyle = w.color; ctx.fillRect(rx + w.len - 6, -2.5, 6, 5);
+        if(w.id==='akm'){
+          ctx.fillStyle='#b36839';ctx.fillRect(rx+13,-3,11,6);
+          ctx.fillStyle='#354459';ctx.beginPath();ctx.moveTo(rx+7,3);ctx.lineTo(rx+12,3);
+          ctx.lineTo(rx+16,10);ctx.lineTo(rx+11,12);ctx.fill();
+        }else if(w.id==='vector'){
+          ctx.fillStyle='#ceae77';ctx.fillRect(rx+1,-3,16,8);
+          ctx.fillStyle='#202735';ctx.fillRect(rx+8,4,5,8);ctx.fillRect(rx+3,-7,6,4);
+        }else if(w.id==='svd'){
+          ctx.fillStyle='#b36839';ctx.fillRect(rx+15,-3,10,6);
+          ctx.fillStyle='#222a34';ctx.fillRect(rx+7,3,6,6);ctx.fillRect(rx+25,-3.5,10,7);
+          ctx.fillStyle='#8396a5';ctx.fillRect(rx+25,-1,10,2);
+        }
         if (w.hasScope) {
           ctx.fillStyle = '#0f172a'; ctx.fillRect(rx + 6, -7.5, 13, 3.5);
           ctx.fillStyle = '#38bdf8'; ctx.fillRect(rx + 17, -7, 2.5, 2.5);

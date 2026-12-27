@@ -10,7 +10,28 @@ export const ATTACHMENT_SLOTS = [
 
 // 每把武器完全独立的配件池与解锁条件（互不通用）
 // unlock 支持任意组合：{ kills: 击杀数, headshots: 爆头数, wins: 携带胜场 }，不写则默认解锁
+function fieldKit(muzzle,grip,mag,ammo){
+  const slot=(name,options)=>[{id:'none',name,desc:'无加成',mods:{}},...options];
+  return {muzzle:slot('原厂枪口',muzzle),underbarrel:slot('标准护木',grip),
+    magazine:slot('标准弹匣',mag),ammo:slot('标准弹药',ammo)};
+}
 export const WEAPON_ATTACHMENTS_DB = {
+  akm:fieldKit(
+    [{id:'comp',name:'斜切制退器',desc:'后坐力 −22% / 连射扩散 −12%',mods:{recoilMult:.78,bloomMult:.88},unlock:{kills:3}}],
+    [{id:'grip',name:'突击握把',desc:'连射扩散 −25% / 移速 −4%',mods:{bloomMult:.75,moveMult:.96},unlock:{wins:1}}],
+    [{id:'fast_mag',name:'快拔弹匣',desc:'换弹 −22% / 弹容 −10%',mods:{reloadMult:.78,magMult:.9},unlock:{kills:6}}],
+    [{id:'ap_rounds',name:'钢芯弹',desc:'破甲 ×1.8 / 后坐力 +15%',mods:{apDmgMult:1.8,recoilMult:1.15},unlock:{headshots:4}}]),
+  vector:fieldKit(
+    [{id:'suppressor',name:'紧凑消音管',desc:'开火不露雷达 / 伤害 −8%',mods:{silentRadar:true,dmgMult:.92},unlock:{kills:5}}],
+    [{id:'laser',name:'近战激光',desc:'激光指示 / 基础散布 −24%',mods:{hasLaser:true,spreadMult:.76},unlock:{kills:3}}],
+    [{id:'ext_mag',name:'长直弹匣',desc:'弹容 +50% / 换弹 +25%',mods:{magMult:1.5,reloadMult:1.25},unlock:{wins:2}}],
+    [{id:'ap_rounds',name:'轻型破甲弹',desc:'破甲 ×1.6 / 射程 −10%',mods:{apDmgMult:1.6,rangeMult:.9},unlock:{headshots:4}}]),
+  svd:fieldKit(
+    [{id:'suppressor',name:'精确消音器',desc:'开火不露雷达 / 伤害 −10%',mods:{silentRadar:true,dmgMult:.9},unlock:{headshots:3}},
+     {id:'comp',name:'重型制退器',desc:'后坐力 −25% / 移速 −3%',mods:{recoilMult:.75,moveMult:.97},unlock:{kills:3}}],
+    [{id:'grip',name:'稳定握把',desc:'基础散布 −20% / 连射扩散 −20%',mods:{spreadMult:.8,bloomMult:.8},unlock:{wins:1}}],
+    [{id:'fast_mag',name:'快拔短匣',desc:'换弹 −25% / 弹容 −20%',mods:{reloadMult:.75,magMult:.8},unlock:{kills:6}}],
+    [{id:'ap_rounds',name:'精确穿甲弹',desc:'破甲 ×2 / 后坐力 +20%',mods:{apDmgMult:2,recoilMult:1.2},unlock:{headshots:5}}]),
   m4a1: {
     muzzle: [
       { id: 'none',       name: '原厂枪口',   desc: '无加成', mods: {} },
@@ -199,6 +220,24 @@ export const WEAPONS_DB = {
     baseSpread: 0.01, bloomPerShot: 0.04, maxSpread: 0.08,
     pellets: 1, auto: false, knockback: 280, shake: 12, color: '#ff4d6d', recoil: 12, len: 34,
     explosive: true, splashRadius: 95, moveMult: 0.85
+  },
+  akm: {
+    id:'akm',slot:'primary',name:'AKM 突击步枪',short:'AKM',role:'中距重击 · 短点射',
+    dmg:16,fireRate:.17,mag:30,maxReserve:60,maxRange:670,bulletLife:1,headshotMult:1.4,
+    reload:1.85,speed:1060,baseSpread:.019,bloomPerShot:.032,maxSpread:.21,
+    pellets:1,auto:true,knockback:56,shake:3,color:'#ff9949',recoil:5.6,len:32,moveMult:.97
+  },
+  vector: {
+    id:'vector',slot:'primary',name:'Vector 冲锋枪',short:'Vector',role:'贴身突袭 · 高射速',
+    dmg:6.5,fireRate:.06,mag:24,maxReserve:96,maxRange:340,bulletLife:.6,headshotMult:1.35,
+    reload:1.4,speed:1120,baseSpread:.032,bloomPerShot:.014,maxSpread:.19,
+    pellets:1,auto:true,knockback:21,shake:1.15,color:'#61ead7',recoil:1.9,len:23,moveMult:1.1
+  },
+  svd: {
+    id:'svd',slot:'primary',name:'SVD 精确步枪',short:'SVD',role:'远距架点 · 半自动',
+    dmg:38,fireRate:.48,mag:10,maxReserve:30,maxRange:1100,bulletLife:1,headshotMult:1.65,
+    reload:2.05,speed:1760,baseSpread:.012,bloomPerShot:.065,maxSpread:.14,
+    pellets:1,auto:false,knockback:95,shake:4.8,color:'#ffe6a3',recoil:7.5,len:37,moveMult:.94,hasScope:true
   },
   deagle: {
     id: 'deagle', slot: 'secondary', name: '沙漠之鹰', short: '沙鹰',

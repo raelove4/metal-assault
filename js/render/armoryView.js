@@ -9,6 +9,7 @@ const style={
 const gun=buildWeapon(style);
 const thumbs=new Map();
 const marks={
+  akm:[350,-206],vector:[312,-222],svd:[296,-135],
   deagle:[74,-153],g18:[64,-185],mp5:[315,-235],m870:[764,-37],
   rpg:[562,21],lmg:[310,-187],awp:[266,-104],m4a1:[290,-194]
 };

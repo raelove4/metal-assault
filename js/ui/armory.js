@@ -108,7 +108,7 @@ export function openArmory(exit){
         </button>`;
       }).join('')}</div><div class="ar-desc">${selected.desc}</div>`;
     return `<div class="ar-model">
-      <header><div><small>${slots[slot][2]}　/　${w.auto?'全自动':'单发'}　${w.pellets>1?w.pellets+' 弹丸':''}</small>
+      <header><div><small>${slots[slot][2]}　/　${w.auto?'全自动':'单发'}　${w.pellets>1?w.pellets+' 弹丸':w.role||''}</small>
       <h2>${w.name}</h2></div><button data-view>放大</button></header>
       <canvas width="1160" height="386" aria-label="${w.name}，拖动查看，双击复位"></canvas>
       <small class="ar-hint">拖动查看　·　点击圆点改装</small></div>
@@ -142,6 +142,11 @@ export function openArmory(exit){
     $('ar-left').innerHTML=equipment();
     $('ar-tabs').innerHTML=Object.entries(pages).map(([id,name])=>`<button id="tab-${id}" data-page="${id}" ${pressed(page===id||(id==='attachments'&&page==='weapons'))}>${name}</button>`).join('');
     $('ar-center').innerHTML=page==='perks'?perks():page==='gear'?equipmentPage():workshop(w,available);
+    if(page==='weapons'){
+      const list=$('ar-center').querySelector('.ar-choices.weapons');
+      const item=list.querySelector('[aria-pressed=true]');
+      if(item)list.scrollTop=Math.max(0,item.getBoundingClientRect().bottom-list.getBoundingClientRect().bottom);
+    }
     if(page!=='attachments'&&comparison===2)comparison=0;
     $('ar-right').innerHTML=details();
     $('ar-right').scrollTop=0;

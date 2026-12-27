@@ -4,6 +4,9 @@ import {geometry} from './rigCore.js';
 
 // 武器局部坐标，握把与枪口均以同一原点定义，单位为模型单位的千分之一。
 export const profiles={
+  akm:{tip:965,grip:514,y:-46,mag:304},
+  vector:{tip:668,grip:442,y:-85,mag:312},
+  svd:{tip:1188,grip:515,y:-47,mag:296},
   m4a1:{tip:913.5,grip:470,y:-54,mag:290},
   mp5:{tip:694,grip:413,y:-46,mag:272},
   m870:{tip:1008,grip:514,y:-53,mag:230},
@@ -91,6 +94,67 @@ function drawModel(id,suppressed,laser,parts){
         b(brass,566,22,100,40,185,5,5);
       }
       return;
+    }else if(id==='akm'){
+      stock(-254,true);
+      panel(178,15,378,135,dark,10);
+      panel(196,87,280,34,steel);
+      panel(650,21,550,41,dark);
+      panel(502,12,314,106,0xad5731,13);
+      panel(527,80,278,42,0xc07840);
+      rib(401,16,6,39,35,0x713b27);
+      panel(750,65,193,26,steel);
+      panel(847,72,29,122,dark);
+      panel(tip-41,21,82,61,steel);
+      p(ink,0,74,[235,-39,347,-39,370,-145,427,-217,338,-268,270,-174]);
+      p(steel,41,7,[249,-49,332,-49,357,-152,410,-212,344,-248,283,-163]);
+      for(let i=0;i<3;i++)p(dark,48,6,[266+i*23,-63,277+i*23,-63,310+i*23,-156,353+i*23,-211,342+i*23,-218,299+i*23,-161]);
+      panel(148,25,136,36,steel);
+      b(brass,254,18,57,54,14,6);
+      b(ink,183,-81,0,128,17,45);
+    }else if(id==='vector'){
+      // 折叠式框架托、下沉机匣和直弹匣。
+      panel(-95,41,240,47,steel);
+      panel(-95,-65,218,27,dark);
+      panel(-200,-20,41,192,dark);
+      panel(280,32,592,135,0xc0a879,14);
+      panel(304,110,497,26,dark);
+      rib(303,108,10,24,21,steel);
+      optic(152,166);
+      panel(312,-188,95,169,dark);
+      rib(295,-215,3,18,80,steel);
+      p(ink,0,99,[166,-14,503,-10,399,-160,227,-160]);
+      p(0xa5906e,52,7,[183,-30,477,-26,387,-146,236,-146]);
+      panel(318,-78,120,69,dark);
+      b(0x4de2dc,318,-78,63,66,17,5);
+      panel(181,33,140,46,dark);
+      rib(425,40,5,26,67);
+      panel(tip-49,21,98,76,dark);
+      b(ink,174,-98,0,130,17,43);
+    }else if(id==='svd'){
+      // 镂空木托、长护木、低位短匣及长倍率镜。
+      panel(-130,39,380,72,0x975333);
+      panel(-289,-25,54,213,dark);
+      panel(-128,-97,323,42,0x9f6239);
+      panel(-159,85,190,48,dark);
+      panel(197,19,411,129,steel);
+      panel(294,-101,126,147,dark);
+      rib(260,-110,4,22,91,steel);
+      panel(743,21,720,39,dark);
+      panel(578,11,370,99,0xb66839);
+      rib(437,15,8,39,43,0x602e1c);
+      panel(609,73,465,26,dark);
+      panel(1052,56,27,113,dark);
+      panel(tip-56,21,112,63,steel);
+      rib(tip-85,21,4,19,38);
+      for(const x of [124,296])panel(x,111,33,82,dark);
+      panel(196,158,398,64,dark);
+      panel(26,158,103,94,steel);
+      panel(411,158,140,112,dark);
+      b(0x62cdda,460,158,56,13,76,6);
+      panel(197,208,67,45,steel);
+      b(ink,163,-88,0,132,17,43);
+      b(ink,197,25,55,153,44,8);
+      b(brass,160,25,64,62,15,5);
     }else{
       const short=id==='mp5',heavy=id==='lmg',sniper=id==='awp',pump=id==='m870';
       stock(short?-142:sniper?-305:-228,pump);
@@ -184,7 +248,7 @@ function drawModel(id,suppressed,laser,parts){
     }
     if(parts&(flags.fast_mag|flags.ext_mag)){
       const ext=!!(parts&flags.ext_mag);
-      const [x,y,width]=({mp5:[329,-274,100],lmg:[307,-235,212],awp:[265,-132,125],
+      const [x,y,width]=({akm:[377,-235,99],vector:[312,-266,93],svd:[294,-166,124],mp5:[329,-274,100],lmg:[307,-235,212],awp:[265,-132,125],
         g18:[65,-207,102],deagle:[59,-164,105]})[id]||[291,-230,110];
       if(id==='m870'){
         b(steel,879,-31,60,137,39,30,8);
@@ -213,6 +277,9 @@ function drawModel(id,suppressed,laser,parts){
 }
 
 // 每个持有者只挂当前武器。模板按有限的武器和配件组合缓存，换枪释放旧网格。
+const supports=part=>new Set(Object.entries(WEAPON_ATTACHMENTS_DB)
+  .filter(([,pool])=>Object.values(pool).flat().some(a=>a.id===part)).map(([id])=>id));
+const silencers=supports('suppressor'),lasers=supports('laser');
 const masks=Object.fromEntries(Object.entries(WEAPON_ATTACHMENTS_DB).map(([id,pool])=>[
   id,Object.values(pool).flat().reduce((n,a)=>n|(flags[a.id]||0),0)
 ]));
@@ -223,9 +290,9 @@ export function buildWeapon(style){
   container.equip=f=>{
     const w=f.weapon;
     const id=Object.hasOwn(profiles,w?.id)?w.id:'m4a1';
-    const suppressed=['mp5','m4a1','awp','g18'].includes(id)&&
+    const suppressed=silencers.has(id)&&
       !!(f.isRemote?f.motionFlags&64:w?.silentRadar);
-    const laser=['mp5','m4a1','m870','lmg'].includes(id)&&!!(f.isRemote?f.hasLaser:w?.hasLaser);
+    const laser=lasers.has(id)&&!!(f.isRemote?f.hasLaser:w?.hasLaser);
     let parts=(f.isRemote?f.visualParts:w?.visualParts)&masks[id];
     if(suppressed)parts&=~flags.comp;
     if(laser)parts&=~flags.grip;

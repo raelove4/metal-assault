@@ -80,7 +80,7 @@ const bot={isBot:true,cx:475,cy:0};
 a.playWeaponSound(bot,{id:'m4a1',soundMult:0.5});
 near(sources.at(-1).out.gain.start[0],0.5*0.65*0.5*0.28*0.75);
 assert.equal(count(()=>a.playWeaponSound(bot,{id:'m4a1',soundMult:0})),0);
-console.log('PASS 音量总线、静音、距离、分组、九种武器、提示音与不可用降级');
+console.log('PASS 音量总线、静音、距离、分组、全部武器、提示音与不可用降级');
 
 const callbacks={};
 const players=new Map(['me','enemy'].map((id,i)=>[id,{id,name:id,alive:true,team:i?'red':'blue',hp:100,ap:0,x:100+475*i,y:100,stance:'stand'}]));
