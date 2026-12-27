@@ -1,0 +1,130 @@
+/* 仅大厅使用机库布局。试穿与创建角色沿用衣柜布局。 */
+#game-wrap:has(#lobby-screen.active){container-type:inline-size;border-radius:3px}
+#lobby-screen:not(.fitting){
+ --gold:#ffc354;--paper:#edf4fb;--glass:rgba(12,21,30,.92);
+ color:var(--paper);padding:0;gap:0;
+ background:linear-gradient(0deg,#060e18d9,transparent 26%),
+ linear-gradient(90deg,#070f1be3,#08121f44 27%,transparent 41%,transparent 56%,#07121f70 76%,#060c15cc),
+ #233847 url('../assets/hangar.webp') center/cover no-repeat;
+}
+#lobby-screen .lobby-top-bar{flex:none;padding:0 2.9%;height:13%;min-height:64px;background:linear-gradient(100deg,#08111bfa,#101a24ed);border-bottom:1px solid #96afc450;position:relative}
+.lobby-top-bar:after{content:'';position:absolute;bottom:-2px;left:3%;width:9%;height:3px;background:var(--gold);transform:skew(-35deg)}
+#lobby-screen .lobby-header{display:flex;align-items:center;gap:1.2cqw;white-space:nowrap}
+.lobby-header svg{width:4cqw;color:var(--gold)}
+#lobby-screen .lobby-header h1{font:italic 1000 2.4cqw/.99 Impact,'Arial Black',sans-serif;letter-spacing:-.07cqw;color:#fff}
+.lobby-header em{color:var(--gold)}
+#lobby-screen .lobby-header .sub{font-size:1cqw;color:#b6c8d7;letter-spacing:.24cqw;margin-top:.45cqw}
+#lobby-screen .profile-badge{background:none;border:none;padding:0;display:flex;align-items:center;text-align:left;gap:1.1cqw;width:40cqw;cursor:pointer;color:#fff}
+#lobby-screen .profile-badge:hover strong{color:var(--gold)}
+#lobby-screen .avatar-box{border:1px solid currentColor;width:4.1cqw;height:4.1cqw;font-size:1.3cqw;border-radius:2px;background:linear-gradient(150deg,#243749,#0a1521)}
+.pilot-data{min-width:0;flex:1}
+.pilot-data strong{display:block;font-size:1.32cqw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank-line,.lobby-stats{font-size:1cqw;color:#adc1d2;white-space:nowrap}
+.rank-line{display:flex;align-items:center;gap:.5cqw;margin-top:.55cqw}
+.rank-line i{height:4px;flex:1;background:#314253}
+.rank-line b,.reward-track i{display:block;height:100%;background:#74cde4}
+.lobby-stats{line-height:1.8}
+.lobby-stats b{color:#fff}
+.balance{font:bold 1.5cqw monospace;color:#ffce69;display:flex;gap:.55cqw;align-items:center;padding-left:1.5cqw;border-left:1px solid #425363}
+.balance i{border:2px solid currentColor;font:900 1.1cqw/1.4cqw sans-serif;text-align:center;width:1.8cqw;height:1.8cqw;border-radius:50%}
+#lobby-screen:not(.fitting) .lobby-main{min-height:0;display:grid;grid-template-columns:21% 1fr 30%;gap:1cqw;padding:2.3% 2.9% 2.5%;align-items:stretch}
+#lobby-screen .lobby-menu{display:flex;flex-direction:column;gap:.6cqw;justify-content:center}
+#lobby-screen .lobby-menu button{
+ color:#f2f5f9;background:linear-gradient(100deg,#13202ef5,#14212dd9);border:1px solid #b5c9db40;
+ border-left:3px solid #788c9b;border-radius:2px;min-height:0;height:4.35cqw;padding:0 1.4cqw;cursor:pointer;
+ display:flex;align-items:center;gap:1.15cqw;letter-spacing:.12cqw;font-weight:bold;font-size:1.38cqw;transition:transform .14s,border-color .14s
+}
+#lobby-screen .lobby-menu button:not(#btn-open-modes):after{content:'';margin-left:auto;width:.48cqw;height:.48cqw;transform:rotate(45deg);border:solid #9fb0bd;border-width:1px 1px 0 0}
+.lobby-menu button:not(#btn-open-modes) svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;width:1.9cqw;color:#b8cbd7}
+#lobby-screen .lobby-menu button:hover{color:var(--gold);border-color:var(--gold);transform:translateX(4px)}
+#lobby-screen .lobby-menu button:hover svg{color:inherit}
+#lobby-screen .lobby-menu #btn-open-modes{
+ height:7.45cqw;margin-bottom:.65cqw;background:linear-gradient(105deg,#ffcf71,#f4a731);color:#181d23;border:0;
+ clip-path:polygon(0 0,100% 0,100% 79%,92% 100%,0 100%);justify-content:space-between;text-align:left;
+}
+#lobby-screen .lobby-menu #btn-open-modes:hover{filter:brightness(1.12)}
+#btn-open-modes svg{width:3.25cqw}
+#lobby-screen #btn-open-modes span{font-size:2.3cqw;color:inherit;line-height:1.15;font-weight:1000;font-style:italic}
+#btn-open-modes small{display:block;font:bold .94cqw monospace;letter-spacing:.18cqw;margin-top:.32cqw}
+#lobby-screen:not(.fitting) #operator-stage{border:0;min-height:0;overflow:visible;background:none}
+#lobby-screen:not(.fitting) #operator-stage:before{display:none}
+#lobby-screen:not(.fitting) #kit-stage-btn{order:-1;margin:0 -1cqw;min-height:0}
+#lobby-screen:not(.fitting) #kit-stage-btn:before{content:'';position:absolute;inset:84% 24% 4% 9%;background:radial-gradient(ellipse,#080f1bd9,transparent 68%);transform:skew(-28deg)}
+#lobby-screen:not(.fitting) #kit-canvas{filter:drop-shadow(0 5px 4px #03090db3)}
+#lobby-screen:not(.fitting) .kit-stage-title{padding:0;justify-content:center;gap:1cqw;font-size:2.05cqw;text-shadow:0 1px 6px #000;letter-spacing:.15cqw}
+#lobby-screen:not(.fitting) #kit-tag{color:var(--gold);font-size:1.08cqw;letter-spacing:.08cqw;border-left:1px solid #fff6;padding-left:1cqw}
+#lobby-screen:not(.fitting) #kit-status{color:#e6eef5;text-shadow:0 1px 4px #000;margin:.5cqw auto 0;font-size:1.08cqw;overflow-wrap:anywhere}
+#lobby-screen .lobby-right-col{gap:1.25cqw;align-self:center}
+#lobby-screen .lobby-card{padding:1.2cqw 1.45cqw;border:1px solid #c3d8ee35;border-top:2px solid #90adc578;background:var(--glass);border-radius:2px;box-shadow:0 4px 18px #0003}
+#lobby-screen .lobby-card h3{display:flex;align-items:center;justify-content:space-between;border-color:var(--gold);padding-left:.8cqw;font-size:1.4cqw;line-height:1.12;color:#fff;margin:0}
+#lobby-edit,#mission-count{font-weight:bold;color:var(--gold);background:none;border:none;font-size:1.03cqw}
+#lobby-edit{cursor:pointer}
+#lobby-edit:hover{text-decoration:underline}
+#mission-count{font-family:monospace;letter-spacing:.14cqw;color:#94abbc}
+#lobby-slots{display:flex;gap:.33cqw;margin:1cqw 0 .3cqw}
+#lobby-slots button{flex:1;border:1px solid #40505f;color:#bed0dd;cursor:pointer;background:#1c2a37;font-size:1.15cqw;line-height:2cqw;font-weight:700;border-radius:2px}
+#lobby-slots button:hover{border-color:var(--gold)}
+#lobby-slots button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#14202a}
+.primary-slot{display:flex;align-items:center;gap:.75cqw;padding:.28cqw 0}
+#kit-weapon{width:49%;height:auto;filter:brightness(1.3) drop-shadow(0 2px 1px #0008)}
+#primary-details{min-width:0;font-size:1.21cqw}
+#primary-details small{display:block;font-size:.97cqw;color:#b5c7d6;margin-top:.22cqw;line-height:1.2}
+#lobby-loadout-summary{display:grid;grid-template-columns:1fr 1fr;gap:.47cqw;font-size:1.01cqw;color:#e1e9f1}
+#lobby-loadout-summary>div{display:flex;align-items:center;gap:.6cqw}
+#lobby-loadout-summary>div span{color:#96afbf;font-size:.95cqw}
+#lobby-loadout-summary section{grid-column:1/-1;border-top:1px solid #354453;margin-top:.3cqw;padding-top:.75cqw;display:flex;justify-content:space-between}
+#lobby-loadout-summary i{display:inline-block;width:.53cqw;height:.53cqw;transform:rotate(45deg);margin:0 .5cqw .12cqw .12cqw}
+#lobby-missions-list{gap:.86cqw;margin-top:1.05cqw}
+#lobby-missions-list .mission-item{background:none;border:0;padding:0;gap:.5cqw}
+#lobby-missions-list .mission-title{font-size:1.11cqw;display:flex;align-items:center;gap:.78cqw}
+#lobby-missions-list .mission-title span{color:#efbe72;font-size:.94cqw;font-weight:500}
+#lobby-missions-list .mission-desc{font-size:1cqw;color:#b5c6d5;margin:.17cqw 0 .45cqw}
+.reward-track{height:3px;background:#344454}
+#lobby-missions-list .mission-prog{font:700 1.12cqw monospace;color:#dce7f0;white-space:nowrap}
+#lobby-missions-list .mission-btn{font-size:1cqw;padding:.5cqw .7cqw;background:var(--gold);color:#152538}
+#lobby-missions-list .done .reward-track i{background:var(--gold)}
+@media(max-width:760px),(max-height:430px){
+ #game-wrap:has(#lobby-screen.active){width:100vw!important;max-width:100vw;height:100dvh;aspect-ratio:auto!important}
+ #lobby-screen:not(.fitting){background-position:center top;background-size:auto 550px;background-color:#0c1520}
+ #lobby-screen:not(.fitting) .lobby-top-bar{height:68px;min-height:68px;flex-wrap:nowrap}
+ #lobby-screen .lobby-header h1{font-size:3.6cqw}
+ #lobby-screen .lobby-header .sub,.rank-line{font-size:10px}
+ #lobby-screen .profile-badge{min-width:0;width:50%}
+ #lobby-screen .avatar-box,.lobby-stats{display:none}
+ .pilot-data strong,.balance{font-size:12px}
+ .balance i{display:none}
+ #lobby-screen:not(.fitting) .lobby-main{display:flex;flex-direction:column;min-height:max-content;padding:12px;gap:14px}
+ #lobby-screen:not(.fitting) #operator-stage{height:315px;order:-1;flex:none}
+ #lobby-screen:not(.fitting) #kit-status,#lobby-screen:not(.fitting) #kit-tag{font-size:12px}
+ #lobby-screen:not(.fitting) .kit-stage-title{font-size:20px}
+ #lobby-screen .lobby-menu{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+ #lobby-screen .lobby-menu button,#lobby-screen .lobby-menu #btn-open-modes{height:44px;font-size:14px;padding:0 14px;gap:9px}
+ #lobby-screen .lobby-menu #btn-open-modes{grid-column:1/-1;height:58px;margin:0}
+ #lobby-screen #btn-open-modes span{font-size:19px}
+ #btn-open-modes small{font-size:9px}
+ #lobby-screen .lobby-menu button svg{width:20px}
+ #lobby-screen .lobby-right-col{width:100%;gap:12px}
+}
+#lobby-screen:has(#kit-fallback:not([hidden])) #kit-weapon{display:none}
+#lobby-screen:has(#kit-fallback:not([hidden])) .primary-slot{min-height:4.6cqw}
+@media(max-width:760px),(max-height:430px){
+ #lobby-screen .lobby-card{padding:14px}
+ #lobby-screen .lobby-card h3{font-size:16px;padding-left:8px}
+ #lobby-slots{margin:12px 0 6px;gap:5px}
+ #lobby-slots button{font-size:14px;line-height:32px}
+ #kit-weapon{max-width:180px}
+ #primary-details{font-size:15px}
+ #primary-details small,#lobby-loadout-summary,#lobby-loadout-summary>div span,#mission-count,#lobby-edit,
+ #lobby-missions-list .mission-title span,#lobby-missions-list .mission-prog,#lobby-missions-list .mission-desc{font-size:12px}
+ #lobby-loadout-summary{gap:6px}
+ #lobby-loadout-summary>div{flex-wrap:wrap;gap:4px}
+ #lobby-loadout-summary section{padding-top:9px}
+ #lobby-loadout-summary i{width:6px;height:6px;margin-right:5px}
+ #lobby-missions-list{margin-top:14px;gap:12px}
+ #lobby-missions-list .mission-title{font-size:14px;flex-wrap:wrap;gap:7px}
+ #lobby-missions-list .mission-desc{margin:4px 0}
+ #lobby-missions-list .mission-btn{font-size:13px;padding:8px}
+}
+@media(max-height:740px),(max-width:760px){
+ body:has(#lobby-screen.active) #fps-monitor-badge{display:none!important}
+}

@@ -11,7 +11,31 @@ export function makeLobbyModel(canvas){
   key.position.set(4,8,5);
   scene.add(key,new T.HemisphereLight(0xffffff,0xe4e9ff,1.7));
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,12);
-  let rig,last;
+  // 复用角色渲染器与枪体网格，静态缩略图不额外创建 WebGL 上下文。
+  const thumb=document.getElementById('kit-weapon');
+  const display=new T.Scene();
+  display.add(new T.HemisphereLight(0xffffff,0xdce7ff,2.7),key.clone());
+  let rig,last,previousMesh;
+  function drawWeapon(mesh){
+    if(!thumb||!mesh||mesh===previousMesh)return;
+    const ctx=thumb.getContext('2d');
+    if(!ctx)return;
+    const item=new T.Mesh(mesh.geometry,mesh.material);
+    const bounds=new T.Box3().setFromObject(item);
+    item.position.copy(bounds.getCenter(new T.Vector3())).negate();
+    const size=bounds.getSize(new T.Vector3()),aspect=thumb.width/thumb.height;
+    const dy=Math.max(size.y,size.x/aspect)*.54;
+    const lens=new T.OrthographicCamera(-dy*aspect,dy*aspect,dy,-dy,.1,12);
+    lens.position.z=6;
+    display.add(item);
+    try{
+      renderer.setSize(thumb.width/2,thumb.height/2,false);
+      renderer.render(display,lens);
+      ctx.clearRect(0,0,thumb.width,thumb.height);
+      ctx.drawImage(canvas,0,0,thumb.width,thumb.height);
+      previousMesh=mesh;
+    }finally{display.remove(item);}
+  }
   return (appearance,{team,left,armed,zoom},tint,weapon)=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h||renderer.getContext().isContextLost())return;
@@ -28,6 +52,7 @@ export function makeLobbyModel(canvas){
     }
     rig.update({weapon,stance:'stand',aimAngle:left?Math.PI:0},0,tint);
     rig.weapon.visible=armed;
+    drawWeapon(rig.weapon.children[0]);
     for(const {upper,lower,hand,near} of rig.arms){
       if(!armed){
         const x=near?-.062:.074,z=near ? .206:-.206;

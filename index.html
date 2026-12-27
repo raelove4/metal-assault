@@ -9,39 +9,41 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/shared/movement.js": "./js/shared/movement.js?v=P0205",
-      "./js/render/projectileFx.js": "./js/render/projectileFx.js?v=P0205",
-      "./js/state.js": "./js/state.js?v=P0205",
-      "./js/render/mapDecorator.js": "./js/render/mapDecorator.js?v=P0205",
-      "./js/render/stylePipeline.js": "./js/render/stylePipeline.js?v=P0205",
-      "./js/render/assets/propLibrary.js": "./js/render/assets/propLibrary.js?v=P0205",
-      "./js/render/assets/sceneModules.js": "./js/render/assets/sceneModules.js?v=P0205",
-      "./js/render/lightingRig.js": "./js/render/lightingRig.js?v=P0205",
-      "./js/render/viewGeometry.js": "./js/render/viewGeometry.js?v=P0205",
-      "./js/render/assets/surfaceWear.js": "./js/render/assets/surfaceWear.js?v=P0205",
-      "./js/render/assets/cargoTruck.js": "./js/render/assets/cargoTruck.js?v=P0205",
-      "./js/net/network.js": "./js/net/network.js?v=P0205",
-      "./js/shared/roomLook.js": "./js/shared/roomLook.js?v=P0205",
-      "./js/core/world.js": "./js/core/world.js?v=P0205",
-      "./js/core/fighter.js": "./js/core/fighter.js?v=P0205",
-      "./js/core/damageFloats.js": "./js/core/damageFloats.js?v=P0205",
-      "./js/render/world3d.js": "./js/render/world3d.js?v=P0205",
-      "./js/render/renderer.js": "./js/render/renderer.js?v=P0205",
-      "./js/ui/gunsmith.js": "./js/ui/gunsmith.js?v=P0205",
-      "./js/render/devGraphicsPanel.js": "./js/render/devGraphicsPanel.js?v=P0205",
-      "./js/render/assets/playerModel.js": "./js/render/assets/playerModel.js?v=P0205",
-      "./js/render/assets/rigCore.js": "./js/render/assets/rigCore.js?v=P0205",
-      "./js/render/assets/playerMotion.js": "./js/render/assets/playerMotion.js?v=P0205",
-      "./js/render/assets/weaponModels.js": "./js/render/assets/weaponModels.js?v=P0205",
-      "./js/render/assets/fighterFactory.js": "./js/render/assets/fighterFactory.js?v=P0205",
-      "./js/render/lobbyModel.js": "./js/render/lobbyModel.js?v=P0205",
-      "./js/ui/closet.js": "./js/ui/closet.js?v=P0205",
+      "./js/shared/movement.js": "./js/shared/movement.js?v=P0206",
+      "./js/render/projectileFx.js": "./js/render/projectileFx.js?v=P0206",
+      "./js/state.js": "./js/state.js?v=P0206",
+      "./js/render/mapDecorator.js": "./js/render/mapDecorator.js?v=P0206",
+      "./js/render/stylePipeline.js": "./js/render/stylePipeline.js?v=P0206",
+      "./js/render/assets/propLibrary.js": "./js/render/assets/propLibrary.js?v=P0206",
+      "./js/render/assets/sceneModules.js": "./js/render/assets/sceneModules.js?v=P0206",
+      "./js/render/lightingRig.js": "./js/render/lightingRig.js?v=P0206",
+      "./js/render/viewGeometry.js": "./js/render/viewGeometry.js?v=P0206",
+      "./js/render/assets/surfaceWear.js": "./js/render/assets/surfaceWear.js?v=P0206",
+      "./js/render/assets/cargoTruck.js": "./js/render/assets/cargoTruck.js?v=P0206",
+      "./js/net/network.js": "./js/net/network.js?v=P0206",
+      "./js/shared/roomLook.js": "./js/shared/roomLook.js?v=P0206",
+      "./js/core/world.js": "./js/core/world.js?v=P0206",
+      "./js/core/fighter.js": "./js/core/fighter.js?v=P0206",
+      "./js/core/damageFloats.js": "./js/core/damageFloats.js?v=P0206",
+      "./js/render/world3d.js": "./js/render/world3d.js?v=P0206",
+      "./js/render/renderer.js": "./js/render/renderer.js?v=P0206",
+      "./js/ui/lobbyActions.js": "./js/ui/lobbyActions.js?v=P0206",
+      "./js/ui/gunsmith.js": "./js/ui/gunsmith.js?v=P0206",
+      "./js/render/devGraphicsPanel.js": "./js/render/devGraphicsPanel.js?v=P0206",
+      "./js/render/assets/playerModel.js": "./js/render/assets/playerModel.js?v=P0206",
+      "./js/render/assets/rigCore.js": "./js/render/assets/rigCore.js?v=P0206",
+      "./js/render/assets/playerMotion.js": "./js/render/assets/playerMotion.js?v=P0206",
+      "./js/render/assets/weaponModels.js": "./js/render/assets/weaponModels.js?v=P0206",
+      "./js/render/assets/fighterFactory.js": "./js/render/assets/fighterFactory.js?v=P0206",
+      "./js/render/lobbyModel.js": "./js/render/lobbyModel.js?v=P0206",
+      "./js/ui/closet.js": "./js/ui/closet.js?v=P0206",
       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
     }
   }
   </script>
   <link rel="stylesheet" href="./css/closet.css">
+  <link rel="stylesheet" href="./css/lobby.css?v=P0206">
 </head>
 
 <div id="game-wrap">
@@ -78,22 +80,21 @@
   <div id="lobby-screen" class="overlay-screen active">
     <div class="lobby-top-bar">
       <div class="lobby-header">
-        <h1>METAL ASSAULT H5</h1>
-        <div class="sub">弹头奇兵　 /　 战术大厅</div>
+        <svg aria-hidden="true" viewBox="0 0 56 52"><path fill="currentColor" d="M2 8h12l14 13L42 8h12L28 34zM7 23l21 19 21-19v9L28 51 7 32zM28 0l3.3 6.5 7.3 1-5.3 5.1 1.2 7.3-6.5-3.5-6.5 3.5 1.2-7.3-5.3-5.1 7.3-1z"/></svg>
+        <div><h1>METAL <em>ASSAULT</em></h1><div class="sub">弹头奇兵　 /　 战术大厅</div></div>
       </div>
-      <div class="profile-badge" id="lobby-profile-badge"></div>
+      <button type="button" class="profile-badge" id="lobby-profile-badge" aria-label="打开个人档案"></button>
     </div>
-
     <div class="lobby-main">
-      <div class="lobby-menu">
-        <small class="kit-kicker">01　 /　作战中心</small>
-        <button class="btn-primary" id="btn-open-modes">开始游戏 <span>→</span></button>
-        <button class="btn-secondary" id="btn-practice-range">靶场 <span>练习</span></button>
-        <button class="btn-secondary" id="btn-open-closet">个人衣柜 <span>换装</span></button>
-        <button class="btn-secondary" id="btn-open-loadout">军械库 <span>配装与解锁</span></button>
-        <button class="btn-secondary" id="btn-open-editor" style="display:none;">地图编辑器</button>
-        <button class="btn-disabled" disabled>PvE <span>暂未开放</span></button>
-      </div>
+      <nav class="lobby-menu" aria-label="作战中心">
+        <button id="btn-open-modes" data-play="pvp_match"><span>开始游戏<small>PLAY ONLINE</small></span><svg viewBox="0 0 44 40"><path fill="currentColor" d="M1 3h11l12 17-12 17H1l12-17zm17 0h11l12 17-12 17H18l12-17z"/></svg></button>
+        <button id="btn-room-shortcut" data-play="custom_room"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-3a7 5 0 0 1 14 0v3M16 5a3 3 0 0 1 0 6m2 3q4 1 4 5v2"/></svg>自定义房间</button>
+        <button id="btn-bot-shortcut" data-play="bot_practice"><svg viewBox="0 0 24 24"><path d="M5 6h14l2 4v9H3v-9zM12 6V2M7 11h3m4 0h3m-8 5h6M1 12v4m22-4v4"/></svg>人机练习</button>
+        <button id="btn-practice-range"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg>战术靶场</button>
+        <button id="btn-open-loadout"><svg viewBox="0 0 24 24"><path d="M2 7h20v13H2zM8 7V4h8v3M2 12h20m-15-2v5m10-5v5"/></svg>军械库</button>
+        <button id="btn-open-closet"><svg viewBox="0 0 24 24"><path d="M8 3a4 4 0 0 0 8 0l7 4-3 5-3-1v10H7V11l-3 1-3-5z"/></svg>个人衣柜</button>
+        <button id="btn-open-editor" style="display:none"><svg viewBox="0 0 24 24"><path d="M2 5l6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg>地图编辑器</button>
+      </nav>
       <section id="operator-stage" aria-label="角色展示">
         <div class="kit-stage-title"><span id="kit-title"></span><small id="kit-tag"></small></div>
         <button id="kit-stage-btn" type="button" aria-label="进入个人衣柜">
@@ -122,14 +123,16 @@
       </section>
 
       <div class="lobby-right-col">
-        <div class="lobby-card">
-          <h3>出击配置</h3>
-          <div id="lobby-loadout-summary"></div>
-        </div>
-        <div class="lobby-card">
-          <h3>每日悬赏</h3>
+        <section class="lobby-card">
+          <h3>出击配置<button id="lobby-edit">编辑配装 ↗</button></h3>
+          <div id="lobby-slots" role="group" aria-label="切换出击配置"></div>
+          <div class="primary-slot"><canvas id="kit-weapon" width="320" height="108" aria-hidden="true"></canvas><div id="primary-details"></div></div>
+          <div id="lobby-loadout-summary" aria-live="polite"></div>
+        </section>
+        <section class="lobby-card">
+          <h3>每日悬赏<small id="mission-count"></small></h3>
           <div id="lobby-missions-list" class="missions-list"></div>
-        </div>
+        </section>
       </div>
     </div>
   </div>
@@ -310,7 +313,7 @@
 
   
 
-<script type="module" src="./js/main.js"></script>
+<script type="module" src="./js/main.js?v=P0206"></script>
 </body>
 </html>
 

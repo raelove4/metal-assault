@@ -1,3 +1,4 @@
+import {selectLobbySlot,leaveRange} from './lobbyActions.js';
 import {roomVisual} from '../shared/roomLook.js';
 import { initCloset, refreshCloset, leaveCloset } from './closet.js';
 import { initAudioControls } from './audioControls.js';
@@ -82,6 +83,7 @@ export function togglePause() {
 
 export function setScreen(scr) {
   if(scr!=='lobby') leaveCloset();
+  if(scr==='lobby')leaveRange(state);
   state.currentScreen = scr;
   refreshTuningScope();
   lobbyEl.classList.toggle('active', scr === 'lobby');
@@ -147,30 +149,46 @@ function renderLobby() {
     const activeAvatarId = acc?.avatarId || prof.avatarId || 'vanguard';
     const activeAvatarUrl = acc ? (acc.avatarUrl || '') : (prof.avatarUrl || '');
     const curAvatar = AVATARS_DB.find(a => a.id === activeAvatarId) || AVATARS_DB[0];
-    const avatarHtml = activeAvatarUrl
-      ? `<img src="${activeAvatarUrl}" alt="avatar">`
-      : `<span style="color:${curAvatar.color};">${curAvatar.name.slice(0, 2)}</span>`;
-
     badgeEl.innerHTML = `
-      <div class="profile-badge-inner">
-        <div class="avatar-box" style="border-color:${curAvatar.color};">${avatarHtml}</div>
-        <div class="profile-badge-meta">
-          <div class="profile-row">
-            <span style="color:#38bdf8;">${acc ? `${acc.nickname} (${acc.username})` : '游客试玩 (未入库)'}</span>
-            <span style="color:#facc15;">💰 ${prof.credits}</span>
-          </div>
-          <div class="stat-bar-bg" style="margin-bottom:4px;">
-            <div class="stat-bar-fill" style="width:${xpPct}%; background:#38bdf8;"></div>
-          </div>
-          <div style="font-size:11px; color:#94a3b8; display:flex; justify-content:space-between; gap:10px;">
-            <span>Lv.${prof.level} · XP ${prof.xp}/${nextXp}</span>
-            <span>匹配 KDA ${matchStats.kda} · 胜率 ${matchStats.winRate}</span>
-          </div>
-        </div>
-      </div>
-    `;
+      <span class="avatar-box"></span>
+      <span class="pilot-data">
+        <strong></strong>
+        <span class="rank-line">Lv.${prof.level} <i><b style="width:${xpPct}%"></b></i> ${prof.xp} / ${nextXp} XP</span>
+      </span>
+      <span class="lobby-stats">匹配 KDA <b>${matchStats.kda}</b><br>胜率 <b>${matchStats.winRate}</b></span>
+      <span class="balance"><i>Ｃ</i> ${prof.credits}</span>`;
+    badgeEl.querySelector('strong').textContent=acc ? acc.nickname : '游客试玩 · 本地';
+    badgeEl.title=acc ? acc.nickname+' ('+acc.username+')' : '个人档案 · 游客进度仅保存在本机';
+    const avatar=badgeEl.querySelector('.avatar-box');
+    avatar.style.color=curAvatar.color;
+    avatar.textContent=curAvatar.name.slice(0,2);
+    if(activeAvatarUrl){
+      const img=new Image();
+      img.alt='';
+      img.onerror=()=>{avatar.textContent=curAvatar.name.slice(0,2);};
+      img.src=activeAvatarUrl;
+      avatar.replaceChildren(img);
+    }
+    badgeEl.onclick=()=>window.openProfileDrawer?.('overview');
   }
-  badgeEl.onclick = () => window.openProfileDrawer?.('overview');
+  const slots=document.getElementById('lobby-slots');
+  if(!slots.children.length){
+    state.presets.forEach((_,idx)=>{
+      const btn=document.createElement('button');
+      btn.textContent=String(idx+1).padStart(2,'0');
+      btn.onclick=()=>{
+        if(!selectLobbySlot(state,idx))return;
+        editingPrimarySlot=1;
+        renderLobby();
+      };
+      slots.append(btn);
+    });
+  }
+  Array.from(slots.children).forEach((btn,i)=>{
+    btn.title=state.presets[i].name+' · 快捷键 '+(i+1);
+    btn.setAttribute('aria-label',btn.title);
+    btn.setAttribute('aria-pressed',i===state.activePresetIdx);
+  });
 
   const p = sanitizePreset(state.presets[state.activePresetIdx]);
   const prim = WEAPONS_DB[p.primaryId];
@@ -184,28 +202,34 @@ function renderLobby() {
     return (a && a.id !== 'none') ? a.name : null;
   }).filter(Boolean);
 
+  const details=document.getElementById('primary-details');
+  details.innerHTML='<strong></strong><small></small>';
+  details.querySelector('strong').textContent=prim.name;
+  const attachments=attNames.join(' / ')||'原厂配置';
+  details.querySelector('small').textContent=attachments;
+  details.title=p.name+' · '+attachments;
   document.getElementById('lobby-loadout-summary').innerHTML = `
-    <p><b>出击槽位：</b>${p.name} &nbsp;|&nbsp; <b>主1：</b>${prim.name} ${attNames.length ? '(' + attNames.join('/') + ')' : '(原厂)'}</p>
-    <p><b>主2：</b>${prim2 ? prim2.name : '未装备（需解锁第2把主武器）'} &nbsp;|&nbsp; <b>副武器：</b>${sec.name}</p>
-    <p><b>道具 [Q]：</b>${gad.name} &nbsp;|&nbsp; <b>护甲：</b>${arm.name}</p>
-    <p><b>被动天赋：</b>${pMods.activeNames.map(x => `<span style="color:${x.color}">◆${x.name}</span>`).join(' ')}</p>
-  `;
+    <div><span>主武器 Ⅱ</span>${prim2?.name||'未装备'}</div><div><span>副武器</span>${sec.name}</div>
+    <div><span>护甲</span>${arm.name}</div><div><span>道具 Q</span>${gad.name}</div>
+    <section>${pMods.activeNames.map(x=>`<span><i style="background:${x.color}"></i>${x.name}</span>`).join('')}</section>`;
 
-  const mList = document.getElementById('lobby-missions-list');
-  mList.innerHTML = '';
-  prof.missions.forEach(m => {
-    const done = m.progress >= m.target;
-    const item = document.createElement('div');
-    item.className = 'mission-item' + (done ? ' done' : '');
-    item.innerHTML = `
+  const mList=document.getElementById('lobby-missions-list');
+  const ready=prof.missions.filter(m=>m.progress>=m.target).length;
+  document.getElementById('mission-count').textContent=ready ? ready+' 项可领取' : 'BOUNTIES';
+  mList.replaceChildren();
+  prof.missions.forEach(m=>{
+    const done=m.progress>=m.target;
+    const item=document.createElement('div');
+    item.className='mission-item'+(done?' done':'');
+    item.innerHTML=`
       <div class="mission-info">
-        <div class="mission-title">${m.title} <span style="color:#facc15; font-weight:normal;">(+💰${m.credits} / +${m.xp}XP)</span></div>
-        <div class="mission-desc">${m.desc}</div>
+        <div class="mission-title"><strong></strong><span>+${m.credits} 金币　+${m.xp} XP</span></div>
+        <div class="mission-desc"></div>
+        <div class="reward-track"><i style="width:${Math.min(100,100*m.progress/m.target)}%"></i></div>
       </div>
-      ${done
-        ? `<button class="mission-btn">领取奖励</button>`
-        : `<div class="mission-prog">${m.progress} / ${m.target}</div>`}
-    `;
+      ${done?'<button class="mission-btn">领取</button>':`<div class="mission-prog">${m.progress} / ${m.target}</div>`}`;
+    item.querySelector('strong').textContent=m.title;
+    item.querySelector('.mission-desc').textContent=m.desc;
     if (done) {
       item.querySelector('.mission-btn').onclick = () => {
         claimMission(m.id);
@@ -711,9 +735,22 @@ function launchMatch() {
 
 export function initUI() {
   initCloset();
-  document.getElementById('btn-open-modes').onclick = () => setScreen('mode');
+  window.addEventListener('keydown',e=>{
+    if(state.currentScreen!=='lobby'||document.getElementById('map-editor-overlay')?.offsetHeight||e.repeat||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||
+       lobbyEl.classList.contains('fitting')||document.querySelector('.modal-backdrop.active')||
+       e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+    if(/^[1-5]$/.test(e.key))document.getElementById('lobby-slots').children[Number(e.key)-1]?.click();
+  });
+  lobbyEl.querySelectorAll('[data-play]').forEach(btn=>{
+    btn.onclick=()=>{playTab=btn.dataset.play;setScreen('mode');};
+  });
   document.getElementById('btn-mode-back').onclick = () => setScreen('lobby');
-  document.getElementById('btn-open-loadout').onclick = () => setScreen('loadout');
+  document.getElementById('lobby-edit').onclick =
+  document.getElementById('btn-open-loadout').onclick = () => {
+    state.editingPresetIdx=state.activePresetIdx;
+    editingPrimarySlot=1;
+    setScreen('loadout');
+  };
   document.getElementById('btn-loadout-back').onclick = () => setScreen('lobby');
   document.getElementById('btn-loadout-play').onclick = () => {
     state.activePresetIdx = state.editingPresetIdx;
@@ -758,7 +795,7 @@ export function initUI() {
   loadSavedCustomMaps();
   const editorBtn = document.getElementById('btn-open-editor');
   if (editorBtn && EDITOR_CONFIG.enabled) {
-    editorBtn.style.display = 'block';
+    editorBtn.style.display = 'flex';
     editorBtn.onclick = () => openMapEditor((customMapId) => {
       state.currentMapId = customMapId;
       launchMatch();

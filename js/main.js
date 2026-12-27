@@ -1,3 +1,4 @@
+import { enterRange } from './ui/lobbyActions.js';
 import { state, VIEW_W, VIEW_H } from './state.js';
 import { initMatchState, updateWorld, cycleSpectateTarget } from './core/world.js';
 import { render } from './render/renderer.js';
@@ -132,8 +133,7 @@ function loop(now) {
 document.getElementById('btn-practice-range')?.addEventListener('click', () => {
   state.isOnline = false;
   state.isBotMatch = false;
-  state.currentModeId = 'practice';
-  state.currentMapId = 'range_practice';
+  enterRange(state);
   initMatchState();
   setScreen('game');
 });
