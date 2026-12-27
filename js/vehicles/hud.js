@@ -1,3 +1,4 @@
+import {gunnerOf} from './tactics.js';
 import {vehicles as V,arms as A,rules as R,ground,gunSocket} from '../config/vehicles.js';
 import {hint} from '../core/preferences.js';
 import {slots,firearm} from './soldier.js';
@@ -80,7 +81,7 @@ export function hud(c,s,p,cam,u){
  box(38,778,185,9,'#344658');box(38,778,185*frac,9,frac<.3?red:teal);
  left(Math.ceil(v?v.hp:p.hp),233,790,white,17);
  if(v){
-  const seat=v.crew.indexOf(p.id),gunner=((s.people[v.crew[1]]?.offline?'':v.crew[1])||(!cfg.door&&v.crew[0]))===p.id;
+  const seat=v.crew.indexOf(p.id),gunner=gunnerOf(v,s.people)===p.id;
   const role=i=>!i?(cfg.speed?'驾驶':'炮位'):i===1&&cfg.guns.length?'炮手':'乘员';
   const right=(t,x,y,col=white,size=15)=>text(t,x,y,col,size,'right');
   function meter(x,y,w,f,col){box(x,y,w,5,'#33485b');box(x,y,w*Math.min(1,Math.max(0,f)),5,col)}
@@ -93,10 +94,13 @@ export function hud(c,s,p,cam,u){
   v.crew.forEach((id,i)=>{
    const y=row+24*i,own=id===p.id;
    box(18,y,207,23,own?'#343127ed':'#091725cb');box(18,y,3,23,own?gold:'#52708c');
-   left((i+1)+'  '+role(i),28,y+17,own?gold:teal,13);
+   const duty=i===1&&s.people[id]?.bot&&gunner?'待命':role(i);
+   left((i+1)+'  '+duty,28,y+17,own?gold:teal,13);
    c.save();c.beginPath();c.rect(91,y,131,23);c.clip();
    left(id?(s.people[id]?.offline?'离线 · ':'')+(s.people[id]?.name||'队友'):'空位',92,y+17,own?gold:id?white:'#8598ac',14);c.restore();
   });
+  if(!seat&&cfg.guns.length&&!cfg.door&&s.people[v.crew[1]]?.bot)
+   left(hint('KeyQ')+' · '+(v.assist?'收回火控':'交给 Bot 炮手'),22,row+24*v.crew.length+18,gold,15);
   cfg.guns.forEach((key,i)=>{
    const x=539+i*269,g=A[key],t=v.cd[i],col=t>0?gold:teal;
    left((i?'副':'主')+'  '+g.name,x,764,white);
@@ -155,7 +159,7 @@ export function hud(c,s,p,cam,u){
  }else{
   const n=nearby(s,p);
   if(s.events.some(e=>e.kind==='seatBusy'&&e.id===p.id))text('座位已满或超出距离',720,603,gold,17);
-  if(n)text(hint('KeyE')+'  '+(n.crew[0]?'搭乘':'操作')+' '+V[n.type].name,720,688,gold,21);
+  if(n)text(hint('KeyE')+'  '+(s.people[n.crew[0]]?.bot?'接管':n.crew[0]?'搭乘':'操作')+' '+V[n.type].name,720,688,gold,21);
   if(atDepot(s.map,p))text(keys('补给台　3 领取驾束弹　4 领取软锁弹'),720,630,teal,19);
   const names=[WEAPONS_DB[p.primary]?.short,'RPG','追光','猎空',WEAPONS_DB[p.backup]?.short||'—',WEAPONS_DB[p.side]?.short,'匕首'];
   slots.forEach((k,i)=>{

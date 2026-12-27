@@ -1,3 +1,4 @@
+import {decide,available,gunnerOf} from './tactics.js';
 import {normalizeLauncher,launcherStats,armorZone} from '../config/antiArmor.js';
 import {advance,contacts,slew} from './physics.js';
 import {descent} from '../config/vehicleHandling.js';
@@ -25,7 +26,7 @@ export function nearby(s,p){
  // 训练中上一辆车可能与下一辆停在一起，优先选择本步骤的车型。
  const q=s.course;
  const expected=q&&[['tank','tank','tank','tank','jeep','apc'],['apache','apache','apache','apache','hawk']][q.i]?.[q.step-1];
- return s.cars.filter(v=>(!expected||expected===v.type)&&v.hp>0&&v.team===p.team&&v.crew.includes('')&&dist(v,p)<R.board)
+ return s.cars.filter(v=>(!expected||expected===v.type)&&v.hp>0&&v.team===p.team&&available(s,p,v)&&dist(v,p)<R.board)
  .sort((a,b)=>dist(a,p)-dist(b,p))[0];
 }
 export function atDepot(m,p){return (p.y>620&&m.stations.some(x=>Math.abs(x-p.x)<85))||!!m.caches?.some(a=>Math.abs(p.x-a.x)<64&&Math.abs(p.y+23-a.y)<32)}
@@ -71,31 +72,55 @@ export class Battle{
   if(v?.crew[0]===p.id)this.applyDriver(v);
  }
  applyDriver(v){
+  if(v.pilot!==v.crew[0]){
+   v.assist=false;
+   Object.defineProperty(v,'pilot',{value:v.crew[0],configurable:true});
+  }
   v.skin=this.people[v.crew[0]]?.skins?.[v.type]||'stock';
  }
  reset(p){
   Object.assign(p,{x:p.team==='blue'?153:this.map.width-153,y:705,vx:0,vy:0,hp:100,ap:50,car:-1,
     cd:0,frag:0,respawn:0,slot:'rifle',lock:0,target:-1,chute:false,canopy:0,landing:0,ramUntil:0,aim:0,mag:0,loading:0,
     ammo:{rpg:A.rpg.ammo,beam:0,seeker:0},grounded:true,immune:this.course?0:2,held:false});
-  resetSoldier(p);p.hits={};
+  resetSoldier(p);p.hits={};if(p.bot){p.job='';p.avoidUntil=0}
   p.ammo[p.launcher.type]=p.tuned.ammo;
   p.waiting=false;if(this.map.only)this.assign(p);
  }
  assign(p){
   const free=this.cars.filter(v=>v.team===p.team&&v.hp>0&&!v.crew[0]);
-  const v=free.find(a=>a.type===p.choice)||free.find(a=>a.type!=='gun')||free[0];
+  const takeover=!p.bot&&this.cars.find(a=>a.team===p.team&&a.hp&&a.type===p.choice&&a.crew.includes('')&&this.people[a.crew[0]]?.bot&&!a.crew.some(id=>id&&!this.people[id]?.bot));
+  const v=free.find(a=>a.type===p.choice)||takeover||free.find(a=>a.type!=='gun')||free[0];
   p.waiting=!v;if(v)this.board(p,v);
  }
  board(p,v){
   // 每次只认服务端当前空位，同一帧的后续请求不能覆盖先到者。
-  const i=v.crew.indexOf('');
-  if(i<0||p.car>=0||v.team!==p.team||!v.hp)return;
+  if(p.car>=0||v.team!==p.team||!v.hp||!p.hp)return;
+  let i=v.crew.indexOf('');
+  const driver=this.people[v.crew[0]];
+  if(!p.bot){
+   if(i<0){
+    if(this.map.only)return;
+    const ai=this.people[[...v.crew].reverse().find(id=>this.people[id]?.bot)];
+    if(!ai)return;
+    this.leave(ai);
+    if(ai.car>=0)return;
+    ai.avoidUntil=this.time+5;
+    i=v.crew.indexOf('');
+   }
+   if(driver?.bot&&v.crew[0]===driver.id){v.crew[i]=driver.id;i=0}
+   else if(i>1&&V[v.type].guns.length&&this.people[v.crew[1]]?.bot){
+    v.crew[i]=v.crew[1];i=1;
+   }
+  }
+  if(i<0)return;
   p.waiting=false;v.crew[i]=p.id;this.applyDriver(v);p.car=v.id;p.x=v.x;p.y=v.y;p.chute=false;p.canopy=p.landing=0;p.lock=0;p.target=-1;p.immune=0;p.vx=p.vy=0;
  }
- transfer(p){
+ transfer(p,departing=false){
   const v=this.cars[p.car];
   if(!v||v.crew[0]!==p.id||!v.hp)return;
-  const next=v.crew.findIndex((id,i)=>i>0&&id&&this.people[id]?.hp&&!this.people[id].offline);
+  const ready=(id,i)=>i>0&&id&&this.people[id]?.hp&&!this.people[id].offline;
+  let next=v.crew.findIndex((id,i)=>ready(id,i)&&!this.people[id].bot);
+  if(next<0&&(!p.offline||departing))next=v.crew.findIndex(ready);
   if(next<0)return;
   [v.crew[0],v.crew[next]]=[v.crew[next],v.crew[0]];
   this.applyDriver(v);
@@ -105,7 +130,7 @@ export class Battle{
   const exit=this.exit(v);
   if(!exit&&!force)return;
   const slot=v.crew.indexOf(p.id);
-  if(slot===0&&force)this.transfer(p);
+  if(slot===0&&force)this.transfer(p,true);
   const index=v.crew.indexOf(p.id);
   if(index>=0)v.crew[index]='';
   this.applyDriver(v);p.car=-1;
@@ -159,16 +184,18 @@ export class Battle{
    const cfg=V[v.type],i=v.crew.indexOf(p.id);
    if(u.seat&&!this.map.only){
     for(let k=1;k<v.crew.length;k++){
-     const j=(i+k)%v.crew.length;if(!v.crew[j]){v.crew[i]='';v.crew[j]=p.id;this.applyDriver(v);break}
+     const j=p.bot&&!v.crew[0]?0:(i+k)%v.crew.length;
+     if(!v.crew[j]||(!p.bot&&this.people[v.crew[j]]?.bot)){v.crew[i]=v.crew[j];v.crew[j]=p.id;this.applyDriver(v);break}
     }
    }
    if(v.crew[0]===p.id){
+    if(u.gadget&&!p.bot&&cfg.guns.length&&!cfg.door&&this.people[v.crew[1]]?.bot)v.assist=!v.assist;
     v.brake=u.brake;v.drive=+u.d-+u.a;v.lift=+u.s-+u.w;
     if(u.flare&&cfg.defense&&v.def<=0){
      v.shield=2.2;v.def=cfg.defense;this.event(cfg.air?'flare':'smoke',v.x,v.y);
     }
    }
-   const gunner=(this.people[v.crew[1]]?.offline?'':v.crew[1])||(!cfg.door&&v.crew[0]);
+   const gunner=gunnerOf(v,this.people);
    if(gunner!==p.id||!cfg.guns.length)return;
    const aligned=slew(v,pitch(v,u.x,u.y),dt);
    const slot=u.alt&&cfg.guns.length>1?1:0,type=cfg.guns[slot];
@@ -407,43 +434,16 @@ export class Battle{
   }
   return b.age<b.life;
  }
- bot(p){
-  const u=clean(),v=this.cars[p.car],dir=p.team==='blue'?1:-1;
-  const enemies=[...this.cars.filter(a=>a.crew.some(Boolean)),...Object.values(this.people).filter(a=>a.car<0)].filter(a=>!a.waiting&&a.hp&&a.team!==p.team);
-  const t=enemies.sort((a,b)=>dist(a,p)-dist(b,p))[0]||{x:this.map.width/2,y:684};
-  const reserved=a=>!this.map.only&&this.time<18&&Math.min(a.home.x,this.map.width-a.home.x)<300;
-  const next=this.cars.filter(a=>a.hp&&a.team===p.team&&!reserved(a)&&!a.crew[0]&&!['medic','hawk','gun'].includes(a.type)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
-  if(!v&&!this.map.only&&next&&dist(next,p)<R.board){this.board(p,next);return u}
-  let dest=!v&&next?next.x:t.x;
-  if(v&&Math.abs(dest-p.x)<430)dest=p.x;
-  u.d=dest>p.x+25;u.a=dest<p.x-25;u.x=t.x;u.y=t.y;
-  if(v?.type==='apache'){
-   u.w=p.y>269;u.s=p.y<216;
-   const obstacle=this.map.decks.find(d=>v.x+80>d.x&&v.x-80<d.x+d.w&&v.y>d.y);
-   if(obstacle&&v.y>535){u.w=false;u.d=dir>0;u.a=dir<0}
-  }
-  if(v?.type==='gun'){
-   const distance=Math.min(615,Math.sqrt(Math.abs(t.x-p.x)*A.howitzer.gravity)*620/A.howitzer.speed);
-   u.x=p.x+dir*distance*.707;u.y=p.y-distance*.707;
-  }
-  const barrier=this.walls.filter(r=>r.hp&&r.y+r.h>620&&Math.abs(r.x-p.x)<620)
-   .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0];
-  if(barrier&&Math.abs(p.y-700)<97&&v?.type!=='gun'){u.x=barrier.x+barrier.w/2;u.y=barrier.y+barrier.h*.38}
-  u.fire=(!!barrier||dist(t,p)<(v?.type==='gun'?2900:970))&&Math.sin(this.time*5+p.x*.0001)>-.5;
-  u.alt=!!v&&v.type==='apache'&&Math.sin(this.time*3)>.85;
-  u.flare=v?.warning===2;
-  if(!v){u.slot=t.type&&p.ammo.rpg?'rpg':'rifle';u.jump=this.blocked(p.x+dir*32,p.y)}
-  return u;
- }
+ bot(p){return decide(this,p,clean())}
  step(){
   if(this.over||this.course?.done)return;
   this.time+=dt;
   for(const v of this.cars){
-   v.drive=v.lift=0;v.brake=false;v.warning=0;
+   v.drive=v.lift=0;v.brake=false;v.incoming=v.warning===2;v.warning=0;
    v.shield=Math.max(0,v.shield-dt);v.def=Math.max(0,v.def-dt);
    v.cd=v.cd.map(t=>Math.max(0,t-dt));v.recoil=Math.max(0,(v.recoil||0)-dt*4);
   }
-  for(const p of Object.values(this.people)){
+  for(const p of Object.values(this.people).sort((a,b)=>Number(a.bot)-Number(b.bot))){
    if(!p.hp){if((p.respawn-=dt)<=0)this.reset(p);continue}
    for(const k of ['cd','frag','immune'])p[k]=Math.max(0,p[k]-dt);
    if(p.offline)continue;

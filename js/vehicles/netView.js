@@ -1,3 +1,4 @@
+import {gunnerOf} from './tactics.js';
 import {advance,slew} from './physics.js';
 import {pitch} from './simulation.js';
 import {vehicles} from '../config/vehicles.js';
@@ -44,7 +45,7 @@ export function networkView(id,maps){
    s.time=clock;
    for(const v of last.cars){
     if(!v.hp)continue;
-    const driver=v.crew[0]===id,gunner=((s.people[v.crew[1]]?.offline?'':v.crew[1])||(!vehicles[v.type].door&&v.crew[0]))===id;
+    const driver=v.crew[0]===id,gunner=gunnerOf(v,s.people)===id;
     let r=near(b.cars[v.id],v)?{...interpolate(a.cars[v.id],b.cars[v.id],f)}:{...v};
     // 最新权威帧立即决定乘员、损伤、武器和冷却，延迟只作用于姿态。
     r={...v,x:r.x,y:r.y,tilt:r.tilt,aim:r.aim,yaw:r.yaw,recoil:r.recoil};
