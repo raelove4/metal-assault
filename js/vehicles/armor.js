@@ -1,3 +1,4 @@
+import {wheelTravel} from './physics.js';
 import {support,supportParts,supportPose} from './support.js';
 import {weather} from './finish.js';
 import {aircraft,airParts,airPose,gunPose} from './airframe.js';
@@ -30,11 +31,12 @@ export function pose(v,emit,time=0){
  body('frame');
  if(spec.track)body('tread',-((v.x*facing)%6+6)%6+3);
  if(!spec.track)body('hull');
- for(const x of spec.wheels)body('wheel',x,spec.axle,v.x/spec.r);
+ for(const x of spec.wheels)body('wheel',x,spec.axle+wheelTravel(v,x*facing),v.x/spec.r);
  if(spec.track)body('hull');
  emit('turret',0,mountY,tilt,side);
  const angle=side===1?aim:aim-Math.PI;
- emit('tube',-Math.cos(aim)*recoil,mountY-Math.sin(aim)*recoil,angle,side);
+ const reach=Math.max(.18,Math.abs(v.yaw??1));
+ emit('tube',-Math.cos(aim)*recoil,mountY-Math.sin(aim)*recoil,angle,side*reach);
  emit('mount',0,mountY,angle,side);
  if(spec.track)emit('mark',-13*side*cos,mountY-13*side*sin,tilt,1);
  else {
@@ -63,7 +65,7 @@ export function accents(c,v){
  c.save();c.translate(v.x,v.y);c.rotate(v.tilt);
  c.fillStyle='#09121d88';c.beginPath();c.ellipse(0,h*.5,vehicles[v.type].w*.55,4,0,0,Math.PI*2);c.fill();c.restore();
  }
- if(spec.gun&&v.recoil>.19){
+ if(spec.gun&&v.recoil>.19&&Math.abs(v.yaw??1)>.98){
   const g=air?gunPose(v):{x:0,y:-h*.34};
   c.save();c.translate(v.x+g.x,v.y+g.y);c.rotate(v.aim);c.translate(spec.gun-(air?0:v.recoil*spec.travel),0);
   const flash=v.recoil>.5?1:.48;c.scale(flash,flash);

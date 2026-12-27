@@ -126,7 +126,7 @@ async function start(i,online=false){
    id=room.sessionId;
    room.onMessage('frame',data=>{if(token===session){s={...data,map:arenas[level]}}});
    room.onLeave(()=>{if(token===session&&!done)menu(false,'载具房间连接已断开')});
-  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-01C');return}
+  }catch{if(token===session)menu(false,'连接失败，请确认服务器已更新到 P03-02V-02');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins())}
@@ -169,6 +169,7 @@ async function start(i,online=false){
   if(e.repeat||done)return;
   if(training&&down&&k==='KeyT'){start(i);return}
   if(training&&down&&k==='KeyN'){end(true);return}
+  if(k==='Space')input.brake=down;
   if(/^Key[WASD]$/.test(k))input[k[3].toLowerCase()]=down;
   if(down){
    const action={KeyE:'use',KeyC:'seat',KeyF:'flare',Space:'jump',KeyG:'frag',KeyR:'reload'}[k];

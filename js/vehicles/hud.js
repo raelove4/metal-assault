@@ -47,7 +47,9 @@ export function hud(c,s,p,cam,u){
   left((s.map.only?'专属载具':(cfg.seats>1?'C 换座　':'')+'E 脱离'),302,790,teal,14);
   const buttons=cfg.guns.map((key,i)=>(i?'右键 ':'左键 ')+A[key].name+' '+(v.cd[i]>0?v.cd[i].toFixed(1)+'s':'就绪'));
   left(cfg.aura?(v.active?'医疗与补给光环生效':'停稳后补给'):gunner?buttons.join('   /   '):'炮手位控制武器',512,768,gold);
-  left(cfg.air?'W / S 升降　 A / D 平飞　松开悬停':v.type==='gun'?'鼠标调角度和力度　左键发射':'A / D 行驶　鼠标瞄准',512,791,white,15);
+  if(v.turning&&gunner)text('炮塔转向中 · 对准后开火',720,702,gold,17);
+  if(cfg.speed)left((v.brake?(cfg.air?'悬停制动':'制动'):Math.round(Math.hypot(v.vx,v.vy))+' px/s'),1020,785,v.brake?gold:teal,15);
+  left(cfg.air?'W / S 升降　A / D 平飞　空格急停悬停':v.type==='gun'?'鼠标调角度和力度　左键发射':'A / D 行驶　空格急刹　鼠标瞄准',512,791,white,15);
   if(cfg.defense)left('F 干扰弹  '+(v.def?v.def.toFixed(1)+'s':'就绪'),1164,779,teal);
   if(v.type==='gun'){
    const g=A.howitzer;

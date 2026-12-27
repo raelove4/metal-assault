@@ -25,5 +25,7 @@ try{
  assert.equal(frames[1].cars[frames[1].people[id].car].crew[0],id);
  assert.equal(frames[1].cars[frames[1].people[id].car].skin,'tundra');
  assert.equal(frames[1].people[id].skins,undefined);
+ rooms[0].send('drive',{brake:true,d:true,x:700,y:670});
+ await wait(()=>frames[1].cars[frames[1].people[id].car].brake&&frames[1].cars[frames[1].people[id].car].vx===0);
  console.log('PASS 双客户端登乘、移动与驾驶员涂装同步');
 }finally{for(const r of rooms)r.leave();child.kill()}

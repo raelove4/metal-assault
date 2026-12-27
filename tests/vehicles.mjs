@@ -16,13 +16,13 @@ function board(type){
  for(let i=0;i<300&&nearby(s,p)?.type!==type;i++)act(1,{d:true});
  act(1,{use:true});
 }
-begin(0);drive(594);check(3);act(25,{fire:true,x:750,y:675});act(46,{alt:true,x:810,y:702});check(4);
+begin(0);drive(594);check(3);act(55,{fire:true,x:750,y:675});act(46,{alt:true,x:810,y:702});check(4);
 act(1,{use:true});board('jeep');drive(s.course.line+8);check(6);act(1,{use:true});board('apc');
 act(60,{fire:true,x:s.cars.at(-1).x,y:360});check();
 begin(1);act(107,{w:true});act(25);check(2);drive(613);check(3);
-act(48,{fire:true,x:1040,y:255});act(75,{alt:true,x:1110,y:699});check(4);
+act(93,{fire:true,x:1040,y:255});act(75,{alt:true,x:1110,y:699});check(4);
 drive(1220);act(1,{use:true});check(5);act(225);board('hawk');act(110,{w:true});drive(1755);act(1,{use:true});check();
-begin(2);act(152,{fire:true,x:465,y:438});check(3);act(1,{use:true});check();
+begin(2);act(220,{fire:true,x:465,y:438});check(3);act(1,{use:true});check();
 begin(3);drive(830);act(390);check();
 begin(4);act(1,{slot:'beam'});check(2);
 for(let i=0;i<300&&s.course.step===2;i++)act(1,{fire:i===0,alt:true,x:s.cars[0].x,y:s.cars[0].y});

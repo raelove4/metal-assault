@@ -1,3 +1,5 @@
+import {advance,contacts,slew} from './physics.js';
+import {descent} from '../config/vehicleHandling.js';
 import {skinLoadout} from '../config/vehicleSkins.js';
 import {vehicles as V,arms as A,arenas,rules as R,ground,gunSocket} from '../config/vehicles.js';
 import {WEAPONS_DB,computeWeaponStats,findWeaponAttachment} from '../config/weapons.js';
@@ -20,12 +22,12 @@ export function pitch(v,x,y){
  const a=Math.atan2(y-v.y+cfg.h*.34,Math.abs(x-v.x));
  if(cfg.air){const o=gunSocket(v);return Math.atan2(y-v.y-o.y,x-v.x-o.x)}
  const slope=left?-v.tilt:v.tilt;
- const b=slope+clamp(a-slope,-cfg.up*Math.PI/180,cfg.down*Math.PI/180);
+ const b=clamp(slope+clamp(a-slope,-cfg.up*Math.PI/180,cfg.down*Math.PI/180),-1.558,1.558);
  return left?Math.PI-b:b;
 }
 export function clean(o={}){
  const q={x:clamp(Number.isFinite(o.x)?o.x:0,-50,5400),y:clamp(Number.isFinite(o.y)?o.y:0,-200,820)};
- for(const k of ['a','d','w','s','fire','alt','use','seat','flare','jump','frag','reload'])q[k]=o[k]===true;
+ for(const k of ['a','d','w','s','fire','alt','brake','use','seat','flare','jump','frag','reload'])q[k]=o[k]===true;
  q.slot=['rifle','rpg','beam','seeker'].includes(o.slot)?o.slot:'';
  return q;
 }
@@ -64,7 +66,7 @@ export class Battle{
  }
  reset(p){
   Object.assign(p,{x:p.team==='blue'?153:this.map.width-153,y:705,vx:0,vy:0,hp:100,ap:50,car:-1,
-    cd:0,frag:0,respawn:0,slot:'rifle',lock:0,target:-1,chute:false,aim:0,mag:p.w.mag,loading:0,
+    cd:0,frag:0,respawn:0,slot:'rifle',lock:0,target:-1,chute:false,canopy:0,landing:0,ramUntil:0,aim:0,mag:p.w.mag,loading:0,
     ammo:{rpg:A.rpg.ammo,beam:0,seeker:0},grounded:true,immune:this.course?0:2,held:false});
   p.waiting=false;if(this.map.only)this.assign(p);
  }
@@ -76,7 +78,7 @@ export class Battle{
  board(p,v){
   const i=v.crew.indexOf('');
   if(i<0||p.car>=0||v.team!==p.team||!v.hp)return;
-  p.waiting=false;v.crew[i]=p.id;this.applyDriver(v);p.car=v.id;p.x=v.x;p.y=v.y;p.chute=false;p.lock=0;p.target=-1;p.immune=0;p.vx=p.vy=0;
+  p.waiting=false;v.crew[i]=p.id;this.applyDriver(v);p.car=v.id;p.x=v.x;p.y=v.y;p.chute=false;p.canopy=p.landing=0;p.lock=0;p.target=-1;p.immune=0;p.vx=p.vy=0;
  }
  leave(p,force=false){
   const v=this.cars[p.car];if(!v)return;
@@ -84,12 +86,15 @@ export class Battle{
   if(!exit&&!force)return;
   v.crew[v.crew.indexOf(p.id)]='';this.applyDriver(v);p.car=-1;
   if(exit)Object.assign(p,exit);
-  p.chute=!!V[v.type].air&&p.y<597;p.exitX=v.x;p.exitType=v.type;p.grounded=false;p.vx=p.vy=0;
+  p.chute=!!V[v.type].air&&p.y<597;p.canopy=p.landing=0;p.exitX=v.x;p.exitType=v.type;p.grounded=false;p.vx=p.vy=0;
  }
  exit(v){
   for(const dx of [-1,1,0,-2,2]){
    const x=v.x+dx*(V[v.type].w/2+19),y=Math.min(ground(this.map,x)-23,v.y-(dx?0:V[v.type].h/2+26));
-   if(x>14&&x<this.map.width-14&&y>24&&!this.blocked(x,y,13,22))return {x,y};
+   if(x<=14||x>=this.map.width-14||y<=24||this.blocked(x,y,13,22))continue;
+   if(this.map.decks.some(d=>point(d,x,y,13,22)))continue;
+   if(!this.course&&this.cars.some(a=>a!==v&&a.hp&&Math.abs(x-a.x)<V[a.type].w/2+13&&Math.abs(y-a.y)<V[a.type].h/2+22))continue;
+   return {x,y};
   }
  }
  remove(id){const p=this.people[id];if(p)this.leave(p,true);delete this.people[id];this.inputs.delete(id)}
@@ -129,18 +134,18 @@ export class Battle{
     }
    }
    if(v.crew[0]===p.id){
-    v.drive=+u.d-+u.a;v.lift=+u.s-+u.w;
+    v.brake=u.brake;v.drive=+u.d-+u.a;v.lift=+u.s-+u.w;
     if(u.flare&&cfg.defense&&v.def<=0){
      v.shield=2.2;v.def=cfg.defense;this.event('flare',v.x,v.y);
     }
    }
    const gunner=v.crew[1]||(!cfg.door&&v.crew[0]);
    if(gunner!==p.id||!cfg.guns.length)return;
-   v.aim=pitch(v,u.x,u.y);
+   const aligned=slew(v,pitch(v,u.x,u.y),dt);
    const slot=u.alt&&cfg.guns.length>1?1:0,type=cfg.guns[slot];
    const gun=A[type];
    v.power=type==='howitzer'?clamp(dist(v,u)/620,gun.min/gun.speed,1):1;
-   if((u.fire||slot)&&v.cd[slot]<=0){
+   if(aligned&&(u.fire||slot)&&v.cd[slot]<=0){
     const o=gunSocket(v),x=v.x+o.x,y=v.y+o.y;
     this.launch(p,type,x,y,v.aim,v.power);
     v.cd[slot]=gun.cd;v.recoil=gun.kick?1:.24;
@@ -153,12 +158,14 @@ export class Battle{
    if(u.slot==='rifle'||p.ammo[u.slot])p.slot=u.slot;
   }
   const guided=this.shots.some(b=>b.owner===p.id&&b.guide==='beam');
-  const speed=guided?198*A.beam.slow:198;
+  p.landing=Math.max(0,(p.landing||0)-dt);
+  if(p.chute)p.canopy=Math.min(1,(p.canopy||0)+dt/descent.deploy);
+  const speed=p.chute?descent.steer:(guided?198*A.beam.slow:198)*(p.landing>0?.55:1);
   const ladder=this.map.decks.find(d=>Math.abs(p.x-d.ladder)<23&&p.y>=d.y-24&&p.y<730);
   p.vx+=(speed*(+u.d-+u.a)-p.vx)*.23;
-  if(u.jump&&p.grounded)p.vy=-502;
+  if(u.jump&&p.grounded&&!p.landing)p.vy=-502;
   const climb=ladder&&(u.w||u.s);
-  p.vy=climb?(u.w?-174:174):Math.min(p.chute?112:660,p.vy+1070*dt);
+  p.vy=climb?(u.w?-174:174):Math.min(p.chute?descent.openingSpeed+(descent.glide-descent.openingSpeed)*p.canopy:660,p.vy+1070*dt);
   const x=clamp(p.x+p.vx*dt,14,this.map.width-14);
   if(!this.blocked(x,p.y,12,22))p.x=x;
   let y=p.y+p.vy*dt,floor=ground(this.map,p.x);
@@ -167,7 +174,10 @@ export class Battle{
    if(p.x>d.x-11&&p.x<d.x+d.w+11&&p.y+23<=d.y+.1)floor=Math.min(floor,d.y);
   }
   p.grounded=y+23>=floor;
-  if(p.grounded){y=floor-23;p.vy=0;p.chute=false}
+  if(p.grounded){
+   if(p.chute){p.landing=descent.landing;this.event('land',p.x,floor)}
+   y=floor-23;p.vy=0;p.chute=false;p.canopy=0;
+  }
   p.y=clamp(y,26,705);p.aim=angle(p,u);
   let target;
   if(p.slot==='seeker'){
@@ -197,29 +207,22 @@ export class Battle{
   p.lock=0;
  }
  move(v){
-  const cfg=V[v.type],w=cfg.w/2,h=cfg.h/2;
+  const cfg=V[v.type];
   if(!v.hp){
    if(!this.course&&(v.tick-=dt)<=0){
-    const n=this.spawn(v.home);this.cars.pop();this.cars[v.id]={...n,id:v.id};
+    const home=v.home;
+    if(this.cars.some(a=>a.hp&&a.team!==v.team&&Math.abs(a.x-home.x)<(cfg.w+V[a.type].w)/2&&Math.abs(a.y-home.y)<(cfg.h+V[a.type].h)/2)){v.tick=1;return}
+    const n=this.spawn(home);this.cars.pop();this.cars[v.id]={...n,id:v.id};
    }
    return;
   }
   const used=v.crew.some(Boolean);
   v.idle=used||dist(v,v.home)<48?0:v.idle+dt;
   if(!this.course&&v.idle>R.abandon){v.hp=0;v.tick=v.respawn;return}
-  v.vx+=((v.drive||0)*cfg.speed-v.vx)*(cfg.air?.047:.16);
-  const x=clamp(v.x+v.vx*dt,w,this.map.width-w);
-  const crash=(x,y)=>this.blocked(x,y,w,h-2)||cfg.air&&this.map.decks.some(r=>point(r,x,y,w,h-2));
-  if(!crash(x,v.y))v.x=x;else v.vx=0;
-  const floor=ground(this.map,v.x)-h;
-  if(cfg.air){
-   v.vy+=((v.crew[0]?(v.lift||0)*cfg.lift:78)-v.vy)*.069;
-   const y=clamp(v.y+v.vy*dt,R.ceiling,floor);
-   if(!crash(v.x,y))v.y=y;else v.vy=0;
-   v.tilt=v.vx*.00068;
-  }else{
-   v.y=floor;v.tilt=Math.atan2(ground(this.map,v.x+w*.7)-ground(this.map,v.x-w*.7),w*1.4);
-  }
+  advance(this,v,dt);
+ }
+ finishMove(v){
+  const cfg=V[v.type],used=v.crew.some(Boolean);
   v.active=!!(cfg.aura&&used&&Math.abs(v.vx)<6);
   if(v.active){
    v.tick-=dt;
@@ -334,7 +337,7 @@ export class Battle{
   if(this.over||this.course?.done)return;
   this.time+=dt;
   for(const v of this.cars){
-   v.drive=v.lift=0;v.warning=0;
+   v.drive=v.lift=0;v.brake=false;v.warning=0;
    v.shield=Math.max(0,v.shield-dt);v.def=Math.max(0,v.def-dt);
    v.cd=v.cd.map(t=>Math.max(0,t-dt));v.recoil=Math.max(0,(v.recoil||0)-dt*4);
   }
@@ -346,6 +349,8 @@ export class Battle{
    for(const k of ['seat','use','jump','flare','frag','reload','slot'])u[k]=false;
   }
   for(const v of this.cars)if(!v.target)this.move(v);
+  contacts(this);
+  for(const v of this.cars)if(v.hp&&!v.target)this.finishMove(v);
   this.shots=this.shots.filter(b=>this.projectile(b));
   if(this.course)courseTick(this,this.people.me,this.cars[this.people.me.car]);
   else if(Math.max(...Object.values(this.score))>=R.score||this.time>=R.seconds)this.over=this.score.blue===this.score.red?'平局':this.score.blue>this.score.red?'蓝队胜利':'红队胜利';

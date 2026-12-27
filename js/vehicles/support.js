@@ -1,3 +1,4 @@
+import {wheelTravel} from './physics.js';
 import {gunSocket} from '../config/vehicles.js';
 import {finish as f} from './finish.js';
 
@@ -113,12 +114,12 @@ export function supportPose(v,emit,time){
   const o=gunSocket(v);
   body('outriggers');
   emit('cradle',o.x,o.y,0,side);
-  emit('tube',o.x-offset*Math.cos(aim),o.y-offset*Math.sin(aim),aim-(side<0?Math.PI:0),side);
+  emit('tube',o.x-offset*Math.cos(aim),o.y-offset*Math.sin(aim),aim-(side<0?Math.PI:0),side*Math.max(.18,Math.abs(v.yaw??1)));
   emit('shield',o.x,o.y,0,side);
   body('wheel',-5,10);
  }else{
   body('van');
-  for(const x of [-35,35])body('wheel',x,support.medic.axle,v.x/support.medic.r);
+  for(const x of [-35,35])body('wheel',x,support.medic.axle+wheelTravel(v,x*f),v.x/support.medic.r);
   body('beacon',0,0,0,!!v.active&&Math.sin(time*7)>0);
   body('supply',0,0,0,!!v.active);
  }

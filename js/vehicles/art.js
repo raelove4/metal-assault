@@ -125,7 +125,18 @@ export function scene(ctx,s,cam,back,players,useArmor=false){
   if(v.crew.some(Boolean))label(c,v.crew.filter(Boolean).map(id=>s.people[id]?.name).join(' / ').slice(0,27),v.x,y-18,white,13);
  }
  for(const p of Object.values(s.people))if(!p.waiting&&p.hp&&(p.car<0||V[s.cars[p.car].type].exposed)){
-  if(p.chute){shape(teal,p.x-50,p.y-71,p.x-36,p.y-95,p.x,p.y-104,p.x+36,p.y-95,p.x+50,p.y-71);line(white,1,p.x-50,p.y-71,p.x,p.y,p.x+50,p.y-71)}
+  if(p.chute){
+   const open=.16+.84*(p.canopy??1),span=52*open;
+   c.save();c.translate(p.x,p.y);c.rotate(p.vx*.001);
+   const y=-42-31*open;
+   for(const i of [-1,-.5,.5,1])line(white,1,i*span,y,i*7,-5);
+   for(let j=-2;j<2;j++){
+    const a=j*span/2,b=a+span/2;
+    const arch=x=>y-9-26*open*Math.sqrt(Math.max(0,1-(x/span)**2));
+    shape(j===-2||j===1?'#34766c':teal,a,y,a,arch(a),(a+b)/2,arch((a+b)/2),b,arch(b),b,y,(a+b)/2,y-4);
+   }
+   c.restore();
+  }
   label(c,p.name,p.x,p.y-39,teams[p.team],14);
   rect(p.x-22,p.y-35,44,4,ink);rect(p.x-22,p.y-35,p.hp*.44,4,teal);
  }
@@ -144,8 +155,9 @@ export function scene(ctx,s,cam,back,players,useArmor=false){
    disc(e.x,e.y,r,'#ff88393a',gold);
    for(let i=0;i<9;i++)disc(e.x+r*.56*Math.cos(i*7),e.y+r*.53*Math.sin(i*7),r*.42,i%2?'#ff872d95':'#ffdd8577');
   }
+  if(e.kind==='land')for(const sign of [-1,1])disc(e.x+sign*f*45,e.y-f*12,4+f*10,'#d7c19965');
   if(e.kind==='metal')for(let j=0;j<8;j++)line(gold,2,e.x+Math.cos(j)*f*99,e.y+Math.sin(j)*f*99,e.x+Math.cos(j)*f*113,e.y+Math.sin(j)*f*113);
-  if(['hit','metal','heal'].includes(e.kind))label(c,e.kind==='heal'?e.value:'−'+e.value,e.x+Math.sin(e.n)*24,e.y-32-f*67,e.kind==='heal'?teal:gold,20);
+  if(['hit','metal','heal'].includes(e.kind))label(c,typeof e.value==='string'?e.value:'−'+e.value,e.x+Math.sin(e.n)*24,e.y-32-f*67,e.kind==='heal'?teal:gold,20);
   c.globalAlpha=1;
  }
  c.restore();

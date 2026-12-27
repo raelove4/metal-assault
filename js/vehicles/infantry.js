@@ -25,7 +25,7 @@ export function layer(){
      c.fillStyle=p.team==='blue'?'#498fff':'#e25b51';c.fillRect(-11,-21,22,9);
      c.fillStyle='#162333';c.fillRect(-10,15,8,8);c.fillRect(3,15,8,8);c.rotate(p.aim);c.fillRect(0,-4,35,8);c.restore();continue;
     }
-    const f={...p,stance:'stand',aimAngle:p.aim,onGround:p.grounded,isBot:p.bot,alive:true,
+    const f={...p,stance:p.landing>0?'crouch':'stand',aimAngle:p.aim,onGround:p.grounded,isBot:p.bot,alive:true,
      weapon:p.slot==='rifle'?(p.w||WEAPONS_DB[p.key]):{...WEAPONS_DB.rpg,variant:p.slot}};
     if(!rigs.has(p.id)){const r=createRig(style,f);world.add(r.root);rigs.set(p.id,r)}
     const r=rigs.get(p.id);r.root.visible=true;r.root.position.set(p.x*.02,-p.y*.02,.25);r.update(f,dt);
