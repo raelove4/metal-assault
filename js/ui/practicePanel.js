@@ -24,6 +24,7 @@ function refillPlayerSupplies() {
   p.reloadTimer = 0;
   p.reloadTotal = 0;
   p.hp = p.maxHp;
+  state.tutorial?.signal('supply');
   p.ap = p.maxAp;
   p.stamina = GAMEPLAY_CONFIG.fighter.stamina.max;
 

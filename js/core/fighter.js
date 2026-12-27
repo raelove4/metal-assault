@@ -251,6 +251,7 @@ export class Fighter {
     if (!this.alive || this.rollTimer > 0 || this.stamina < cost || this.onLadder) return;
     this.cancelGrenadeAim();
     this.stamina -= cost; this.isScoped = false; this.gadgetCastTimer = 0; this.setStance('stand');
+    if(this===state.player)state.tutorial?.signal('roll');
     this.rollTimer = rollCfg.duration; this.rollDir = dir || this.facing;
     this.vx = this.rollDir * rollCfg.speed; this.vy = Math.min(this.vy, 0);
     if (state.isOnline && !this.isRemote) {
@@ -268,6 +269,7 @@ export class Fighter {
   throwGrenade() {
     if (!this.alive || this.grenades <= 0 || this.grenadeCd > 0) return;
     const gc = GAMEPLAY_CONFIG.grenade;
+    if(this===state.player)state.tutorial?.signal('grenade');
     this.grenades--; this.grenadeCd = gc.cooldown;
     const gx = this.cx, gy = this.cy;
     const gvx = Math.cos(this.aimAngle) * gc.throwSpeed + this.vx * gc.inheritVx;
@@ -493,6 +495,7 @@ export class Fighter {
 
     if (attacker === state.player && this !== state.player) {
       state.hitmarker.timer = visual.fx.hitMarkerSec; state.hitmarker.isHeadshot = isHeadshot;
+      if(this.isDummy&&weaponId&&!isBlast)state.tutorial?.signal(weaponId==='knife'?'knife':'hit');
       playHit(isHeadshot);
     }
 
@@ -705,6 +708,7 @@ export class Fighter {
       this.reloadTimer -= dt;
       if (this.reloadTimer <= 0) {
         const idx = this.weaponIdx;
+        const beforeAmmo=this.ammo[idx];
         if (this.weapon.reloadType === 'shell') {
           if (this.ammo[idx] < this.weapon.mag && this.reserveAmmo[idx] > 0) {
             this.ammo[idx]++;
@@ -727,6 +731,7 @@ export class Fighter {
           this.reloadTimer = 0;
           this.reloadTotal = 0;
         }
+        if(this===state.player&&this.ammo[idx]>beforeAmmo)state.tutorial?.signal('reload');
       }
     }
 
@@ -751,7 +756,10 @@ export class Fighter {
         const targetVx = input.moveX * moveSpeed;
         accelerate(this, targetVx, dt);
         if (input.roll) this.triggerRoll(input.moveX || this.facing);
-        if (input.jump && this.onGround) jump(this, input.down, map, solids);
+        if (input.jump && this.onGround) {
+          jump(this,input.down,map,solids);
+          if(this===state.player&&!this.onGround&&this.vy<0&&!input.down)state.tutorial?.signal('jump');
+        }
       }
       applyGravity(this, dt);
     }

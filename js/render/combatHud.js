@@ -228,3 +228,26 @@ export function drawFriendlyMarkers(c,s){
   }
   c.restore();
 }
+
+// 与战斗画面共用摄像机原点。近战优先引导至可步行接近的同层假人。
+export function drawCourseMarker(c,s,origin){
+  const step=s.tutorial.current,p=s.player;
+  if(!p.alive||!['hit','knife'].includes(step))return;
+  let target,dist=Infinity;
+  for(const f of s.fighters){
+    if(!f.isDummy||!f.alive)continue;
+    const d=Math.abs(f.cx-p.cx)+Math.abs(f.cy-p.cy)*(step==='knife'?12:1);
+    if(d<dist){target=f;dist=d}
+  }
+  if(!target)return;
+  const x=Math.min(origin.x+WORLD_VIEW_W-34,Math.max(origin.x+34,target.cx));
+  const y=Math.max(origin.y+60,target.y-45);
+  const title=x!==target.cx?(x>target.cx?'← 目标':'目标 →'):step==='hit'?'射击目标':dist<64?'挥刀':'靠近目标';
+  c.save();
+  rect(c,x-27,y-9,54,15,'#101923f2',gold);
+  label(c,title,x,y-1,9,gold,'center',50);
+  if(x===target.cx){
+    c.fillStyle=gold;c.beginPath();c.moveTo(x-5,y+8);c.lineTo(x+5,y+8);c.lineTo(x,y+13);c.fill();
+  }
+  c.restore();
+}
