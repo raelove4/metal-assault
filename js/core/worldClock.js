@@ -23,6 +23,7 @@ export function syncWorldTime(){
   const before=sample;
   received=(performance.now()+start)/2;
   sample=t;
+  if(!before&&started)window.dispatchEvent(new Event('world-time-ready'));
   if(before&&(before.dailyKey!==t.dailyKey||before.weeklyKey!==t.weeklyKey))
    window.dispatchEvent(new CustomEvent('world-period-change',{detail:{before,after:t}}));
   return currentWorldTime();

@@ -115,7 +115,7 @@ export class VehicleRoom extends colyseus.Room{
   const uid=session?.account.uid;
   if(this.started||uid&&this.accounts.has(uid))return false;
   const kits=Array.from({length:5},(_,i)=>checkedKit(o.kits?.[i]||o.kit,session));
-  return {kits,uid,avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?.account.avatarUrl||o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level),name:session?.account.nickname,...checkedKit(o.kit,session)};
+  return {kits,uid,avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?.account.avatarUrl||o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level,session?.profile?.rewardBook),name:session?.account.nickname,...checkedKit(o.kit,session)};
  }
  fill(team,i){
   while(this.game.people[team+i])i++;

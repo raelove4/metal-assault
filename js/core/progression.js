@@ -1,3 +1,5 @@
+import {currentWorldTime} from './worldClock.js';
+import {advanceMissions,grant,wasPaid} from '../shared/rewards.js';
 import {rankAvatars,rewardsBetween,canUseAvatar} from '../config/ranks.js';
 import {GADGETS_DB} from '../config/perks.js';
 import {throwable} from '../shared/tactical.js';
@@ -296,17 +298,6 @@ export function recordPlayerKill(usedWeaponId, isHeadshot, isBlast) {
   }
 }
 
-function addXp(amount) {
-  const startLevel = profile.level;
-  profile.xp += amount;
-  while (profile.xp >= getXpForNextLevel(profile.level)) {
-    profile.xp -= getXpForNextLevel(profile.level);
-    profile.level++;
-  }
-  profile.credits += rewardsBetween(startLevel,profile.level).credits;
-  return profile.level - startLevel;
-}
-
 export function settleMatch(result, player, context=null) {
   const vehicle=!!context;
   const summary=vehicle?context.stats:matchStats;
@@ -325,6 +316,9 @@ export function settleMatch(result, player, context=null) {
 
   if(vehicle&&context.reward)return context.reward;
   if(!vehicle&&settled)return settled;
+  const matchId=result?.matchId||('m_'+Date.now()+'_'+Math.random().toString(36).slice(2,10));
+  if(wasPaid(profile,'match:'+matchId)||profile.matchHistory?.some(r=>r.id===matchId))
+    return {duplicate:true,xpGained:0,creditsGained:0,newLevel:profile.level,levelsGained:0,newlyUnlockedAtts:[],missionsCompletedNow:0};
   const isWin = result && result.winner === player.team;
   const isDraw = result && result.winner === 'draw';
   const matchResult = isWin ? 'win' : (isDraw ? 'draw' : 'loss');
@@ -382,16 +376,7 @@ export function settleMatch(result, player, context=null) {
     }
   }
 
-  let missionsCompletedNow = 0;
-  for (const m of profile.missions) {
-    const before = m.progress;
-    if (m.type === 'kills') m.progress = Math.min(m.target, m.progress + summary.kills);
-    else if (m.type === 'headshots') m.progress = Math.min(m.target, m.progress + summary.headshots);
-    else if (m.type === 'blast') m.progress = Math.min(m.target, m.progress + summary.blastKills);
-    else if (m.type === 'melee') m.progress = Math.min(m.target, m.progress + summary.meleeKills);
-    else if (m.type === 'wins' && isWin) m.progress = Math.min(m.target, m.progress + 1);
-    if (before < m.target && m.progress >= m.target) missionsCompletedNow++;
-  }
+  const missionsCompletedNow=advanceMissions(profile.missions,summary,isWin);
 
   // 分模式累计数据（match / bot）
   const buckets = ensureStatsByMode(profile);
@@ -414,12 +399,10 @@ export function settleMatch(result, player, context=null) {
   profile.totalKills = total('totalKills', 'kills', kills);
   profile.totalDeaths = total('totalDeaths', 'deaths', deaths);
   profile.totalAssists = total('totalAssists', 'assists', assists);
-  profile.credits = (profile.credits || 0) + creditsGained;
-
-  const levelsGained = addXp(xpGained);
-
+  const receipt=grant(profile,'match:'+matchId,{credits:creditsGained,xp:xpGained});
+  const levelsGained=receipt.level-receipt.from;
   const entry = {
-    id: result?.matchId || `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    id:matchId,headshots:summary.headshots,blastKills:summary.blastKills||0,meleeKills:summary.meleeKills||0,
     queueType,
     ...(result?.period?{period:result.period}:{}),
     ...(queueType==='bot'?{humanKills:0,botKills:kills}:result?.split?.[player.id]||{}),
@@ -465,14 +448,25 @@ export function settleMatch(result, player, context=null) {
   if(vehicle)context.reward=reward;else settled=reward;
   return reward;
 }
-export function claimMission(missionId) {
+// 游客没有云端奖励队列。只按已校准的服务器换日时间补领。
+export function recoverGuestMissions(clock=currentWorldTime()){
+  if(!clock)return 0;
+  let count=0,changed=false;
+  for(const m of [...profile.missions]){
+    if(m.progress<m.target)continue;
+    if(!m.dueAt){m.dueAt=clock.nextDailyReset;changed=true}
+    if(m.dueAt<=clock.serverTime&&claimMission(m.id,'auto'))count++;
+  }
+  if(changed)saveProfile();
+  return count;
+}
+export function claimMission(missionId,method='manual') {
   const idx = profile.missions.findIndex(m => m.id === missionId);
   if (idx === -1) return false;
   const m = profile.missions[idx];
   if (m.progress < m.target) return false;
 
-  profile.credits += m.credits;
-  addXp(m.xp);
+  if(!grant(profile,'mission:'+m.id,{xp:m.xp,credits:m.credits},method))return false;
 
   const otherTypes = profile.missions.filter((_, i) => i !== idx).map(x => x.type);
   profile.missions[idx] = createMission(otherTypes);
@@ -511,7 +505,7 @@ export function getEquippedCosmetics() {
 
 export function updateProfileAvatar({ avatarId, avatarUrl } = {}) {
   if (typeof avatarId === 'string' && avatarId.trim()) {
-    if(!canUseAvatar(avatarId.trim(),profile.level))return profile;
+    if(!canUseAvatar(avatarId.trim(),profile.level,profile.rewardBook))return profile;
     profile.avatarId = avatarId.trim();
   }
   if (typeof avatarUrl === 'string') {

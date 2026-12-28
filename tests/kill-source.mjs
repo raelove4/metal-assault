@@ -116,7 +116,7 @@ send('hit',{targetId:b.id,dmg:50,weapon:'沙鹰',weaponId:'m4a1',isHeadshot:true
 send('hit',{targetId:b.id,dmg:50,weapon:'步枪'});
 send('shoot',{weaponId:'rpg',launchId:1});
 send('blast',{x:510,y:110,launchId:1,weaponId:'knife'});
-send('grenade',{launchId:2});
+send('grenade',{launchId:2,x:40,y:110,vx:300,vy:-50});
 send('blast',{x:510,y:110,launchId:2,weaponId:'rpg'});
 const {getMapData}=await import('../js/config/maps.js');
 const barrel=getMapData(room.state.resolvedMapId).barrels[0];

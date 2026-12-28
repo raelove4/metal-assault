@@ -1,3 +1,4 @@
+import {grant,advanceMissions,wasPaid} from '../shared/rewards.js';
 import {canUseAvatar} from '../config/ranks.js';
 import {restoreGarage,garagePayload} from './vehicleGarage.js';
 import {courseRecords,courseKey} from '../config/antiArmor.js';
@@ -124,7 +125,7 @@ function applyCloudProfileToState(profile) {
   }
   resetSync(profile);
   const uid=currentAccount?.uid;
-  const migrate=restoreGarage(uid,profile?.vehicleGarage,courseRecords(uid),profile?.level);
+  const migrate=restoreGarage(uid,profile?.vehicleGarage,courseRecords(uid),profile?.level,profile?.rewardBook);
   // 先彻底重置为全新初始状态，禁止用 localStorage 旧数据兜底
   const localProf = resetProfileToDefault({ clearStorage: true });
 
@@ -139,6 +140,7 @@ function applyCloudProfileToState(profile) {
       totalWins: profile.totalWins ?? 0,
       totalMatches: profile.totalMatches ?? 0,
       unlockedWeapons: Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : localProf.unlockedWeapons,
+      rewardBook: profile.rewardBook,
       vehicleStats: profile.vehicleStats||{},
       weaponStats: profile.weaponStats && typeof profile.weaponStats === 'object' ? profile.weaponStats : {},
       weaponKills: profile.weaponKills && typeof profile.weaponKills === 'object' ? profile.weaponKills : {},
@@ -283,7 +285,7 @@ export async function updateNicknameClient(nickname) {
 }
 
 export async function updateAvatarClient({ avatarId, avatarUrl } = {}) {
-  if(!canUseAvatar(avatarId?.trim(),getProfile().level))return {ok:false,error:'军衔等级不足'};
+  if(!canUseAvatar(avatarId?.trim(),getProfile().level,getProfile().rewardBook))return {ok:false,error:'军衔等级不足'};
   if (!getAuthToken()) {
     updateProfileAvatar({ avatarId, avatarUrl });
     window.dispatchEvent(new CustomEvent('ma:profile-synced'));
@@ -310,7 +312,7 @@ export async function updateAvatarClient({ avatarId, avatarUrl } = {}) {
 }
 
 // 同一会话串行写入，延迟合并的调用者共享结果。切换账号时撤销尚未发送的旧请求。
-export async function syncAccountProfileToCloud({ immediate=false, record }={}) {
+export async function syncAccountProfileToCloud({ immediate=false, record, claimId }={}) {
   const token=getAuthToken(),active=session;
   if(!token||isGuestMode)return false;
   if(active.outdated){notice('云存档服务版本过旧，已暂停上传，请先更新后端。');return false}
@@ -324,6 +326,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record }={}) 
     const records=active.records.slice(-25);
     const prof = getProfile();
     const payload = {
+      requestId:globalThis.crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_'),claimId,
       level: prof.level,
       xp: prof.xp,
       credits: prof.credits,
@@ -335,26 +338,31 @@ export async function syncAccountProfileToCloud({ immediate=false, record }={}) 
       unlockedWeapons: prof.unlockedWeapons,
       weaponKills: prof.weaponKills,
       weaponStats: prof.weaponStats,
-      vehicleGarage: garagePayload(currentAccount?.uid,courseRecords(currentAccount?.uid),prof.level),
+      vehicleGarage: garagePayload(currentAccount?.uid,courseRecords(currentAccount?.uid),prof.level,prof.rewardBook),
       unlockedTracers: prof.unlockedTracers,
       unlockedVisors: prof.unlockedVisors,
       equippedTracer: prof.equippedTracer,
       equippedVisor: prof.equippedVisor,
       avatarId: prof.avatarId || 'vanguard',
       avatarUrl: prof.avatarUrl || '',
-      missions: prof.missions,
+
       presets: state.presets,
       statsByMode: prof.statsByMode,
       revision:active.revision, records,
     };
-    const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),8000);
+    const body=JSON.stringify(payload);
     try{
-      const res=await fetch(`${API_BASE}/api/profile/sync`,{
-        method:'POST',signal:controller.signal,
-        headers:{'Content-Type':'application/json',...getAuthHeaders()},body:JSON.stringify(payload)
-      });
-      const data=await res.json();
+      let res,data;
+      for(let attempt=0;attempt<2;attempt++){
+       try{
+        res=await fetch(`${API_BASE}/api/profile/sync`,{
+         method:'POST',signal:AbortSignal.timeout(8000),
+         headers:{'Content-Type':'application/json',...getAuthHeaders()},body
+        });
+        data=await res.json();
+        break;
+       }catch(e){if(attempt||!valid())throw e}
+      }
       if(!valid())return false;
       if(res.status===409){notice('云端已有新存档。本次修改未上传，请重新登录读取云端进度。');return false}
       if(res.status===401){notice('登录已失效，请重新登录后核对云端进度。');return false}
@@ -365,6 +373,24 @@ export async function syncAccountProfileToCloud({ immediate=false, record }={}) 
       }
       active.revision=data.profile.revision;
       if(records.length)active.records.splice(0,active.records.indexOf(records.at(-1))+1);
+      const saved=data.profile;
+      if(saved.rewardBook){
+        const spent=payload.credits+active.records.reduce((sum,r)=>sum+r.creditsGained+
+          (prof.rewardBook?.recent.find(x=>x.id==='match:'+r.id)?.levelCredits||0),0)-prof.credits;
+        const fresh={level:saved.level,xp:saved.xp,credits:saved.credits,
+          missions:structuredClone(saved.missions),rewardBook:structuredClone(saved.rewardBook)};
+        for(const r of active.records){
+          if(grant(fresh,'match:'+r.id,{credits:r.creditsGained,xp:r.xpGained}))
+            advanceMissions(fresh,r,r.result==='win');
+        }
+        fresh.credits-=Math.max(0,spent);
+        Object.assign(prof,fresh);
+        saveProfile();
+        window.dispatchEvent(new CustomEvent('ma:rewards-synced'));
+      }
+      if(claimId&&!wasPaid(saved,claimId)){
+        notice('服务器未确认奖励，请更新后端或重新登录。');return false;
+      }
       if(payload.vehicleGarage&&!data.profile.vehicleGarage){
         notice('当前服务器未确认载具配装，请更新后端。');return false;
       }
@@ -377,7 +403,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record }={}) 
     }catch{
       if(valid())notice('云端保存未确认，请检查网络。下次保存时会再次尝试。');
       return false;
-    }finally{clearTimeout(timeout)}
+    }
   };
   clearTimeout(syncTimer);
   const result=new Promise(resolve=>waiters.push(resolve));

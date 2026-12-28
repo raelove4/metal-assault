@@ -18,7 +18,7 @@ import {
   updateAccountNickname,
   updateAccountAvatar,
   syncAccountProfile,
-  appendMatchRecord
+  appendMatchRecord, recoverRewards
 } from './services/auth.js';
 
 const { Server } = colyseus;
@@ -84,9 +84,9 @@ app.post('/api/auth/login', route(async (req, res) => {
   res.status(out.ok ? 200 : 401).json(out);
 }));
 
-app.get('/api/auth/me', requireAuth, (req, res) => {
-  res.json({ ok: true, account: req.session.account, profile: req.session.profile });
-});
+app.get('/api/auth/me', requireAuth, route(async (req, res) => {
+  res.json({ ok: true, account: req.session.account, profile: await recoverRewards(req.session.account.uid) });
+}));
 
 const reviewing=new Set();
 app.post('/api/account/vehicle-course', requireAuth, route(async (req,res)=>{

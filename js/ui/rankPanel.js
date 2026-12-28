@@ -17,7 +17,20 @@ export function rewardSummary(rewards){
  }
  return labels.join('　');
 }
-export function rankPanel({level}){
+function recentRewards(book){
+ if(!book?.recent?.length)return '';
+ const rows=book.recent.map(r=>{
+  const source=r.id.startsWith('match:')?'对局':r.id.startsWith('mission:')?'悬赏':'其他奖励';
+  const mode=r.method==='auto'?'自动补发':r.method==='manual'?'手动领取':'自动发放';
+  const date=new Date(r.at).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const details=Object.entries(r.unlocked).flatMap(([type,ids])=>ids.map(id=>describe({type,id})));
+  if(r.levelCredits)details.unshift('含升级金币 '+Number(r.levelCredits));
+  return `<article><b>${source} · ${mode}</b><span>+${Number(r.credits)} 金币　+${Number(r.xp)} XP</span><small>${date}</small>
+    ${details.length?'<div class="earned">'+details.join('　').replaceAll('&','&amp;').replaceAll('<','&lt;')+'</div>':''}</article>`;
+ }).join('');
+ return '<details><summary>最近奖励记录 · '+book.recent.length+' 笔</summary>'+rows+'</details>';
+}
+export function rankPanel({level,rewardBook}){
  const current=rankOf(level),next=RANKS.find(r=>r.level>level);
  const milestones=Object.keys(LEVEL_REWARDS).map(Number);
  const upcoming=milestones.find(n=>n>level);
@@ -27,6 +40,7 @@ export function rankPanel({level}){
  <span>${next?'下阶　Lv.'+next.level+' '+next.name:'已达最高军衔'}</span></header>
  <p>每级 +${PROGRESSION_CONFIG.leveling.creditsPerLevel} 金币　·　升级自动发放</p>
  ${upcoming?'<p>下一奖励　Lv.'+upcoming+'　'+items(upcoming)+'</p>':''}
+ ${recentRewards(rewardBook)}
  ${RANKS.map((r,i)=>{
   const end=RANKS[i+1]?.level??Infinity;
   return `<article class="${r===current?'active':''}">

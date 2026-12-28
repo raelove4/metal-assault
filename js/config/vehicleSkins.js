@@ -15,8 +15,8 @@ export const vehicleSkins={
 export function trainingSkins(records){
  return [0,1,2,3,4].every(i=>records?.[i]===true)?['laureate']:[];
 }
-export function ownedSkins(records,level=1){
- return [...trainingSkins(records),...rankInventory(level).vehicleSkin];
+export function ownedSkins(records,level=1,book){
+ return [...trainingSkins(records),...rankInventory(level).vehicleSkin,...(book?.inventory?.vehicleSkin||[])];
 }
 export function displayId(type,id){
  if(!Object.hasOwn(vehicles,type)||typeof id!=='string'||!Object.hasOwn(vehicleSkins,id))return 'stock';

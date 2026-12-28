@@ -224,3 +224,5 @@ body:has(:is(#profile-drawer,#mode-screen,#wait-screen).active) #fps-monitor-bad
 #profile-drawer .avatar-opt:disabled{opacity:.55;cursor:not-allowed}
 #profile-drawer .mid-tab{padding-inline:3px;white-space:nowrap}
 .file-level{flex-wrap:wrap}
+.rank-road summary{cursor:pointer;color:var(--gold);padding:10px 12px;background:#142332;border:1px solid #405669}
+.rank-road details article{grid-template-columns:1fr 1.4fr auto;font-size:13px}

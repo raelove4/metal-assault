@@ -56,6 +56,6 @@ export function rankInventory(level=1){
 export function unlockLevel(type,id){
  return Number(Object.keys(LEVEL_REWARDS).find(l=>LEVEL_REWARDS[l].some(x=>x.type===type&&x.id===id)))||0;
 }
-export function canUseAvatar(id,level=1){
- return !rankAvatars.some(a=>a.id===id)||rankInventory(level).avatar.includes(id);
+export function canUseAvatar(id,level=1,book){
+ return book?.inventory?.avatar?.includes(id)||!rankAvatars.some(a=>a.id===id)||rankInventory(level).avatar.includes(id);
 }

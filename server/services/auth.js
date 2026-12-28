@@ -1,4 +1,5 @@
-import {advancePeriods,verifiedPeriod} from './worldTime.js';
+import {deliver,initialMissions,settleRewards,prepare} from './rewards.js';
+import {advancePeriods,verifiedPeriod,worldTime} from './worldTime.js';
 import {canUseAvatar} from '../../js/config/ranks.js';
 import {applyVehicleRecord,validateReport} from '../../js/shared/vehicleCareer.js';
 import {loadouts} from '../../js/config/vehicleMods.js';
@@ -85,6 +86,19 @@ function sanitizeAccount(acc) {
   };
 }
 
+export async function recoverRewards(uid){
+  for(let attempt=0;attempt<3;attempt++){
+    const old=await loadProfile(uid);
+    const next=structuredClone(old);
+    const now=Date.now();
+    prepare(next,worldTime(now).nextDailyReset);
+    if(!deliver(next,undefined,now).length&&old.missions?.length&&
+      next.rewardBook?.pending.length===old.rewardBook?.pending.length)
+      return {revision:0,...old,periods:advancePeriods(old.periods)};
+    try{return await commit(uid,old,next)}catch(e){if(e.status!==409)throw e}
+  }
+  reject(409,'存档已更新，请重试');
+}
 async function accountProfile(uid){
   const doc=await loadProfile(uid);
   if(!doc)throw new Error('PROFILE_NOT_FOUND');
@@ -119,7 +133,7 @@ export async function registerAccount({ username, password, nickname }) {
     unlockedVisors: ['default'],
     equippedTracer: 'default',
     equippedVisor: 'default',
-    missions: [],
+    missions: initialMissions(),
     presets: null,
     matchHistory: []
   };
@@ -177,7 +191,7 @@ export async function loginAccount({ username, password }) {
     }
     await col.updateOne({ uid: acc.uid }, { $set: { token, lastLoginAt: Date.now() } });
     acc.token = token;
-    const profile = await accountProfile(acc.uid);
+    const profile = await recoverRewards(acc.uid);
     return { ok: true, token, account: sanitizeAccount(acc), profile };
   }
 
@@ -188,7 +202,7 @@ export async function loginAccount({ username, password }) {
   if (acc.token) memoryTokens.delete(acc.token);
   acc.token = token;
   memoryTokens.set(token, acc.uid);
-  const profile = await accountProfile(acc.uid);
+  const profile = await recoverRewards(acc.uid);
   return { ok: true, token, account: sanitizeAccount(acc), profile };
 }
 
@@ -257,7 +271,8 @@ export async function updateAccountAvatar(uid, { avatarId, avatarUrl } = {}) {
   const update = {};
   if (typeof avatarId === 'string' && avatarId.trim()) {
     update.avatarId = avatarId.trim().slice(0, 32);
-    if(!canUseAvatar(update.avatarId,(await accountProfile(uid)).level))return {ok:false,error:'军衔等级不足'};
+    const profile=await accountProfile(uid);
+    if(!canUseAvatar(update.avatarId,profile.level,profile.rewardBook))return {ok:false,error:'军衔等级不足'};
   }
   if (typeof avatarUrl === 'string') {
     const cleaned = sanitizeAvatarUrl(avatarUrl, null);
@@ -333,6 +348,10 @@ async function commit(uid,old,next){
 }
 export async function syncAccountProfile(uid, payload = {}, courses={}) {
   const existing = (await loadProfile(uid)) || {};
+  if(payload.requestId!==undefined){
+    if(typeof payload.requestId!=='string'||!/^[a-zA-Z0-9_-]{8,96}$/.test(payload.requestId))reject(400,'同步编号无效');
+    if(existing.lastRewardSync===payload.requestId&&payload.revision===existing.revision-1)return existing;
+  }
   if(payload.revision!==undefined&&count(payload.revision)!==(existing.revision??0))
     reject(409,'云存档已更新，请重新登录读取最新进度');
   if(payload.revision!==undefined&&existing.uid)checkProgress(existing,payload);
@@ -378,10 +397,14 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
     presets: Array.isArray(payload.presets) ? payload.presets : (existing.presets || null),
     matchHistory:addRecords(existing,payload.records||[])
   };
+  if(payload.revision!==undefined&&existing.uid){
+    Object.assign(merged,settleRewards(existing,payload));
+    merged.lastRewardSync=payload.requestId??null;
+  }
   if(payload.vehicleGarage!==undefined){
     const g=payload.vehicleGarage;
     if(!g?.mods||!g.skins||!Number.isSafeInteger(payload.revision))reject(400,'载具配装无效');
-    merged.vehicleGarage={mods:loadouts(g.mods),skins:skinLoadout(g.skins,ownedSkins(courses,merged.level))};
+    merged.vehicleGarage={mods:loadouts(g.mods),skins:skinLoadout(g.skins,ownedSkins(courses,merged.level,merged.rewardBook))};
   }
   // 不接收客户端自报的累计值。沿用战报 ID 去重及修订号保护。
   if(payload.revision!==undefined&&payload.records?.length){

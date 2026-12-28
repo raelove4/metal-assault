@@ -38,10 +38,9 @@ export function checkProgress(old,data){
   const levels=(next.level??1)-(old.level??1);
   requireValid(levels>=0&&(next.xp??0)<firstLevelXp+((next.level??1)-1)*xpStep);
   const gain=careerXp(next)-careerXp(old);
-  // 允许连续领取悬赏、跨级和断线期间多局合并；购买道具可降低余额。
-  const slots=rules.missionSlots*(1+records.length);
-  requireValid(gain>=0&&gain<=maxXp+slots*Math.max(...MISSION_POOL.map(m=>m.xp)));
-  requireValid((next.credits??0)-(old.credits??0)<=maxCredits+rewardsBetween(old.level??1,next.level??1).credits+slots*Math.max(...MISSION_POOL.map(m=>m.credits)));
+  // 只接受战报本身的收益。悬赏与补发在服务端校验后另行入账。
+  requireValid(gain>=0&&gain<=maxXp);
+  requireValid((next.credits??0)-(old.credits??0)<=maxCredits+rewardsBetween(old.level??1,next.level??1).credits);
   for(const k of ['totalKills','totalDeaths','totalAssists','totalWins','totalMatches']){
     if(data[k]!==undefined)requireValid(integer(data[k])&&data[k]>=(old[k]??0));
   }

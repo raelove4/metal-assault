@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+process.env.DB_PROVIDER='memory';process.env.MONGODB_URI='';
+const store=new Map();
+globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+globalThis.window={location:{hostname:'localhost',search:''},dispatchEvent(){}};
+globalThis.document={getElementById:()=>null};
+const server=await import('../server/services/auth.js');
+const {loadProfile,saveProfile}=await import('../server/services/db.js');
+const client=await import('../js/core/authClient.js');
+const game=await import('../js/core/progression.js');
+const {state}=await import('../js/state.js');
+const {initialMissions}=await import('../server/services/rewards.js');
+let uid,attempts=0,requestId;
+globalThis.fetch=async(url,opts)=>{
+ const body=JSON.parse(opts.body);
+ let data;
+ if(url.endsWith('/register')){
+  data=await server.registerAccount(body);uid=data.account.uid;
+  while(!data.profile.missions.some(m=>m.type==='wins'))data.profile.missions=initialMissions();
+  await saveProfile(uid,data.profile,0);
+ }else{
+  assert(url.endsWith('/sync'));
+  const profile=await server.syncAccountProfile(uid,body);
+  if(body.claimId){
+   if(++attempts===1){requestId=body.requestId;throw Error('模拟响应丢失')}
+   assert.equal(requestId,body.requestId);
+  }
+  data={ok:true,profile};
+ }
+ return {ok:true,json:async()=>structuredClone(data)};
+};
+await client.registerAccountClient('reward-sync','test-local','玩家');
+const profile=game.getProfile();
+state.currentModeId='tdm';state.isOnline=false;
+let pending;
+window.reportMatchSettlement=record=>pending=client.syncAccountProfileToCloud({immediate:true,record});
+game.resetMatchStats();
+game.settleMatch({winner:'blue',matchId:'round1'},{team:'blue',kills:0,deaths:0,assists:0});
+assert(await pending);
+const m=profile.missions.find(m=>m.type==='wins');
+assert.equal(m.progress,1);
+assert(await client.syncAccountProfileToCloud({immediate:true,claimId:'mission:'+m.id}));
+assert.equal(attempts,2);
+assert.equal(profile.credits,550);
+assert.equal(profile.level,2);
+assert(!profile.missions.some(item=>item.id===m.id));
+assert.deepEqual(profile.rewardBook,(await loadProfile(uid)).rewardBook);
+assert.equal((await loadProfile(uid)).revision,2);
+console.log('PASS 云端发奖后响应丢失，重试不重复加币、不重复升级');
+game.resetProfileToDefault();
+const first=profile.missions[0];
+first.progress=first.target;
+assert.equal(game.recoverGuestMissions({serverTime:1,nextDailyReset:2}),0);
+assert.equal(game.recoverGuestMissions({serverTime:2,nextDailyReset:3}),1);
+assert.equal(game.recoverGuestMissions({serverTime:2,nextDailyReset:3}),0);
+assert.equal(profile.rewardBook.recent[0].method,'auto');
+console.log('PASS 游客按已校准的换日时间仅补发一次');

@@ -58,7 +58,7 @@ try {
   assert.ok(clock.nextDailyReset>clock.serverTime&&clock.nextWeeklyReset>=clock.nextDailyReset);
   const health=await request('/health');
   assert.equal(health.protocol,9);
-  assert.equal(health.build,'P03-07A');
+  assert.equal(health.build,'P03-07B');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
@@ -80,7 +80,8 @@ try {
   assert.equal(updated.account.uid,uid);
   assert(!('passwordHash' in updated.account));
   const stats = {m4a1:{kills:3,headshots:1,wins:1,matches:2}};
-  const saved = await request(sync,{revision:0,credits:234,weaponStats:stats},token);
+  await request(sync,{revision:0,credits:234,weaponStats:stats},token,400);
+  const saved = await request(sync,{revision:0,credits:120,weaponStats:stats},token);
   assert.equal(saved.profile.revision,1);
   await request(sync,{revision:0,credits:99},token,409);
   await request(sync,{revision:1,credits:999999},token,400);
@@ -93,7 +94,7 @@ try {
   const me = await request('/api/auth/me',undefined,login.token);
   assert.equal(me.account.vehicleCourses[3],true);
   assert.equal(me.account.avatarId,'reaper');
-  assert.equal(me.profile.credits,234);
+  assert.equal(me.profile.credits,120);
   assert.equal(me.profile.matchHistory.length,1);
   assert.deepEqual(me.profile.weaponStats,stats);
   const legacyPath = '/api/profile/' + uid;

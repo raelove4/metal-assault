@@ -39,7 +39,7 @@ const storage=()=>courseKey(getSavedAccount()?.uid);
 const garageOwner=()=>isGuestSession()?undefined:getCurrentAccount()?.uid;
 const modKey=()=>modStorage(garageOwner());
 const skinKey=()=>skinStorage(garageOwner());
-const readSkins=()=>readPaint(skinKey(),records,getProfile().level);
+const readSkins=()=>readPaint(skinKey(),records,getProfile().level,getProfile().rewardBook);
 function drawCard(canvas,type,skin){
  const c=canvas.getContext('2d');
  c.clearRect(0,0,canvas.width,canvas.height);c.save();
@@ -84,7 +84,7 @@ export function workshop(onExit){
  enter(onExit);
  const skins=readSkins();
  function show(type,message){
-  garage(root,type,modKey(),skins[type],ownedSkins(records,getProfile().level),paint=>{
+  garage(root,type,modKey(),skins[type],ownedSkins(records,getProfile().level,getProfile().rewardBook),paint=>{
    skins[type]=paint;
    try{localStorage.setItem(skinKey(),JSON.stringify(skins));return true}catch{return false}
   },{select:show,exit:screen=>root.close(screen),message});
@@ -188,9 +188,9 @@ async function start(i,online=false,opts={}){
  }else{
   s=new Battle(level,i);
   s.veteran=!training&&opts.difficulty==='veteran';
-  if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),ownedSkins(records,getProfile().level))}
+  if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),ownedSkins(records,getProfile().level,getProfile().rewardBook))}
   else{
-   const p=s.add('me',name,'blue',kit,false,look);s.setSkins(p,readSkins(),ownedSkins(records,getProfile().level));s.setMods(p,readMods(modKey()));
+   const p=s.add('me',name,'blue',kit,false,look);s.setSkins(p,readSkins(),ownedSkins(records,getProfile().level,getProfile().rewardBook));s.setMods(p,readMods(modKey()));
    if(s.map.only){s.leave(p,true);p.choice=choice;s.assign(p)}
    s.configure(p,kits.map(kit=>({kit,notice:''})),s.map.only?[...new Set(s.map.spawns.map(a=>a.type))].indexOf(choice):state.activePresetIdx);
    s.period=localMatchPeriod();

@@ -43,7 +43,7 @@ import { state } from '../state.js';
 import { initMatchState, initOnlineMatchState } from '../core/world.js';
 import {
   AVATARS_DB, getProfile, getXpForNextLevel,
-  sanitizePreset, claimMission, getModeStats
+  sanitizePreset, claimMission, recoverGuestMissions, getModeStats
 } from '../core/progression.js';
 import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
 import { BOT_DEBUG_CONFIG } from '../core/fighter.js';
@@ -172,6 +172,7 @@ function avatarMark(a){
 function renderLobby() {
 
   if(state.currentScreen==='lobby') refreshCloset();
+  if(isGuestSession())recoverGuestMissions();
   const prof = getProfile();
   const nextXp = getXpForNextLevel(prof.level);
   const xpPct = Math.min(100, (prof.xp / nextXp) * 100);
@@ -263,12 +264,16 @@ function renderLobby() {
     item.querySelector('strong').textContent=m.title;
     item.querySelector('.mission-desc').textContent=m.desc;
     if (done) {
-      item.querySelector('.mission-btn').onclick = () => {
+      const button=item.querySelector('.mission-btn');
+      button.onclick = async () => {
+        if(button.disabled)return;
+        button.disabled=true;
         const previous=prof.level;
-        claimMission(m.id);
-        syncAccountProfileToCloud();
+        const ok=isGuestSession()?claimMission(m.id):
+          await syncAccountProfileToCloud({immediate:true,claimId:'mission:'+m.id});
+        if(state.currentScreen!=='lobby')return;
         renderLobby();
-        if(prof.level>previous)window.openProfileDrawer?.('ranks');
+        if(ok&&prof.level>previous)window.openProfileDrawer?.('ranks');
       };
     }
     mList.appendChild(item);
@@ -810,10 +815,10 @@ export function initUI() {
         </div>
         <h3>战术头像<small>选择后立即生效</small></h3>
         <div class="file-icons">${AVATARS_DB.map((a,i)=>`
-          <button class="avatar-opt" aria-pressed="${activeAvatarId===a.id&&!activeAvatarUrl}" style="--ink:${a.color}" ${canUseAvatar(a.id,prof.level)?'':'disabled'} data-aid="${a.id}">
+          <button class="avatar-opt" aria-pressed="${activeAvatarId===a.id&&!activeAvatarUrl}" style="--ink:${a.color}" ${canUseAvatar(a.id,prof.level,prof.rewardBook)?'':'disabled'} data-aid="${a.id}">
             <svg viewBox="0 0 32 36"><path d="M16 2l14 5v15l-14 12L2 22V7z"/>
             <path d="${['M8 21l8-9 8 9m-16 5 8-9 8 9','M16 8v18M7 17h18M16 11a6 6 0 1 0 .01 0','M9 23V12l7-3 7 3v11l-4-3-3 3-3-3zM12 15l2 1m4 0 2-1','M8 12v11h16V12l-5 3-3-4-3 4z','M13 10h6v5h5v5h-5v5h-6v-5H8v-5h5z','M10 10l12 4-12 6 12 4'][i]||a.path}"/></svg>
-            <span>${a.name}<small>${a.tag||('Lv.'+unlockLevel('avatar',a.id)+(canUseAvatar(a.id,prof.level)?' 已解锁':' 解锁'))}</small></span>
+            <span>${a.name}<small>${a.tag||('Lv.'+unlockLevel('avatar',a.id)+(canUseAvatar(a.id,prof.level,prof.rewardBook)?' 已解锁':' 解锁'))}</small></span>
           </button>`).join('')}</div>
         <h3>自定义头像<small>自动裁剪为 160 × 160</small></h3>
         <div class="file-line"><label class="file-upload">从设备上传<input id="drawer-avatar-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
@@ -981,10 +986,21 @@ export function initUI() {
   });
 
   window.reportMatchSettlement = async (payload) => {
-    if (isGuestSession()) return;
+    if (isGuestSession()){recoverGuestMissions();return}
     await syncAccountProfileToCloud({immediate:true,record:payload});
   };
 
+  window.addEventListener('world-time-ready',()=>{
+    if(isGuestSession()&&recoverGuestMissions()&&state.currentScreen==='lobby')renderLobby();
+  });
+  window.addEventListener('world-period-change',()=>{
+    if(!isGuestSession())void syncAccountProfileToCloud({immediate:true});
+    else if(recoverGuestMissions()&&state.currentScreen==='lobby')renderLobby();
+  });
+  window.addEventListener('ma:rewards-synced',()=>{
+    if(state.currentScreen==='lobby')renderLobby();
+    if(drawerTab==='ranks'&&document.getElementById('profile-drawer')?.classList.contains('active'))renderDrawer();
+  });
   window.addEventListener('ma:profile-synced', () => {
     renderLobby();
     const drawer = document.getElementById('profile-drawer');
