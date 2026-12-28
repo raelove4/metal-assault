@@ -17,7 +17,7 @@ function make(options = {}) {
   r.onCreate(options);
   r.join = sessionId => {
     const client = { sessionId };
-    r.onAuth(client, {protocol:6});
+    r.onAuth(client, {protocol:7});
     r.onJoin(client, {});
     r.clients.push(client);
     return client;
@@ -140,3 +140,18 @@ try {
   Object.assign(cfg.match,savedMatch);
 }
 console.log('PASS overridden mode and timer settings');
+
+{
+ const r=make({modeId:'tdm'}),c=r.join('thrower');
+ r.state.matchState='playing';r.state.players.get(c.sessionId).alive=true;
+ r.handlers.set_loadout(c,{throwableId:'smoke'});
+ const g={x:20,y:30,vx:3,vy:0,launchId:1,kind:'fire'};
+ r.handlers.grenade(c,g);
+ r.handlers.set_loadout(c,{throwableId:'flash'});
+ r.handlers.blast(c,g);r.handlers.blast(c,g);
+ r.handlers.grenade(c,{...g,launchId:2});
+ assert.deepEqual(r.fields.map(z=>z.kind),['smoke']);
+ assert.equal(r.getMeta(c.sessionId).launches.size,0);
+ c.send=(name,zones)=>{assert.equal(name,'active_fields');assert.equal(zones[0].kind,'smoke')};
+ r.handlers.resume_fields(c);
+}

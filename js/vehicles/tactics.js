@@ -1,3 +1,4 @@
+import {obscured,blinded} from '../shared/tactical.js';
 import {vehicles as V,arms as A,rules,ground} from '../config/vehicles.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ahead=(u,dx,tolerance=20)=>{
@@ -69,6 +70,7 @@ function boardGoal(s,p,all,target){
    !friends.some(a=>human(a)&&a.car<0&&dist(a,v)<145)),v=>dist(p,v));
 }
 function shot(s,p,v,u,t,block){
+ if(blinded(s.fields,p.id)||obscured(s.fields,p.x,p.y,t.x,t.y))return;
  if(v&&gunnerOf(v,s.people)!==p.id)return;
  u.x=t.x;u.y=t.y;
  const range=dist(p,t),heavy=!!t.type;

@@ -1,3 +1,4 @@
+import {throwable} from '../shared/tactical.js';
 // 特效仅由快照及渲染时间驱动，不写入命中、碰撞或计分数据。
 import {vehicles as V,ground} from '../config/vehicles.js';
 import {chassis} from './armorParts.js';
@@ -213,7 +214,7 @@ function round(c,b,t){
   c.fillStyle=b.guide?'#64f7db':'#f4a857';c.fillRect(-5,-2.7,8,5.4);
   for(const sign of [-1,1])streak(c,-9,0,-14,6*sign,2.4,'#566674');
  }else if(b.type==='frag'){
-  oval(c,0,0,5,5,'#172124');oval(c,-1,-1,3,3,'#849150');
+  oval(c,0,0,5,5,'#172124');oval(c,-1,-1,3,3,throwable(b.kind).color);
  }else{
   const heavy=cannon.has(b.type),flak=b.type==='flak',len=heavy?54:flak?35:b.type==='auto'?27:18;
   const tone=flak?'#ff9946':b.type==='mg'?'#ffe6ac':'#ffbd57';

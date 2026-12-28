@@ -1,3 +1,4 @@
+import {obscured,blinded} from './tactical.js';
 import { GAME_MODES } from '../config/modes.js';
 import { BOT_CONFIG, BOT_STYLES, STYLE_KEYS, getBotDifficulty } from '../config/botConfig.js';
 
@@ -265,7 +266,7 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
     // 可见敌人优先，保留原有同层偏好。已有更优可见目标时跳过射线。
     if (hasLOS && score >= bestScore) continue;
     let visible = false;
-    if (d < BOT_CONFIG.sight) {
+    if (d < BOT_CONFIG.sight&&!blinded(state.fields,bot.id)&&!obscured(state.fields,bot.cx,bot.cy,f.cx,f.cy)) {
       const hit = raycastSolid(bot.cx, bot.cy, Math.atan2(f.cy - bot.cy, f.cx - bot.cx), d);
       visible = Math.hypot(hit.x - bot.cx, hit.y - bot.cy) >= d - 24;
     }

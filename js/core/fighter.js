@@ -1,3 +1,4 @@
+import {throwable} from '../shared/tactical.js';
 import {drawCast} from '../shared/gadgetPose.js';
 import {drawKnife} from '../render/combatFx.js';
 import {SLASH_SECONDS} from '../shared/meleePose.js';
@@ -78,6 +79,7 @@ export class Fighter {
     this.equipSlot(2, preset.secondaryId, preset.sideAttachments);
     this.equipSlot(3, 'knife');
     this.armor = ARMORS_DB[preset.armorId] || ARMORS_DB.standard;
+    this.throwableId=throwable(preset.throwableId).id;this.boost=0;
     this.gadget = GADGETS_DB[preset.gadgetId] || GADGETS_DB.stim;
 
     const gc = GAMEPLAY_CONFIG.grenade;
@@ -276,10 +278,10 @@ export class Fighter {
     const gvx = Math.cos(this.aimAngle) * gc.throwSpeed + this.vx * gc.inheritVx;
     const gvy = Math.sin(this.aimAngle) * gc.throwSpeed + gc.liftVy;
     const launchId = ++launchSeq;
-    state.grenades.push({ owner: this, weaponId: 'grenade', launchId, x: gx, y: gy, vx: gvx, vy: gvy, fuse: gc.fuse });
+    state.grenades.push({ owner: this, kind:this.throwableId, weaponId: 'grenade', launchId, x: gx, y: gy, vx: gvx, vy: gvy, fuse: gc.fuse });
 
     if (state.isOnline && !this.isRemote) {
-      sendGrenadeEvent({ launchId,
+      sendGrenadeEvent({ launchId, kind:this.throwableId,
         x: Math.round(gx), y: Math.round(gy),
         vx: Math.round(gvx), vy: Math.round(gvy),
         botId: this.isBot ? this.id : null
@@ -305,7 +307,9 @@ export class Fighter {
   finishGadgetCast() {
     const g = this.gadget;
     const gdCfg = GAMEPLAY_CONFIG.gadgets;
-    if (g.id === 'stim') {
+    if(g.id==='adrenaline'){
+      this.stamina=GAMEPLAY_CONFIG.fighter.stamina.max;this.boost=g.duration;
+    } else if (g.id === 'stim') {
       if (state.isOnline) {
         if (this === state.player) sendHealEvent(gdCfg.stimHeal, 0, this.maxHp, this.maxAp);
       } else {
@@ -685,6 +689,7 @@ export class Fighter {
     if (this.fireTimer > 0) this.fireTimer -= dt;
     if (this.meleeSlashTimer > 0) this.meleeSlashTimer -= dt;
     if (this.grenadeCd > 0) this.grenadeCd -= dt;
+    if(this.boost>0)this.boost=Math.max(0,this.boost-dt);
     if (this.gadgetCd > 0) this.gadgetCd = Math.max(0, this.gadgetCd - dt);
     if (this.gadgetCastTimer > 0) {
       this.gadgetCastTimer -= dt;
@@ -702,7 +707,7 @@ export class Fighter {
     this.bloom = Math.max(0, this.bloom - dt * 0.22);
 
     if (this.rollTimer <= 0) {
-      this.stamina = Math.min(fc.stamina.max, this.stamina + dt * fc.stamina.regenPerSec * staminaRate(this.perkMods,this.hp,this.maxHp));
+      this.stamina = Math.min(fc.stamina.max, this.stamina + dt * fc.stamina.regenPerSec * staminaRate(this.perkMods,this.hp,this.maxHp)*(this.boost>0?GADGETS_DB.adrenaline.regen:1));
     }
 
     if (this.perkMods.quickFix && this.combatTimer <= 0 && this.hp < this.maxHp) {

@@ -3,7 +3,7 @@ import { WEAPONS_DB } from '../config/weapons.js';
 const sources = new Map(Object.values(WEAPONS_DB).map(w => [w.id, {
   id: w.id, name: w.name, short: w.short, blast: !!w.explosive
 }]));
-for (const [id, name] of [['grenade', '手雷'], ['barrel', '油桶']]) {
+for (const [id, name] of [['grenade', '手雷'], ['fire','燃烧弹'], ['barrel', '油桶']]) {
   sources.set(id, { id, name, short: name, blast: true });
 }
 

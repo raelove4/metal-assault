@@ -30,7 +30,7 @@ export function checkedKit(raw,session){
  }
  // 其余属性在共享 equip() 中按游戏目录计算，不接受传入的属性数值。
  kit.perks=raw?.perks||{};
- for(const k of ['armorId','gadgetId'])if(typeof raw?.[k]==='string')kit[k]=raw[k];
+ for(const k of ['armorId','gadgetId','throwableId'])if(typeof raw?.[k]==='string')kit[k]=raw[k];
  return {kit,notice:denied.length?'已替换未核验的'+[...new Set(denied)].join('、'):''};
 }
 export async function verifyCourse(i,log){

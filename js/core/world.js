@@ -1,3 +1,4 @@
+import {field,inside,advanceFields,throwable} from '../shared/tactical.js';
 import {SLASH_SECONDS} from '../shared/meleePose.js';
 import {newHighlights,tickHighlights} from './highlights.js';
 import {pushDamageFloat} from './damageFloats.js';
@@ -70,7 +71,7 @@ export function initMatchState() {
   state.isPrivateRoom = false;
 
   state.teamScore.blue = 0; state.teamScore.red = 0;
-  state.bullets.length = 0; state.bulletTrails.length = 0; state.grenades.length = 0; state.particles.length = 0;
+  state.bullets.length = 0; state.bulletTrails.length = 0; state.grenades.length = 0;state.fields=[]; state.particles.length = 0;
   state.shells.length = 0; state.floatTexts.length = 0; state.killFeed.length = 0;
   state.damageIndicators.length = 0; state.announcements.length = 0;
   state.deathReport = null;
@@ -157,7 +158,7 @@ export function initOnlineMatchState(room) {
   const sendLoadoutMeta = (f) => {
     if (!f) return;
     const blastResist = blastResistance(f.armor, f.perkMods);
-    room.send('set_loadout', { maxAp: f.maxAp, blastResist,
+    room.send('set_loadout', { throwableId:f.throwableId,maxAp: f.maxAp, blastResist,
       suppressedWeapons:f.weapons.filter(w=>w?.silentRadar).map(w=>w.id),
       ghost:f.perkMods.radarRevealMult<1
     });
@@ -365,12 +366,13 @@ export function initOnlineMatchState(room) {
       for(const [type,handler] of handlers)bind(next,type,handler);
       watch(next);
       lastHealth.clear();reportedLoss.clear();receivedHits=0;receivedHead=false;
-      state.bullets.length=state.grenades.length=state.bulletTrails.length=0;
+      state.fields=[];state.bullets.length=state.grenades.length=state.bulletTrails.length=0;
       const f=state.player;
       if(me.alive&&(!f.alive||me.deaths>f.deaths))f.respawn();
       Object.assign(f,{x:me.x,y:me.y,vx:0,vy:0});
       syncPlayersFromState(next.state);
       if(next.state.matchState==='round_end')state.matchState='round_end';
+      if(next.state.matchState==='playing')next.send('resume_fields');
       if(next.state.matchState==='ended')next.send('resume_result');
       return true;
     };
@@ -451,11 +453,15 @@ export function initOnlineMatchState(room) {
     for (const item of list) handleRemoteShoot(item);
   });
 
+  listen('active_fields',zones=>{state.fields=zones});
+  listen('tactical_field',z=>{
+    if(state.matchState==='playing')(state.fields??=[]).push(z);
+  });
   listen('grenade', data => {
     const owner = state.fighters.find(f => f.id === data.senderId);
     if (!owner) return;
     state.grenades.push({
-      owner, weaponId: 'grenade', x: data.x, y: data.y, vx: data.vx, vy: data.vy,
+      owner, kind:throwable(data.kind).id, weaponId: 'grenade', x: data.x, y: data.y, vx: data.vx, vy: data.vy,
       fuse: grenadeCfg.fuse, isRemoteVisual: true
     });
   });
@@ -550,7 +556,7 @@ export function initOnlineMatchState(room) {
   listen('round_start', () => {
     const map = getMapData(state.currentMapId);
     state.bullets.length = 0; state.bulletTrails.length = 0;
-    state.grenades.length = 0;
+    state.grenades.length = 0;state.fields=[];
     state.deathReport = null;
     state.doors = map.doors.map(d => ({ ...d, openAmount: 0, holdTimer: 0 }));
     state.barrels = map.barrels.map(b => ({ ...b, hp: barrelCfg.hp, alive: true, respawnTimer: 0 }));
@@ -577,7 +583,7 @@ function resetEliminationRound() {
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.elimination;
   const barrelCfg = GAMEPLAY_CONFIG.interactables.barrel;
 
-  state.bullets.length = 0; state.bulletTrails.length = 0; state.grenades.length = 0; state.particles.length = 0;
+  state.bullets.length = 0; state.bulletTrails.length = 0; state.grenades.length = 0;state.fields=[]; state.particles.length = 0;
   state.shells.length = 0; state.floatTexts.length = 0; state.damageIndicators.length = 0;
   state.deathReport = null;
 
@@ -712,6 +718,12 @@ export function updateWorld(dt) {
   }
 
   if (state.matchState === 'playing') {
+    advanceFields(state.fields,dt,state.isOnline?null:(z,spec)=>{
+      const owner=state.fighters.find(f=>f.id===z.owner);
+      if(!owner)return;
+      for(const f of state.fighters)if(f.alive&&f.team!==z.team&&inside(z,f.cx,f.cy))
+        f.takeDamage(spec.damage,0,0,owner,false,1,true,null,'fire');
+    });
     state.matchTimeLeft = Math.max(0, state.matchTimeLeft - dt);
   }
   if (!state.isOnline && state.matchState === 'countdown') {
@@ -822,7 +834,15 @@ export function updateWorld(dt) {
       }
     }
     if (g.fuse <= 0) {
-      triggerExplosion(g.x, g.y, gc.explosionRadius, gc.explosionDmg, gc.explosionKnockback, g.owner, g.launchId, g.weaponId);
+      const kind=throwable(g.kind).id;
+      if(kind==='frag')triggerExplosion(g.x, g.y, gc.explosionRadius, gc.explosionDmg, gc.explosionKnockback, g.owner, g.launchId, g.weaponId);
+      else if(state.isOnline){
+        if(g.owner===state.player&&!g.isRemoteVisual)sendBlastEvent(g.launchId,g.x,g.y);
+      }else{
+        const z=field(kind,g.x,g.y,g.owner.id,g.owner.team);
+        if(kind==='flash')z.targets=state.fighters.filter(f=>f.alive&&f.team!==z.team&&inside(z,f.cx,f.cy)).map(f=>f.id);
+        (state.fields??=[]).push(z);
+      }
       state.grenades.splice(i, 1);
     }
   }

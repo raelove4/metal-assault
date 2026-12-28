@@ -135,3 +135,11 @@ body:has(#loadout-screen.active) #fps-monitor-badge{display:none!important}
  .ar-choices b,.ar-rail button,.ar-perks button{font-size:12px!important}
  .ar-perks button[aria-pressed=true]:after,.ar-rail button[aria-pressed=true]:after{display:none}
 }
+
+.ar-perks.gear{min-height:0;overflow-y:auto;scrollbar-width:thin}
+.ar-perks.gear section:first-child>div{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ar-perks.gear section:last-child>div{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ar-perks.gear section{flex:0 0 auto}
+.ar-perks.gear button svg{width:2cqw;height:2cqw}
+.ar-perks.gear button small{min-height:0}
+@media(max-width:850px){.ar-perks.gear section:is(:first-child,:last-child)>div{grid-template-columns:1fr 1fr}}

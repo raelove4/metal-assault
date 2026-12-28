@@ -1,3 +1,4 @@
+import {throwable} from '../shared/tactical.js';
 import {hint,presetHint} from '../core/preferences.js';
 import {drawFrag} from './combatFx.js';
 import {VIEW_W as W,VIEW_H as H,WORLD_VIEW_W,WORLD_VIEW_H} from '../state.js';
@@ -94,7 +95,7 @@ function slot(c,x,y,key,caption,active,color,icon,status,w=cfg.bottom.slotSize){
     c.drawImage(weaponCanvas(icon),x+4,y+14,w-8,22);
     label(c,caption,x+w/2,y+46,11,active?gold:white,'center',w-4);
   }else{
-    if(key==='G')drawFrag(c,x+w/2,y+24,.35,1.22);
+    if(key==='G'&&caption==='破片雷')drawFrag(c,x+w/2,y+24,.35,1.22);
     else label(c,caption,x+w/2,y+25,12,color,'center',w-5);
     label(c,status,x+w/2,y+45,13,color,'center',w-5);
   }
@@ -111,7 +112,7 @@ export function drawLoadout(c,p){
     slot(c,left,y+3,i+1,weapon?.short||'空',i===p.weaponIdx,muted,weapon,'',step-slotGap);
   }
   for(const [key,name,qty,cd,color] of [
-    ['G','破片雷',p.grenades,p.grenadeCd,gold],
+    ['G',throwable(p.throwableId).short,p.grenades,p.grenadeCd,throwable(p.throwableId).color],
     ['Q',p.gadget.short,p.gadgetCharges,p.gadgetCd,green]
   ]){
     slot(c,left,y+3,key,name,key==='G'?p.isAimingGrenade:p.gadgetCastTimer>0,qty&&cd<=0?color:muted,null,

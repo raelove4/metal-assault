@@ -1,3 +1,4 @@
+import {field,inside,obscured,advanceFields,throwable} from '../shared/tactical.js';
 import {duty} from '../shared/vehicleCareer.js';
 import {spec as vehicleSpec,loadouts} from '../config/vehicleMods.js';
 import {hit,failure} from './coach.js';
@@ -110,7 +111,7 @@ export function clean(o={}){
 }
 export class Battle{
  constructor(id,lesson){
-  this.id=id;this.map=structuredClone(arenas[id]);this.people={};this.cars=[];this.shots=[];this.events=[];this.smokes=[];
+  this.id=id;this.map=structuredClone(arenas[id]);this.people={};this.cars=[];this.shots=[];this.events=[];this.smokes=[];this.fields=[];
   this.walls=this.map.walls;this.time=0;this.score={blue:0,red:0};this.counter=0;this.inputs=new Map();
   for(const sp of this.map.spawns)this.spawn(sp);
   if(id==='drill')begin(this,this.add('me','你','blue'),lesson);
@@ -209,7 +210,7 @@ export class Battle{
    }
   }
   if(i<0)return;
-  p.waiting=false;v.crew[i]=p.id;this.applyDriver(v);p.car=v.id;p.x=v.x;p.y=v.y;p.chute=false;p.canopy=p.landing=0;p.lock=0;p.target=-1;p.immune=0;p.vx=p.vy=0;
+  p.cast=0;p.throwing=false;p.waiting=false;v.crew[i]=p.id;this.applyDriver(v);p.car=v.id;p.x=v.x;p.y=v.y;p.chute=false;p.canopy=p.landing=0;p.lock=0;p.target=-1;p.immune=0;p.vx=p.vy=0;
  }
  transfer(p,departing=false){
   const v=this.cars[p.car];
@@ -244,7 +245,7 @@ export class Battle{
  }
  remove(id){const p=this.people[id];if(p)this.leave(p,true);delete this.people[id];this.inputs.delete(id)}
  blocked(x,y,w=0,h=0){return this.walls.some(r=>r.hp&&point(r,x,y,w,h))}
- clear(a,b){return !laserStop(this,a,b)}
+ clear(a,b){return !laserStop(this,a,b)&&!obscured(this.fields,a.x,a.y,b.x,b.y)}
  event(kind,x,y,value='',id='',fx){
   this.events.push({n:++this.counter,t:this.time,kind,x,y,value,id,...fx});
  }
@@ -341,7 +342,7 @@ export class Battle{
    p.loading=p.recoilOffset=p.bloom=p.lock=0;p.target=-1;p.throwing=false;
    p.cd=Math.max(p.cd,blade.fireRate);p.meleeCooldown=blade.fireRate;p.meleeSlashTimer=.29;
    u.fire=false;p.held=false;
-   const victim=Object.values(this.people).filter(a=>a.hp&&!a.waiting&&a.team!==p.team&&a.car<0&&dist(p,a)<blade.meleeRange+12&&Math.cos(angle(p,a)-p.aim)>.2&&this.clear(p,a)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
+   const victim=Object.values(this.people).filter(a=>a.hp&&!a.waiting&&a.team!==p.team&&a.car<0&&dist(p,a)<blade.meleeRange+12&&Math.cos(angle(p,a)-p.aim)>.2&&!laserStop(this,p,a)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
    if(victim)this.hurt(victim,blade.dmg,{type:'knife',owner:p.id,team:p.team,x:p.x},blade.knockback);
    return;
   }
@@ -356,17 +357,17 @@ export class Battle{
    p.lock=p.target===target.id?Math.min(1,p.lock+dt/w.lock):0;p.target=target.id;
    target.warning=1;target.from=p.x;target.fromY=p.y;
   }else{p.lock=0;p.target=-1}
-  p.throwing=!!(!this.course&&u.throwing&&p.grenades&&p.frag<=0);
+  p.throwing=!!(!this.course&&!p.cast&&!p.rollTimer&&u.throwing&&p.grenades&&p.frag<=0);
   if(!this.course&&u.frag&&p.frag<=0&&p.grenades&&!p.cast&&!p.rollTimer){
    const g=cfg.grenade,b=this.launch(p,'frag',p.x,p.y,p.aim);
    b.vx=Math.cos(p.aim)*g.throwSpeed+p.vx*g.inheritVx;b.vy=Math.sin(p.aim)*g.throwSpeed+g.liftVy;
-   b.life=g.fuse;p.frag=g.cooldown;p.grenades--;
+   b.kind=p.throwableId;b.life=g.fuse;p.frag=g.cooldown;p.grenades--;
   }
   if(previous>=0&&previous!==p.target&&p.slot==='seeker'&&p.ammo.seeker){
    const old=this.cars[previous];
    this.event('lost',p.x,p.y,old?.shield?'目标干扰':old?.hp&&!this.clear(p,old)?'视线受阻':'脱离锁定框',p.id);
   }
-  reload(p,u);
+  if(!p.cast)reload(p,u);
   if(p.cast||p.rollTimer||p.throwing)return;
   const fire=u.fire&&(!p.held||w.auto);p.held=u.fire;
   if(!fire||p.cd>0||w.lockOnly&&p.lock<1)return;
@@ -420,7 +421,7 @@ export class Battle{
  }
  hurt(p,dmg,b,kick=0){
   if(p.waiting||!p.hp||p.immune>0||p.team===b.team)return;
-  const blast=!!(atTypes.includes(b.type)||A[b.type]?.r||b.type==='wreck'||b.type==='fuel');
+  const blast=!!(atTypes.includes(b.type)||A[b.type]?.r||b.type==='wreck'||b.type==='fuel'||b.type==='fire');
   if(p.rollTimer&&b.type!=='wreck')return;
   const head=b.type==='rifle'&&b.y<p.y+(p.crouch?3:-9);
   const loss=resolveDamage({hp:p.hp,ap:p.ap,baseDmg:dmg,isBlast:blast,blastResist:p.resist,isHeadshot:head,headshotMult:b.headMult,apDmgMult:b.ap});
@@ -439,7 +440,7 @@ export class Battle{
    const victimRow=duty(p,this.cars[p.car]?.type);
    if(victimRow)victimRow.deaths++;
    const killer=this.people[b.owner],vehicle=this.cars[killer?.car];
-   const source=b.type==='wreck'?'载具殉爆':b.type==='fuel'?'油桶爆炸':!b.type?'载具撞击':A[b.type]?.name||WEAPONS_DB[b.gun||b.type]?.name||'环境伤害';
+   const source=b.type==='fire'?'燃烧弹':b.type==='wreck'?'载具殉爆':b.type==='fuel'?'油桶爆炸':!b.type?'载具撞击':A[b.type]?.name||WEAPONS_DB[b.gun||b.type]?.name||'环境伤害';
    const weapon=(V[b.model]?.name?V[b.model].name+' · ':'')+source+(b.cause?'（'+b.cause+'）':'');
    p.report={killerName:killer?.name||'环境',killerTeam:killer?.team||'neutral',weaponName:weapon,
     isHeadshot:head,damage:(loss.hpLoss+loss.apLoss).toFixed(1),dist:killer?Math.max(1,Math.round(dist(p,killer)/14)):null,
@@ -524,7 +525,17 @@ export class Battle{
   b.age+=step;
   if(b.type==='frag'){
    const f=cfg.grenade;
-   if(b.age>=f.fuse){this.impact(b);return false}
+   if(b.age>=f.fuse){
+    const kind=throwable(b.kind).id;
+    if(kind==='frag')this.impact(b);
+    else{
+     const z=field(kind,b.x,b.y,b.owner,b.team);
+     if(kind==='flash')z.targets=Object.values(this.people).filter(p=>p.hp&&p.team!==z.team&&
+       (p.car<0||V[this.cars[p.car].type].exposed)&&inside(z,p.x,p.y)).map(p=>p.id);
+     this.fields.push(z);
+    }
+    return false;
+   }
    b.vy+=cfg.fighter.gravity*f.gravityMult*dt;
    const x=b.x+b.vx*dt,y=b.y+b.vy*dt;
    if(x<0||x>this.map.width||this.blocked(x,b.y))b.vx*=f.bounceWallX;else b.x=x;
@@ -590,6 +601,11 @@ export class Battle{
    return;
   }
   this.time+=dt;
+  advanceFields(this.fields,dt,(z,spec)=>{
+   const source={type:'fire',gun:'fire',owner:z.owner,team:z.team,x:z.x,y:z.y,pen:spec.pen,vehicleDmgMult:spec.vehicleDmgMult};
+   for(const p of Object.values(this.people))if((p.car<0||V[this.cars[p.car].type].exposed)&&inside(z,p.x,p.y))this.hurt(p,spec.damage,source);
+   for(const v of this.cars)if(v.hp&&inside(z,v.x,v.y))this.damage(v,spec.damage,source);
+  });
   if(this.smokes.length)this.smokes=this.smokes.filter(o=>o.until>this.time);
   for(const v of this.cars){
    v.drive=v.lift=0;v.brake=false;v.incoming=v.warning===2;v.warning=0;

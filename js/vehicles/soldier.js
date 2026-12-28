@@ -1,3 +1,4 @@
+import {throwable} from '../shared/tactical.js';
 import {WEAPONS_DB,ARMORS_DB,computeWeaponStats,findWeaponAttachment} from '../config/weapons.js';
 import {computePerksModifiers,GADGETS_DB,staminaRate,reloadFactor} from '../config/perks.js';
 import {GAMEPLAY_CONFIG as cfg} from '../config/gameplay.js';
@@ -30,6 +31,7 @@ export function equip(p,kit){
  }
  Object.defineProperties(p,{guns:{value:guns,configurable:true},mods:{value:mods,configurable:true},armor:{value:armor,configurable:true},stats:{value:p.stats||{kills:0,headshots:0,blastKills:0,meleeKills:0,weaponStats:{},humanKills:0,botKills:0}}});
  p.bonuses=mods.activeNames.map(({name,color})=>({name,color}));p.rollCost=mods.rollCost;
+ p.throwableId=throwable(kit.throwableId).id;
  p.gadget=Object.hasOwn(GADGETS_DB,kit.gadgetId)?kit.gadgetId:'stim';
  p.maxAp=armor.ap+mods.bonusAp;p.resist=blastResistance(armor,mods);
  p.loadout=kit.primaryId==='rpg'?['rpg','rifle','side']:['rifle',kit.primary2Id==='rpg'?'rpg':guns.backup?'backup':null,'side'];
@@ -45,7 +47,7 @@ function select(p,slot){
 }
 export function resetSoldier(p){
  Object.assign(p,{stock:{},ap:p.maxAp,grenades:cfg.grenade.startCount+p.mods.bonusGrenade,
-  meleeCooldown:0,stamina:100,recoilOffset:0,rollTimer:0,meleeSlashTimer:0,cast:0,gcd:0,loadingTotal:0,charges:GADGETS_DB[p.gadget].maxCharges+p.mods.extraCharges,
+  meleeCooldown:0,stamina:100,recoilOffset:0,rollTimer:0,meleeSlashTimer:0,cast:0,gcd:0,loadingTotal:0,boost:0,charges:GADGETS_DB[p.gadget].maxCharges+p.mods.extraCharges,
   recovery:0,sonar:0,reveal:0,bloom:0,crouch:false,onLadder:false,throwing:false});
  p.w=p.guns.rifle;resupply(p);select(p,'rifle');p.slot=p.loadout[0];
 }
@@ -59,19 +61,22 @@ export function switchSlot(p,k){
 export function tickSoldier(p,u){
  p.recoilOffset=Math.max(0,p.recoilOffset-55*dt);
  const m=p.mods,g=GADGETS_DB[p.gadget];
- for(const k of ['rollTimer','meleeCooldown','meleeSlashTimer','gcd','recovery','sonar','reveal'])p[k]=Math.max(0,p[k]-dt);
+ for(const k of ['rollTimer','meleeCooldown','meleeSlashTimer','gcd','boost','recovery','sonar','reveal'])p[k]=Math.max(0,p[k]-dt);
  if(m.quickFix&&!p.recovery)p.hp=Math.min(100,p.hp+6*dt);
  if(p.car>=0){p.cast=0;p.throwing=false;return}
  if(u.roll&&p.grounded&&p.stamina>=m.rollCost&&!p.rollTimer){
-  p.stamina-=m.rollCost;p.rollTimer=cfg.fighter.roll.duration;p.rollDir=(+u.d-+u.a)||Math.sign(u.x-p.x)||1;
+  p.cast=0;p.stamina-=m.rollCost;p.rollTimer=cfg.fighter.roll.duration;p.rollDir=(+u.d-+u.a)||Math.sign(u.x-p.x)||1;
  }
- if(!p.rollTimer)p.stamina=Math.min(100,p.stamina+dt*cfg.fighter.stamina.regenPerSec*staminaRate(m,p.hp));
- if(u.gadget&&p.charges&&!p.gcd&&!p.cast)p.cast=g.castTime;
+ if(!p.rollTimer)p.stamina=Math.min(100,p.stamina+dt*cfg.fighter.stamina.regenPerSec*staminaRate(m,p.hp)*(p.boost?GADGETS_DB.adrenaline.regen:1));
+ if(u.gadget&&p.charges&&!p.gcd&&!p.cast&&!p.rollTimer&&!p.meleeSlashTimer){
+  p.loading=0;p.throwing=false;p.cast=g.castTime;
+ }
  if(p.cast&&(p.cast=Math.max(0,p.cast-dt))===0){
   p.charges--;p.gcd=g.cooldown*m.gadgetCdMult;
+  if(g.id==='adrenaline'){p.boost=g.duration;p.stamina=100}
   if(g.id==='stim'){p.hp=Math.min(100,p.hp+40);p.stamina=100}
   if(g.id==='armor_plate')p.ap=Math.min(p.maxAp,p.ap+35);
-  if(g.id==='ammo_pack'){resupply(p);p.grenades=Math.min(cfg.grenade.maxCount,p.grenades+1)}
+  if(g.id==='ammo_pack'){resupply(p);p.grenades=Math.min(cfg.grenade.maxCount+m.bonusGrenade,p.grenades+1)}
   if(g.id==='sonar_pulse')p.sonar=4.5;
  }
 }

@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {Battle,clean} from '../js/vehicles/simulation.js';
+import {capture,encode,decode} from '../js/vehicles/snapshot.js';
+import {field,advanceFields,blinded,obscured} from '../js/shared/tactical.js';
+const s=new Battle('runway');
+const p=s.add('p','P','blue',{gadgetId:'adrenaline',throwableId:'smoke'});
+const t=s.add('t','T','red');
+function tick(n,keys={}){
+ s.inputs.set('p',clean({x:800,y:600,...keys}));
+ while(n--)s.step();
+}
+const initial=p.grenades;tick(1,{frag:true});
+const b=s.shots.find(b=>b.type==='frag');
+assert.equal(b.kind,'smoke');assert.equal(p.grenades,initial-1);
+s.shots=[];b.x=500;b.y=500;b.age=b.life;
+assert.equal(s.projectile(b),false);
+assert(obscured(s.fields,300,500,700,500));assert(!s.clear({x:300,y:500},{x:700,y:500}));
+const a=decode(encode(capture(s),null,1));
+assert.equal(a.fields.length,1);
+p.stamina=1;tick(50,{gadget:true});
+assert(p.boost>5);assert.equal(p.stamina,100);assert.equal(p.charges,1);
+tick(320);assert.equal(decode(encode(capture(s),a,2),a).fields.length,0);
+s.projectile({...b,kind:'flash',x:t.x,y:t.y});
+assert(blinded(s.fields,t.id));assert(!blinded(s.fields,p.id));
+const v=s.cars.find(v=>v.team==='red'&&v.type==='tank');
+t.x=p.x=v.x;t.y=p.y=v.y;t.immune=p.immune=0;t.ap=0;
+const hp=v.hp;
+s.fields=[field('fire',v.x,v.y,p.id,p.team)];
+tick(31);assert(t.hp<100);assert.equal(p.hp,100);assert(v.hp<hp);
+let count=0;
+advanceFields([field('fire',0,0,'p','blue')],5,()=>count++);
+assert.equal(count,8);
+console.log('PASS 烟雾遮挡、快照与过期、强心针、闪光目标和燃烧伤害');

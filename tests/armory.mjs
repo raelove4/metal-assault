@@ -96,3 +96,10 @@ q.hp=41;q.stamina=0;tickSoldier(q,{});close(boosted,q.stamina*1.8);
 assert.equal(q.charges,3);close(q.mods.gadgetCdMult,1.15);
 assert.equal(evaluateKit({...kit,primaryId:'rpg'},0).emptyReload,evaluateKit({...kit,primaryId:'rpg'},0).reload);
 console.log('PASS P03-03 低血阈值、空仓与逐发装填、道具储备、配件权限及对车倍率');
+
+player.applyLoadout({...preset,gadgetId:'adrenaline',throwableId:'smoke'});
+assert.equal(player.throwableId,'smoke');
+player.stamina=1;player.finishGadgetCast();
+assert.equal(player.stamina,100);assert.equal(player.boost,6);
+player.applyLoadout({...preset,throwableId:'invalid'});
+assert.equal(player.throwableId,'frag');assert.equal(player.boost,0);

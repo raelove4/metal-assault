@@ -1,3 +1,5 @@
+import {throws,throwable} from '../shared/tactical.js';
+import {throwableVehicleRow} from '../core/armoryStats.js';
 import {launcherPanel,supplyCards} from './launcher.js';
 import {courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
 import {getSavedAccount} from '../net/authAdapter.js';
@@ -58,6 +60,11 @@ export function openArmory(exit){
     const order=page==='perks'||page==='gear'
       ? ['mobility','stealth','regen','criticalRegen','roll','swap','reload','emptyReload','charges','spread','bloom','ap','blast','cooldown','grenades','loot','heal','radar']
       : ['damage','rpm','mag','reload','spread','bloom','recoil','mobility','apDamage','radar','range','reserve','laser','vehicleDmgMult'];
+    if(page==='gear'){
+      const r=throwableVehicleRow(throwable(draft.throwableId),throwable(baseline.throwableId));
+      compare.push({...r,key:'throwMult',label:'投掷物载具伤害系数',max:2});
+      order.unshift('throwMult');
+    }
     const rank=r=>(r.delta?0:100)+(order.includes(r.key)?order.indexOf(r.key):50);
     const rows=compare.filter(r=>r.delta||order.includes(r.key)).sort((a,b)=>rank(a)-rank(b));
 
@@ -90,7 +97,7 @@ export function openArmory(exit){
     }).join('')+['armorId','gadgetId'].map(k=>{
       const armor=k==='armorId',item=armor?ARMORS_DB[draft[k]]:GADGETS_DB[draft[k]];
       return `<button class="ar-gear-link" data-gear="${k}" ${pressed(page==='gear'&&gear===k)}>
-        ${badge(armor?'armor':item.id)}<span><small>${armor?'护甲':'战术道具 Q'}</small>${item.name}</span></button>`;
+        ${badge(armor?'armor':item.id)}<span><small>${armor?'护甲':'Q 道具 · G '+throwable(draft.throwableId).short}</small>${item.name}</span></button>`;
     }).join('');
   }
   function weaponList(){
@@ -135,7 +142,10 @@ export function openArmory(exit){
       </button>`).join('')}</div></section>`).join('')+'</div>';
   }
   function equipmentPage(){
-    return `<div class="ar-perks gear">`+['armorId','gadgetId'].map(k=>{
+    const ordnance=`<section style="--team:#ffc55d"><h3>投掷物 G <small>单选 · 沿用手雷补给</small></h3><div>${Object.values(throws).map(o=>
+      `<button data-equipment="${o.id}" data-group="throwableId" style="--team:${o.color}" ${pressed(draft.throwableId===o.id)}>
+       ${badge(o.id)}<b>${o.name}</b><small>${o.desc}<br>${o.radius}px · ${o.duration?o.duration+'s':'瞬发'}</small></button>`).join('')}</div></section>`;
+    return `<div class="ar-perks gear">${ordnance}`+['armorId','gadgetId'].map(k=>{
       const armor=k==='armorId';
       return `<section style="--team:${armor?'#88c9ea':'#90dfa9'}"><h3>${armor?'防护方案':'战术道具 Q'}</h3>
         <div>${Object.values(armor?ARMORS_DB:GADGETS_DB).map(o=>`<button data-equipment="${o.id}" data-group="${k}" ${pressed(draft[k]===o.id)}>
@@ -153,7 +163,9 @@ export function openArmory(exit){
     $('ar-left').innerHTML=equipment();
     $('ar-tabs').innerHTML=Object.entries(pages).map(([id,name])=>`<button id="tab-${id}" data-page="${id}" ${pressed(page===id||(id==='attachments'&&page==='weapons'))}>${name}</button>`).join('');
     const anti=page==='launcher'?launcherPanel(draft.launcher,records):null;
+    const scroll=$('ar-center').querySelector('.ar-perks.gear')?.scrollTop||0;
     $('ar-center').innerHTML=anti?anti.center:page==='perks'?perks():page==='gear'?equipmentPage():workshop(w,available);
+    if(scroll&&page==='gear')$('ar-center').querySelector('.ar-perks.gear').scrollTop=scroll;
     if(page==='weapons'){
       const list=$('ar-center').querySelector('.ar-choices.weapons');
       const item=list.querySelector('[aria-pressed=true]');

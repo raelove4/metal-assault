@@ -1,3 +1,4 @@
+import {drawFields,tacticalOverlay} from '../render/tacticalFx.js';
 import {modStorage,skinStorage,readPaint} from '../core/vehicleGarage.js';
 import {getCurrentAccount,isGuestSession,syncAccountProfileToCloud} from '../core/authClient.js';
 import {courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
@@ -145,7 +146,7 @@ async function start(i,online=false,opts={}){
      const data=wire.receive(packet,performance.now());
      if(!data){if(performance.now()-requested>700){requested=performance.now();link.send('sync')}return}
      if(data.people[id]&&!Array.isArray(data.people[id].loadout)){
-      menu(false,'载具后端版本不匹配，请更新至 P03-03');return;
+      menu(false,'载具后端版本不匹配，请更新至 P03-04');return;
      }
      if(waiting){
       waiting.dispose();waiting=null;query('.vh-stage').hidden=false;
@@ -181,7 +182,7 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-03');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-04');return}
  }else{
   s=new Battle(level,i);
   s.veteran=!training&&opts.difficulty==='veteran';
@@ -349,7 +350,8 @@ async function start(i,online=false,opts={}){
    c.drawImage(back,offset,809,cam.width,1,0,809,cam.width,pad+1);
   }
   scene(c,s,offset,back,()=>models.draw(c,s,offset,dt,cam.width),models.hardware,trails);
-  c.restore();if(ui)ui.draw(s,p,cam,input,dt,ping);else{hud(c,s,p,cam,input);if(p.hp&&p.car<0)drawAT(c,p,108)}
+  c.translate(-offset,0);drawFields(c,s.fields);
+  c.restore();tacticalOverlay(c,s.fields,p,1440,810);if(ui)ui.draw(s,p,cam,input,dt,ping);else{hud(c,s,p,cam,input);if(p.hp&&p.car<0)drawAT(c,p,108)}
   if(s.over||s.course?.done)end();
  }
  raf=requestAnimationFrame(frame);

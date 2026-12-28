@@ -1,3 +1,4 @@
+import {throwable} from '../shared/tactical.js';
 import {vehicleReport,applyVehicleRecord} from '../shared/vehicleCareer.js';
 import { WEAPONS_DB, ATTACHMENT_SLOTS, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
 import { state } from '../state.js';
@@ -222,6 +223,7 @@ export function buyWeapon(weaponId) {
 export function sanitizePreset(preset) {
   const safe = {
     ...preset,
+    throwableId:throwable(preset.throwableId).id,
     attachments: { ...(preset.attachments || {}) },
     attachments2: { ...(preset.attachments2 || {}) },
     sideAttachments: { ...(preset.sideAttachments || {}) },

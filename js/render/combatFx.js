@@ -1,3 +1,4 @@
+import {throwable} from '../shared/tactical.js';
 import {slashPose,SLASH_SECONDS} from '../shared/meleePose.js';
 const tau=2*Math.PI;
 function circle(c,r){
@@ -56,7 +57,7 @@ export function drawWorldFx(c,s,use3D){
     if(!use3D)drawFrag(c,g.x,g.y,g.spin);
     c.save();c.translate(g.x,g.y);
     const hot=g.fuse<.6;
-    c.strokeStyle=hot?'#ff6343':'#ffda75';c.lineWidth=hot?2:1;
+    c.strokeStyle=hot?'#ff6343':throwable(g.kind).color;c.lineWidth=hot?2:1;
     c.globalAlpha*=hot?.74+.26*Math.cos(g.fuse*33):.6;
     circle(c,hot?14+1.5*Math.cos(g.fuse*33):13);c.restore();
   }

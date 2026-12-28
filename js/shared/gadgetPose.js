@@ -3,7 +3,7 @@ const ids=['stim','armor_plate','ammo_pack','sonar_pulse'];
 // 每种动作 63 帧，0 表示收起。按实际读条同步，打断后立即复位。
 export function castCode(f){
  const id=typeof f.gadget==='string'?f.gadget:f.gadget?.id;
- const left=f.cast??f.gadgetCastTimer,i=ids.indexOf(id);
+ const left=f.cast??f.gadgetCastTimer,i=ids.indexOf(id==="adrenaline"?"stim":id);
  if(i<0||!(left>0))return 0;
  return i*63+1+Math.round(62*Math.max(0,1-left/(f.gadgetCastTotal||GADGETS_DB[id].castTime)));
 }

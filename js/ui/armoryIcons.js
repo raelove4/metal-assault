@@ -19,6 +19,11 @@ export function partIcon(key,id,weapon){
   return '<svg viewBox="0 0 90 52" stroke="#14202c" stroke-width="2" stroke-linejoin="round" aria-hidden="true">'+body+'</svg>';
 }
 const badges={
+ smoke:'M2 16q0-4 4-4a6 6 0 0 1 12-2q6 1 3 8H5zM7 21h10',
+ flash:'M12 1l2 8 8-2-6 6 5 7-9-4-8 5 3-8-6-4 9 1z',
+ fire:'M13 2q0 6-5 9l-2-3q-8 13 6 14Q27 19 13 2zM11 21q-3-4 2-7l2 6',
+ frag:'M9 7h6l4 5-1 7-6 3-6-3-1-7zM9 7V3h7l4 5M6 12h12M6 17h12M12 7v14',
+ adrenaline:'M2 12h5l3-8 4 16 3-8h5',
  second_wind:'M2 12h5l3-8 4 16 3-8h5M3 6h3M18 6h3',
  last_round:'M4 8a9 9 0 1 1 0 9M2 3v6h6M10 17V9l2-3 2 3v8z',
  quartermaster:'M3 7h18v13H3zM9 7V4h6v3M3 11h18M12 12v6m-3-3h6',

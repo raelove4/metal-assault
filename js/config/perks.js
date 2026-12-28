@@ -77,6 +77,8 @@ export const PERKS_DB = {
 };
 
 export const GADGETS_DB = {
+  adrenaline:{id:'adrenaline',name:'战术强心针',short:'强心针',desc:'读条 0.8s 回满耐力，6s 内耐力恢复翻倍',
+    cooldown:18,castTime:.8,maxCharges:2,color:'#69e5de',duration:6,regen:2},
   stim: {
     id: 'stim', name: '战地急救针', short: '急救针',
     desc: '读条 1.4s 回复 40 HP 并回满耐力',

@@ -1,3 +1,4 @@
+import {drawFields,tacticalOverlay} from './tacticalFx.js';
 import {panorama} from './assets/frontlineArt.js';
 import {hint,prefs} from '../core/preferences.js';
 import {drawWorldFx,drawKill} from './combatFx.js';
@@ -239,7 +240,9 @@ export function render(ctx) {
     ctx.fillText(ft.text, ft.x, ft.y);
   }
   ctx.globalAlpha = 1;
+  drawFields(ctx,state.fields);
   ctx.restore();
+  tacticalOverlay(ctx,state.fields,player,VIEW_W,VIEW_H);
 
   // ==================== 2. 狙击开镜暗角 ====================
   if (player.isScoped) {

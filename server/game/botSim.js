@@ -184,7 +184,7 @@ export class BotSimulation {
       allPlayers.push(p);
       fighters.push(new BotView(p, this.bots.get(p.id)));
     });
-    const context = { fighters, currentModeId: modeId, matchState };
+    const context = { fields:this.fields,fighters, currentModeId: modeId, matchState };
     const cast = (x, y, angle, range) => raycastSolid(x, y, angle, range, this.solids);
 
     for (const [id, bot] of this.bots.entries()) {

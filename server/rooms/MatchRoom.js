@@ -1,3 +1,4 @@
+import {throwable,field,inside,advanceFields} from '../../js/shared/tactical.js';
 import {randomUUID} from 'node:crypto';
 import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
 import { NETWORK_CONFIG, NETWORK_CLOSE_CODE } from '../../js/config/networkConfig.js';
@@ -86,6 +87,7 @@ export class MatchRoom extends Room {
     this.setPatchRate(sync.patchIntervalMs);
     this.setSeatReservationTime(Number(process.env.COLYSEUS_SEAT_RESERVATION_TIME || NETWORK_CONFIG.server.seatReservationSec));
     this.uidToSession = new Map();
+    this.fields=[];
     this.playerMeta = new Map();
     this.barrelCooldowns = new Map();
     this.supplyReadyAt = 0;
@@ -117,6 +119,18 @@ export class MatchRoom extends Room {
     this.setSimulationInterval((deltaTime) => {
       if (this.state.matchState !== 'playing') return;
       const dt = Math.min(sync.maxSimulationStepSec, deltaTime / 1000);
+      advanceFields(this.fields,dt,(z,spec)=>{
+        const owner=this.state.players.get(z.owner);
+        if(!owner||this.state.matchState!=='playing')return;
+        this.state.players.forEach(p=>{
+          if(p.alive&&p.team!==z.team&&inside(z,p.x+13,p.y+(p.stance==='prone'?10:20)))
+            this.applyDamage(owner,p,spec.damage,'燃烧弹',false,1,true,null,'fire');
+        });
+        const rule=GAME_MODES[this.state.modeId];
+        if(rule.isRoundBased)this.checkRoundElimination();else this.checkMatchVictory(rule);
+      });
+      if(this.state.matchState!=='playing')return;
+      this.botSim.fields=this.fields;
       this.botSim.step(dt, this.state.matchState, this.state.players, this.state.modeId, {
         onShoot: (botId, x, y, angle, weaponId, suppressed) => {
           this.pendingShoots.push({
@@ -194,6 +208,7 @@ export class MatchRoom extends Room {
       const meta = this.getMeta(client.sessionId);
       p.maxAp = meta.maxAp = maxAp;
       meta.blastResist = blastResist;
+      meta.throwableId=throwable(data.throwableId).id;
       const ids=Array.isArray(data.suppressedWeapons)?data.suppressedWeapons.slice(0,3):[];
       meta.suppressedWeapons=new Set(ids.filter(id=>typeof id==='string'&&Object.hasOwn(WEAPONS_DB,id)
         &&findWeaponAttachment(id,'muzzle','suppressor')?.mods.silentRadar));
@@ -290,8 +305,19 @@ export class MatchRoom extends Room {
       this.broadcast('shoot', { ...data, revealSec, senderId: client.sessionId }, { except: client });
     });
 
+    this.onMessage('resume_fields',client=>{
+      if(this.state.matchState==='playing'&&this.state.players.has(client.sessionId))
+        client.send('active_fields',this.fields);
+    });
     this.onMessage('grenade', (client, data) => {
-      this.rememberLaunch(client.sessionId, data?.launchId, 'grenade');
+      if(!data||![data.x,data.y,data.vx,data.vy].every(Number.isFinite))return;
+      const meta=this.getMeta(client.sessionId);
+      if(meta.nextThrow>Date.now())return;
+      const shot=this.rememberLaunch(client.sessionId, data.launchId, 'grenade');
+      if(!shot)return;
+      meta.nextThrow=Date.now()+GAMEPLAY_CONFIG.grenade.cooldown*900;
+      shot.kind=meta.throwableId||'frag';
+      data={...data,kind:shot.kind};
       this.broadcast('grenade', { ...data, senderId: client.sessionId }, { except: client });
     });
 
@@ -305,6 +331,13 @@ export class MatchRoom extends Room {
       if (!shot) return;
       pending.delete(launchId);
       if (shot.expires < Date.now()) return;
+      if(shot.type==='grenade'&&shot.kind&&shot.kind!=='frag'){
+        const z=field(shot.kind,x,y,attacker.id,attacker.team);
+        if(z.kind==='flash')this.state.players.forEach(p=>{
+          if(p.alive&&p.team!==z.team&&inside(z,p.x+13,p.y+(p.stance==='prone'?10:20)))z.targets.push(p.id);
+        });
+        this.fields.push(z);this.broadcast('tactical_field',z);return;
+      }
       if (shot.type === 'grenade') {
         const g = GAMEPLAY_CONFIG.grenade;
         this.applyBlast(attacker, x, y, g.explosionRadius, g.explosionDmg, '手雷', shot.type);
@@ -346,6 +379,7 @@ export class MatchRoom extends Room {
     if (meta.launches.size >= 32) return;
     const lifetime = type === 'grenade' ? GAMEPLAY_CONFIG.grenade.fuse : WEAPONS_DB.rpg.bulletLife;
     meta.launches.set(launchId, { type, expires: now + lifetime * 1000 + 3000 });
+    return meta.launches.get(launchId);
   }
 
   resetBotArmor(p) {
@@ -624,6 +658,7 @@ export class MatchRoom extends Room {
   beginCountdown(seconds) {
     this.state.countdownTimer = Math.max(0, seconds);
     this.state.matchTimeLeft = GAME_MODES[this.state.modeId].timeLimitSec;
+    this.fields=[];
     this.state.matchState = 'countdown';
     if (!this.state.countdownTimer) this.beginPlay();
   }
