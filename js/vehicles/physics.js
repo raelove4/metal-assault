@@ -1,3 +1,4 @@
+import {spec as vehicleSpec} from '../config/vehicleMods.js';
 import {vehicles as V,ground,rules} from '../config/vehicles.js';
 import {handling as H} from '../config/vehicleHandling.js';
 
@@ -8,7 +9,7 @@ const rad=Math.PI/180;
 
 // 横版左右切换模拟炮塔绕竖轴转动，俯仰独立，不允许从地底扫过。
 export function slew(v,wanted,dt){
- const cfg=V[v.type],h=H[v.type],amount=dt*h.slew*rad;
+ const cfg=V[v.type],h=H[v.type],amount=dt*vehicleSpec(v).slew*rad;
  if(cfg.air){
   v.aim=wrap(v.aim+limit(wrap(wanted-v.aim),-amount,amount));
   v.turning=Math.abs(wrap(wanted-v.aim))>.045;
@@ -74,7 +75,7 @@ function recover(s,v,d){
  }
 }
 export function advance(s,v,dt){
- const d=V[v.type],h=H[v.type];
+ const d=vehicleSpec(v),h=H[v.type];
  if(!d.speed){v.vx=v.vy=0;return}
  recover(s,v,d);
  const facing=v.team==='red'?-1:1,driver=!!v.crew[0],brake=driver&&v.brake;
@@ -83,7 +84,7 @@ export function advance(s,v,dt){
  const terrain=d.air?0:road(s.map,v,v.x).angle;
  const slope=limit(1+Math.sin(terrain)*dir*.5,.7,1.12);
  const target=dir*d.speed*(d.air||dir===facing?1:h.reverse)*slope;
- const rate=brake||dir*v.vx<0?h.brake:dir?h.accel:h.coast;
+ const rate=brake||dir*v.vx<0?h.brake:dir?d.accel:h.coast;
  v.vx=to(v.vx,target,dt*rate);
  const dx=v.vx*dt;
  if(Math.abs(slide(s,v,'x',dx)-dx)>.0001)v.vx=0;
@@ -92,12 +93,12 @@ export function advance(s,v,dt){
   v.vy=to(v.vy,lift,dt*(brake?h.brake:!lift||lift*v.vy<0?h.hover:h.vertical));
   const dy=v.vy*dt;
   if(Math.abs(slide(s,v,'y',dy)-dy)>.0001)v.vy=0;
-  const bank=h.bank*v.vx/d.speed+limit((v.vx-before)/dt/h.accel,-1,1)*.052;
+  const bank=h.bank*v.vx/d.speed+limit((v.vx-before)/dt/d.accel,-1,1)*.052;
   v.tilt+=(bank-v.tilt)*(1-Math.exp(-dt*7));
  }else{
   const surface=road(s.map,v,v.x);
   v.y=surface.y;
-  const lean=-h.lean*limit((v.vx-before)/dt/h.accel,-1,1);
+  const lean=-h.lean*limit((v.vx-before)/dt/d.accel,-1,1);
   const goal=surface.angle+lean;
   const k=h.spring;
   v.pitchRate=limit((v.pitchRate||0)+dt*(k*k*(goal-v.tilt)-1.65*k*(v.pitchRate||0)),-1.55,1.55);
@@ -149,7 +150,7 @@ export function contacts(s){
   for(let j=i+1;j<active.length;j++)separate(s,active[i],active[j],pass);
  for(const v of active){
   suspension(s,v);
-  const d=V[v.type],h=H[v.type],id=v.crew[0],speed=Math.abs(v.vx);
+  const d=vehicleSpec(v),h=H[v.type],id=v.crew[0],speed=Math.abs(v.vx);
   if(!id||!h.ram||speed<h.ram||s.course||s.map.only)continue;
   for(const p of Object.values(s.people)){
    if(!p.hp||p.waiting||p.team===v.team||p.car>=0||p.immune>0||p.ramUntil>s.time)continue;

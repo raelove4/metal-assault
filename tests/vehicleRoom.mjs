@@ -14,7 +14,7 @@ try{
  async function wait(check){for(let i=0;i<440;i++){if(check())return;await sleep(25)}throw Error('超时')}
  await wait(()=>url);
  for(let i=0;i<2;i++){
-  const r=await new Client(url).joinOrCreate('combined',{arena:'runway',kit:{launcher:{type:'seeker',mod:'pack'}},skins:{tank:'tundra'},vehicleSync:1,protocol:PROTOCOL,name:'试车'+i});
+  const r=await new Client(url).joinOrCreate('combined',{arena:'runway',kit:{launcher:{type:'seeker',mod:'pack'}},mods:{tank:'12121',medic:'zzzzz'},skins:{tank:'tundra'},vehicleSync:1,protocol:PROTOCOL,name:'试车'+i});
   rooms.push(r);r.onMessage('lobby',()=>{});r.onMessage('frame',s=>frames[i]=decode(s,frames[i]));
  }
  assert.equal(rooms[0].roomId,rooms[1].roomId);
@@ -28,6 +28,7 @@ try{
  assert.equal(frames[1].cars[frames[1].people[id].car].crew[0],id);
  assert.equal(frames[1].cars[frames[1].people[id].car].skin,'tundra');
  assert.equal(frames[1].people[id].skins,undefined);
+ assert.equal(frames[1].cars[0].fit,'12121');assert.equal(frames[1].people[id].modsByCar,undefined);
  rooms[0].send('drive',{seq:2,brake:true,d:true,x:700,y:670});
  await wait(()=>frames[1].cars[frames[1].people[id].car].brake&&frames[1].cars[frames[1].people[id].car].vx===0);
  rooms[0].send('drive',{seq:3,fire:true,x:700,y:677});
@@ -41,6 +42,7 @@ try{
  back.send('sync');await wait(()=>frames[0]?.people[id]&&!frames[0].people[id].offline);
  assert.equal(back.sessionId,id);assert.equal(frames[0].people[id].car,0);
  assert.equal(frames[0].cars[0].skin,'tundra');
+ assert.equal(frames[0].cars[0].fit,'12121');
  console.log('PASS 断线恢复驾驶与校验游客配装');
  const opts={arena:'bridge',password:'abc',vehicleSync:1,protocol:PROTOCOL,fillBots:false};
  const host=await new Client(url).create('combined_private',opts);

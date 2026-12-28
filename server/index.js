@@ -44,7 +44,7 @@ app.use((req, res, next) => {
 // 云平台健康检查接口（Render 保活/探针用）
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
-  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,profileRevision:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1 });
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,profileRevision:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1 });
 });
 
 const httpServer = http.createServer(app);

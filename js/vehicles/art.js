@@ -1,3 +1,4 @@
+import {spec as vehicleSpec} from '../config/vehicleMods.js';
 import {landmarks,obstacle} from './scenery.js';
 import {chassis} from './armorParts.js';
 import {support} from './support.js';
@@ -120,7 +121,7 @@ export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
  for(const v of s.cars){
   if(!v.hp){if(!v.target)label(c,Math.ceil(v.tick)+'s',v.x,v.y-40,gold);continue}
   const cfg=V[v.type],t=s.time;
-  if(v.active)disc(v.x,v.y,cfg.aura,'#35ef9922',teal);
+  if(v.active)disc(v.x,v.y,vehicleSpec(v).aura,'#35ef9922',teal);
   if(v.shield&&cfg.air)disc(v.x,v.y,95,'#ffe49835',gold);
   if(modeled(v.type))accents(c,v);
   if(!useArmor||!modeled(v.type))paintCar(c,v,t);

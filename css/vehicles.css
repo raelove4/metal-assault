@@ -40,3 +40,30 @@
 .vh-results{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:18px 0}
 .vh-results span{background:#14293a;padding:10px 0;border-bottom:2px solid #376076;font-size:13px}
 .vh-results strong{display:block;color:#fff;font-size:21px;font-variant-numeric:tabular-nums}
+/* V-12 载具改装 */
+#vehicle-hub .vm main{display:grid;grid-template-columns:180px minmax(0,1fr) 265px;gap:18px;align-items:start}
+.vm nav,.vm aside{display:grid;gap:8px}
+#vehicle-hub .vm nav button{text-align:left;border-left:3px solid #435b71;padding:12px}
+#vehicle-hub .vm nav button[aria-pressed=true]{border-left-color:#ffcc68}
+.vm strong,.vm small{display:block}
+.vm small{color:#a1b6c9;font-size:12px;line-height:1.6;font-weight:500}
+.vm main section>canvas{margin:0;background:linear-gradient(90deg,#729ec211 1px,transparent 1px) 0 0/24px 24px,linear-gradient(#729ec211 1px,transparent 1px) 0 0/24px 24px,radial-gradient(ellipse,#264457,#091623 78%);outline:1px solid #42576a}
+.vm-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:12px}
+#vehicle-hub .vm-options button{padding:5px 7px 12px;display:flex;flex-direction:column;align-items:center}
+.vm-options canvas{margin:0 0 6px}
+.vm-options small{margin-top:5px}
+.vm aside{background:#07121c88;padding:14px;border:1px solid #34495b}
+.vm h3{margin:0;border-left:3px solid #ffcc68;padding-left:9px}
+.vm-stat{display:grid;grid-template-columns:1fr auto 45px;align-items:center;gap:5px;margin-top:13px;font:13px system-ui;font-variant-numeric:tabular-nums}
+.vm-stat em{text-align:right;font-style:normal;font-size:12px}
+.vm-stat div{grid-column:1/-1;height:4px;background:#304454;position:relative}
+.vm-stat i{display:block;height:100%;background:#a4c1d4}
+.vm-stat u{position:absolute;top:-2px;height:8px;width:2px;background:#fff}
+.vm .up{color:#65e5c1}.vm .down{color:#ff9488}
+@media(max-width:950px){#vehicle-hub .vm main{grid-template-columns:minmax(0,1fr) 252px}.vm nav{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
+@media(max-width:670px){#vehicle-hub .vm main{grid-template-columns:1fr}.vm footer{position:sticky;bottom:0}}
+.vm .neutral{color:#8da2b6}
+.vh-rack .vh-gold::before{display:none}
+.vm-stat:has(.up) i{background:#56c8ab}
+.vm-stat:has(.down) i{background:#d67971}
+#vehicle-hub .vm{margin-block:auto}

@@ -1,3 +1,4 @@
+import {fitted} from './fittings.js';
 import {wheelTravel} from './physics.js';
 import {support,supportParts,supportPose} from './support.js';
 import {weather} from './finish.js';
@@ -50,7 +51,7 @@ export function drawArmor(c,v,time=0){
  pose(v,(part,x,y,a,flip)=>{
   if(!flip)return;
   c.save();c.translate(x,y);c.rotate(a);c.scale(flip,1);
-  for(const {color,points} of plates[part]){
+  for(const {color,points} of fitted(plates[part],v.type,part,v.fit)){
    c.beginPath();c.moveTo(points[0],points[1]);
    for(let i=2;i<points.length;i+=2)c.lineTo(points[i],points[i+1]);
    c.closePath();c.fillStyle=color;c.fill();

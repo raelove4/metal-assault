@@ -53,3 +53,8 @@ fleet.update(s.cars,0);assert.notEqual(world.getObjectByName('hawk'),prev);
 s.remove(gunner.id);assert.equal(hawk.skin,'stock');
 fleet.dispose();assert.equal(world.children.length,0);
 console.log('PASS 机体、旋翼和炮座、涂装校验、换座、断线与模型回收');
+for(const type of Object.keys(vehicles)){
+ const rig=createArmor(style,type,'red','stock','11111');
+ rig.update({type,team:'red',x:100,y:300,tilt:0,aim:0,crew:[],vx:0,vy:0});
+ style.releaseTree(rig.root);
+}

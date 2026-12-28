@@ -91,7 +91,7 @@ export class VehicleRoom extends colyseus.Room{
   const g=this.game,all=Object.values(g.people);
   const team=all.filter(p=>p.team==='blue').length<=all.length/2?'blue':'red';
   const p=g.add(client.sessionId,String(auth.name||o.name||'驾驶员').slice(0,14),team,auth.kit,false,normalizeLook(o.look),o.skins);
-  g.setSkins(p,o.skins,auth.owned);
+  g.setSkins(p,o.skins,auth.owned);g.setMods(p,o.mods);
   p.notice=auth.notice;
   if(g.map.only){g.leave(p,true);p.choice=String(o.choice||'').slice(0,10);g.assign(p)}
   this.host||=p.id;this.countdown=8;this.last.set(p.id,g.time);

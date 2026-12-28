@@ -1,3 +1,4 @@
+import {spec as vehicleSpec} from '../config/vehicleMods.js';
 import {cue,metrics} from './coach.js';
 import {gunnerOf} from './tactics.js';
 import {vehicles as V,arms as A,rules as R,ground,gunSocket} from '../config/vehicles.js';
@@ -11,7 +12,7 @@ import {nearby,atDepot,laserStop} from './simulation.js';
 import {teal,red,gold,white,label,ink} from './art.js';
 import {lessons} from './course.js';
 export function hud(c,s,p,cam,u){
- const v=s.cars[p.car],cfg=V[v?.type],q=s.course,flash=Math.sin(s.time*14)>0?red:gold;
+ const v=s.cars[p.car],cfg=v&&vehicleSpec(v),q=s.course,flash=Math.sin(s.time*14)>0?red:gold;
  function box(x,y,w,h,col='#0a1625e8'){c.fillStyle=col;c.fillRect(x,y,w,h)}
  function text(t,x,y,color=white,size=16,a){label(c,t,x,y,color,size,a)}
  function keys(t){return t.replace(/左键|右键|空格|[WASDEFCNT]/g,k=>hint(({左键:'Mouse0',右键:'Mouse2',空格:'Space'})[k]||'Key'+k)).replace(/([34]) 领取/g,(_,n)=>hint('Digit'+n)+' 领取')}
@@ -121,8 +122,8 @@ export function hud(c,s,p,cam,u){
   if(!seat&&cfg.guns.length&&!cfg.door&&s.people[v.crew[1]]?.bot)
    left(hint('KeyQ')+' · '+(v.assist?'收回火控':'交给 Bot 炮手'),22,row+24*v.crew.length+18,gold,15);
   cfg.guns.forEach((key,i)=>{
-   const x=539+i*269,g=A[key],t=v.cd[i],col=t>0?gold:teal;
-   left((i?'副':'主')+'  '+g.name,x,764,white);
+   const x=539+i*269,g=cfg.weapons[i],t=v.cd[i],col=t>0?gold:teal;
+   left((i?'副':'主')+'  '+g.name,x,764,white,14);
    right('∞  '+(t>0?t.toFixed(1)+' s':'就绪'),x+246,764,col);
    meter(x,771,246,1-t/g.cd,col);
    left(gunner?hint(i?'Mouse2':'Mouse0')+' 开火':cfg.door&&!v.crew[1]?'等待舱门炮手':'由炮手操作',x,795,gunner?gold:white,13);

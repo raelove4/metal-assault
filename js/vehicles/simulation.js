@@ -1,3 +1,4 @@
+import {spec as vehicleSpec,loadouts} from '../config/vehicleMods.js';
 import {hit,failure} from './coach.js';
 import {decide,available,gunnerOf} from './tactics.js';
 import {normalizeLauncher,launcherStats,armorZone} from '../config/antiArmor.js';
@@ -72,7 +73,13 @@ export class Battle{
   const v=this.cars[p.car];
   if(v?.crew[0]===p.id)this.applyDriver(v);
  }
+ setMods(p,raw){
+  if(this.course||p.bot)return;
+  Object.defineProperty(p,'modsByCar',{value:loadouts(raw),configurable:true});
+  const v=this.cars[p.car];if(v?.crew[0]===p.id)this.applyDriver(v);
+ }
  applyDriver(v){
+  v.fit=this.people[v.crew[0]]?.modsByCar?.[v.type]||'00000';
   if(v.pilot!==v.crew[0]){
    v.assist=false;
    Object.defineProperty(v,'pilot',{value:v.crew[0],configurable:true});
@@ -183,29 +190,32 @@ export class Battle{
    v=this.cars[p.car];
   }
   if(v){
-   const cfg=V[v.type],i=v.crew.indexOf(p.id);
+   const i=v.crew.indexOf(p.id);
    if(u.seat&&!this.map.only){
     for(let k=1;k<v.crew.length;k++){
      const j=p.bot&&!v.crew[0]?0:(i+k)%v.crew.length;
      if(!v.crew[j]||(!p.bot&&this.people[v.crew[j]]?.bot)){v.crew[i]=v.crew[j];v.crew[j]=p.id;this.applyDriver(v);break}
     }
    }
+   const cfg=vehicleSpec(v);
    if(v.crew[0]===p.id){
     if(u.gadget&&!p.bot&&cfg.guns.length&&!cfg.door&&this.people[v.crew[1]]?.bot)v.assist=!v.assist;
     v.brake=u.brake;v.drive=+u.d-+u.a;v.lift=+u.s-+u.w;
     if(u.flare&&cfg.defense&&v.def<=0){
-     v.shield=2.2;v.def=cfg.defense;this.event(cfg.air?'flare':'smoke',v.x,v.y);
+     v.shield=cfg.duration;v.def=cfg.defense;this.event(cfg.air?'flare':'smoke',v.x,v.y);
     }
    }
    const gunner=gunnerOf(v,this.people);
    if(gunner!==p.id||!cfg.guns.length)return;
    const aligned=slew(v,pitch(v,u.x,u.y),dt);
    const slot=u.alt&&cfg.guns.length>1?1:0,type=cfg.guns[slot];
-   const gun=A[type];
+   const gun=cfg.weapons[slot];
    v.power=type==='howitzer'?clamp(dist(v,u)/620,gun.min/gun.speed,1):1;
    if(aligned&&(u.fire||slot)&&v.cd[slot]<=0){
     const o=gunSocket(v),x=v.x+o.x,y=v.y+o.y;
-    this.launch(p,type,x,y,v.aim,v.power);
+    const shot=this.launch(p,type,x,y,v.aim,v.power);
+    // 命中前换驾驶员不改变在途弹的伤害。
+    if(gun.dmg!==A[type].dmg)shot.payload=gun.dmg;
     v.cd[slot]=gun.cd;v.recoil=gun.kick?1:.24;
    }
    return;
@@ -305,7 +315,7 @@ export class Battle{
   advance(this,v,dt);
  }
  finishMove(v){
-  const cfg=V[v.type],used=v.crew.some(Boolean);
+  const cfg=vehicleSpec(v),used=v.crew.some(Boolean);
   v.active=!!(cfg.aura&&used&&Math.abs(v.vx)<6);
   if(v.active){
    v.tick-=dt;
@@ -337,7 +347,7 @@ export class Battle{
  }
  damage(v,base,b){
   if(!v.hp||v.team===b.team)return;
-  const cfg=V[v.type],g=A[b.type]||b;
+  const cfg=vehicleSpec(v),g=A[b.type]||b;
   if(this.course&&v.target){
    const c=this.course;
    const req=[c.step>=6?'flak':'mg',v.type==='apache'?'auto':'rocket','howitzer','',v.type==='apache'?'seeker':'beam'][c.i];
@@ -362,13 +372,13 @@ export class Battle{
   for(const t of this.cars)if(t.hp&&dist(t,v)<R.blast)this.damage(t,150*(1-dist(t,v)/R.blast),burst);
  }
  impact(b,direct){
-  const g=A[b.type]||b,r=g.r||0;
+  const g=A[b.type]||b,r=g.r||0,dmg=b.payload??g.dmg;
   if(r)this.event('boom',b.x,b.y,r);
   const factor=o=>o===direct?1:r?clamp(1-dist(o,b)/r,0,1):0;
   for(const wall of this.walls)if(wall.hp&&(!wall.require||wall.require===b.type&&this.course.step>=3)){
    const f=wall===direct?1:factor({x:wall.x+wall.w/2,y:wall.y+wall.h/2});
    if(f>0&&wall.require)hit(this,b);
-   wall.hp=Math.max(0,wall.hp-f*g.dmg);
+   wall.hp=Math.max(0,wall.hp-f*dmg);
    if(!wall.hp&&wall.kind){
     const x=wall.x+wall.w/2,y=wall.y+wall.h/2;
     this.event('break',x,y,wall.kind,b.owner);
@@ -376,8 +386,8 @@ export class Battle{
     if(wall.kind==='fuel')this.impact({type:'fuel',owner:b.owner,team:b.team,x,y,r:154,dmg:130,pen:.55,kick:165});
    }
   }
-  for(const v of this.cars)if(v.hp&&factor(v))this.damage(v,g.dmg*factor(v),b);
-  for(const p of Object.values(this.people))if(p.hp&&factor(p)&&(p.car<0||V[this.cars[p.car].type].exposed))this.hurt(p,g.dmg*factor(p),b,g.kick);
+  for(const v of this.cars)if(v.hp&&factor(v))this.damage(v,dmg*factor(v),b);
+  for(const p of Object.values(this.people))if(p.hp&&factor(p)&&(p.car<0||V[this.cars[p.car].type].exposed))this.hurt(p,dmg*factor(p),b,g.kick);
  }
  projectile(b){
   const g=A[b.type]||b,p=this.people[b.owner];b.age+=dt;

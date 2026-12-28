@@ -1,4 +1,5 @@
 import {launchers,courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
+import {garage,readMods} from './garage.js';
 import {metrics} from './coach.js';
 import {trainingSkins,vehicleSkins,skinId,skinLoadout} from '../config/vehicleSkins.js';
 import {armored} from './armor.js';
@@ -30,6 +31,7 @@ root.id='vehicle-hub';document.body.append(root);
 const query=q=>root.querySelector(q);
 let arena='runway',choice='tank',closeGame,task,session=0,records;
 const storage=()=>courseKey(getSavedAccount()?.uid);
+const modKey=()=>'ma_h5_vehicle_mods_v1:'+(getSavedAccount()?.uid||'guest');
 const skinKey=()=>'ma_h5_vehicle_skins_v1:'+(getSavedAccount()?.uid||'guest');
 const memory=new Map();
 function readSkins(){
@@ -46,7 +48,7 @@ function drawCard(canvas,type,skin){
  else if(V[type].air){c.translate(168,84);c.scale(1.01,1.01)}
  else if(type==='gun'){c.translate(125,89);c.scale(1.65,1.65)}
  else {c.translate(155,68);c.scale(1.9,1.9)}
- paintCar(c,{x:0,y:0,aim:V[type].air ? .08 : type==='gun' ? -.39 : 0,type,team:'blue',tilt:0,skin},.018);
+ paintCar(c,{x:0,y:0,fit:readMods(modKey())[type],aim:V[type].air ? .08 : type==='gun' ? -.39 : 0,type,team:'blue',tilt:0,skin},.018);
  c.restore();
 }
 function save(){
@@ -95,7 +97,12 @@ function menu(course,error=''){
     };
     rack.append(b);
    }
-   rack.append(status);
+   const open=document.createElement('button');open.className='vh-gold';open.textContent='载具改装 ›';
+   open.onclick=()=>garage(root,type,modKey(),skins[type],trainingSkins(records),paint=>{
+    skins[type]=paint;
+    try{localStorage.setItem(skinKey(),JSON.stringify(skins));return true}catch{return false}
+   },msg=>menu(false,msg));
+   rack.append(status,open);
   }
   const types=[...new Set(arenas[arena].spawns.map(s=>s.type))];
   if(!types.includes(choice))choice=types[0];
@@ -161,7 +168,7 @@ async function start(i,online=false,opts={}){
   try{
    const endpoint=resolveMatchEndpoint(location),client=new Client(endpoint);
    const accountToken=endpoint===API_BASE&&!new URLSearchParams(location.search).has('server')?getAuthToken():'';
-   const login={arena,choice,vehicleSync:1,accountToken,skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
+   const login={arena,choice,vehicleSync:1,accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
    room=opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login);
    if(opts.code&&room.name!=='combined_private'){room.leave();throw Error('房间类型错误')}
    if(token!==session){room.leave();return}
@@ -216,12 +223,12 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-11');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),trainingSkins(records))}
   else{
-   const p=s.add('me',name,'blue',kit,false,look);s.setSkins(p,readSkins(),trainingSkins(records));
+   const p=s.add('me',name,'blue',kit,false,look);s.setSkins(p,readSkins(),trainingSkins(records));s.setMods(p,readMods(modKey()));
    if(s.map.only){s.leave(p,true);p.choice=choice;s.assign(p)}
    for(let j=1;j<10;j++)s.add('b'+j,'支援 '+j,j<5?'blue':'red',{},true);
   }
