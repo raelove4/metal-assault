@@ -5,9 +5,9 @@ import {WEAPONS_DB} from '../config/weapons.js';
 import {thumb} from '../render/armoryView.js';
 const model=({type,mod})=>({...WEAPONS_DB.rpg,variant:type,launcherMod:mod});
 const pressed=v=>'aria-pressed="'+v+'"';
-export function supplyCards(){
+export function supplyCards(profile={}){
  return Object.entries(launchers).filter(([id])=>arms[id].guide).map(([type,item])=>
-  `<button data-launcher="${type}">${thumb(model({type,mod:'stock'}))}<b>${item.title}</b><small>AT 箱限定 · 查看改装与战绩</small></button>`).join('');
+  `<button data-launcher="${type}">${thumb(paintGun(profile,model({type,mod:'stock'})))}<b>${item.title}</b><small>AT 箱限定 · 查看改装与战绩</small></button>`).join('');
 }
 export function launcherPanel(raw,profile){
  const kit=normalizeLauncher(raw),{type,mod}=kit,item=launchers[type],gun=launcherStats(kit),base=launcherStats({type});

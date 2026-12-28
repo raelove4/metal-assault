@@ -1,4 +1,5 @@
-import {GUN_SKINS} from '../../config/weaponLevels.js';
+import {applyDesign} from './weaponDesign.js';
+import {skinCatalog} from '../../config/weaponLevels.js';
 import * as THREE from 'three';
 import {WEAPON_ATTACHMENTS_DB,PART_FLAGS as flags} from '../../config/weapons.js';
 import {geometry} from './rigCore.js';
@@ -21,11 +22,14 @@ export const profiles={
 const ink=0x131b24;
 const templates=new Map();
 function drawModel(id,suppressed,laser,parts,variant,mod,skin){
-  const [dark,steel,edge,brass]=GUN_SKINS[skin].colors.map(c=>parseInt(c.slice(1),16));
+  const design=skinCatalog(variant||id)[skin];
+  const [dark,steel,edge,brass]=design.colors.map(c=>parseInt(c.slice(1),16));
   const tip=profiles[id].tip;
   return geometry((b,p)=>{
     // 侧视轮廓、金属切面和局部高光合并为一个顶点色网格。
+    if(design.tag)applyDesign(b,p,variant||id,design,[dark,steel,edge,brass]);
     const panel=(x,y,w,h,color,r=7)=>{
+      if(design.tag && w>150 && h>55)color=steel;
       b(ink,x,y,0,w,h,88,r);
       b(color,x,y,46,w-12,h-12,9,Math.max(0,r-4));
       if(h>36&&w>30)b(edge,x,y+h/2-10,52,w-26,6,3);
@@ -319,10 +323,17 @@ export function buildWeapon(style){
     if(parts&flags.ext_mag)parts&=~flags.fast_mag;
     const variant=id==='rpg'&&['beam','seeker'].includes(w.variant)?w.variant:'';
     const mod=variant&&['servo','brace','optic','pack'].includes(w.launcherMod)?w.launcherMod:'';
-    const skin=Object.hasOwn(GUN_SKINS,w?.gunSkin)?w.gunSkin:'stock';
+    const skin=Object.hasOwn(skinCatalog(variant||id),w?.gunSkin)?w.gunSkin:'stock';
     const key=skin+'/'+mod+id+Number(suppressed)+Number(laser)+'/'+parts+variant;
     if(key===previous)return;
-    if(!templates.has(key))templates.set(key,drawModel(id,suppressed,laser,parts,variant,mod,skin));
+    if(!templates.has(key)){
+      if(templates.size>=96){
+        const oldest=templates.keys().next().value;
+        templates.get(oldest).dispose();
+        templates.delete(oldest);
+      }
+      templates.set(key,drawModel(id,suppressed,laser,parts,variant,mod,skin));
+    }
     const mesh=style.createMesh(templates.get(key).clone(),'heldWeapon',0xffffff,
       {texType:'operator',outline:false,edges:false});
     mesh.castShadow=true;mesh.name=id;

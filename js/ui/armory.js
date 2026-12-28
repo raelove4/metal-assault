@@ -109,7 +109,7 @@ export function openArmory(exit){
       const used=slot<2&&draft[slots[1-slot][0]]===w.id;
       return `<button data-weapon="${w.id}" ${pressed(w.id===draft[id])} ${used?'disabled':''}>
         ${thumb(paintGun(getProfile(),computeWeaponStats(w.id)))}<b>${w.name}</b><small>${used?'另一主武器已装备':isWeaponUnlocked(w.id)?'已解锁':WEAPON_COSTS[w.id]+' 金币'}</small></button>`;
-    }).join('')+(slot<2?supplyCards():'')+'</div>';
+    }).join('')+(slot<2?supplyCards(getProfile()):'')+'</div>';
   }
   function workshop(w,available){
     const a=draft[slots[slot][1]];
@@ -178,8 +178,9 @@ export function openArmory(exit){
     const wid=anti?draft.launcher.type:w.id;
     const visible=page!=='gear'&&page!=='perks';
     const panel=visible?careerPanel(getProfile(),wid,career,paint,paintBusy):'';
+    const previousScroll=$('ar-right').scrollTop;
     $('ar-right').innerHTML=panel+(visible&&career?weaponRecord(wid):anti?anti.right+weaponRecord(wid):details());
-    $('ar-right').scrollTop=0;
+    $('ar-right').scrollTop=career&&paint?previousScroll:0;
     $('ar-message').textContent=notice||lock||(preview?'试装中 · 确认应用后生效':'已装备 · 选择配件或天赋可试装');
     $('ar-message').className=lock?'warn':'';
     $('ar-apply').disabled=!!lock||!preview;
@@ -187,7 +188,7 @@ export function openArmory(exit){
     const stage=root.querySelector('.ar-model');
     const display=paintGun(getProfile(),anti?anti.weapon:w);
     if(career&&paint)display.gunSkin=paint;
-    if(stage)mountView(stage,display,anti?[]:available,focus,k=>{notice='';focus=k;page='attachments';render()});
+    if(stage)mountView(stage,display,anti||career?[]:available,focus,k=>{notice='';focus=k;page='attachments';render()});
   }
   root.onclick=async e=>{
     const b=e.target.closest('button');

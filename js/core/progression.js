@@ -1,5 +1,5 @@
 import {launchers} from '../config/antiArmor.js';
-import {gunProgress,GUN_SKINS,skinOwned} from '../config/weaponLevels.js';
+import {gunProgress,skinCatalog,skinOwned} from '../config/weaponLevels.js';
 import {achievementBook,advanceAchievements} from '../shared/achievements.js';
 import {migrateMissions} from '../shared/missionMigration.js';
 import {syncActivity,activityView} from '../shared/activity.js';
@@ -323,7 +323,7 @@ export function settleMatch(result, player, context=null) {
 
     const prev = getWeaponStats(wid);
     const before=gunProgress(profile,wid);
-    const lockedSkins=Object.keys(GUN_SKINS).filter(k=>!skinOwned(profile,wid,k));
+    const lockedSkins=Object.keys(skinCatalog(wid)).filter(k=>!skinOwned(profile,wid,k));
     const winDelta = isWin ? 1 : 0;
 
     // 结算前记录当前仍未解锁的配件
@@ -354,7 +354,7 @@ export function settleMatch(result, player, context=null) {
         if(before.level<part.level&&now.level>=part.level)newlyUnlockedAtts.push(name+' · '+part.name);
       }
       if(now.level>before.level)gunRewards.push(name+' Lv.'+now.level);
-      for(const key of lockedSkins)if(skinOwned(profile,wid,key))gunRewards.push(name+' · '+GUN_SKINS[key].name);
+      for(const key of lockedSkins)if(skinOwned(profile,wid,key))gunRewards.push(name+' · '+skinCatalog(wid)[key].name);
     }
     // 对比本次新解锁的专属配件
     for (const slot of ATTACHMENT_SLOTS) {

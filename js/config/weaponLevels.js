@@ -1,3 +1,7 @@
+import {signatureSkins,rarity} from './signatureSkins.js';
+export function skinCatalog(id){
+ return Object.hasOwn(catalogs,id)?catalogs[id]:GUN_SKINS;
+}
 // 每把枪独立累计。爆头和使用该枪取得击杀的胜场均为额外经验。
 export const GUN_XP={kill:10,headshot:5,win:10,thresholds:[0,20,30,40,50,60,70,80,90,100,150,200]};
 export const GUN_SKINS={
@@ -7,6 +11,8 @@ export const GUN_SKINS={
  ember:{name:'赤焰',challenge:{kills:30},colors:['#421f29','#b33229','#ff7c36','#ffe08a']},
  crown:{name:'黑金典藏',exclusive:true,challenge:{kills:30,wins:5},colors:['#211d25','#705128','#ffe393','#fda626']}
 };
+for(const [key,value] of Object.entries(GUN_SKINS))value.rarity=rarity[key];
+const catalogs=Object.fromEntries(Object.entries(signatureSkins).map(([id,list])=>[id,{...GUN_SKINS,...list}]));
 export function gunProgress(p,id){
  const row=p?.weaponStats?.[id]||{};
  const kills=Math.max(0,row.kills||0,p?.weaponKills?.[id]||0);
@@ -17,8 +23,9 @@ export function gunProgress(p,id){
  return {level,xp,kills,headshots,wins,max:thresholds.length,next:thresholds[level]};
 }
 export function skinOwned(p,id,key){
- if(!Object.hasOwn(GUN_SKINS,key))return false;
- const skin=GUN_SKINS[key],s=gunProgress(p,id);
+ const list=skinCatalog(id);
+ if(!Object.hasOwn(list,key))return false;
+ const skin=list[key],s=gunProgress(p,id);
  if(key==='stock'||p.rewardBook?.inventory?.weaponSkin?.includes(id+':'+key))return true;
  if(skin.level)return s.level>=skin.level;
  return s.level===s.max&&Object.entries(skin.challenge).every(([k,n])=>s[k]>=n);

@@ -156,3 +156,11 @@ body:has(#loadout-screen.active) #fps-monitor-badge{display:none!important}
 .gun-prize{display:flex;gap:.6em;align-items:center;border-bottom:1px solid #ffffff19;padding:.5em 0}
 .gun-prize b{color:#76c9ff}
 .gun-prize small{margin-left:auto}
+#loadout-screen .gun-paints button{min-width:0;border-bottom:2px solid var(--grade,#94a7b6);background:#162433}
+.gun-paints [data-grade="稀有"]{--grade:#6ecbff}
+.gun-paints [data-grade="史诗"]{--grade:#d59aff}
+.gun-paints [data-grade="传说"]{--grade:#ffc363}
+#loadout-screen .gun-paints [aria-pressed=true]{outline:1px solid #ffce78;outline-offset:-1px;background:#39312a}
+#ar-right .gun-paints small{display:block;color:var(--grade,#abc0cf);font-size:.84em;margin-top:.2em}
+.gun-detail{padding:.55em .65em;margin-top:.65em;background:#0a1622;border-left:2px solid #ffcb6d}
+#ar-right .gun-detail small{display:block;margin-top:.25em}

@@ -32,7 +32,8 @@ try{
     {id:'gun1',mode:'tdm',queueType:'match',result:'win',kills:2,assists:0,deaths:0,xpGained:170,creditsGained:160,gunStats:{m4a1:{kills:2,headshots:0}}},
     {id:'gun2',mode:'tdm',queueType:'bot',result:'loss',kills:1,assists:0,deaths:1,xpGained:100,creditsGained:70,gunStats:{m4a1:{kills:1,headshots:1}}}
   ];
- await request('/api/profile/sync',{revision:0,records,equipGunSkin:{id:'m4a1',key:'tide'}},token);
+ records.push({...records[0],id:'gun3'},{...records[1],id:'gun4'});
+ await request('/api/profile/sync',{revision:0,records,equipGunSkin:{id:'m4a1',key:'m4a1_anime'}},token);
  for(const vehicle of [false,true]){
   const opts={protocol:PROTOCOL,isPrivate:true,modeId:'tdm',mapId:'port_s',arena:'bridge',vehicleSync:1,fillBots:false};
   const host=await new Client(url).create(vehicle?'combined_private':'match',{...opts,uid,accountToken:token,name:'甲'});
@@ -45,12 +46,12 @@ try{
    guest.onMessage('frame',s=>frames[0]=decode(s,frames[0]));
    host.send('start');
    await wait(()=>frames[0]?.people[host.sessionId]);
-   assert.equal(frames[0].people[host.sessionId].gunSkins.m4a1,'tide');
+   assert.equal(frames[0].people[host.sessionId].gunSkins.m4a1,'m4a1_anime');
   }else{
    const remote=()=>guest.state?.players?.get(host.sessionId);
    await wait(()=>remote());
    host.send('sync',{activeWeaponId:'m4a1'});
-   await wait(()=>remote()?.gunSkin==='tide');
+   await wait(()=>remote()?.gunSkin==='m4a1_anime');
    host.send('sync',{activeWeaponId:'deagle'});
    await wait(()=>remote()?.gunSkin==='stock');
   }
