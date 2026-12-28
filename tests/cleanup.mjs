@@ -56,7 +56,7 @@ try {
 
   const health=await request('/health');
   assert.equal(health.protocol,9);
-  assert.equal(health.build,'P03-04B');
+  assert.equal(health.build,'P03-06');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
@@ -85,6 +85,7 @@ try {
   await request(sync,{revision:1,level:-1},token,400);
   await request(sync,{credits:99},token,409);
   assert.deepEqual(saved.profile.weaponStats,stats);
+  await request('/api/matches/record',{mode:'practice',mapId:'range_practice',kills:3,result:'win'},token,400);
   await request('/api/matches/record',{kills:3,result:'win'},token);
   const login = await request('/api/auth/login',account);
   const me = await request('/api/auth/me',undefined,login.token);

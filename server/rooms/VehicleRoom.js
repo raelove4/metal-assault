@@ -1,4 +1,4 @@
-import {trainingSkins} from '../../js/config/vehicleSkins.js';
+import {ownedSkins} from '../../js/config/vehicleSkins.js';
 import colyseus from 'colyseus';
 import {Battle,clean} from '../../js/vehicles/simulation.js';
 import {normalizeLook} from '../../js/render/assets/wardrobe.js';
@@ -113,7 +113,7 @@ export class VehicleRoom extends colyseus.Room{
   const uid=session?.account.uid;
   if(this.started||uid&&this.accounts.has(uid))return false;
   const kits=Array.from({length:5},(_,i)=>checkedKit(o.kits?.[i]||o.kit,session));
-  return {kits,uid,avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?.account.avatarUrl||o.avatarUrl,owned:trainingSkins(session?.account.vehicleCourses),name:session?.account.nickname,...checkedKit(o.kit,session)};
+  return {kits,uid,avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?.account.avatarUrl||o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level),name:session?.account.nickname,...checkedKit(o.kit,session)};
  }
  fill(team,i){
   while(this.game.people[team+i])i++;

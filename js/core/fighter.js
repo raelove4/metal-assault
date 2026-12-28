@@ -21,7 +21,7 @@ import { ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../config/weapon
 import { GADGETS_DB, computePerksModifiers, staminaRate, reloadFactor } from '../config/perks.js';
 import { state } from '../state.js';
 import { rectOverlap, raycastSolid, getActiveSolidRects } from './physics.js';
-import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progression.js';
+import { sanitizePreset, isPracticeMode, recordPlayerKill, getEquippedCosmetics } from './progression.js';
 import { notifyPlayerKill } from './killFeedback.js';
 import { playWeaponSound, playHit, playReload, playGadget } from './audio.js';
 import { sendShootEvent, sendGrenadeEvent, sendHealEvent, sendHitEvent, sendRollEvent, sendSupplyTakenEvent } from '../net/network.js';
@@ -565,13 +565,16 @@ export class Fighter {
     this.onLadder = false;
     this.gadgetCastTimer = 0;
     this.streak = 0; this.multiKill = 0; this.multiKillTimer = 0;
-    this.hp = 0; this.deaths++; this.respawnTimer = this.isDummy ? 2.5 : GAMEPLAY_CONFIG.fighter.respawnTime;
+    const practice = isPracticeMode();
+    this.hp = 0;
+    if (!practice) this.deaths++;
+    this.respawnTimer = this.isDummy ? 2.5 : GAMEPLAY_CONFIG.fighter.respawnTime;
 
     const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
 
     if (this === state.player) {
       if (attacker && attacker !== this && attacker.team !== this.team) {
-        state.nemesisId = attacker.id;
+        state.nemesisId = practice ? null : attacker.id;
         const distM = Math.max(1, Math.round(Math.hypot(this.cx - attacker.cx, this.cy - attacker.cy) / 14));
         state.deathReport = {
           killerName: attacker.name,
@@ -601,8 +604,8 @@ export class Fighter {
     }
 
     if (attacker && attacker !== this && attacker.team !== this.team) {
-      attacker.kills++;
-      if (!mode.isRoundBased) state.teamScore[attacker.team]++;
+      if (!practice) attacker.kills++;
+      if (!practice && !mode.isRoundBased) state.teamScore[attacker.team]++;
 
       let isRevenge = false;
       if (attacker === state.player) {
@@ -614,7 +617,7 @@ export class Fighter {
       for (const [aid, ts] of this.assistTimers.entries()) {
         if (aid !== attacker.id && now - ts <= combatCfg.assistWindowMs) {
           const helper = state.fighters.find(f => f.id === aid);
-          if (helper && helper.team === attacker.team) helper.assists++;
+          if (!practice && helper && helper.team === attacker.team) helper.assists++;
         }
       }
       this.assistTimers.clear();

@@ -1,3 +1,5 @@
+import {rankLabel,unlockLevel,canUseAvatar} from '../config/ranks.js';
+import {rankPanel} from './rankPanel.js';
 import {PROTOCOL} from '../shared/version.js';
 import {careerPanel,vehicleDetails} from './vehicleCareer.js';
 import {vehiclePool,battlefieldImage,fleetBrief,trainingPage} from './deployment.js';
@@ -163,6 +165,10 @@ export function syncInGameUI() {
   }
 }
 
+function avatarMark(a){
+  if(!a.path)return a.name.slice(0,2);
+  return `<svg role="img" aria-label="${a.name}" width="82%" height="82%" viewBox="0 0 32 36" fill="none" stroke="${a.color}" stroke-width="2" stroke-linejoin="round"><path d="M16 2l14 5v15l-14 12L2 22V7z"/><path d="${a.path}"/></svg>`;
+}
 function renderLobby() {
 
   if(state.currentScreen==='lobby') refreshCloset();
@@ -180,7 +186,7 @@ function renderLobby() {
       <span class="avatar-box"></span>
       <span class="pilot-data">
         <strong></strong>
-        <span class="rank-line">Lv.${prof.level} <i><b style="width:${xpPct}%"></b></i> ${prof.xp} / ${nextXp} XP</span>
+        <span class="rank-line"><em>${rankLabel(prof.level)}</em> Lv.${prof.level} <i><b style="width:${xpPct}%"></b></i> ${prof.xp} / ${nextXp} XP</span>
       </span>
       <span class="lobby-stats">匹配 KDA <b>${matchStats.kda}</b><br>胜率 <b>${matchStats.winRate}</b></span>
       <span class="balance"><i>Ｃ</i> ${prof.credits}</span>`;
@@ -188,11 +194,11 @@ function renderLobby() {
     badgeEl.title=acc ? acc.nickname+' ('+acc.username+')' : '个人档案 · 游客进度仅保存在本机';
     const avatar=badgeEl.querySelector('.avatar-box');
     avatar.style.color=curAvatar.color;
-    avatar.textContent=curAvatar.name.slice(0,2);
+    avatar.innerHTML=avatarMark(curAvatar);
     if(activeAvatarUrl){
       const img=new Image();
       img.alt='';
-      img.onerror=()=>{avatar.textContent=curAvatar.name.slice(0,2);};
+      img.onerror=()=>{avatar.innerHTML=avatarMark(curAvatar);};
       img.src=activeAvatarUrl;
       avatar.replaceChildren(img);
     }
@@ -258,9 +264,11 @@ function renderLobby() {
     item.querySelector('.mission-desc').textContent=m.desc;
     if (done) {
       item.querySelector('.mission-btn').onclick = () => {
+        const previous=prof.level;
         claimMission(m.id);
         syncAccountProfileToCloud();
         renderLobby();
+        if(prof.level>previous)window.openProfileDrawer?.('ranks');
       };
     }
     mList.appendChild(item);
@@ -535,7 +543,7 @@ function paintWaiting(room,st,vehicle=false){
               ? `<span style="font-size:13px;">AI</span>`
               : (p.avatarUrl
                 ? `<img src="${esc(p.avatarUrl)}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">`
-                : `<span style="color:${av.color}; font-size:10px; font-weight:bold;">${av.name.slice(0, 2)}</span>`);
+                : av.path?avatarMark(av):`<span style="color:${av.color}; font-size:10px; font-weight:bold;">${av.name.slice(0, 2)}</span>`);
             const avatarBox = `<span style="width:24px; height:24px; border-radius:4px; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:#0f172a; border:1px solid ${p.isBot ? '#475569' : av.color}; flex-shrink:0;">${avatarInner}</span>`;
             const label = `${esc(p.name)}${p.id === room.sessionId ? ' (你)' : ''}${st.isPrivate && p.id === st.hostId ? ' · 房主' : ''}`;
             row.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px;">${avatarBox}<span>${label}</span></span>`;
@@ -773,10 +781,10 @@ export function initUI() {
     const next=getXpForNextLevel(prof.level);
     const file=document.getElementById('file-id');
     file.innerHTML=`
-      <div class="file-pic" style="--ink:${avatar.color}">${avatar.name}</div>
+      <div class="file-pic" style="--ink:${avatar.color}">${avatarMark(avatar)}</div>
       <h2 id="drawer-account-title">${esc(name)}</h2>
       <small id="drawer-account-sub">${acc?'UID　'+esc(acc.uid):'游客 · 进度保存在本机'}</small>
-      <div class="file-level"><b>LV. ${prof.level}</b><small>${prof.xp} / ${next} XP</small></div>
+      <div class="file-level"><b>${rankLabel(prof.level)}　Lv. ${prof.level}</b><small>${prof.xp} / ${next} XP</small></div>
       <progress value="${prof.xp}" max="${next}"></progress>
       <div class="file-totals">${[['总场次',prof.totalMatches],['胜场',prof.totalWins],['总击杀',prof.totalKills]].map(([label,n])=>`<span>${label}<b>${Number(n)||0}</b></span>`).join('')}</div>
       <div class="file-gun">${thumb(weaponFor(sanitizePreset(state.presets[state.activePresetIdx]),0))}<small>当前配置　0${state.activePresetIdx+1}</small></div>`;
@@ -802,10 +810,10 @@ export function initUI() {
         </div>
         <h3>战术头像<small>选择后立即生效</small></h3>
         <div class="file-icons">${AVATARS_DB.map((a,i)=>`
-          <button class="avatar-opt" aria-pressed="${activeAvatarId===a.id&&!activeAvatarUrl}" style="--ink:${a.color}" data-aid="${a.id}">
+          <button class="avatar-opt" aria-pressed="${activeAvatarId===a.id&&!activeAvatarUrl}" style="--ink:${a.color}" ${canUseAvatar(a.id,prof.level)?'':'disabled'} data-aid="${a.id}">
             <svg viewBox="0 0 32 36"><path d="M16 2l14 5v15l-14 12L2 22V7z"/>
-            <path d="${['M8 21l8-9 8 9m-16 5 8-9 8 9','M16 8v18M7 17h18M16 11a6 6 0 1 0 .01 0','M9 23V12l7-3 7 3v11l-4-3-3 3-3-3zM12 15l2 1m4 0 2-1','M8 12v11h16V12l-5 3-3-4-3 4z','M13 10h6v5h5v5h-5v5h-6v-5H8v-5h5z','M10 10l12 4-12 6 12 4'][i]}"/></svg>
-            <span>${a.name}<small>${a.tag}</small></span>
+            <path d="${['M8 21l8-9 8 9m-16 5 8-9 8 9','M16 8v18M7 17h18M16 11a6 6 0 1 0 .01 0','M9 23V12l7-3 7 3v11l-4-3-3 3-3-3zM12 15l2 1m4 0 2-1','M8 12v11h16V12l-5 3-3-4-3 4z','M13 10h6v5h5v5h-5v5h-6v-5H8v-5h5z','M10 10l12 4-12 6 12 4'][i]||a.path}"/></svg>
+            <span>${a.name}<small>${a.tag||('Lv.'+unlockLevel('avatar',a.id)+(canUseAvatar(a.id,prof.level)?' 已解锁':' 解锁'))}</small></span>
           </button>`).join('')}</div>
         <h3>自定义头像<small>自动裁剪为 160 × 160</small></h3>
         <div class="file-line"><label class="file-upload">从设备上传<input id="drawer-avatar-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
@@ -872,6 +880,8 @@ export function initUI() {
           renderDrawer();
         }
       };
+    } else if (drawerTab === 'ranks') {
+      content.innerHTML=rankPanel(prof);
     } else if (drawerTab === 'stats') {
       const stats=getModeStats(statsSubTab);
       content.innerHTML=`<div class="file-line">${[['match','在线匹配'],['bot','人机练习']].map(([k,label])=>

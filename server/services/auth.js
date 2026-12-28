@@ -1,6 +1,7 @@
+import {canUseAvatar} from '../../js/config/ranks.js';
 import {applyVehicleRecord,validateReport} from '../../js/shared/vehicleCareer.js';
 import {loadouts} from '../../js/config/vehicleMods.js';
-import {skinLoadout,trainingSkins} from '../../js/config/vehicleSkins.js';
+import {skinLoadout,ownedSkins} from '../../js/config/vehicleSkins.js';
 import { normalizeLook, presets, options } from '../../js/render/assets/wardrobe.js';
 import crypto from 'crypto';
 import {checkProgress} from './profileGuard.js';
@@ -254,6 +255,7 @@ export async function updateAccountAvatar(uid, { avatarId, avatarUrl } = {}) {
   const update = {};
   if (typeof avatarId === 'string' && avatarId.trim()) {
     update.avatarId = avatarId.trim().slice(0, 32);
+    if(!canUseAvatar(update.avatarId,(await accountProfile(uid)).level))return {ok:false,error:'军衔等级不足'};
   }
   if (typeof avatarUrl === 'string') {
     const cleaned = sanitizeAvatarUrl(avatarUrl, null);
@@ -295,6 +297,7 @@ function count(value,max=2147483647){
   return value;
 }
 function historyEntry(r){
+  if(r?.mode==='practice'||r?.mapId==='range_practice')reject(400,'靶场不计入战绩');
   if(!r||typeof r!=='object'||Array.isArray(r))reject(400,'战绩格式无效');
   const id=r.id??('m_'+crypto.randomUUID());
   if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(id))reject(400,'战绩编号无效');
@@ -374,7 +377,7 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
   if(payload.vehicleGarage!==undefined){
     const g=payload.vehicleGarage;
     if(!g?.mods||!g.skins||!Number.isSafeInteger(payload.revision))reject(400,'载具配装无效');
-    merged.vehicleGarage={mods:loadouts(g.mods),skins:skinLoadout(g.skins,trainingSkins(courses))};
+    merged.vehicleGarage={mods:loadouts(g.mods),skins:skinLoadout(g.skins,ownedSkins(courses,merged.level))};
   }
   // 不接收客户端自报的累计值。沿用战报 ID 去重及修订号保护。
   if(payload.revision!==undefined&&payload.records?.length){

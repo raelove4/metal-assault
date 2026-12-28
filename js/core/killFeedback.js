@@ -1,3 +1,4 @@
+import {isPracticeMode} from './progression.js';
 import {creditKill,newHighlights} from './highlights.js';
 import { state } from '../state.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
@@ -13,6 +14,7 @@ function announce(style, sub = style.sub) {
 export function notifyPlayerKill(player, victimId, victimName, event) {
   const rules = VISUAL_CONFIG.hud.announcements;
   playKill();
+  if(isPracticeMode())return false;
   const revenge = state.nemesisId != null && state.nemesisId === victimId;
   if (revenge) {
     state.nemesisId = null;

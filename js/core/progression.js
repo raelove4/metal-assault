@@ -1,3 +1,4 @@
+import {rankAvatars,rewardsBetween,canUseAvatar} from '../config/ranks.js';
 import {GADGETS_DB} from '../config/perks.js';
 import {throwable} from '../shared/tactical.js';
 import {vehicleReport,applyVehicleRecord} from '../shared/vehicleCareer.js';
@@ -12,7 +13,7 @@ export { DEFAULT_UNLOCKED_WEAPONS, WEAPON_COSTS, COSMETICS_DB };
 
 // 靶场模式判断（靶场下所有武器与配件默认全解锁）
 export function isPracticeMode() {
-  return !!(state.isPractice || state.currentModeId === 'practice');
+  return !!(state.isPractice || state.currentModeId === 'practice' || state.currentMapId === 'range_practice');
 }
 
 export const AVATARS_DB = [
@@ -21,7 +22,8 @@ export const AVATARS_DB = [
   { id: 'ghost',    name: '幽灵', tag: '潜行侦察', color: '#a78bfa' },
   { id: 'ironclad', name: '铁壁', tag: '重装防线', color: '#fbbf24' },
   { id: 'medic',    name: '医护', tag: '战地支援', color: '#4ade80' },
-  { id: 'viper',    name: '蝰蛇', tag: '爆破专家', color: '#fb923c' }
+  { id: 'viper',    name: '蝰蛇', tag: '爆破专家', color: '#fb923c' },
+  ...rankAvatars
 ];
 
 
@@ -300,8 +302,8 @@ function addXp(amount) {
   while (profile.xp >= getXpForNextLevel(profile.level)) {
     profile.xp -= getXpForNextLevel(profile.level);
     profile.level++;
-    profile.credits += RULES.leveling.creditsPerLevel;
   }
+  profile.credits += rewardsBetween(startLevel,profile.level).credits;
   return profile.level - startLevel;
 }
 
@@ -309,7 +311,7 @@ export function settleMatch(result, player, context=null) {
   const vehicle=!!context;
   const summary=vehicle?context.stats:matchStats;
   // 自定义房间：不计入任何战绩，也不获得经验、金币、熟练度与任务进度
-  if (vehicle?context.custom:(state.isPrivateRoom || isPracticeMode())) {
+  if (vehicle?(context.custom || context.mode==='practice' || context.mapId==='range_practice'):(state.isPrivateRoom || isPracticeMode())) {
     return {
       isCustomRoom: vehicle||!!state.isPrivateRoom,
       xpGained: 0,
@@ -454,6 +456,7 @@ export function settleMatch(result, player, context=null) {
     xpGained,
     creditsGained,
     levelsGained,
+    levelRewards: rewardsBetween(profile.level-levelsGained,profile.level),
     newLevel: profile.level,
     newlyUnlockedAtts,
     missionsCompletedNow
@@ -507,6 +510,7 @@ export function getEquippedCosmetics() {
 
 export function updateProfileAvatar({ avatarId, avatarUrl } = {}) {
   if (typeof avatarId === 'string' && avatarId.trim()) {
+    if(!canUseAvatar(avatarId.trim(),profile.level))return profile;
     profile.avatarId = avatarId.trim();
   }
   if (typeof avatarUrl === 'string') {

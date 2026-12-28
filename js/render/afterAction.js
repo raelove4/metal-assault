@@ -1,3 +1,5 @@
+import {rankLabel} from '../config/ranks.js';
+import {rewardSummary} from '../ui/rankPanel.js';
 import {hint} from '../core/preferences.js';
 import {rankedTeam} from './combatInfo.js';
 import {getProfile,getXpForNextLevel} from '../core/progression.js';
@@ -64,7 +66,8 @@ export function drawReport(c,s,mode,map){
     const profile=getProfile(),next=getXpForNextLevel(profile.level);
     text('+'+r.xpGained+' XP',591,217,24,blue,'left',135);
     text('+'+r.creditsGained+' 金币',850,217,19,gold,'right',118);
-    text((r.levelsGained?'升级至 ':'')+'Lv. '+r.newLevel,591,268,16,r.levelsGained?gold:white);
+    if(r.levelsGained)text('升级奖励　'+rewardSummary(r.levelRewards),591,244,13,gold,'left',258);
+    text(rankLabel(r.newLevel)+' Lv.'+r.newLevel,591,268,15,r.levelsGained?gold:white,'left',160);
     text(profile.xp+' / '+next,850,268,14,muted,'right');
     box(591,289,258,6,line);box(591,289,258*enter*Math.min(1,profile.xp/next),6,blue);
     text(r.missionsCompletedNow?'完成 '+r.missionsCompletedNow+' 项悬赏 · 返回大厅领取':'悬赏任务进度已记录',591,329,14,'#81e6bf');

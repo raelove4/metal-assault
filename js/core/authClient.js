@@ -1,3 +1,4 @@
+import {canUseAvatar} from '../config/ranks.js';
 import {restoreGarage,garagePayload} from './vehicleGarage.js';
 import {courseRecords,courseKey} from '../config/antiArmor.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
@@ -123,7 +124,7 @@ function applyCloudProfileToState(profile) {
   }
   resetSync(profile);
   const uid=currentAccount?.uid;
-  const migrate=restoreGarage(uid,profile?.vehicleGarage,courseRecords(uid));
+  const migrate=restoreGarage(uid,profile?.vehicleGarage,courseRecords(uid),profile?.level);
   // 先彻底重置为全新初始状态，禁止用 localStorage 旧数据兜底
   const localProf = resetProfileToDefault({ clearStorage: true });
 
@@ -282,6 +283,7 @@ export async function updateNicknameClient(nickname) {
 }
 
 export async function updateAvatarClient({ avatarId, avatarUrl } = {}) {
+  if(!canUseAvatar(avatarId?.trim(),getProfile().level))return {ok:false,error:'军衔等级不足'};
   if (!getAuthToken()) {
     updateProfileAvatar({ avatarId, avatarUrl });
     window.dispatchEvent(new CustomEvent('ma:profile-synced'));
@@ -333,7 +335,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record }={}) 
       unlockedWeapons: prof.unlockedWeapons,
       weaponKills: prof.weaponKills,
       weaponStats: prof.weaponStats,
-      vehicleGarage: garagePayload(currentAccount?.uid,courseRecords(currentAccount?.uid)),
+      vehicleGarage: garagePayload(currentAccount?.uid,courseRecords(currentAccount?.uid),prof.level),
       unlockedTracers: prof.unlockedTracers,
       unlockedVisors: prof.unlockedVisors,
       equippedTracer: prof.equippedTracer,
@@ -390,6 +392,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record }={}) 
 }
 
 export async function recordMatchToCloud(summary) {
+  if(summary?.mode==='practice'||summary?.mapId==='range_practice')return null;
   if (!getAuthToken()) return null;
   const active=session;
   const payload = { ...summary };

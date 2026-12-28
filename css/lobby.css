@@ -128,3 +128,6 @@
 @media(max-height:740px),(max-width:760px){
  body:has(#lobby-screen.active) #fps-monitor-badge{display:none!important}
 }
+
+.rank-line em{font-style:normal;color:var(--gold)}
+#lobby-screen .rank-line{flex-wrap:wrap;row-gap:2px}
