@@ -53,6 +53,30 @@ assert.equal(profile.xp,200);
 assert.deepEqual(profile.activity,(await loadProfile(uid)).activity);
 assert(await client.syncAccountProfileToCloud({immediate:true,claimActivity:'daily'}));
 assert.equal(profile.credits,630);
+// 服务器已提交，但连续两次未收到响应。恢复后必须先用原编号确认，再写新战报。
+const normalFetch=globalThis.fetch;
+const lost=[];
+globalThis.fetch=async(url,opts)=>{
+  lost.push(opts.body);
+  const result=await normalFetch(url,opts);
+  if(lost.length<=2)throw Error('中断');
+  return result;
+};
+assert.equal(await client.syncAccountProfileToCloud({immediate:true,claimAll:true}),false);
+const savedAfterClaim=await loadProfile(uid);
+assert.equal(savedAfterClaim.credits,690);
+game.resetMatchStats();
+game.settleMatch({winner:'blue',matchId:'round2'},{team:'blue',kills:0,deaths:0,assists:0});
+assert(await pending);
+assert.equal(lost.length,4);
+assert.equal(lost[0],lost[1]);
+assert.equal(lost[1],lost[2]);
+assert.notEqual(lost[2],lost[3]);
+assert.equal(profile.credits,910); // 690 + 120 对局金币 + 100 升级奖励
+assert.equal(profile.level,3);
+assert.deepEqual(profile.rewardBook,(await loadProfile(uid)).rewardBook);
+assert.equal((await loadProfile(uid)).matchHistory.length,2);
+console.log('PASS 连续两次响应丢失后确认原请求，再上传新战报');
 game.resetProfileToDefault();
 const first=profile.missions[0];
 first.progress=first.target;

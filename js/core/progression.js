@@ -1,6 +1,7 @@
+import {migrateMissions} from '../shared/missionMigration.js';
 import {syncActivity,activityView} from '../shared/activity.js';
 import {currentWorldTime} from './worldClock.js';
-import {initialMissions,refreshDay,advanceDaily,reroll} from '../shared/dailyMissions.js';
+import {excludedMatch,initialMissions,refreshDay,advanceDaily,reroll} from '../shared/dailyMissions.js';
 import {grant,wasPaid} from '../shared/rewards.js';
 import {rankAvatars,rewardsBetween,canUseAvatar} from '../config/ranks.js';
 import {GADGETS_DB} from '../config/perks.js';
@@ -289,7 +290,7 @@ export function settleMatch(result, player, context=null) {
   const vehicle=!!context;
   const summary=vehicle?context.stats:matchStats;
   // 自定义房间：不计入任何战绩，也不获得经验、金币、熟练度与任务进度
-  if (vehicle?(context.custom || context.mode==='practice' || context.mapId==='range_practice'):(state.isPrivateRoom || isPracticeMode())) {
+  if (vehicle?excludedMatch(context):(state.isPrivateRoom || isPracticeMode() || state.tutorial)) {
     return {
       isCustomRoom: vehicle||!!state.isPrivateRoom,
       xpGained: 0,
@@ -445,18 +446,21 @@ export function settleMatch(result, player, context=null) {
 export function recoverGuestMissions(clock=currentWorldTime()){
   if(!clock)return 0;
   const before=JSON.stringify(profile.activity);
+  const migrated=migrateMissions(profile,clock);
+  const day=profile.missionDay;
+  const outgoing=day?.previous&&day.key<clock.dailyKey?day.previous:null;
+  const rows=outgoing?syncActivity(profile,{...clock,dailyKey:day.key}):[];
   const changed=refreshDay(profile,clock);
-  const rows=syncActivity(profile,clock);
+  rows.push(...syncActivity(profile,clock));
   let count=0;
-  const prev=profile.missionDay.previous;
-  if(prev)for(const m of prev.missions){
+  for(const prev of [outgoing,profile.missionDay.previous])if(prev)for(const m of prev.missions){
     if(!m.claimed&&m.progress>=m.target&&grant(profile,'mission:'+m.id,{xp:m.xp,credits:m.credits},'auto')){
       m.claimed=true;count++;
     }
   }
   for(const row of rows)if(row.dueAt<=clock.serverTime&&grant(profile,row.id,row.items,'auto',clock.serverTime))count++;
-  if(count||changed||before!==JSON.stringify(profile.activity))saveProfile();
-  return changed||count>0;
+  if(migrated||count||changed||before!==JSON.stringify(profile.activity))saveProfile();
+  return migrated||changed||count>0;
 }
 export function claimGuestActivity(kind,id){
   const clock=currentWorldTime();
@@ -478,7 +482,7 @@ export function claimMission(missionId,method='manual') {
   const idx = profile.missions.findIndex(m => m.id === missionId);
   if (idx === -1) return false;
   const m = profile.missions[idx];
-  if (m.progress < m.target) return false;
+  if (m.claimed || m.progress < m.target) return false;
 
   if(!grant(profile,'mission:'+m.id,{xp:m.xp,credits:m.credits},method))return false;
 

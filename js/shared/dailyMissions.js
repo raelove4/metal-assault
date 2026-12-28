@@ -42,19 +42,23 @@ export function refreshDay(p,clock){
  if(old?.key>clock.dailyKey)return false;
  const last=old?{key:old.key,until:old.until,missions:p.missions,botMatches:old.botMatches||0}:null;
  p.missions=initialMissions(old?[]:p.missions||[]);
- p.missionDay={key:clock.dailyKey,until:clock.nextDailyReset,used:0,botMatches:0,previous:last};
+ p.missionDay={schema:1,key:clock.dailyKey,until:clock.nextDailyReset,used:0,botMatches:0,previous:last};
  return true;
 }
 export function boardFor(p,key){
  if(!key||key===p.missionDay?.key)return p.missions;
  return p.missionDay?.previous?.key===key?p.missionDay.previous.missions:[];
 }
+export function excludedMatch(r){
+ return !!(r.custom||r.isCustomRoom||r.isPrivateRoom||r.isPractice||r.training||r.tutorial||
+  ['practice','training','tutorial','custom','drill'].includes(r.mode)||
+  ['range_practice','drill'].includes(r.mapId));
+}
 export function eligible(r){
  return DAILY.modes.includes(r.mode)&&Object.hasOwn(DAILY.queues,r.queueType)&&DAILY.queues[r.queueType]>0
   &&(DAILY.countQuit||!r.quit)&&(DAILY.countIdle||!r.idle)
   &&(!DAILY.minSeconds||Number.isFinite(r.seconds)&&r.seconds>=DAILY.minSeconds)
-  &&!r.custom&&!r.isPrivateRoom&&!r.isPractice&&!r.training&&!r.tutorial
-  &&!['range_practice','drill'].includes(r.mapId);
+  &&!excludedMatch(r);
 }
 export function advanceDaily(p,r,key){
  if(!eligible(r))return 0;

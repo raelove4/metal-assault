@@ -325,8 +325,14 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
   }
   if(record&&!active.records.some(r=>r.id===record.id))active.records.push(record);
   const valid=()=>active===session&&token===getAuthToken()&&!isGuestMode;
+  // 两次响应都丢失时保留原始请求，在同一账号会话下先确认旧写入，再发送新战报。
   const run=async()=>{
     if(!valid())return false;
+    if(active.unconfirmed){
+      const prior=JSON.parse(active.unconfirmed);
+      if(!await send(active.unconfirmed)||!valid())return false;
+      if(rerollId&&prior.rerollId===rerollId)return true;
+    }
     const records=active.records.slice(-25);
     const prof = getProfile();
     const payload = {
@@ -354,7 +360,12 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
       statsByMode: prof.statsByMode,
       revision:active.revision, records,
     };
-    const body=JSON.stringify(payload);
+    return send(JSON.stringify(payload));
+  };
+  async function send(body){
+    const payload=JSON.parse(body),{records,claimId}=payload;
+    const prof=getProfile();
+    active.unconfirmed=body;
     try{
       let res,data;
       for(let attempt=0;attempt<2;attempt++){
@@ -368,6 +379,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
        }catch(e){if(attempt||!valid())throw e}
       }
       if(!valid())return false;
+      if([400,401,409].includes(res.status))delete active.unconfirmed;
       if(res.status===409){notice('云端已有新存档。本次修改未上传，请重新登录读取云端进度。');return false}
       if(res.status===401){notice('登录已失效，请重新登录后核对云端进度。');return false}
       if(res.status===400){notice('服务器未通过存档校验，本次修改未上传。');return false}
@@ -375,8 +387,12 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
       if(!Number.isSafeInteger(data.profile?.revision)||data.profile.revision!==active.revision+1){
         notice('服务器未确认存档版本，请检查前后端版本。');return false;
       }
+      delete active.unconfirmed;
       active.revision=data.profile.revision;
-      if(records.length)active.records.splice(0,active.records.indexOf(records.at(-1))+1);
+      if(records.length){
+        const sent=new Set(records.map(r=>r.id));
+        active.records=active.records.filter(r=>!sent.has(r.id));
+      }
       const saved=data.profile;
       if(saved.missionDay||saved.rewardBook){
         const spent=payload.credits+active.records.reduce((sum,r)=>sum+r.creditsGained+

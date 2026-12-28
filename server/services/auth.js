@@ -1,3 +1,4 @@
+import {excludedMatch} from '../../js/shared/dailyMissions.js';
 import {syncActivity} from '../../js/shared/activity.js';
 import {deliver,initialMissions,settleRewards,prepare} from './rewards.js';
 import {advancePeriods,verifiedPeriod,worldTime} from './worldTime.js';
@@ -135,7 +136,7 @@ export async function registerAccount({ username, password, nickname }) {
     unlockedVisors: ['default'],
     equippedTracer: 'default',
     equippedVisor: 'default',
-    missionDay:{key:day.dailyKey,until:day.nextDailyReset,used:0,previous:null},
+    missionDay:{schema:1,key:day.dailyKey,until:day.nextDailyReset,used:0,previous:null},
     missions: initialMissions(),
     presets: null,
     matchHistory: []
@@ -318,7 +319,7 @@ function count(value,max=2147483647){
   return value;
 }
 function historyEntry(r){
-  if(r?.mode==='practice'||r?.mapId==='range_practice')reject(400,'靶场不计入战绩');
+  if(r&&excludedMatch(r))reject(400,'自定义房间、靶场、教学与训练不计入战绩');
   if(!r||typeof r!=='object'||Array.isArray(r))reject(400,'战绩格式无效');
   const id=r.id??('m_'+crypto.randomUUID());
   if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(id))reject(400,'战绩编号无效');

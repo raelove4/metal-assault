@@ -1,7 +1,8 @@
+import {migrateMissions} from '../../js/shared/missionMigration.js';
 import {syncActivity} from '../../js/shared/activity.js';
 import {advanceDaily,initialMissions,refreshDay,reroll} from '../../js/shared/dailyMissions.js';
 export {initialMissions};
-import {MISSION_POOL,PROGRESSION_CONFIG as rules} from '../../js/config/progressionConfig.js';
+import {PROGRESSION_CONFIG as rules} from '../../js/config/progressionConfig.js';
 import {grant,validateReward,wasPaid} from '../../js/shared/rewards.js';
 import {worldTime,verifiedPeriod} from './worldTime.js';
 const invalid=message=>{throw Object.assign(new Error(message),{status:400})};
@@ -28,20 +29,17 @@ function queueStages(p,clock){
 }
 export function prepare(p,clock){
  const old=p.missionDay;
- // 旧版云档只保留符合原模板的悬赏，不接受客户端定义的发奖金额。
- if(!old){
-  const seen=new Set();
-  p.missions=(p.missions||[]).filter(m=>{
-   const t=MISSION_POOL.find(t=>t.type===m.type);
-   if(!t||m.target!==t.target||seen.has(m.type)||!/^[a-zA-Z0-9_-]{1,128}$/.test(m.id))return false;
-   seen.add(m.type);m.credits=t.credits;m.xp=t.xp;return true;
-  });
+ const migrated=migrateMissions(p,clock);
+ // 刷新会丢弃旧的 previous，先结清其待领奖励并记录对原周的贡献。
+ if(old?.previous){
+  ready(p,old.previous.missions,old.previous.until);
+  if(old.key<clock.dailyKey)queueStages(p,{...clock,dailyKey:old.key});
  }
  ready(p,p.missions,old?.until??clock.nextDailyReset);
  const changed=refreshDay(p,clock);
  const before=JSON.stringify(p.activity);
  queueStages(p,clock);
- return changed||before!==JSON.stringify(p.activity);
+ return migrated||changed||before!==JSON.stringify(p.activity);
 }
 export function deliver(p,claim,now=Date.now()){
  const book=p.rewardBook;
