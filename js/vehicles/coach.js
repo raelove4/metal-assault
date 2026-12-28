@@ -46,6 +46,8 @@ export function cue(s){
  if(i===3)return p.car<0?use(a[0]):Math.abs(p.x-s.people.ally.x)<145?['Space','停稳等待补给',s.people.ally]:drive(s.people.ally);
  if(i===4){
   const station={x:190,y:678};
+  const wait=Math.ceil((p.depots?.[0]||0)-s.time-1e-7);
+  if((k===1||k===3)&&wait>0)return [k===1?'Digit3':'Digit4','补给冷却 '+wait+'S · 就绪后领取',station];
   if(k===1||k===3)return [k===1?'Digit3':'Digit4','靠近补给台领取',station];
   if(k===2)return ['Mouse2','按住并跟随目标',a[0]];
   if(k===4)return ['Mouse0','锁定后发射',a[1]];

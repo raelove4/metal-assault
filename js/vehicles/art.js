@@ -1,3 +1,5 @@
+import {depots,depotWait} from './simulation.js';
+import {hint} from '../core/preferences.js';
 import {sky,finishTerrain} from './terrain.js';
 import {spec as vehicleSpec} from '../config/vehicleMods.js';
 import {landmarks,obstacle} from './scenery.js';
@@ -94,13 +96,9 @@ export function background(m){
  }
  truss(0,789,Math.ceil(m.width/94),94,'#121e2a');
  if(!m.training)finishTerrain(c,m);
- for(const a of m.caches||[]){
-  rect(a.x-29,a.y-36,58,36,ink);rect(a.x-26,a.y-33,52,29,'#35565a');
-  label(c,'AT',a.x,a.y-11,teal,17);label(c,'3 / 4',a.x,a.y-44,teal,14);
- }
- for(const x of m.stations){
-  rect(x-35,680,70,48,ink);rect(x-31,684,62,37,'#435950');rect(x-23,692,46,6,teal);
-  label(c,'AT  /  3 · 4',x,674,teal,14);
+ for(const {x,y} of depots(m)){
+  rect(x-35,y-48,70,48,ink);rect(x-31,y-44,62,40,'#35565a');
+  label(c,'AT',x,y-21,teal,19);
  }
  return out;
 }
@@ -113,6 +111,11 @@ export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
   rect(r.x,r.y,r.w,r.h,ink);
   for(let y=r.y;y<r.y+r.h;y+=16)rect(r.x+2,y+1,r.w-4,14,y%32<16?'#a58d62':'#7e704e');
  }
+ const local=s.people[s.localId]||s.people.me;
+ if(local)depots(s.map).forEach(({x,y},i)=>{
+  const cd=depotWait(local,i,s.time);
+  label(c,hint('Digit3')+'/'+hint('Digit4')+' - '+cd+'S',x,y-54,cd?gold:teal,14);
+ });
  behind(c,s,cam,trails);
  for(const v of s.cars){
   if(!v.hp){if(!v.target)label(c,Math.ceil(v.tick)+'s',v.x,v.y-40,gold);continue}

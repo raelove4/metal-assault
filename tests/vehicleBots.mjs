@@ -46,7 +46,9 @@ test('救护车停驻治疗真人',()=>{
 test('步兵反甲、坦克装填利用掩体、告警干扰和跳车',()=>{
  const s=new Battle('runway'),v=s.cars[0],a=bot(s),enemy=s.cars[1];
  enemy.x=530;s.board(s.add('e','敌','red'),enemy);
- assert.equal(s.bot(a).slot,'rpg');
+ assert.equal(a.ammo.rpg,0);
+ a.avoidUntil=2;assert.equal(s.bot(a).slot,'key3');
+ s.input(a,s.bot(a));assert.equal(s.bot(a).slot,'beam');
  s.board(a,v);v.x=a.x=2150;enemy.x=2800;v.cd[0]=1;
  assert.ok(s.bot(a).brake);assert.equal(a.job,'掩体待机');
  v.warning=2;s.step();assert.ok(v.shield>0);

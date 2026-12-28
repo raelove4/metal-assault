@@ -20,7 +20,7 @@ export function begin(s,p,i){
  if(i===1){add('apache',210);add('apache',1040,'red',255,42);add('apc',1110,'red',undefined,60);add('hawk',1290)}
  if(i===2){add('gun',210);add('tank',1150,'red',undefined,25);s.walls.push({x:630,y:512,w:70,h:216,hp:99999})}
  if(i===3){
-  add('medic',210);const ally=s.add('ally','友军','blue');ally.x=873;ally.hp=43;ally.ammo.rpg=0;ally.ap=0;
+  add('medic',210);const ally=s.add('ally','友军','blue',{primary2Id:'rpg'});ally.x=873;ally.hp=43;ally.ammo.rpg=0;ally.ap=0;
  }
  if(i===4){add('apc',810,'red',undefined,120);add('apache',1080,'red',280,115);p.ammo.beam=p.ammo.seeker=0}
  p.x=166;p.y=705;

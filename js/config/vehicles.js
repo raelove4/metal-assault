@@ -30,7 +30,7 @@ export const arms={
  beam:{name:'追光 · 驾束',guide:'beam',speed:496,boost:.16,turn:2.35,cd:3.35,dmg:38,r:38,vehicleDmgMult:10.5,pen:.96,ammo:4,slow:.42},
  seeker:{name:'猎空 · 软锁',guide:'lock',speed:560,boost:.13,turn:1.95,cone:1.05,duration:2.6,lock:1,ring:85,lockOnly:true,cd:3.8,dmg:34,r:32,vehicleDmgMult:9.4,vsAir:1.6,pen:.93,ammo:3}
 };
-export const rules={board:103,abandon:48,critical:.3,blast:128,blastDmg:172,ceiling:78,score:20,seconds:420};
+export const rules={atCooldown:15,board:103,abandon:48,critical:.3,blast:128,blastDmg:172,ceiling:78,score:20,seconds:420};
 const names=['tank','jeep','apc','apache','hawk','medic','gun'];
 function arena(name,width,scene,types,only=false){
  const mirror=x=>width-x;

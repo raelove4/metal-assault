@@ -6,7 +6,7 @@ assert.equal(normalizeLauncher({type:'constructor'}).type,'rpg');
 assert.equal(required({type:'seeker'},[false,true,false,false,true]).length,0);
 assert.equal(required({type:'beam'},[]).length,1);
 const s=new Battle('runway'),p=s.add('me','甲','blue',{launcher:{type:'seeker',mod:'optic'}}),v=s.cars[1];
-assert.equal(p.ammo.seeker,3);
+assert.equal(p.ammo.seeker,0);s.input(p,clean({slot:'key4'}));assert.equal(p.ammo.seeker,3);
 v.x=960;
 s.inputs.set('me',clean({slot:'seeker',x:v.x,y:v.y}));
 for(let i=0;i<49;i++)s.step();
@@ -22,7 +22,7 @@ function damage(x,y){
 const front=damage(-65,0),side=damage(0,-30),rear=damage(65,0);
 assert.ok(front<side&&side<rear);
 const b=s.add('b','乙','blue',{launcher:{type:'beam',mod:'brace'}});
-assert.equal(b.ammo.beam,3);assert.equal(b.tuned.slow,.62);
+assert.equal(b.ammo.beam,0);s.input(b,clean({slot:'key3'}));assert.equal(b.ammo.beam,3);assert.equal(b.tuned.slow,.62);
 assert.equal(launcherStats({type:'beam',mod:'servo'}).turn,2.85);
 for(const target of [v,s.cars.find(t=>t.type==='apache'&&t.team==='red')]){
  target.shield=2;

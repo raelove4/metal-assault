@@ -15,7 +15,7 @@ const c=new Proxy({canvas:{width:1440,height:810},measureText:()=>({width:33}),f
  {get:(o,k)=>o[k]??((...args)=>assert.ok(!args.some(Number.isNaN),String(k)))});
 function node(){
  const set=new Set();
- return {style:{},classList:{toggle(k,on=!set.has(k)){if(on)set.add(k);else set.delete(k);return on},contains:k=>set.has(k)},
+ return {addEventListener:noop,removeEventListener:noop,style:{},classList:{toggle(k,on=!set.has(k)){if(on)set.add(k);else set.delete(k);return on},contains:k=>set.has(k)},
   childNodes:[],getContext:()=>c,toDataURL:()=>'',querySelector:get,replaceWith:noop,remove:noop,before:noop,
   insertAdjacentHTML:noop,append(...els){for(const el of els){el.parentNode=this;this.childNodes.push(el)}},replaceChildren(...els){this.childNodes=els}};
 }
@@ -39,15 +39,15 @@ for(const level of ['bridge','runway','armor']){
  assert.equal(s.time,0);assert.equal(s.shots.length,0);draw({...capture(s,false),map:s.map});
  if(!s.map.only){
   for(const v of s.cars.filter(v=>v.team==='blue')){s.board(p,v);draw();s.leave(p,true)}
-  p.slot='beam';draw();p.slot='rifle';
+  p.slot='beam';p.ammo.beam=4;p.atOwned={beam:true};draw();assert(texts.includes('追光'));p.slot='rifle';
  }
  const stats=p.stats;p.immune=0;s.time=1;draw();
  s.hurt(p,5000,{owner:enemy.id,team:'red',type:'shell',x:enemy.x});
  assert(!p.hp);assert.equal(p.report.killerName,'对手');ui.follow(s,p);draw();
- assert(texts.some(t=>t.includes('死亡回放')));assert(get('death-report-panel').classList.contains('active'));
+ assert(!texts.some(t=>t.includes('死亡回放')));assert(texts.some(t=>t.includes('正在观战')));assert(get('death-report-panel').classList.contains('active'));
  key('KeyA');draw();assert(texts.some(t=>t.includes('正在观战')));
  key('F3');assert.equal(p.pending,2);assert.equal(p.preset,1);
  s.reset(p);assert.equal(p.preset,2);assert.equal(p.stats,stats);assert.equal(p.report,null);draw();
  ui.finish('red',{},true);key('Tab');key('Tab',false);assert(texts.includes('个人表现'));ui.dispose();
 }
-console.log('PASS 三图共享 HUD、部署、双面板、暂停、阵亡回放、观战、重生配置与战报（模拟 DOM/Canvas）');
+console.log('PASS 三图共享 HUD、部署、双面板、暂停、阵亡即时观战、重生配置与战报（模拟 DOM/Canvas）');

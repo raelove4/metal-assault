@@ -59,6 +59,16 @@ try{
  assert.equal(lobby.custom,true);assert.equal(lobby.host,host.sessionId);
  host.send('start');await wait(()=>frames[3]);
  assert.equal(Object.keys(frames[3].people).length,2);assert.equal(frames[3].custom,true);
+ await wait(()=>frames[3].time>=0);
+ const me=()=>frames[3].people[host.sessionId];
+ host.send('drive',{seq:1,slot:'key3'});
+ await wait(()=>me().ammo.beam===4);
+ host.send('drive',{seq:2,slot:'key4'});
+ await wait(()=>me().ack>=2);
+ assert.equal(me().ammo.seeker,0);assert.ok(me().depots[0]>10);
+ host.send('drive',{seq:3,melee:true,x:290,y:705});
+ await wait(()=>me().meleeSlashTimer>0);
+ console.log('PASS 联机补给确认、同箱互斥和近战快照');
  console.log('PASS 私人房密码与双人无 Bot 开局');
  console.log('PASS 双客户端登乘、移动、涂装与炮口事件同步');
 }finally{for(const r of rooms)r.leave();child.kill()}

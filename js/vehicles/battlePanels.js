@@ -29,8 +29,17 @@ export function panels(stage,online,kits,map,card,actions){
  change(menu.querySelector('h2'),'textContent',online?'对局菜单':'游戏已暂停');
  change(menu.querySelector('.pause-sub'),'textContent',online?'在线对战 · 战局仍在继续':'本地练习 · 战局已冻结');
  change(get('btn-pause-restart').style,'display',online?'none':'block');
- for(const [id,fn] of [['ingame-back-btn',actions.pause],['btn-pause-resume',actions.pause],['btn-pause-lobby',actions.home],['btn-pause-restart',actions.again]])
+ for(const [id,fn] of [['ingame-back-btn',actions.pause],['btn-pause-lobby',actions.home],['btn-pause-restart',actions.again]])
   change(get(id),'onclick',fn);
+ // 继续只执行恢复，避免指针与合成 click 先后触发时反向切回暂停。
+ const resume=get('btn-pause-resume');
+ change(resume,'onclick',actions.resume);
+ const resumePress=e=>{
+  if(e.button!==0)return;
+  e.stopPropagation();e.preventDefault();actions.resume();
+ };
+ resume.addEventListener('pointerdown',resumePress,true);
+ undo.push(()=>resume.removeEventListener('pointerdown',resumePress,true));
  const garage=document.createElement('button');
  garage.className='btn-secondary';garage.textContent='返回载具作战 / 改装';garage.onclick=actions.garage;
  get('btn-pause-lobby').before(garage);undo.push(()=>garage.remove());

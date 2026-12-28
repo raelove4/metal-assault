@@ -3,12 +3,12 @@ import {cue,metrics} from './coach.js';
 import {gunnerOf} from './tactics.js';
 import {vehicles as V,arms as A,rules as R,ground,gunSocket} from '../config/vehicles.js';
 import {hint,prefs} from '../core/preferences.js';
-import {slots,firearm} from './soldier.js';
+import {firearm} from './soldier.js';
 import {WEAPONS_DB} from '../config/weapons.js';
 import {GADGETS_DB} from '../config/perks.js';
 import {GAMEPLAY_CONFIG as cfgGame} from '../config/gameplay.js';
 import {launcherStats} from '../config/antiArmor.js';
-import {nearby,atDepot,laserStop} from './simulation.js';
+import {nearby,depotAt,depotWait,laserStop} from './simulation.js';
 import {teal,red,gold,white,label,ink} from './art.js';
 import {lessons} from './course.js';
 export function hud(c,s,p,cam,u,shared=false){
@@ -186,11 +186,11 @@ export function hud(c,s,p,cam,u,shared=false){
   const n=nearby(s,p);
   if(s.events.some(e=>e.kind==='seatBusy'&&e.id===p.id))text('座位已满或超出距离',720,603,gold,17);
   if(n)text(hint('KeyE')+'  '+(s.people[n.crew[0]]?.bot?'接管':n.crew[0]?'搭乘':'操作')+' '+V[n.type].name,720,688,gold,21);
-  if(atDepot(s.map,p))text(keys('补给台　3 领取驾束弹　4 领取软锁弹'),720,630,teal,19);
+  const boxId=depotAt(s.map,p),cd=depotWait(p,boxId,s.time);
+  if(boxId>=0)text(cd?'AT 补给冷却 · '+cd+'S':keys('补给箱　3 领取驾束弹　4 领取软锁弹'),720,630,cd?gold:teal,19);
   if(!shared){
-  const names=[WEAPONS_DB[p.primary]?.short,'RPG','追光','猎空',WEAPONS_DB[p.backup]?.short||'—',WEAPONS_DB[p.side]?.short,'匕首'];
-  slots.forEach((k,i)=>{
-   if(q&&i>3)return;
+  const names=p.loadout.map(k=>k==='rpg'?'RPG':WEAPONS_DB[p[k==='rifle'?'primary':k]]?.short||'—');
+  p.loadout.forEach((k,i)=>{
    const x=298+i*131;
    if(k===p.slot)box(x-6,746,126,26,'#614725');
    left(hint('Digit'+(i+1))+' '+names[i]+(A[k]?' ×'+p.ammo[k]:''),x,765,p.slot===k?gold:white,14);
@@ -199,7 +199,7 @@ export function hud(c,s,p,cam,u,shared=false){
   const status=p.cast?'使用中 '+p.cast.toFixed(1)+'s':p.gcd?p.gcd.toFixed(1)+'s':'×'+p.charges;
   left(q?keys('A D 移动　空格跳跃　E 登乘　驾束须按住右键　软锁等待锁定'):
    hint('ShiftLeft')+' 翻滚 · 耐力 '+Math.floor(p.stamina)+'　'+hint('KeyG')+' 手雷 ×'+p.grenades+'　'+hint('KeyQ')+' '+g.short+' '+status+'　'+hint('KeyR')+' 换弹　'+(p.sonar?'声呐 '+p.sonar.toFixed(1)+'s':''),298,792,white,14);
-  left(firearm(p.slot)?p.mag+' / '+p.reserve:WEAPONS_DB[p.slot]?.name||A[p.slot]?.name,1230,767,gold,17);
+  left(firearm(p.slot)?p.mag+' / '+p.reserve:A[p.slot]?.name+' ×'+p.ammo[p.slot],1230,767,gold,17);
   left(wait>0?'就绪倒计时 '+wait.toFixed(1)+'s':'武器就绪',1230,791,teal,14);
   }
   if(p.throwing){

@@ -1,11 +1,11 @@
 import {arms} from './vehicles.js';
 export const launchers={
- rpg:{title:'标准 RPG',hint:'直射高爆 · 2 键切换',lessons:[],mods:{}},
- beam:{title:'追光 · 驾束',hint:'3 键切换 · 持续按住右键引导',lessons:[4],mods:{
+ rpg:{title:'标准 RPG',hint:'直射高爆 · 请在主武器栏装备 RPG',lessons:[],mods:{}},
+ beam:{title:'追光 · 驾束',hint:'箱旁 3 领取 · 4 切换 · 持续按住右键引导',lessons:[4],mods:{
   servo:{name:'伺服导引器',hint:'转向更快，装填更慢',changes:{turn:2.85,cd:3.8}},
   brace:{name:'轻量托架',hint:'引导移速提高，少带一枚',changes:{slow:.62,ammo:3}}
  }},
- seeker:{title:'猎空 · 软锁',hint:'4 键切换 · 保持视线直到锁定',lessons:[4,1],mods:{
+ seeker:{title:'猎空 · 软锁',hint:'箱旁 4 领取 · 5 切换 · 保持视线直到锁定',lessons:[4,1],mods:{
   optic:{name:'窄角热像镜',hint:'锁定更快，捕获圈缩小',changes:{lock:.78,ring:65}},
   pack:{name:'扩容弹架',hint:'多带一枚，装填更慢',changes:{ammo:4,cd:4.35}}
  }}

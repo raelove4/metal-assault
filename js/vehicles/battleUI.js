@@ -13,23 +13,45 @@ import {vehicles,arms,rules,ground} from '../config/vehicles.js';
 import {spec} from '../config/vehicleMods.js';
 import {WEAPONS_DB as guns} from '../config/weapons.js';
 import {GADGETS_DB} from '../config/perks.js';
-import {slots} from './soldier.js';
+import {atTypes,firearm} from './soldier.js';
+import {weaponCanvas} from '../render/armoryView.js';
 import {gunnerOf} from './tactics.js';
 import {hud} from './hud.js';
 import {panels} from './battlePanels.js';
 
 const gold='#ffca67',green='#68e7b4',blue='#58beff',red='#ff777a',edge='#405466',muted='#a7bbcd';
+function weaponFor(p,k){
+ if(!k)return null;
+ if(firearm(k)){
+  const id={rifle:p.primary,backup:p.backup,side:p.side}[k];
+  return p.slot===k?p.w||{...guns[id],visualParts:p.parts,hasLaser:p.laser,silentRadar:p.quiet}:guns[id];
+ }
+ return {...guns.rpg,variant:k,launcherMod:p.launcher?.type===k?p.launcher.mod:'',name:k==='rpg'?guns.rpg.name:arms[k].name,
+  short:k==='rpg'?'RPG':arms[k].name.split(' ')[0],mag:arms[k].ammo,auto:false};
+}
 function infantry(p){
- const weapons=[guns[p.primary],...slots.slice(1,4).map((k,i)=>({...guns.rpg,variant:k,launcherMod:p.launcher?.type===k?p.launcher.mod:'',name:arms[k].name,short:['RPG','追光','猎空'][i],mag:arms[k].ammo,auto:false})),guns[p.backup],guns[p.side],guns.knife];
- const i=slots.indexOf(p.slot),rocket=i>=1&&i<=3,g=GADGETS_DB[p.gadget];
- if(!rocket&&i!==6)weapons[i]=p.w||{...weapons[i],visualParts:p.parts,hasLaser:p.laser,silentRadar:p.quiet};
- const weapon=weapons[i];
- return {...p,weapons,weapon,weaponIdx:i,hudSlots:slots.length,maxHp:100,stance:p.crouch?'crouch':'stand',onGround:p.grounded,
+ const weapons=p.loadout.map(k=>weaponFor(p,k));
+ const i=p.loadout.indexOf(p.slot),rocket=!firearm(p.slot),g=GADGETS_DB[p.gadget];
+ const weapon=weaponFor(p,p.slot);
+ const empty=p.slot==='rpg'?'弹药耗尽':'前往 AT 补给箱';
+ return {...p,weapons,weapon,weaponIdx:i,maxHp:100,stance:p.crouch?'crouch':'stand',onGround:p.grounded,
   ammo:{[i]:rocket?p.ammo[p.slot]:p.mag},reserveAmmo:{[i]:rocket?0:p.reserve},
-  ammoHint:rocket&&!p.cd?(p.ammo[p.slot]?(i===2?hint('Mouse2')+' 持续引导':i===3?'瞄准载具锁定':'无制导 · 高爆'):'前往 AT 补给台'):'',
+  ammoHint:rocket&&!p.cd?(p.ammo[p.slot]?(p.slot==='beam'?hint('Mouse2')+' 持续引导':p.slot==='seeker'?'瞄准载具锁定':'无制导 · 高爆'):empty):'',
   reloadTimer:rocket?p.cd:p.loading,reloadTotal:rocket?arms[p.slot].cd:weapon.reload,
   perkMods:{rollCost:p.rollCost,activeNames:p.bonuses||[]},gadget:g,grenadeCd:p.frag,gadgetCd:p.gcd,gadgetCharges:p.charges,
   gadgetCastTimer:p.cast,gadgetCastTotal:g.castTime,isAimingGrenade:p.throwing};
+}
+export function drawAT(c,p,y=58){
+ for(const [i,k] of atTypes.entries()){
+  if(!p.atOwned?.[k]&&!p.ammo[k])continue;
+  const active=k===p.slot,col=active?gold:muted;
+  rect(c,12,y,144,48,active?'#393125':'#08131ef2',active?gold:edge);
+  label(c,hint('Digit'+(i+4)),18,y+11,11,col,'left',28);
+  c.drawImage(weaponCanvas(weaponFor(p,k)),18,y+17,64,23);
+  label(c,arms[k].name.split(' ')[0],89,y+14,13,col);
+  label(c,'× '+p.ammo[k],89,y+33,14,p.ammo[k]?green:red,'left',62);
+  y+=52;
+ }
 }
 function cockpit(c,s,p,v){
  const a=spec(v),seat=v.crew.indexOf(p.id),control=gunnerOf(v,s.people)===p.id;
@@ -90,37 +112,22 @@ export function battleState(s,p,cam,online,ping){
   camera:{x:cam.left,y:0,width:cam.width,height:810}};
 }
 
-// 仅缓存当前视口，按模拟时钟回放。菜单冻结时不消耗回放进度。
-function replayBuffer(){
- const frames=[];let last=-10,death=-10;
- return {
-  skip(){death=-10},
-  draw(c,p,time){
-   if(p.hp){
-    if(time<0||time-last<.1||p.waiting)return false;
-    if(time-last>.4)frames.length=0;
-    const frame=frames.length<15?document.createElement('canvas'):frames.shift();
-    if(frame.width!==768){frame.width=768;frame.height=432}
-    frame.getContext('2d').drawImage(c.canvas,0,0,768,432);frames.push(frame);last=time;death=null;
-   }else{
-    if(death===null)death=time;
-    const frame=frames[Math.floor((time-death)*10)];
-    if(frame){c.drawImage(frame,0,0,1440,810);return true}
-   }
-   return false;
-  }
- };
-}
 export function battleUI(stage,c,online,kits,map,card,actions){
- const replay=replayBuffer(),h=newHighlights(),feed=[];
+ const h=newHighlights(),feed=[];
  let last=0,target='',alive=true,final=null,hidden=false,summary;
  const ui={paused:false,board:false,map:false,
   dispose(){panel.dispose()},
   get blocked(){return ui.paused||ui.map||!!final},
+  resume(){
+   if(final||!ui.paused)return;
+   ui.paused=ui.map=ui.board=false;
+   panel.sync(summary?.player||{},0,false,false,false);actions.release();
+  },
   pause(){
+   if(ui.paused)return ui.resume();
    if(final)return actions.home();
    if(ui.map||ui.board){ui.map=ui.board=false}
-   else ui.paused=!ui.paused;
+   else ui.paused=true;
    actions.release();panel.sync(summary?.player||{},0,ui.paused,false,false);
   },
   blur(){ui.board=false;actions.release();if(!online&&!ui.paused&&!final){ui.map=false;ui.pause()}},
@@ -142,7 +149,6 @@ export function battleUI(stage,c,online,kits,map,card,actions){
     return true;
    }
    if(!p.hp&&down&&(k==='KeyA'||k==='KeyD')){
-    replay.skip();
     const a=mates(s,p),i=a.findIndex(f=>f.id===target);
     target=a[(i+(k==='KeyA'?-1:1)+a.length)%a.length]?.id;
    }
@@ -150,7 +156,7 @@ export function battleUI(stage,c,online,kits,map,card,actions){
   },
   follow(s,p){
    if(p.hp){target='';alive=true;return p}
-   if(alive){actions.release();alive=false}
+   if(alive){ui.map=ui.board=false;actions.release();alive=false}
    const list=mates(s,p),other=list.find(f=>f.id===target)||list[0];
    target=other?.id;return other||p;
   },
@@ -167,7 +173,7 @@ export function battleUI(stage,c,online,kits,map,card,actions){
    const feedCfg=VISUAL_CONFIG.hud.killFeed;
    feed.length=Math.min(feed.length,feedCfg.maxEntries);
    a.killFeed=feed.map(f=>({...f,life:feedCfg.lifetimeSec+f.t-s.time})).filter(f=>f.life>0).slice(0,p.hp?4:3);
-   a.replaying=replay.draw(c,p,s.time);a.spectateTarget=s.people[target];
+   a.spectateTarget=s.people[target];
    hidden=ui.map||ui.board;
    panel.sync(p,s.time,ui.paused,hidden,false);
    if(a.player.alive&&!hidden&&!ui.paused&&s.time>=0){
@@ -179,8 +185,8 @@ export function battleUI(stage,c,online,kits,map,card,actions){
    if(p.waiting)label(c,'正在等待空闲载具 · 刷新后自动部署',W/2,115,18,gold,'center');
    else if(p.hp){
     const v=s.cars[p.car];
-    if(v)cockpit(c,s,p,v);else drawLoadout(c,infantry(p));
-    if(p.sonar)label(c,'声呐 '+p.sonar.toFixed(1)+' s',20,v?210:82,15,green);
+    if(v)cockpit(c,s,p,v);else{drawLoadout(c,infantry(p));drawAT(c,p)}
+    if(p.sonar)label(c,'声呐 '+p.sonar.toFixed(1)+' s',20,v?210:176,15,green);
     if(s.time>=0&&s.time<VISUAL_CONFIG.hud.messages.goSec)label(c,'开始作战',W/2,178,26,gold,'center');
     if(!hidden&&!ui.paused&&s.events.some(e=>e.id===p.id&&['hit','metal'].includes(e.kind)&&s.time-e.t<.16)){
      const x=cam.x(u.x)*W/1440,y=cam.y(u.y)*H/810;
@@ -218,6 +224,6 @@ export function battleUI(stage,c,online,kits,map,card,actions){
   if(ui.board)drawBoard(c,final,final.mode,final.map,drawCanvasAvatar);c.restore();
  }
  const mates=(s,p)=>Object.values(s.people).filter(f=>f.id!==p.id&&f.hp&&!f.waiting&&!f.offline&&f.team===p.team);
- const panel=panels(stage,online,kits,map,card,{...actions,pause:ui.pause});
+ const panel=panels(stage,online,kits,map,card,{...actions,pause:ui.pause,resume:ui.resume});
  return ui;
 }

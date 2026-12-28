@@ -61,7 +61,7 @@ export function drawSpectate(ctx,state,mode){
       : null;
 
     const boxW = 500;
-    const boxH = spec || state.replaying ? 78 : 34;
+    const boxH = spec ? 78 : 34;
     const bx = VIEW_W / 2 - boxW / 2;
     const by = 74;
 
@@ -79,9 +79,7 @@ export function drawSpectate(ctx,state,mode){
       : `☠ 你已阵亡 · ${player.respawnTimer.toFixed(1)} 秒后以 [配置 ${state.pendingPresetIdx + 1}] 重生`);
     ctx.fillText(topTip, VIEW_W / 2, by + 21);
 
-    if(state.replaying){
-      ctx.fillStyle='#ffcc68';ctx.fillText('死亡回放 · 本人视角　'+hint('KeyA')+' / '+hint('KeyD')+' 跳过',VIEW_W/2,by+51);
-    }else if (spec) {
+    if (spec) {
       ctx.fillStyle = '#38bdf8';
       ctx.font = 'bold 13px sans-serif';
       ctx.fillText(

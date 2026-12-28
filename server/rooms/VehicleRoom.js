@@ -39,12 +39,13 @@ export class VehicleRoom extends colyseus.Room{
    const p=game.people[id];
    if(!p||p.offline||!Number.isSafeInteger(packet.seq)||packet.seq<1||packet.seq<=(p.ack||0))return;
    p.ack=packet.seq;
+   if(!p.hp||p.waiting){game.inputs.delete(id);return}
    if(u.use){
     u.seated=packet.seated;u.vehicle=packet.vehicle;
     if(!Number.isInteger(u.seated)||!Number.isInteger(u.vehicle))u.use=false;
    }
    if(prev?.use){u.seated=prev.seated;u.vehicle=prev.vehicle}
-   if(prev)for(const k of ['use','seat','jump','flare','frag','reload','slot','roll','gadget'])u[k]||=prev[k];
+   if(prev)for(const k of ['use','seat','jump','flare','frag','reload','slot','roll','gadget','melee'])u[k]||=prev[k];
    game.inputs.set(id,u);this.last.set(id,game.time);
   });
   let frames=0,elapsed=0,heartbeat=0;

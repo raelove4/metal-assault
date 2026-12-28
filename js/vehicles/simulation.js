@@ -9,7 +9,7 @@ import {vehicles as V,arms as A,arenas,rules as R,ground,gunSocket} from '../con
 import {WEAPONS_DB} from '../config/weapons.js';
 import {GAMEPLAY_CONFIG as cfg} from '../config/gameplay.js';
 import {resolveDamage,damageText} from '../shared/damage.js';
-import {equip,resetSoldier,slots,firearm,switchSlot,tickSoldier,reload,credit} from './soldier.js';
+import {equip,resetSoldier,slots,carried,atTypes,firearm,switchSlot,tickSoldier,reload,credit} from './soldier.js';
 import {begin,courseTick} from './course.js';
 export const clamp=(n,l,h)=>Math.max(l,Math.min(h,n));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -31,7 +31,14 @@ export function nearby(s,p){
  return s.cars.filter(v=>(!expected||expected===v.type)&&v.hp>0&&v.team===p.team&&available(s,p,v)&&dist(v,p)<R.board)
  .sort((a,b)=>dist(a,p)-dist(b,p))[0];
 }
-export function atDepot(m,p){return (p.y>620&&m.stations.some(x=>Math.abs(x-p.x)<85))||!!m.caches?.some(a=>Math.abs(p.x-a.x)<64&&Math.abs(p.y+23-a.y)<32)}
+export function depots(m){
+ return [...m.stations.map(x=>({x,y:ground(m,x),radius:85})),...(m.caches||[]).map(a=>({...a,radius:64}))];
+}
+export function depotAt(m,p){
+ return depots(m).findIndex(a=>Math.abs(a.x-p.x)<a.radius&&Math.abs(p.y+23-a.y)<32);
+}
+export const atDepot=(m,p)=>depotAt(m,p)>=0;
+export const depotWait=(p,i,time)=>Math.max(0,Math.ceil((p.depots?.[i]||0)-Math.max(0,time)-1e-7));
 export function pitch(v,x,y){
  const cfg=V[v.type],left=x<v.x;
  const a=Math.atan2(y-v.y+cfg.h*.34,Math.abs(x-v.x));
@@ -42,8 +49,8 @@ export function pitch(v,x,y){
 }
 export function clean(o={}){
  const q={x:clamp(Number.isFinite(o.x)?o.x:0,-50,5400),y:clamp(Number.isFinite(o.y)?o.y:0,-200,820)};
- for(const k of ['a','d','w','s','fire','alt','brake','use','seat','flare','jump','frag','reload','roll','gadget','throwing'])q[k]=o[k]===true;
- q.slot=slots.includes(o.slot)?o.slot:'';
+ for(const k of ['a','d','w','s','fire','alt','brake','use','seat','flare','jump','frag','reload','roll','gadget','throwing','melee'])q[k]=o[k]===true;
+ q.slot=slots.includes(o.slot)||/^key[1-5]$/.test(typeof o.slot==='string'?o.slot:'')?o.slot:'';
  return q;
 }
 export class Battle{
@@ -61,7 +68,7 @@ export class Battle{
  add(id,name,team,kit={},bot=false,appearance,skins){
   kit=kit||{};
   const launcher=normalizeLauncher(this.map.only||this.id==='drill'||bot?null:kit?.launcher);
-  const p={id,name,team,appearance,bot,launcher,score:0,deaths:0,assists:0};
+  const p={id,name,team,appearance,bot,launcher,depots:{},atCooldownMult:1,score:0,deaths:0,assists:0};
   equip(p,kit);
   Object.defineProperty(p,'tuned',{value:launcherStats(launcher),configurable:true});
   this.setSkins(p,skins);
@@ -115,9 +122,9 @@ export class Battle{
   }
   Object.assign(p,{x:p.team==='blue'?153:this.map.width-153,y:705,vx:0,vy:0,hp:100,ap:50,car:-1,
     cd:0,frag:0,respawn:0,slot:'rifle',lock:0,target:-1,chute:false,canopy:0,landing:0,ramUntil:0,aim:0,mag:0,loading:0,
-    ammo:{rpg:A.rpg.ammo,beam:0,seeker:0},grounded:true,immune:this.course?0:2,held:false});
+    atOwned:{},ammo:{rpg:p.loadout.includes('rpg')?A.rpg.ammo:0,beam:0,seeker:0},grounded:true,immune:this.course?0:2,held:false});
   resetSoldier(p);p.hits={};if(p.bot){p.job='';p.avoidUntil=0}
-  p.ammo[p.launcher.type]=p.tuned.ammo;
+  this.inputs.delete(p.id);
   p.waiting=false;if(this.map.only)this.assign(p);
  }
  assign(p){
@@ -195,6 +202,7 @@ export class Battle{
   if(spec.guide&&type===p.launcher?.type)b.mod=p.launcher.mod;
   if(this.course&&p.id==='me'){b.practice=true;this.course.rounds++}
   if(p.car>=0)b.model=this.cars[p.car].type;
+  if(p.bot)Object.defineProperty(p,'lastAttack',{value:this.time,configurable:true});
   this.shots.push(b);
   const vehicle=this.cars[p.car];
   this.event('fire',x,y,b.gun,p.id,vehicle?{model:vehicle.type,a}:undefined);return b;
@@ -251,13 +259,23 @@ export class Battle{
   const equipped=p.launcher.type;
   const tuned=p.tuned;
   if(u.slot){
-   if(atDepot(this.map,p)&&['beam','seeker'].includes(u.slot)&&!p.ammo[u.slot])p.ammo[u.slot]=u.slot===equipped?tuned.ammo:A[u.slot].ammo;
-   if(firearm(u.slot)||u.slot==='knife'||p.ammo[u.slot])switchSlot(p,u.slot);
+   const i=depotAt(this.map,p),n=Number(u.slot[3]);
+   let k=u.slot.startsWith('key')?carried(p)[n-1]:u.slot;
+   // 仅真实数字键触发确认，滚轮和普通切枪绝不消费补给。
+   if(i>=0&&(u.slot==='key3'||u.slot==='key4')&&!depotWait(p,i,this.time)){
+    k=atTypes[n-3];
+    const amount=(k===equipped?tuned:A[k]).ammo;
+    p.ammo[k]+=amount;p.atOwned={...p.atOwned,[k]:true};
+    p.depots={...p.depots,[i]:this.time+Math.max(0,R.atCooldown*p.atCooldownMult)};
+    this.event('heal',p.x,p.y,A[k].name+' +'+amount,p.id);
+   }
+   if(k&&carried(p).includes(k))switchSlot(p,k);
   }
+  const slash=u.melee&&p.grounded&&!p.onLadder&&!p.chute&&!p.landing&&!p.rollTimer&&!p.cast&&!p.meleeCooldown&&!u.jump;
   const guided=this.shots.some(b=>b.owner===p.id&&b.guide==='beam');
   p.landing=Math.max(0,(p.landing||0)-dt);
   if(p.chute)p.canopy=Math.min(1,(p.canopy||0)+dt/descent.deploy);
-  const move=this.course?1:p.armor.moveMult*p.mods.moveMult*(firearm(p.slot)?p.w.moveMult:p.slot==='knife'?1.15:1);
+  const move=this.course?1:p.armor.moveMult*p.mods.moveMult*(firearm(p.slot)?p.w.moveMult:1);
   const speed=p.chute?descent.steer:(guided?198*(equipped==='beam'?tuned:A.beam).slow:198)*move*(p.landing>0?.55:1);
   const ladder=this.map.decks.find(d=>Math.abs(p.x-d.ladder)<23&&p.y>=d.y-24&&p.y<730);
   p.crouch=!!(u.s&&!ladder&&p.grounded&&!p.rollTimer);
@@ -282,8 +300,18 @@ export class Battle{
    y=floor-23;p.vy=0;p.chute=false;p.canopy=0;
   }
   p.y=clamp(y,26,705);p.aim=angle(p,u);
+  if(slash&&p.grounded&&!p.onLadder){
+   const blade=WEAPONS_DB.knife;
+   p.loading=p.recoilOffset=p.bloom=p.lock=0;p.target=-1;p.throwing=false;
+   p.cd=Math.max(p.cd,blade.fireRate);p.meleeCooldown=blade.fireRate;p.meleeSlashTimer=.29;
+   u.fire=false;p.held=false;
+   const victim=Object.values(this.people).filter(a=>a.hp&&!a.waiting&&a.team!==p.team&&a.car<0&&dist(p,a)<blade.meleeRange+12&&Math.cos(angle(p,a)-p.aim)>.2&&this.clear(p,a)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
+   if(victim)this.hurt(victim,blade.dmg,{type:'knife',owner:p.id,team:p.team,x:p.x},blade.knockback);
+   return;
+  }
+  if(p.meleeCooldown>0)return;
   let target;
-  const w=firearm(p.slot)?p.w:p.slot==='knife'?WEAPONS_DB.knife:p.slot===equipped?tuned:A[p.slot];
+  const w=firearm(p.slot)?p.w:p.slot===equipped?tuned:A[p.slot];
   const previous=p.target;
   if(p.slot==='seeker'&&p.ammo.seeker){
    target=this.cars.filter(t=>t.hp&&t.team!==p.team&&!t.shield&&dist(t,u)<w.ring&&dist(t,p)<1800&&this.clear(p,t)).sort((a,b)=>dist(a,u)-dist(b,u))[0];
@@ -306,12 +334,6 @@ export class Battle{
   if(p.cast||p.rollTimer||p.throwing)return;
   const fire=u.fire&&(!p.held||w.auto);p.held=u.fire;
   if(!fire||p.cd>0||w.lockOnly&&p.lock<1)return;
-  if(p.slot==='knife'){
-   p.cd=w.fireRate;p.meleeSlashTimer=.3;
-   const t=Object.values(this.people).filter(a=>a.hp&&a.team!==p.team&&a.car<0&&dist(p,a)<w.meleeRange+12&&Math.cos(angle(p,a)-p.aim)>.2&&this.clear(p,a)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
-   if(t)this.hurt(t,w.dmg,{type:'knife',owner:p.id,team:p.team,x:p.x},w.knockback);
-   return;
-  }
   if(firearm(p.slot)){
    if(!p.mag||p.loading>0)return;
    p.mag--;p.recoilOffset=w.recoil;p.reveal=w.silentRadar?0:cfg.radar.firingRevealSec*p.mods.radarRevealMult;
@@ -348,7 +370,7 @@ export class Battle{
    v.tick-=dt;
    for(const p of Object.values(this.people))if(p.hp&&p.team===v.team&&dist(v,p)<cfg.aura){
     p.hp=Math.min(100,p.hp+cfg.heal*dt);p.ap=Math.min(p.maxAp,p.ap+5*dt);
-    if(v.tick<=0){p.mag=p.w.mag;p.ammo.rpg=Math.min(6,p.ammo.rpg+1);this.event('heal',p.x,p.y,'+ 补给')}
+    if(v.tick<=0){p.mag=p.w.mag;if(p.loadout.includes('rpg'))p.ammo.rpg=Math.min(A.rpg.ammo,p.ammo.rpg+1);this.event('heal',p.x,p.y,'+ 补给')}
    }
    if(v.tick<=0)v.tick=cfg.resupply;
   }
@@ -379,6 +401,8 @@ export class Battle{
     killer.chain=killer.chain&&this.time-killer.lastFrag<3?killer.chain+1:1;
     killer.lastFrag=this.time;killer.lifeKills++;
    }
+   this.inputs.delete(p.id);p.atOwned={};p.ammo.beam=p.ammo.seeker=0;
+   p.held=p.throwing=false;p.vx=p.vy=p.loading=p.meleeSlashTimer=0;
    this.leave(p,true);p.respawn=cfg.fighter.respawnTime;p.deaths++;
    this.score[b.team]++;if(killer){killer.score++;credit(killer,p,b,blast,head)}
    for(const [id,t] of Object.entries(p.hits))if(id!==b.owner&&this.time-t<=8&&this.people[id])this.people[id].assists++;
@@ -461,7 +485,7 @@ export class Battle{
    const a=Math.atan2(b.vy,b.vx),to=g.guide==='beam'?u:t;
    const delta=to?angle(b,to)-a:0,turn=Math.atan2(Math.sin(delta),Math.cos(delta));
    if(b.guide==='beam'){
-    if(!p?.hp||p.car>=0||p.slot!=='beam'||!u?.alt)lose('引导中断');
+    if(!p?.hp||p.car>=0||p.meleeSlashTimer>0||p.slot!=='beam'||!u?.alt)lose('引导中断');
     else if(!this.clear(p,b))lose('激光受阻');
    }else if(b.guide==='lock'){
     if(!t?.hp)lose('目标消失');
@@ -508,7 +532,7 @@ export class Battle{
    if(p.offline)continue;
    const u=p.bot?this.bot(p):this.inputs.get(p.id)||clean();
    this.input(p,u);
-   for(const k of ['seat','use','jump','flare','frag','reload','slot','roll','gadget'])u[k]=false;
+   for(const k of ['seat','use','jump','flare','frag','reload','slot','roll','gadget','melee'])u[k]=false;
   }
   for(const v of this.cars)if(!v.target)this.move(v);
   contacts(this);

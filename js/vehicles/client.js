@@ -7,8 +7,8 @@ import {makeTrails,shake as impactShake} from "./combatFx.js";
 import {Battle,clean,clamp,nearby} from './simulation.js';
 import {background,scene,paintCar} from './art.js';
 import {obstacle} from './scenery.js';
-import {slots} from './soldier.js';
-import {battleUI} from './battleUI.js';
+import {carried} from './soldier.js';
+import {battleUI,drawAT} from './battleUI.js';
 import {actionFor,hint,prefs} from '../core/preferences.js';
 import {settleMatch,sanitizePreset} from '../core/progression.js';
 import {networkView} from './netView.js';
@@ -73,11 +73,11 @@ function menu(course,error=''){
   for(const b of main.querySelectorAll('button'))b.onclick=()=>start(+b.dataset.i);
   footer.textContent=error||'五科通过解锁「金翼教官」涂装 · 跳过不计通过 · 联机需登录并核验全部五科，旧本机记录需重练。';
  }else{
-  main.innerHTML='<div class="vh-tabs">'+['runway','bridge','armor'].map(id=>'<button data-map="'+id+'" aria-pressed="'+(arena===id)+'">'+arenas[id].name+'　'+(arenas[id].only?'纯载具':'联合')+'</button>').join('')+'</div><canvas width="1120" height="175"></canvas><p>'+(arenas[arena].only?'纯载具　/　选择优先车型，已占用时分配空车。全程锁定载具，阵亡后重新配车。':'步坦协同　/　E 登乘或脱离　C 换座　F 干扰　1 主枪　2 RPG　3 / 4 补给台领弹')+'</p><div class="vh-fleet"></div><p id="vh-info"></p>';
+  main.innerHTML='<div class="vh-tabs">'+['runway','bridge','armor'].map(id=>'<button data-map="'+id+'" aria-pressed="'+(arena===id)+'">'+arenas[id].name+'　'+(arenas[id].only?'纯载具':'联合')+'</button>').join('')+'</div><canvas width="1120" height="175"></canvas><p>'+(arenas[arena].only?'纯载具　/　选择优先车型，已占用时分配空车。全程锁定载具，阵亡后重新配车。':'步坦协同　/　1～3 配装　4 / 5 反甲　V 近战')+'</p><div class="vh-fleet"></div><p id="vh-info"></p>';
   const map=arenas[arena],bg=background(map),ctx=bg.getContext('2d');
   for(const wall of map.walls)obstacle(ctx,wall);
   query('canvas').getContext('2d').drawImage(bg,0,0,1120,175);
-  main.querySelector('p').textContent=map.brief+'　/　'+(map.only?'优先车型 · 阵亡自动配车':hint('KeyW')+' / '+hint('KeyS')+' 爬梯　'+hint('KeyE')+' 登乘　'+hint('KeyF')+' 干扰　'+hint('Digit3')+' / '+hint('Digit4')+' 补给');
+  main.querySelector('p').textContent=map.brief+'　/　'+(map.only?'优先车型 · 阵亡自动配车':hint('KeyW')+' / '+hint('KeyS')+' 爬梯　'+hint('KeyE')+' 登乘　'+hint('KeyF')+' 干扰　'+hint('Digit3')+' / '+hint('Digit4')+' 箱旁领取　'+hint('Digit4')+' / '+hint('Digit5')+' 切 AT　'+hint('KeyV')+' 近战');
   for(const b of main.querySelectorAll('[data-map]'))b.onclick=()=>{arena=b.dataset.map;menu(false)};
   const fleet=query('.vh-fleet'),skins=readSkins();
   const rack=document.createElement('div');rack.className='vh-rack';main.append(rack);
@@ -127,7 +127,7 @@ function menu(course,error=''){
    footer.insertBefore(select,query('[data-local]'));
   }
   const chosen=state.presets[state.activePresetIdx].launcher;
-  const title=required(chosen,records).length?'本机尚未解锁 · 使用标准 RPG':launchers[normalizeLauncher(chosen).type].title;
+  const title=required(chosen,records).length?'AT 箱领取原厂弹':normalizeLauncher(chosen).type==='rpg'?'AT 箱手动领取':'AT 箱改装 · '+launchers[normalizeLauncher(chosen).type].title;
   footer.firstChild.textContent=error||'5v5 · 7 分钟 · 先达 20 击杀 · '+(arenas[arena].only?'空位由 Bot 补齐':title);
   query('[data-local]').onclick=()=>start(null);
   const pane=document.createElement('div');pane.className='vh-private';
@@ -212,6 +212,9 @@ async function start(i,online=false,opts={}){
      if(token!==session||link!==room||done)return;
      const data=wire.receive(packet,performance.now());
      if(!data){if(performance.now()-requested>700){requested=performance.now();link.send('sync')}return}
+     if(data.people[id]&&!Array.isArray(data.people[id].loadout)){
+      menu(false,'载具后端版本不匹配，请更新至 P03-02V-12B');return;
+     }
      if(data.arena!==level){arena=level=data.arena;back=background(arenas[level])}
      if(recovering){recovering=false;prev=performance.now();held.clear();input=clean();trails.paths.clear()}
      s={...data,map:arenas[level]};
@@ -243,7 +246,7 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12A');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12B');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),trainingSkins(records))}
@@ -266,13 +269,15 @@ async function start(i,online=false,opts={}){
    cmd.vehicle=me.car>=0?me.car:nearby(s,me)?.id??-1;
   }
   room.send('drive',cmd);
-  for(const k of ['use','seat','jump','flare','frag','slot','reload','roll','gadget'])input[k]=false;
+  for(const k of ['use','seat','jump','flare','frag','slot','reload','roll','gadget','melee'])input[k]=false;
  };
  const move=e=>{const r=canvas.getBoundingClientRect();mx=(e.clientX-r.left)*1440/r.width;my=(e.clientY-r.top)*810/r.height;cam.aim(input,mx,my)};
  listen(canvas,'pointermove',move);
- const held=new Set();
+ let pointer=-1;const held=new Set();
  function release(){
-  held.clear();input=clean();cam.aim(input,mx,my);send();
+  held.clear();input=clean();cam.aim(input,mx,my);
+  if(pointer>=0&&canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
+  send();
  }
  function select(n){
   if(done||recovering)return;
@@ -306,22 +311,26 @@ async function start(i,online=false,opts={}){
   if(down){
    const action={KeyE:'use',KeyC:'seat',KeyF:'flare',Space:'jump',KeyR:'reload',KeyQ:'gadget',ShiftLeft:'roll'}[k];
    if(action)input[action]=true;
-   if(/^Digit[1-7]$/.test(k))input.slot=slots[Number(k[5])-1];
+   if(/^Digit[1-5]$/.test(k))input.slot='key'+k[5];
+   if(k==='KeyV'){
+    input.melee=true;
+    if(s.people[id].car<0)input.fire=false;
+   }
   }
   send();
  }
- listen(canvas,'pointerdown',e=>{move(e);if(done)return ui?.click(mx,my);canvas.setPointerCapture(e.pointerId);press('Mouse'+e.button,true)});
+ listen(canvas,'pointerdown',e=>{move(e);if(done)return ui?.click(mx,my);pointer=e.pointerId;canvas.setPointerCapture(pointer);press('Mouse'+e.button,true)});
  listen(window,'mouseup',e=>press('Mouse'+e.button,false));
  listen(canvas,'contextmenu',e=>e.preventDefault());
- listen(window,'blur',()=>ui?ui.blur():release());
+ listen(window,'blur',e=>{if(e.target===window){if(ui)ui.blur();else release()}});
  listen(canvas,'wheel',e=>{
   if(!ui||ui.blocked||!prefs.wheel||recovering||s.time<0)return;
   const p=s.people[id];
   if(!p.hp||p.car>=0)return;
   e.preventDefault();
   const step=(e.deltaY>0)!==prefs.invert?1:-1;
-  let n=slots.indexOf(p.slot);
-  do{n=(n+slots.length+step)%slots.length}while(slots[n]==='backup'&&!p.backup);
+  const slots=carried(p);let n=slots.indexOf(p.slot);
+  do{n=(n+slots.length+step)%slots.length}while(!slots[n]);
   input.slot=slots[n];send();
  });
  function end(skip=false){
@@ -384,12 +393,12 @@ async function start(i,online=false,opts={}){
   if(ui?.paused&&!online){sound.pause();return}
   if(online){
    if(now>nextPing){nextPing=now+2500;room.send('latency',now)}
-   if(now-lastSend>=33)send()
+   if(p.hp&&!p.waiting&&now-lastSend>=33)send()
   }
   else{acc+=dt;s.inputs.set(id,input);while(acc>=1/60){if(captureCourse&&++ticks<=maxTicks){Object.assign(input,clean(input));record(log,input)}s.step();acc-=1/60;if(s.course?.done||s.course?.failed)break}}
   const v=s.cars[p.car];
   const focus=ui?ui.follow(s,p):p;
-  cam.step(focus,s.cars[focus.car],ui?.blocked?720:mx,dt,s.map.width);cam.aim(input,mx,my);
+  cam.step(focus,s.cars[focus.car],ui?.blocked||!p.hp?720:mx,dt,s.map.width);cam.aim(input,mx,my);
   s.localId=id;s.showTags=document.getElementById('btn-pause-bot-tag')?.textContent.includes('开启');
   if(ui?.paused)sound.pause();else sound.update(s,p,now);
   const magnitude=impactShake(s,p,v),offset=clamp(cam.left+Math.sin(now*.097)*magnitude/cam.z,0,s.map.width-cam.width);
@@ -401,7 +410,7 @@ async function start(i,online=false,opts={}){
    c.drawImage(back,offset,809,cam.width,1,0,809,cam.width,pad+1);
   }
   scene(c,s,offset,back,()=>models.draw(c,s,offset,dt,cam.width),models.hardware,trails);
-  c.restore();if(ui)ui.draw(s,p,cam,input,dt,ping);else hud(c,s,p,cam,input);
+  c.restore();if(ui)ui.draw(s,p,cam,input,dt,ping);else{hud(c,s,p,cam,input);if(p.hp&&p.car<0)drawAT(c,p,108)}
   if(s.over||s.course?.done)end();
  }
  raf=requestAnimationFrame(frame);

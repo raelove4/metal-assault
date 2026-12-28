@@ -157,7 +157,7 @@ export class Fighter {
     this.stance = 'stand'; this.h = fc.height.stand; this.isScoped = false;
 
     this.rollTimer = 0; this.rollDir = 1; this.dropThroughTimer = 0;
-    this.afterimages = []; this.meleeSlashTimer = 0;
+    this.afterimages = []; this.meleeSlashTimer = 0; this.meleeCooldown=0;
 
     this.grenadeCd = 0;
     this.isAimingGrenade = false;
@@ -204,7 +204,7 @@ export class Fighter {
   }
 
   switchWeapon(idx) {
-    if (!this.alive || idx === this.weaponIdx || idx < 0 || idx >= this.weapons.length || !this.weapons[idx]) return;
+    if (this.meleeSlashTimer>0 || this.weapons[idx]?.isMelee || !this.alive || idx === this.weaponIdx || idx < 0 || idx >= this.weapons.length || !this.weapons[idx]) return;
 
     this.cancelGrenadeAim();
 
@@ -225,7 +225,7 @@ export class Fighter {
   }
 
   startReload() {
-    if (!this.alive || this.reloadTimer > 0 || this.weapon.isMelee) return;
+    if (this.meleeSlashTimer>0 || !this.alive || this.reloadTimer > 0 || this.weapon.isMelee) return;
     if (this.ammo[this.weaponIdx] >= this.weapon.mag) return;
 
     this.cancelGrenadeAim();
@@ -359,24 +359,9 @@ export class Fighter {
     return Math.min(w.maxSpread * 1.4, w.baseSpread * mult * this.perkMods.spreadMult + this.bloom);
   }
 
-  shoot() {
-    if (!this.alive || this.fireTimer > 0 || this.rollTimer > 0 || this.gadgetCastTimer > 0) return;
-    const w = this.weapon;
-
-    this.cancelGrenadeAim();
-
-    if (this.reloadTimer > 0) {
-      if (w.reloadType === 'shell' && this.ammo[this.weaponIdx] > 0) {
-        this.reloadTimer = 0;
-        this.reloadTotal = 0;
-      } else {
-        return;
-      }
-    }
-
-    if (w.isMelee) {
+  strike(w) {
       const combatCfg = GAMEPLAY_CONFIG.combat;
-      this.fireTimer = w.fireRate; this.meleeSlashTimer = SLASH_SECONDS;
+      this.fireTimer = Math.max(this.fireTimer,w.fireRate); this.meleeSlashTimer = SLASH_SECONDS;
       playWeaponSound(this, w);
       const rx = this.cx + Math.cos(this.aimAngle) * 32;
       const ry = this.cy + Math.sin(this.aimAngle) * 32;
@@ -405,6 +390,37 @@ export class Fighter {
           }
         }
       }
+  }
+
+  quickMelee() {
+    if(!this.alive||!this.onGround||this.onLadder||this.rollTimer>0||this.meleeCooldown>0||
+       this.gadgetCastTimer>0||this.car>=0||!this.weapons[3]?.isMelee)return false;
+    const w=this.weapons[3];
+    this.reloadTimer=this.reloadTotal=this.recoilOffset=this.bloom=0;
+    this.isScoped=false;
+    this.cancelGrenadeAim();
+    this.meleeCooldown=w.fireRate;
+    this.strike(w);
+    return true;
+  }
+
+  shoot() {
+    if (this.meleeCooldown>0 || !this.alive || this.fireTimer > 0 || this.rollTimer > 0 || this.gadgetCastTimer > 0) return;
+    const w = this.weapon;
+
+    this.cancelGrenadeAim();
+
+    if (this.reloadTimer > 0) {
+      if (w.reloadType === 'shell' && this.ammo[this.weaponIdx] > 0) {
+        this.reloadTimer = 0;
+        this.reloadTotal = 0;
+      } else {
+        return;
+      }
+    }
+
+    if (w.isMelee) {
+      this.strike(w);
       return;
     }
 
@@ -664,6 +680,7 @@ export class Fighter {
       this.multiKillTimer -= dt;
       if (this.multiKillTimer <= 0) this.multiKill = 0;
     }
+    if(this.meleeCooldown>0)this.meleeCooldown=Math.max(0,this.meleeCooldown-dt);
     if (this.fireTimer > 0) this.fireTimer -= dt;
     if (this.meleeSlashTimer > 0) this.meleeSlashTimer -= dt;
     if (this.grenadeCd > 0) this.grenadeCd -= dt;
@@ -879,7 +896,7 @@ export class Fighter {
       const w = this.weapon;
       ctx.save(); ctx.translate(this.cx, this.cy); ctx.rotate(this.aimAngle);
       const rx = -this.recoilOffset;
-      if (w.isMelee) {
+      if (this.meleeSlashTimer>0||w.isMelee) {
         ctx.rotate(-this.aimAngle);
         drawKnife(ctx,this);
       } else {

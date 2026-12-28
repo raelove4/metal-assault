@@ -5,6 +5,7 @@ export function view(){
  return {
   left:0,z:1,top:0,width:1440,
   step(p,v,mx,dt,mapWidth){
+   if(this.focus!==p.id){this.focus=p.id;center=undefined;lead=0}
    const target=v?(v.type==='gun'?.84:['apache','hawk'].includes(v.type)?.86:.91):1;
    const mix=1-Math.exp(-dt*6);
    this.z+=(target-this.z)*mix;

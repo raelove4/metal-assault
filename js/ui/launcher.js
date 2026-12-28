@@ -11,7 +11,7 @@ export function launcherPanel(raw,records){
  }).join('');
  const mods=Object.entries({stock:{name:'原厂',hint:'标准参数'},...item.mods}).map(([id,o])=>
   `<button data-module="${id}" ${pressed(mod===id)}>${o.name}<small>${o.hint}</small></button>`).join('');
- const center=`<div class="ar-model"><header><div><small>联合战场　/　随身发射器</small><h2>${item.title}</h2></div><button data-view>放大</button></header>
+ const center=`<div class="ar-model"><header><div><small>联合战场　/　补给武器改装</small><h2>${item.title}</h2></div><button data-view>放大</button></header>
  <canvas width="1160" height="386" aria-label="拖动查看发射器"></canvas><small class="ar-hint">${item.hint}</small></div>
  <div class="ar-choices weapons">${choices}</div><div class="ar-choices">${mods}</div>`;
  const rows=[['ammo','携弹量',' 枚',6],['cd','装填',' s',5],['vehicleDmgMult','反甲倍率',' ×',12],['pen','装甲穿透','%',1],['r','溅射半径',' px',100],['turn','转向上限',' °/s',180],['slow','引导移速','%',1],['lock','锁定时间',' s',1.5],['ring','捕获半径',' px',100]];
@@ -23,6 +23,6 @@ export function launcherPanel(raw,records){
   <div class="ar-bar"><i style="width:${width(gun[k])}%"></i><u style="left:${width(base[k])}%"></u></div></div>`;
  }).join('');
  const right=`<h3>反载具性能</h3><div class="ar-key">对比原厂　<span>提升</span><em>降低</em></div><div id="gunsmith-stats">${bars}</div>
- <p class="ar-desc">仅联合战场生效。标准 RPG 始终保留，选中的制导弹随重生补满。补给台可领取另一款原厂弹。</p>`;
+ <p class="ar-desc">仅联合战场生效。普通 RPG 需装备在主武器栏。制导弹在 AT 箱手动领取，所选型号应用改装，另一款为原厂。阵亡清空备弹。</p>`;
  return {center,right,weapon:model(kit)};
 }

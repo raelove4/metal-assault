@@ -51,7 +51,7 @@ function trail(c,f){
   c.restore();
 }
 export function drawWorldFx(c,s,use3D){
-  for(const f of s.fighters)if(f.alive&&f.meleeSlashTimer>0&&f.weapon?.isMelee)trail(c,f);
+  for(const f of s.fighters)if(f.alive&&f.meleeSlashTimer>0)trail(c,f);
   for(const g of s.grenades){
     if(!use3D)drawFrag(c,g.x,g.y,g.spin);
     c.save();c.translate(g.x,g.y);

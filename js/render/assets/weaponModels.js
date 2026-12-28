@@ -305,7 +305,7 @@ export function buildWeapon(style){
   container.name='loadoutWeapon';
   let previous;
   container.equip=f=>{
-    const w=f.weapon;
+    const w=f.meleeSlashTimer>0?{id:'knife'}:f.weapon;
     const id=Object.hasOwn(profiles,w?.id)?w.id:'m4a1';
     const suppressed=silencers.has(id)&&
       !!(f.isRemote?f.motionFlags&64:w?.silentRadar);

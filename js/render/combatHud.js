@@ -104,10 +104,10 @@ export function drawLoadout(c,p){
   const {height:h,bottom,marginX:x,slotSize,slotGap,statWidth,statGap}=cfg.bottom;
   const y=H-bottom-h,w=W-2*x;
   rect(c,x,y,w,h,panel,edge);
-  const count=p.hudSlots||4,step=(slotSize+slotGap)*6/(count+2);
+  const count=3,step=(slotSize+slotGap)*6/(count+2);
   let left=x+8;
   for(let i=0;i<count;i++,left+=step){
-    const weapon=p.weapons[i];
+    const weapon=p.weapons[i]?.isMelee?null:p.weapons[i];
     slot(c,left,y+8,i+1,weapon?.short||'空',i===p.weaponIdx,muted,weapon,'',step-slotGap);
   }
   for(const [key,name,qty,cd,color] of [
