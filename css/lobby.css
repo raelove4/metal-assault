@@ -132,3 +132,12 @@
 .rank-line em{font-style:normal;color:var(--gold)}
 #lobby-screen .rank-line{flex-wrap:wrap;row-gap:2px}
 #world-clock{font:500 max(10px,.91cqw) monospace;color:#b6c8d7;letter-spacing:0;white-space:nowrap}
+
+#lobby-missions-list{gap:.55cqw;margin-top:.8cqw}
+.daily-controls{display:flex;align-items:center;justify-content:space-between;gap:5px;border-top:1px solid #354757;margin-top:.65cqw;padding-top:.6cqw;color:#aec2d2;font-size:max(11px,.91cqw)}
+#lobby-screen .daily-controls button,#lobby-missions-list .daily-change{padding:.26em .52em;border:1px solid #42576b;background:#182938;color:#d2e4f0;font-size:inherit;line-height:1.4}
+#lobby-screen #daily-all:enabled{background:var(--gold);color:#0c1824;border-color:var(--gold)}
+#lobby-screen .daily-controls button:disabled{opacity:.55;cursor:default}
+#lobby-missions-list .daily-change{display:block;margin:.2em 0 0 auto;font-size:max(10px,.82cqw)}
+#lobby-missions-list .daily-change:hover,#lobby-screen #daily-page:hover{border-color:var(--gold);color:var(--gold)}
+.daily-paid{font-size:max(11px,.92cqw);color:#72dbb7;white-space:nowrap}

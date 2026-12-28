@@ -8,7 +8,7 @@ export const PROGRESSION_CONFIG = {
     xp: { win: 120, draw: 80, loss: 60, kill: 25, assist: 10, headshot: 15 },
     credits: { win: 120, draw: 80, loss: 50, kill: 20, assist: 8 }
   },
-  missionSlots: 3,       // 初始并行任务数；不多于不同任务类型数
+  missionSlots: 6,       // 初始并行任务数；不多于不同任务类型数
   matchHistoryLimit: 25  // 本地与云端保留相同数量的最近战绩
 };
 

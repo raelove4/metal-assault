@@ -70,7 +70,8 @@ export function drawReport(c,s,mode,map){
     text(rankLabel(r.newLevel)+' Lv.'+r.newLevel,591,268,15,r.levelsGained?gold:white,'left',160);
     text(profile.xp+' / '+next,850,268,14,muted,'right');
     box(591,289,258,6,line);box(591,289,258*enter*Math.min(1,profile.xp/next),6,blue);
-    text(r.missionsCompletedNow?'完成 '+r.missionsCompletedNow+' 项悬赏 · 返回大厅领取':'悬赏任务进度已记录',591,329,14,'#81e6bf');
+    text(r.previousDay?'跨日对局 · 按开局日结算任务':
+      r.missionsCompletedNow?'完成 '+r.missionsCompletedNow+' 项每日任务 · 返回大厅领取':'每日任务进度已记录',591,329,14,'#81e6bf','left',258);
     const items=r.newlyUnlockedAtts;
     text(items.length?'新解锁配件   × '+items.length:'本局无新解锁配件',591,374,14,items.length?gold:muted);
     items.slice(0,2).forEach((name,i)=>text(name+(i===1&&items.length>2?' 等':''),591,404+i*24,14,white,'left',258));

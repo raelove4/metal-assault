@@ -91,8 +91,8 @@ export async function recoverRewards(uid){
     const old=await loadProfile(uid);
     const next=structuredClone(old);
     const now=Date.now();
-    prepare(next,worldTime(now).nextDailyReset);
-    if(!deliver(next,undefined,now).length&&old.missions?.length&&
+    const refreshed=prepare(next,worldTime(now));
+    if(!deliver(next,undefined,now).length&&!refreshed&&old.missions?.length&&
       next.rewardBook?.pending.length===old.rewardBook?.pending.length)
       return {revision:0,...old,periods:advancePeriods(old.periods)};
     try{return await commit(uid,old,next)}catch(e){if(e.status!==409)throw e}
@@ -116,6 +116,7 @@ export async function registerAccount({ username, password, nickname }) {
   const token = createToken();
   const now = Date.now();
 
+  const day=worldTime(now);
   const defaultProfile = {
     uid,
     revision:0,
@@ -133,6 +134,7 @@ export async function registerAccount({ username, password, nickname }) {
     unlockedVisors: ['default'],
     equippedTracer: 'default',
     equippedVisor: 'default',
+    missionDay:{key:day.dailyKey,until:day.nextDailyReset,used:0,previous:null},
     missions: initialMissions(),
     presets: null,
     matchHistory: []

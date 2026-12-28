@@ -539,7 +539,10 @@ export class Battle{
   const zone=this.course||b.type==='wreck'||!(dx||dy)?{mult:1,name:''}:armorZone(v,dir);
   const n=base*(1-cfg.armor*(1-(g.pen||0)))*(cfg.air?g.vsAir||1:1)*zone.mult*(g.vehicleDmgMult??1);
   if(!(n>0))return;
-  const row=duty(this.people[b.owner],b.model);
+  const source=this.people[b.owner];
+  if(n>=v.hp&&source?.stats&&source.team!==v.team)
+   source.stats.enemyVehicles=(source.stats.enemyVehicles||0)+1;
+  const row=duty(source,b.model);
   if(row){row.armorDamage+=Math.min(v.hp,n);if(n>=v.hp)row.destroyed++}
   v.hp=Math.max(0,v.hp-n);
   const reach=1/Math.max(Math.abs(Math.cos(dir))*2/cfg.w,Math.abs(Math.sin(dir))*2/cfg.h);

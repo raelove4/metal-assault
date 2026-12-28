@@ -40,7 +40,7 @@ for (const [winner,expected] of [['blue',[195,168]],['draw',[155,128]],['red',[1
 }
 game.resetProfileToDefault();
 assert.equal(game.getXpForNextLevel(3),440);
-assert.equal(p.missions.length,3); assert.equal(new Set(p.missions.map(m=>m.type)).size,3);
+assert.equal(p.missions.length,6); assert.equal(new Set(p.missions.map(m=>m.type)).size,6);
 assert.deepEqual(Object.keys(WEAPON_COSTS).sort(),Object.keys(WEAPONS_DB).sort());
 assert(game.isWeaponUnlocked('lmg')); assert(!game.buyWeapon('mp5')); assert.equal(p.credits,150);
 p.credits=250; assert(game.buyWeapon('mp5')); assert.equal(p.credits,0);

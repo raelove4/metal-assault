@@ -293,7 +293,7 @@ async function start(i,online=false,opts={}){
   }else{
    const p=s.people[id],stats=p.stats,custom=!!(s.custom||opts.code||opts.create);
    const winner=s.score.blue===s.score.red?'draw':s.score.blue>s.score.red?'blue':'red';
-   const context={custom,online,stats,mode:s.map.only?'纯载具':'联合战场',mapId:level,score:s.score};
+   const context={custom,online,stats,seconds:Math.max(0,Math.floor(s.time)),mode:s.map.only?'纯载具':'联合战场',mapId:level,score:s.score};
    const result={winner,period:s.period,matchId:room?.roomId,split:{[id]:{humanKills:stats.humanKills,botKills:stats.botKills}}};
    const reward=settleMatch(result,{...p,kills:p.score},context);
    ui.finish(winner,{...reward,humanKills:stats.humanKills,botKills:stats.botKills},custom);return;

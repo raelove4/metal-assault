@@ -54,13 +54,3 @@ export function grant(profile,id,items,method='direct',at=Date.now()){
  return receipt;
 }
 
-export function advanceMissions(missions,stats,win){
- let count=0;
- const values={kills:stats.kills,headshots:stats.headshots,blast:stats.blastKills,melee:stats.meleeKills,wins:win?1:0};
- for(const m of missions){
-  const before=m.progress;
-  m.progress=Math.min(m.target,before+(values[m.type]||0));
-  if(before<m.target&&m.progress>=m.target)count++;
- }
- return count;
-}

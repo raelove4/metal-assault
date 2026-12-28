@@ -1,12 +1,13 @@
 import {currentWorldTime} from './worldClock.js';
-import {advanceMissions,grant,wasPaid} from '../shared/rewards.js';
+import {initialMissions,refreshDay,advanceDaily,reroll} from '../shared/dailyMissions.js';
+import {grant,wasPaid} from '../shared/rewards.js';
 import {rankAvatars,rewardsBetween,canUseAvatar} from '../config/ranks.js';
 import {GADGETS_DB} from '../config/perks.js';
 import {throwable} from '../shared/tactical.js';
 import {vehicleReport,applyVehicleRecord} from '../shared/vehicleCareer.js';
 import { WEAPONS_DB, ATTACHMENT_SLOTS, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
 import { state } from '../state.js';
-import { PROGRESSION_CONFIG as RULES, DEFAULT_UNLOCKED_WEAPONS, WEAPON_COSTS, COSMETICS_DB, MISSION_POOL } from '../config/progressionConfig.js';
+import { PROGRESSION_CONFIG as RULES, DEFAULT_UNLOCKED_WEAPONS, WEAPON_COSTS, COSMETICS_DB } from '../config/progressionConfig.js';
 
 const STORAGE_KEY = 'ma_h5_profile_v1';
 
@@ -29,26 +30,10 @@ export const AVATARS_DB = [
 ];
 
 
-function createMission(excludeTypes = []) {
-  const candidates = MISSION_POOL.filter(m => !excludeTypes.includes(m.type));
-  const tpl = candidates[Math.floor(Math.random() * candidates.length)] || MISSION_POOL[0];
-  return {
-    id: `${tpl.type}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    type: tpl.type,
-    title: tpl.title,
-    desc: tpl.desc.replace('{target}', tpl.target),
-    target: tpl.target,
-    progress: 0,
-    xp: tpl.xp,
-    credits: tpl.credits
-  };
-}
-
 function createDefaultProfile() {
-  const missions = [];
-  const count = Math.min(RULES.missionSlots, new Set(MISSION_POOL.map(m => m.type)).size);
-  for (let i = 0; i < count; i++) missions.push(createMission(missions.map(m => m.type)));
+  const missions=initialMissions();
   return {
+    missionDay:null,
     ...RULES.starting,
     totalKills: 0,
     totalDeaths: 0,
@@ -286,6 +271,7 @@ export function recordPlayerKill(usedWeaponId, isHeadshot, isBlast) {
   if (isHeadshot) matchStats.headshots++;
   if (isBlast) matchStats.blastKills++;
   if (usedWeaponId === 'knife') matchStats.meleeKills++;
+  if(['grenade','claymore','antiTank','fire'].includes(usedWeaponId))matchStats.throwKills=(matchStats.throwKills||0)+1;
 
   // 手雷、油桶和未知来源仅计入总击杀和对应任务，不借用其他武器的熟练度。
   const trackId = usedWeaponId;
@@ -376,7 +362,7 @@ export function settleMatch(result, player, context=null) {
     }
   }
 
-  const missionsCompletedNow=advanceMissions(profile.missions,summary,isWin);
+
 
   // 分模式累计数据（match / bot）
   const buckets = ensureStatsByMode(profile);
@@ -402,7 +388,10 @@ export function settleMatch(result, player, context=null) {
   const receipt=grant(profile,'match:'+matchId,{credits:creditsGained,xp:xpGained});
   const levelsGained=receipt.level-receipt.from;
   const entry = {
-    id:matchId,headshots:summary.headshots,blastKills:summary.blastKills||0,meleeKills:summary.meleeKills||0,
+    id:matchId,throwKills:summary.throwKills||0,
+    ...(vehicle?{enemyVehicles:summary.enemyVehicles??0,seconds:context.seconds}:
+      {seconds:Math.max(0,Math.floor((performance.now()-(state.missionStart??performance.now()))/1000))}),
+    headshots:summary.headshots,blastKills:summary.blastKills||0,meleeKills:summary.meleeKills||0,
     queueType,
     ...(result?.period?{period:result.period}:{}),
     ...(queueType==='bot'?{humanKills:0,botKills:kills}:result?.split?.[player.id]||{}),
@@ -420,6 +409,7 @@ export function settleMatch(result, player, context=null) {
     playedAt: Date.now()
   };
 
+  const missionsCompletedNow=advanceDaily(profile,entry,profile.missionDay?entry.period?.dailyKey:null);
   if (!Array.isArray(profile.matchHistory)) profile.matchHistory = [];
   applyVehicleRecord(profile,entry);
   profile.matchHistory.unshift(entry);
@@ -443,6 +433,7 @@ export function settleMatch(result, player, context=null) {
     levelRewards: rewardsBetween(profile.level-levelsGained,profile.level),
     newLevel: profile.level,
     newlyUnlockedAtts,
+    previousDay:!!entry.period?.dailyKey&&entry.period.dailyKey!==(currentWorldTime()?.dailyKey||profile.missionDay?.key||entry.period.dailyKey),
     missionsCompletedNow
   };
   if(vehicle)context.reward=reward;else settled=reward;
@@ -451,14 +442,21 @@ export function settleMatch(result, player, context=null) {
 // 游客没有云端奖励队列。只按已校准的服务器换日时间补领。
 export function recoverGuestMissions(clock=currentWorldTime()){
   if(!clock)return 0;
-  let count=0,changed=false;
-  for(const m of [...profile.missions]){
-    if(m.progress<m.target)continue;
-    if(!m.dueAt){m.dueAt=clock.nextDailyReset;changed=true}
-    if(m.dueAt<=clock.serverTime&&claimMission(m.id,'auto'))count++;
+  const changed=refreshDay(profile,clock);
+  let count=0;
+  const prev=profile.missionDay.previous;
+  if(prev)for(const m of prev.missions){
+    if(!m.claimed&&m.progress>=m.target&&grant(profile,'mission:'+m.id,{xp:m.xp,credits:m.credits},'auto')){
+      m.claimed=true;count++;
+    }
   }
-  if(changed)saveProfile();
-  return count;
+  if(count||changed)saveProfile();
+  return changed||count>0;
+}
+export function replaceGuestMission(id){
+  recoverGuestMissions();
+  if(!reroll(profile,id))return false;
+  saveProfile();return true;
 }
 export function claimMission(missionId,method='manual') {
   const idx = profile.missions.findIndex(m => m.id === missionId);
@@ -468,8 +466,7 @@ export function claimMission(missionId,method='manual') {
 
   if(!grant(profile,'mission:'+m.id,{xp:m.xp,credits:m.credits},method))return false;
 
-  const otherTypes = profile.missions.filter((_, i) => i !== idx).map(x => x.type);
-  profile.missions[idx] = createMission(otherTypes);
+  m.claimed=true;
   saveProfile();
   return true;
 }

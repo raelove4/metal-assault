@@ -1,3 +1,4 @@
+import {remaining} from '../shared/dailyMissions.js';
 import {rankLabel,unlockLevel,canUseAvatar} from '../config/ranks.js';
 import {rankPanel} from './rankPanel.js';
 import {PROTOCOL} from '../shared/version.js';
@@ -43,7 +44,7 @@ import { state } from '../state.js';
 import { initMatchState, initOnlineMatchState } from '../core/world.js';
 import {
   AVATARS_DB, getProfile, getXpForNextLevel,
-  sanitizePreset, claimMission, recoverGuestMissions, getModeStats
+  sanitizePreset, claimMission, recoverGuestMissions, replaceGuestMission, getModeStats
 } from '../core/progression.js';
 import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
 import { BOT_DEBUG_CONFIG } from '../core/fighter.js';
@@ -169,6 +170,7 @@ function avatarMark(a){
   if(!a.path)return a.name.slice(0,2);
   return `<svg role="img" aria-label="${a.name}" width="82%" height="82%" viewBox="0 0 32 36" fill="none" stroke="${a.color}" stroke-width="2" stroke-linejoin="round"><path d="M16 2l14 5v15l-14 12L2 22V7z"/><path d="${a.path}"/></svg>`;
 }
+let missionPage=0,missionBusy=false,shownDay;
 function renderLobby() {
 
   if(state.currentScreen==='lobby') refreshCloset();
@@ -246,11 +248,49 @@ function renderLobby() {
     <div><span>护甲</span>${arm.name}</div><div><span>道具 Q</span>${gad.name}</div>
     <section>${pMods.activeNames.map(x=>`<span><i style="background:${x.color}"></i>${x.name}</span>`).join('')}</section>`;
 
+  renderDailyTasks(prof);
+}
+
+export function renderDailyTasks(prof,redraw=renderLobby) {
   const mList=document.getElementById('lobby-missions-list');
-  const ready=prof.missions.filter(m=>m.progress>=m.target).length;
-  document.getElementById('mission-count').textContent=ready ? ready+' 项可领取' : 'BOUNTIES';
+  const tasks=prof.missions,day=prof.missionDay?.key;
+  if(shownDay!==day){missionPage=0;shownDay=day}
+  const pages=Math.max(1,Math.ceil(tasks.length/3));
+  missionPage=Math.min(missionPage,pages-1);
+  const ready=tasks.filter(m=>!m.claimed&&m.progress>=m.target);
+  const left=remaining(prof);
+  document.getElementById('mission-count').textContent=tasks.filter(m=>m.progress>=m.target).length+' / '+tasks.length;
+  const all=document.getElementById('daily-all'),page=document.getElementById('daily-page');
+  page.textContent=(missionPage+1)+' / '+pages+'　下一页 ›';
+  page.disabled=pages===1||missionBusy;
+  page.onclick=()=>{missionPage=(missionPage+1)%pages;redraw()};
+  document.getElementById('daily-left').textContent='免费替换 '+left+' 次';
+  all.textContent='一键领取'+(ready.length?' ('+ready.length+')':'');
+  all.disabled=!ready.length||missionBusy;
+  all.onclick=()=>act({claimAll:true});
+  async function act(action){
+    if(missionBusy)return;
+    missionBusy=true;
+    all.disabled=page.disabled=true;
+    const previous=prof.level;
+    let ok=false;
+    try{
+      if(isGuestSession()){
+        recoverGuestMissions();
+        if(action.rerollId)ok=replaceGuestMission(action.rerollId);
+        else if(action.claimAll)ok=ready.map(m=>claimMission(m.id)).some(Boolean);
+        else ok=claimMission(action.claimId.slice(8));
+      }else ok=await syncAccountProfileToCloud({immediate:true,...action});
+    }finally{
+      missionBusy=false;
+      if(state.currentScreen==='lobby'){
+        redraw();
+        if(ok&&prof.level>previous)window.openProfileDrawer?.('ranks');
+      }
+    }
+  }
   mList.replaceChildren();
-  prof.missions.forEach(m=>{
+  tasks.slice(missionPage*3,missionPage*3+3).forEach(m=>{
     const done=m.progress>=m.target;
     const item=document.createElement('div');
     item.className='mission-item'+(done?' done':'');
@@ -260,20 +300,16 @@ function renderLobby() {
         <div class="mission-desc"></div>
         <div class="reward-track"><i style="width:${Math.min(100,100*m.progress/m.target)}%"></i></div>
       </div>
-      ${done?'<button class="mission-btn">领取</button>':`<div class="mission-prog">${m.progress} / ${m.target}</div>`}`;
+      ${m.claimed?'<span class="daily-paid">已领取</span>':done?'<button class="mission-btn">领取</button>':`<div class="mission-prog">${m.progress} / ${m.target}${left&&day?'<button class="daily-change">替换</button>':''}</div>`}`;
     item.querySelector('strong').textContent=m.title;
     item.querySelector('.mission-desc').textContent=m.desc;
-    if (done) {
-      const button=item.querySelector('.mission-btn');
-      button.onclick = async () => {
-        if(button.disabled)return;
-        button.disabled=true;
-        const previous=prof.level;
-        const ok=isGuestSession()?claimMission(m.id):
-          await syncAccountProfileToCloud({immediate:true,claimId:'mission:'+m.id});
-        if(state.currentScreen!=='lobby')return;
-        renderLobby();
-        if(ok&&prof.level>previous)window.openProfileDrawer?.('ranks');
+    const button=item.querySelector('button');
+    if(button){
+      button.disabled=missionBusy;
+      button.onclick=()=>{
+        if(done)return act({claimId:'mission:'+m.id});
+        if(confirm('替换「'+m.title+'」将清除该项进度并使用 1 次免费机会。确定替换？'))
+          return act({rerollId:m.id});
       };
     }
     mList.appendChild(item);

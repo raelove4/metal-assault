@@ -64,6 +64,7 @@ export function cycleSpectateTarget(dir = 1) {
 }
 
 export function initMatchState() {
+  state.missionStart=performance.now();
   state.localPeriod=state.isOnline?null:localMatchPeriod();
   activeOnlineRoom = null;
   netSyncAccum = pingAccum = 0;

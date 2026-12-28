@@ -66,3 +66,40 @@ waiting.update({...info,custom:true,locked:true,players:[...info.players,{id:'bo
 assert.match(get('wait-title').textContent,/已加密/);
 assert.equal(get('btn-wait-start').disabled,false);
 waiting.dispose();
+
+const {renderDailyTasks}=await import('../js/ui/gunsmith.js');
+const {resetProfileToDefault}=await import('../js/core/progression.js');
+const {state:gameState}=await import('../js/state.js');
+const {refreshDay}=await import('../js/shared/dailyMissions.js');
+const profile=resetProfileToDefault();
+gameState.currentScreen='lobby';
+refreshDay(profile,{dailyKey:'2026-12-28',nextDailyReset:123});
+const rows=[],list=get('lobby-missions-list');
+list.replaceChildren=()=>rows.splice(0);
+list.appendChild=node=>rows.push(node);
+document.createElement=()=>{
+ const map=new Map();
+ return {querySelector(k){
+  if(k==='button'&&!this.innerHTML.includes('<button'))return null;
+  if(!map.has(k))map.set(k,{});
+  return map.get(k);
+ }};
+};
+const redraw=()=>renderDailyTasks(profile,redraw);
+profile.missions[0].progress=profile.missions[0].target;
+profile.missions[4].progress=profile.missions[4].target;
+redraw();
+assert.equal(rows.length,3);
+assert.match(get('daily-all').textContent,/2/);
+get('daily-page').onclick();
+assert.match(get('daily-page').textContent,/2 \/ 2/);
+globalThis.confirm=()=>true;
+const originalTask=profile.missions[3].id;
+await rows[0].querySelector('button').onclick();
+assert.notEqual(profile.missions[3].id,originalTask);
+assert.equal(rows[0].querySelector('button'),null);
+await get('daily-all').onclick();
+assert.equal(profile.missions.filter(m=>m.claimed).length,2);
+assert.match(rows[1].innerHTML,/已领取/);
+assert(get('daily-all').disabled);
+console.log('PASS 大厅每日任务翻页、替换、跨页领取与已领状态');
