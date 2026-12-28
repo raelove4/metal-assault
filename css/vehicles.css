@@ -1,9 +1,9 @@
 #vehicle-hub{position:fixed;inset:0;margin:auto;padding:0;border:0;background:#061019;color:#eaf3fc;width:100vw;height:100vh;max-width:none;max-height:none;font:16px system-ui;overflow:auto}
 #vehicle-hub[open]{display:grid;place-items:center}
 #vehicle-hub::backdrop{background:#061019}
-#vehicle-hub button{cursor:pointer;color:#e2eef9;border:1px solid #455465;border-radius:4px;background:#1a2b3b;font:600 15px system-ui;padding:10px 18px}
-#vehicle-hub button:hover,#vehicle-hub button[aria-pressed=true]{background:#39332b;color:#ffce73;border-color:#ffce73}
-#vehicle-hub button.vh-gold{background:#ffcd69;color:#121f2d}
+#vehicle-hub button:not(:where(#pause-menu *,#respawn-bar *,#ingame-back-btn)){cursor:pointer;color:#e2eef9;border:1px solid #455465;border-radius:4px;background:#1a2b3b;font:600 15px system-ui;padding:10px 18px}
+#vehicle-hub button:not(:where(#pause-menu *,#respawn-bar *,#ingame-back-btn)):hover,#vehicle-hub button:not(:where(#pause-menu *,#respawn-bar *,#ingame-back-btn))[aria-pressed=true]{background:#39332b;color:#ffce73;border-color:#ffce73}
+#vehicle-hub button:not(:where(#pause-menu *,#respawn-bar *,#ingame-back-btn)).vh-gold{background:#ffcd69;color:#121f2d}
 .vh-panel{width:min(1150px,96vw);border:1px solid #415467;background:linear-gradient(135deg,#172e40,#09131e 70%);border-radius:6px}
 .vh-panel header,.vh-panel footer,.vh-tabs,.vh-fleet{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .vh-panel header,.vh-panel footer{padding:16px 24px;border-block:1px solid #364453;background:#0a1621}
@@ -16,8 +16,8 @@
 #vehicle-hub .vh-course{width:100%;display:flex;text-align:left;align-items:center;gap:3vw;padding:24px;margin:12px 0;color:#bfd1df}
 .vh-course strong{min-width:148px;color:white;font-size:18px}
 .vh-course b{color:#ffcf71;margin-left:auto}
-.vh-stage{position:relative;width:min(100vw,177.77778vh);aspect-ratio:16/9}
-.vh-stage canvas{display:block;width:100%;height:100%;cursor:crosshair}
+.vh-stage{container-type:inline-size;position:relative;width:min(100vw,177.77778vh);aspect-ratio:16/9}
+.vh-stage>canvas{display:block;width:100%;height:100%;cursor:crosshair}
 .vh-quit{position:absolute;right:1%;top:1%;opacity:.8}
 .vh-note{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;background:#091724f7;border:1px solid #486079;padding:36px 60px;border-radius:6px}
 .vh-note h2{color:#ffcf71}
@@ -33,7 +33,7 @@
 .vh-private input:not([type=checkbox]){background:#0b1723;border:1px solid #455465;color:white;padding:11px;width:168px}
 .vh-private label{margin-right:auto;color:#ffce73}
 .vh-note [data-roster]{max-width:600px;overflow-wrap:anywhere;line-height:2}
-#vehicle-hub button:disabled{opacity:.55;cursor:default}
+#vehicle-hub button:not(:where(#pause-menu *,#respawn-bar *,#ingame-back-btn)):disabled{opacity:.55;cursor:default}
 #vehicle-hub select{border:1px solid #455465;background:#142536;color:#ffce73;padding:10px;font:600 15px system-ui}
 .vh-report{width:min(540px,88vw);box-sizing:border-box;padding:26px;border-top:3px solid #ffcd69;max-height:92vh;overflow:auto}
 .vh-report p{line-height:1.8;font-size:14px;color:#afc9d8}
@@ -67,3 +67,14 @@
 .vm-stat:has(.up) i{background:#56c8ab}
 .vm-stat:has(.down) i{background:#d67971}
 #vehicle-hub .vm{margin-block:auto}
+
+.vh-stage .rp-btn canvas{display:block;width:8.4cqw;height:3.65cqw;object-fit:contain;margin:auto}
+.vh-stage .pause-box{max-height:94%;overflow:auto}
+.vh-stage .dr-body{overflow-wrap:anywhere}
+.vh-stage #pause-menu.active{z-index:60}
+.vh-stage [hidden]{display:none!important}
+#vehicle-hub .vh-panel [hidden]{display:none!important}
+.vh-queue{margin-right:auto}
+#mode-screen .op-modes:has([data-combined]){grid-template-columns:repeat(4,minmax(0,1fr))}
+#mode-screen .op-modes:has([data-combined]) button{padding:.75em;gap:.45em;font-size:1em}
+@media(max-width:900px){#mode-screen .op-modes:has([data-combined]){grid-template-columns:repeat(2,minmax(0,1fr))}}

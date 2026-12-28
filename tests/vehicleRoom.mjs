@@ -23,6 +23,9 @@ try{
  assert.equal(frames[1].people[id].ammo.seeker,0);
  assert.equal(frames[1].people[id].launcher.mod,'stock');
  assert.notEqual(frames[1].people[id].team,frames[1].people[rooms[1].sessionId].team);
+ assert.ok(frames[1].time<0);
+ rooms[0].send('preset',2);
+ await wait(()=>frames[1].people[id].preset===2&&frames[1].time>=0);
  rooms[0].send('drive',{seq:1,use:true,seated:-1,vehicle:0,d:true,x:700,y:670});
  await wait(()=>frames[1].people[id].car>=0&&frames[1].people[id].x>187);
  assert.equal(frames[1].cars[frames[1].people[id].car].crew[0],id);

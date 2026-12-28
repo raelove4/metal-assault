@@ -298,7 +298,9 @@ function renderModeSelection() {
         <button data-mode="${m.id}" aria-pressed="${curMode===m}">
           <svg viewBox="0 0 24 24"><path d="${modeGlyph[m.id]||modeGlyph.tdm}"/></svg>
           <span>${m.name}<small>${m.teamSize}v${m.teamSize}　·　${modeGoal(m)}</small></span>
-        </button>`).join('')}</div>
+        </button>`).join('')}
+        <button data-combined><svg viewBox="0 0 24 24"><path d="M2 13h20l-3 6H5zM5 13l2-5h8l2 5M15 9l8-4M8 16h8"/></svg>
+        <span>载具作战<small>联合 / 纯载具　›</small></span></button></div>
       <h3>选择战场<small>${pool.length} 张地图</small></h3>
       <div class="op-maps">${['random',...pool].map((id,i)=>`
         <button data-map="${esc(id)}" aria-pressed="${selectedMapChoice===id}">
@@ -331,6 +333,12 @@ function renderModeSelection() {
   }
   for(const btn of box.querySelectorAll('[data-mode]'))btn.onclick=()=>pick('mode',btn.dataset.mode);
   for(const btn of box.querySelectorAll('[data-map]'))btn.onclick=()=>pick('map',btn.dataset.map);
+  box.querySelector('[data-combined]').onclick=async()=>{
+    try{
+      const hub=await import('../vehicles/client.js');
+      if(state.currentScreen==='mode')hub.open(false,playTab);
+    }catch(e){console.error(e);alert('载具模块加载失败，请刷新后重试')}
+  };
   const actionSec=document.getElementById('op-action');
 
   if (playTab === 'pvp_match') {
@@ -435,6 +443,7 @@ function launchMatch() {
 }
 
 export function initUI() {
+  window.addEventListener('vehicle-lobby',()=>setScreen('lobby'));
   initCloset();
   window.addEventListener('keydown',e=>{
     if(state.currentScreen!=='lobby'||document.getElementById('map-editor-overlay')?.offsetHeight||e.repeat||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||

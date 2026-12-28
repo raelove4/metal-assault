@@ -1,3 +1,4 @@
+import {sky,finishTerrain} from './terrain.js';
 import {spec as vehicleSpec} from '../config/vehicleMods.js';
 import {landmarks,obstacle} from './scenery.js';
 import {chassis} from './armorParts.js';
@@ -54,14 +55,8 @@ function tower(x,bridge){
 }
 export function background(m){
  const out=document.createElement('canvas');out.width=m.width;out.height=810;c=out.getContext('2d');
- const basin=m.scene==='armor';
- const bridge=m.scene==='bridge',g=c.createLinearGradient(0,0,0,720);
- g.addColorStop(0,basin?'#674e4a':bridge?'#5c607a':'#37648b');g.addColorStop(.65,basin?'#d6a067':bridge?'#eda073':'#acd5dc');g.addColorStop(1,'#ffdfa3');rect(0,0,m.width,810,g);
- disc(m.width*.5-230,220,73,'#fff4ceab');
- for(let i=0;i<3;i++)for(let x=-300;x<m.width;x+=181){
-  const y=350+i*90+90*Math.sin(x*3.11+i);
-  shape(['#92a4ac','#738697','#526977'][i],x-250,730,x,y,x+75,y+77,x+126,y+60,x+302,730);
- }
+ const bridge=m.scene==='bridge';
+ sky(c,m);
  if(!m.training)landmarks(c,m,{rect,shape,line,disc,truss,tower,label});
  else{
  for(let x=0;x<m.width;x+=190){
@@ -98,6 +93,7 @@ export function background(m){
   if(x%64<36)rect(x,y+10,2,3,gold);
  }
  truss(0,789,Math.ceil(m.width/94),94,'#121e2a');
+ if(!m.training)finishTerrain(c,m);
  for(const a of m.caches||[]){
   rect(a.x-29,a.y-36,58,36,ink);rect(a.x-26,a.y-33,52,29,'#35565a');
   label(c,'AT',a.x,a.y-11,teal,17);label(c,'3 / 4',a.x,a.y-44,teal,14);
@@ -135,7 +131,7 @@ export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
   const y=v.y-(aircraft[v.type]?85+Math.abs(v.tilt)*70:clearance);
   label(c,(v.target?'靶标':cfg.name)+' '+Math.ceil(v.hp),v.x,y,teams[v.team],14);
   rect(v.x-42,y+4,84,5,ink);rect(v.x-42,y+4,84*v.hp/cfg.hp,5,v.hp/cfg.hp<.3?red:teams[v.team]);
-  if(v.crew.some(Boolean))label(c,v.crew.filter(Boolean).map(id=>s.people[id]?.name).join(' / ').slice(0,27),v.x,y-18,white,13);
+  if(v.crew.some(Boolean))label(c,v.crew.filter(Boolean).map(id=>id===s.localId?'我 ▼':s.people[id]?.name).join(' / ').slice(0,27),v.x,y-18,white,13);
  }
  for(const p of Object.values(s.people))if(!p.waiting&&p.hp&&(p.car<0||V[s.cars[p.car].type].exposed)){
   if(p.chute){
@@ -150,7 +146,8 @@ export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
    }
    c.restore();
   }
-  label(c,p.name,p.x,p.y-39,teams[p.team],14);
+  const me=s.localId===p.id;
+  label(c,me?'我 ▼':(s.showTags&&p.bot&&p.job?'['+p.job+'] ':'')+p.name,p.x,p.y-39,me?gold:teams[p.team],14);
   rect(p.x-22,p.y-35,44,4,ink);rect(p.x-22,p.y-35,p.hp*.44,4,teal);
  }
  for(const e of s.events){

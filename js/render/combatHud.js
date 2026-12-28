@@ -10,18 +10,18 @@ import {ammoInfo,clock,fraction,onRadar,rankedTeam} from './combatInfo.js';
 const cfg=VISUAL_CONFIG.hud;
 const white='#f2f7ff',muted='#a7bbcd',gold='#ffca67',blue='#58beff',red='#ff777a',green='#68e7b4';
 const panel='#08131ef2',edge='#405466',slate='#1b2b3b';
-function rect(c,x,y,w,h,color,border){
+export function rect(c,x,y,w,h,color,border){
   c.fillStyle=color;c.fillRect(x,y,w,h);
   if(border){
     c.strokeStyle=border;c.lineWidth=1;c.strokeRect(x+.5,y+.5,w-1,h-1);
   }
 }
-function label(c,t,x,y,size,color=white,align='left',width=500,bold=true){
+export function label(c,t,x,y,size,color=white,align='left',width=500,bold=true){
   c.font=(bold?'700 ':'')+size+'px "Segoe UI","Microsoft YaHei",sans-serif';
   c.fillStyle=color;c.textBaseline='middle';c.textAlign=align;
   c.fillText(String(t),x,y,width);
 }
-function meter(c,x,y,w,h,pct,color,sections=0){
+export function meter(c,x,y,w,h,pct,color,sections=0){
   rect(c,x,y,w,h,'#304253');
   rect(c,x,y,Math.round(w*pct),h,color);
   for(let i=1;i<sections;i++)rect(c,x+Math.round(w*i/sections),y,1,h,'#08131eb8');
@@ -69,7 +69,8 @@ export function drawRadar(c,s,map){
   c.beginPath();c.rect(x,y,w,h);c.clip();
   for(const p of map.platforms)rect(c,x+p.x*sx,y+p.y*sy,Math.max(1.5,p.w*sx),Math.max(1.5,p.h*sy),'#526679');
   for(const d of s.doors)rect(c,x+d.x*sx,y+d.y*sy,2,d.h*sy,d.openAmount>.5?green:gold);
-  rect(c,x+s.camera.x*sx,y+s.camera.y*sy,WORLD_VIEW_W*sx,WORLD_VIEW_H*sy,'#ffcf6612',me.isScoped?blue:'#ffd36b88');
+  rect(c,x+s.camera.x*sx,y+s.camera.y*sy,(s.camera.width||WORLD_VIEW_W)*sx,(s.camera.height||WORLD_VIEW_H)*sy,'#ffcf6612',me.isScoped?blue:'#ffd36b88');
+  s.drawMapExtras?.(c,x,y,sx,sy,false);
   for(const f of s.fighters){
     if(f===me||!onRadar(me,f))continue;
     c.fillStyle=f.team===me.team?blue:red;
@@ -86,8 +87,7 @@ export function drawRadar(c,s,map){
   c.restore();
   return y+h+20;
 }
-function slot(c,x,y,key,caption,active,color,icon,status){
-  const {slotSize:w}=cfg.bottom;
+function slot(c,x,y,key,caption,active,color,icon,status,w=cfg.bottom.slotSize){
   rect(c,x,y,w,56,active?'#393125':'#132333',active?gold:edge);
   label(c,hint(typeof key==='number'?'Digit'+key:'Key'+key),x+5,y+9,11,active?gold:muted,'left',w-10);
   if(icon){
@@ -104,18 +104,18 @@ export function drawLoadout(c,p){
   const {height:h,bottom,marginX:x,slotSize,slotGap,statWidth,statGap}=cfg.bottom;
   const y=H-bottom-h,w=W-2*x;
   rect(c,x,y,w,h,panel,edge);
-  const step=slotSize+slotGap;
+  const count=p.hudSlots||4,step=(slotSize+slotGap)*6/(count+2);
   let left=x+8;
-  for(let i=0;i<4;i++,left+=step){
+  for(let i=0;i<count;i++,left+=step){
     const weapon=p.weapons[i];
-    slot(c,left,y+8,i+1,weapon?.short||'空',i===p.weaponIdx,muted,weapon,'');
+    slot(c,left,y+8,i+1,weapon?.short||'空',i===p.weaponIdx,muted,weapon,'',step-slotGap);
   }
   for(const [key,name,qty,cd,color] of [
     ['G','破片雷',p.grenades,p.grenadeCd,gold],
     ['Q',p.gadget.short,p.gadgetCharges,p.gadgetCd,green]
   ]){
     slot(c,left,y+8,key,name,key==='G'?p.isAimingGrenade:p.gadgetCastTimer>0,qty&&cd<=0?color:muted,null,
-      qty&&cd>0?cd.toFixed(1)+'s':'× '+qty);
+      qty&&cd>0?cd.toFixed(1)+'s':'× '+qty,step-slotGap);
     left+=step;
   }
   left+=10;
@@ -139,7 +139,7 @@ export function drawLoadout(c,p){
   const busy=p.reloadTimer>0||p.gadgetCastTimer>0;
   const color=busy?gold:a.low?red:white;
   label(c,weapon.name,rx+14,y+20,15,white,'left',rw-128);
-  label(c,a.hint,rx+14,y+42,12,busy||a.low?color:muted,'left',rw-122);
+  label(c,p.ammoHint||a.hint,rx+14,y+42,12,busy||a.low?color:muted,'left',rw-122);
   if(weapon.isMelee)label(c,'近战',rx+rw,y+29,21,blue,'right');
   else{
     label(c,String(a.ammo).padStart(2,'0'),rx+rw-52,y+28,34,color,'right');
@@ -204,6 +204,7 @@ export function drawCountdown(c,s,map,mode){
 export function drawFriendlyMarkers(c,s){
   const me=s.player;
   c.save();
+  s.drawMapExtras?.(c,x,y,sx,sy,false);
   for(const f of s.fighters){
     if(f===me||!f.alive||f.disconnected||f.team!==me.team)continue;
     if(me.alive&&Math.abs(f.cx-me.cx)<24&&Math.abs(f.y-me.y)<22)continue;

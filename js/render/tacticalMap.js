@@ -1,15 +1,15 @@
 import {hint} from '../core/preferences.js';
-import { state, VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
+import { state as globalState, VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { getMapData } from '../config/maps.js';
 import { VISUAL_CONFIG } from '../config/visualConfig.js';
 import {onRadar} from './combatInfo.js';
 import { GAME_MODES } from '../config/modes.js';
 
-export function drawTacticalMap(ctx) {
-  const mapCfg = getMapData(state.currentMapId) || state.map || {};
+export function drawTacticalMap(ctx,state=globalState,customMap,customMode) {
+  const mapCfg = customMap || getMapData(state.currentMapId) || state.map || {};
   const mapW = mapCfg.width || mapCfg.w || state.worldW || 2400;
   const mapH = mapCfg.height || mapCfg.h || state.worldH || 1000;
-  const modeCfg = GAME_MODES[state.currentModeId] || {};
+  const modeCfg = customMode || GAME_MODES[state.currentModeId] || {};
 
   const cfg = VISUAL_CONFIG.hud.tacticalMap;
   const panelW = cfg.width;
@@ -131,12 +131,13 @@ export function drawTacticalMap(ctx) {
     ctx.strokeRect(
       ox + state.camera.x * scale,
       oy + state.camera.y * scale,
-      WORLD_VIEW_W * scale,
-      WORLD_VIEW_H * scale
+      (state.camera.width||WORLD_VIEW_W) * scale,
+      (state.camera.height||WORLD_VIEW_H) * scale
     );
   }
 
   // 玩家、队友与暴露的敌人
+  state.drawMapExtras?.(ctx,ox,oy,scale,scale,true);
   const me = state.player;
   const myTeam = me?.team;
   const fighters = state.fighters || [];

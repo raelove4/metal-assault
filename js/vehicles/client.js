@@ -8,7 +8,8 @@ import {Battle,clean,clamp,nearby} from './simulation.js';
 import {background,scene,paintCar} from './art.js';
 import {obstacle} from './scenery.js';
 import {slots} from './soldier.js';
-import {actionFor,hint} from '../core/preferences.js';
+import {battleUI} from './battleUI.js';
+import {actionFor,hint,prefs} from '../core/preferences.js';
 import {settleMatch,sanitizePreset} from '../core/progression.js';
 import {networkView} from './netView.js';
 import {record,maxTicks} from './drillLog.js';
@@ -29,6 +30,7 @@ import {Client} from 'https://esm.sh/colyseus.js@0.15';
 const root=document.createElement('dialog');
 root.id='vehicle-hub';document.body.append(root);
 const query=q=>root.querySelector(q);
+let queue='pvp_match';
 let arena='runway',choice='tank',closeGame,task,session=0,records;
 const storage=()=>courseKey(getSavedAccount()?.uid);
 const modKey=()=>'ma_h5_vehicle_mods_v1:'+(getSavedAccount()?.uid||'guest');
@@ -131,6 +133,16 @@ function menu(course,error=''){
   const pane=document.createElement('div');pane.className='vh-private';
   pane.innerHTML='<label><input type="checkbox" checked data-fill> 允许补充 Bot</label><input data-pass type="password" maxlength="32" placeholder="房间密码（可选）"><button data-create>创建自定义房</button><input data-code maxlength="24" placeholder="载具房间号"><button data-join>加入房间</button>';
   main.append(pane);
+  const nav=document.createElement('nav');nav.className='vh-tabs vh-queue';
+  for(const [id,title] of [['pvp_match','对战匹配'],['bot_practice','人机练习'],['custom_room','自定义房间']]){
+   const btn=document.createElement('button');btn.textContent=title;btn.setAttribute('aria-pressed',id===queue);
+   btn.onclick=()=>{queue=id;menu(false)};nav.append(btn);
+  }
+  query('header').insertBefore(nav,query('[data-toggle]'));
+  pane.hidden=queue==='bot_practice';
+  for(const el of pane.children)if(!el.matches('label'))el.hidden=queue!=='custom_room';
+  query('[data-local]').hidden=queue!=='bot_practice';
+  query('[data-net]').hidden=queue!=='pvp_match';
   const options=()=>({fillBots:query('[data-fill]').checked,password:query('[data-pass]').value});
   query('[data-net]').onclick=()=>start(null,true,{fillBots:options().fillBots});
   query('[data-create]').onclick=()=>start(null,true,{...options(),create:true});
@@ -140,15 +152,20 @@ function menu(course,error=''){
   };
  }
 }
-export function open(course){
+export function open(course,tab='pvp_match'){
+ queue=tab;
  if(!root.open)root.showModal();
  menu(course);
 }
 root.oncancel=e=>{e.preventDefault();if(closeGame)menu(task);else root.close()};
-root.onclose=stop;
+root.onclose=()=>{stop();window.dispatchEvent(new Event('vehicle-lobby'))};
 async function start(i,online=false,opts={}){
  stop();const token=session;unlockAudio();
  const training=i!=null,look=loadLook(ownerKey(getSavedAccount())),preset=sanitizePreset(state.presets[state.activePresetIdx]);
+ const kits=state.presets.map(raw=>{
+  const k=sanitizePreset(raw);
+  return {...k,launcher:normalizeLauncher(required(k.launcher,records).length?null:k.launcher)};
+ });
  let level=training?'drill':arena;
  const kit={...preset,launcher:normalizeLauncher(required(preset.launcher,records).length?null:preset.launcher)};
  const name=getSavedNickname()||'驾驶员';
@@ -163,12 +180,14 @@ async function start(i,online=false,opts={}){
  const sound=vehicleSound();
  listen(document,'visibilitychange',()=>{if(document.hidden)sound.pause()});
  const trails=makeTrails(),cam=view();
- closeGame=()=>{sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
+ let ui,ping=0,nextPing=0;
+ const cancel=root.oncancel;
+ closeGame=()=>{root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
  if(online){
   try{
    const endpoint=resolveMatchEndpoint(location),client=new Client(endpoint);
    const accountToken=endpoint===API_BASE&&!new URLSearchParams(location.search).has('server')?getAuthToken():'';
-   const login={arena,choice,vehicleSync:1,accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
+   const login={arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
    room=opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login);
    if(opts.code&&room.name!=='combined_private'){room.leave();throw Error('房间类型错误')}
    if(token!==session){room.leave();return}
@@ -188,6 +207,7 @@ async function start(i,online=false,opts={}){
    wire=networkView(id,arenas);
    const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    function attach(link){
+    link.onMessage('latency',t=>{ping=Math.round(performance.now()-t)});
     link.onMessage('frame',packet=>{
      if(token!==session||link!==room||done)return;
      const data=wire.receive(packet,performance.now());
@@ -223,13 +243,15 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12A');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),trainingSkins(records))}
   else{
    const p=s.add('me',name,'blue',kit,false,look);s.setSkins(p,readSkins(),trainingSkins(records));s.setMods(p,readMods(modKey()));
    if(s.map.only){s.leave(p,true);p.choice=choice;s.assign(p)}
+   s.configure(p,kits.map(kit=>({kit,notice:''})),s.map.only?[...new Set(s.map.spawns.map(a=>a.type))].indexOf(choice):state.activePresetIdx);
+   s.deploy();
    for(let j=1;j<10;j++)s.add('b'+j,'支援 '+j,j<5?'blue':'red',{},true);
   }
  }
@@ -249,9 +271,26 @@ async function start(i,online=false,opts={}){
  const move=e=>{const r=canvas.getBoundingClientRect();mx=(e.clientX-r.left)*1440/r.width;my=(e.clientY-r.top)*810/r.height;cam.aim(input,mx,my)};
  listen(canvas,'pointermove',move);
  const held=new Set();
+ function release(){
+  held.clear();input=clean();cam.aim(input,mx,my);send();
+ }
+ function select(n){
+  if(done||recovering)return;
+  if(online)room.send('preset',n);else s.select(s.people[id],n);
+ }
+ function mount(){
+  query('.vh-quit').hidden=true;
+  const skins=readSkins();
+  ui=battleUI(query('.vh-stage'),c,online,kits,s.map,(el,type)=>drawCard(el,type,skins[type]),{
+   select,release,again:()=>start(i),garage:()=>menu(false),home:()=>{stop();root.close()}
+  });
+  root.oncancel=e=>{e.preventDefault();ui.pause()};
+ }
  function press(code,down){
   const k=actionFor(code);
-  if(!k||done||recovering||!s?.people[id])return;
+  if(recovering||!s?.people[id]||document.getElementById('settings')?.open)return;
+  if(ui&&ui.key(k||code,down,s,s.people[id]))return;
+  if(!k||done)return;
   if(down)held.add(code);else held.delete(code);
   const on=down||[...held].some(key=>actionFor(key)===k);
   if(training&&down&&k==='KeyT'){start(i);return}
@@ -271,10 +310,20 @@ async function start(i,online=false,opts={}){
   }
   send();
  }
- listen(canvas,'pointerdown',e=>{move(e);canvas.setPointerCapture(e.pointerId);press('Mouse'+e.button,true)});
+ listen(canvas,'pointerdown',e=>{move(e);if(done)return ui?.click(mx,my);canvas.setPointerCapture(e.pointerId);press('Mouse'+e.button,true)});
  listen(window,'mouseup',e=>press('Mouse'+e.button,false));
  listen(canvas,'contextmenu',e=>e.preventDefault());
- listen(window,'blur',()=>{held.clear();input=clean();send()});
+ listen(window,'blur',()=>ui?ui.blur():release());
+ listen(canvas,'wheel',e=>{
+  if(!ui||ui.blocked||!prefs.wheel||recovering||s.time<0)return;
+  const p=s.people[id];
+  if(!p.hp||p.car>=0)return;
+  e.preventDefault();
+  const step=(e.deltaY>0)!==prefs.invert?1:-1;
+  let n=slots.indexOf(p.slot);
+  do{n=(n+slots.length+step)%slots.length}while(slots[n]==='backup'&&!p.backup);
+  input.slot=slots[n];send();
+ });
  function end(skip=false){
   done=true;sound.pause();playRoundEnd(!skip&&(!s.over||s.over===(s.people[id].team==='blue'?'蓝队胜利':'红队胜利')));
   let title=s.over,info='';
@@ -294,7 +343,7 @@ async function start(i,online=false,opts={}){
    const context={custom,online,stats,mode:s.map.only?'纯载具':'联合战场',mapId:level,score:s.score};
    const result={winner,matchId:room?.roomId,split:{[id]:{humanKills:stats.humanKills,botKills:stats.botKills}}};
    const reward=settleMatch(result,{...p,kills:p.score},context);
-   info='蓝队 '+s.score.blue+'　 /　红队 '+s.score.red+'<br>击杀 '+p.score+'　阵亡 '+p.deaths+'　助攻 '+p.assists+'<br>真人 '+stats.humanKills+'　Bot '+stats.botKills+'<br>'+(custom?'自定义房 · 不计战绩与奖励':'+'+reward.xpGained+' XP　+'+reward.creditsGained+' 金币');
+   ui.finish(winner,{...reward,humanKills:stats.humanKills,botKills:stats.botKills},custom);return;
   }
   note.hidden=false;note.innerHTML='<h2>'+title+'</h2><p>'+info+'</p><button data-home>返回</button> <button data-redo>重玩</button>'+(training&&i<4?' <button class="vh-gold" data-next>下一科 ›</button>':'');
   query('[data-home]').onclick=()=>menu(training);query('[data-redo]').onclick=()=>opts.code||opts.create?menu(false):start(i,online,opts);
@@ -309,10 +358,12 @@ async function start(i,online=false,opts={}){
   if(query('[data-next]'))query('[data-next]').onclick=()=>start(i+1);
  }
  for(const type of ['keydown','keyup'])listen(window,type,e=>{
+  if(document.getElementById('settings')?.open)return;
   e.stopImmediatePropagation();e.preventDefault();
   const down=type==='keydown',k=e.code;
-  if(down&&k==='Escape'){menu(training);return}
-  if(e.repeat||done)return;
+  if(e.repeat)return;
+  if(down&&k==='Escape'){if(ui)ui.pause();else menu(training);return}
+  if(done&&!ui)return;
   press(k,down);
  });
  function frame(now){
@@ -329,11 +380,18 @@ async function start(i,online=false,opts={}){
   }
   if(online)s=wire.draw(input,now,dt);
   note.hidden=true;const p=s.people[id];
-  if(online){if(now-lastSend>=33)send()}
+  if(!training&&!ui)mount();
+  if(ui?.paused&&!online){sound.pause();return}
+  if(online){
+   if(now>nextPing){nextPing=now+2500;room.send('latency',now)}
+   if(now-lastSend>=33)send()
+  }
   else{acc+=dt;s.inputs.set(id,input);while(acc>=1/60){if(captureCourse&&++ticks<=maxTicks){Object.assign(input,clean(input));record(log,input)}s.step();acc-=1/60;if(s.course?.done||s.course?.failed)break}}
   const v=s.cars[p.car];
-  cam.step(p,v,mx,dt,s.map.width);cam.aim(input,mx,my);
-  sound.update(s,p,now);
+  const focus=ui?ui.follow(s,p):p;
+  cam.step(focus,s.cars[focus.car],ui?.blocked?720:mx,dt,s.map.width);cam.aim(input,mx,my);
+  s.localId=id;s.showTags=document.getElementById('btn-pause-bot-tag')?.textContent.includes('开启');
+  if(ui?.paused)sound.pause();else sound.update(s,p,now);
   const magnitude=impactShake(s,p,v),offset=clamp(cam.left+Math.sin(now*.097)*magnitude/cam.z,0,s.map.width-cam.width);
   c.save();
   c.translate(0,cam.top);c.scale(cam.z,cam.z);
@@ -343,7 +401,7 @@ async function start(i,online=false,opts={}){
    c.drawImage(back,offset,809,cam.width,1,0,809,cam.width,pad+1);
   }
   scene(c,s,offset,back,()=>models.draw(c,s,offset,dt,cam.width),models.hardware,trails);
-  c.restore();hud(c,s,p,cam,input);
+  c.restore();if(ui)ui.draw(s,p,cam,input,dt,ping);else hud(c,s,p,cam,input);
   if(s.over||s.course?.done)end();
  }
  raf=requestAnimationFrame(frame);

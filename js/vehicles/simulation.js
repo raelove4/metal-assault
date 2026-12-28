@@ -63,9 +63,24 @@ export class Battle{
   const launcher=normalizeLauncher(this.map.only||this.id==='drill'||bot?null:kit?.launcher);
   const p={id,name,team,appearance,bot,launcher,score:0,deaths:0,assists:0};
   equip(p,kit);
-  Object.defineProperty(p,'tuned',{value:launcherStats(launcher)});
+  Object.defineProperty(p,'tuned',{value:launcherStats(launcher),configurable:true});
   this.setSkins(p,skins);
   this.people[id]=p;this.reset(p);return p;
+ }
+ // 负时间是部署阶段，联机由房主服务器统一推进。训练和直接模拟不进入此阶段。
+ deploy(){if(!this.course)this.time=-cfg.match.countdownSec}
+ configure(p,kits,index){
+  if(this.course||p.bot)return;
+  Object.defineProperty(p,'kits',{value:kits});
+  p.preset=p.pending=Number.isInteger(index)&&index>=0&&index<5?index:0;
+ }
+ select(p,index){
+  if(!p?.kits||this.over||!Number.isInteger(index)||index<0||index>=5)return;
+  p.pending=index;
+  if(this.time<0&&index!==p.preset){
+   if(p.car>=0)this.leave(p,true);
+   this.reset(p);
+  }
  }
  setSkins(p,skins,owned=[]){
   // 玩家全量配置仅在模拟层使用，快照只发送驾驶中车辆的涂装 ID。
@@ -87,6 +102,17 @@ export class Battle{
   v.skin=this.people[v.crew[0]]?.skins?.[v.type]||'stock';
  }
  reset(p){
+  p.report=null;p.lifeKills=0;p.chain=0;
+  if(p.kits&&p.pending!==p.preset){
+   p.preset=p.pending;
+   if(this.map.only)p.choice=[...new Set(this.map.spawns.map(a=>a.type))][p.preset];
+   else{
+    const {kit,notice}=p.kits[p.preset];
+    p.notice=notice;p.launcher=normalizeLauncher(kit.launcher);
+    Object.defineProperty(p,'tuned',{value:launcherStats(p.launcher),configurable:true});
+    equip(p,kit);
+   }
+  }
   Object.assign(p,{x:p.team==='blue'?153:this.map.width-153,y:705,vx:0,vy:0,hp:100,ap:50,car:-1,
     cd:0,frag:0,respawn:0,slot:'rifle',lock:0,target:-1,chute:false,canopy:0,landing:0,ramUntil:0,aim:0,mag:0,loading:0,
     ammo:{rpg:A.rpg.ammo,beam:0,seeker:0},grounded:true,immune:this.course?0:2,held:false});
@@ -168,6 +194,7 @@ export class Battle{
   if(type==='howitzer')b.life=6;
   if(spec.guide&&type===p.launcher?.type)b.mod=p.launcher.mod;
   if(this.course&&p.id==='me'){b.practice=true;this.course.rounds++}
+  if(p.car>=0)b.model=this.cars[p.car].type;
   this.shots.push(b);
   const vehicle=this.cars[p.car];
   this.event('fire',x,y,b.gun,p.id,vehicle?{model:vehicle.type,a}:undefined);return b;
@@ -339,10 +366,23 @@ export class Battle{
   p.vx+=Math.sign(p.x-b.x)*kick;
   this.event('hit',p.x,p.y-27,damageText(loss.hpLoss+loss.apLoss,head),b.owner);
   if(!p.hp){
-   this.leave(p,true);p.respawn=4;p.deaths++;
-   this.score[b.team]++;const killer=this.people[b.owner];if(killer){killer.score++;credit(killer,p,b,blast,head)}
+   const killer=this.people[b.owner],vehicle=this.cars[killer?.car];
+   const source=b.type==='wreck'?'载具殉爆':b.type==='fuel'?'油桶爆炸':!b.type?'载具撞击':A[b.type]?.name||WEAPONS_DB[b.gun||b.type]?.name||'环境伤害';
+   const weapon=(V[b.model]?.name?V[b.model].name+' · ':'')+source+(b.cause?'（'+b.cause+'）':'');
+   p.report={killerName:killer?.name||'环境',killerTeam:killer?.team||'neutral',weaponName:weapon,
+    isHeadshot:head,damage:(loss.hpLoss+loss.apLoss).toFixed(1),dist:killer?Math.max(1,Math.round(dist(p,killer)/14)):null,
+    killerHp:Math.ceil(killer?.hp||0),killerAp:Math.ceil(killer?.ap||0),vehicle:vehicle?V[vehicle.type].name+' '+Math.ceil(vehicle.hp):''};
+   p.nemesis=killer?.id||'';
+   const revenge=!!killer&&killer.nemesis===p.id;
+   if(killer){
+    if(revenge)killer.nemesis='';
+    killer.chain=killer.chain&&this.time-killer.lastFrag<3?killer.chain+1:1;
+    killer.lastFrag=this.time;killer.lifeKills++;
+   }
+   this.leave(p,true);p.respawn=cfg.fighter.respawnTime;p.deaths++;
+   this.score[b.team]++;if(killer){killer.score++;credit(killer,p,b,blast,head)}
    for(const [id,t] of Object.entries(p.hits))if(id!==b.owner&&this.time-t<=8&&this.people[id])this.people[id].assists++;
-   this.event('kill',p.x,p.y,p.name,b.owner);
+   this.event('kill',p.x,p.y,p.name,b.owner,{weapon,head,blast,revenge,weaponId:b.gun||b.type||'ram',team:p.team,chain:killer?.chain||1,streak:killer?.lifeKills||1});
   }
  }
  damage(v,base,b){
@@ -366,7 +406,7 @@ export class Battle{
   v.tick=v.respawn;
   v.wreck={t:this.time,x:v.x,y:v.y+cfg.h/2,slope:Math.atan2(ground(this.map,v.x+35)-ground(this.map,v.x-35),70)};
   this.event('boom',v.x,v.y,'',b.owner,{wreck:true});
-  const burst={...b,type:'wreck',x:v.x,y:v.y,pen:.52};
+  const burst={...b,cause:b.cause||A[b.type]?.name||WEAPONS_DB[b.gun]?.short,type:'wreck',x:v.x,y:v.y,pen:.52};
   for(const id of [...v.crew])if(id){const p=this.people[id];p.immune=0;this.hurt(p,999,burst)}
   for(const p of Object.values(this.people))if(p.car<0&&dist(p,v)<R.blast)this.hurt(p,R.blastDmg*(1-dist(p,v)/R.blast),burst,340);
   for(const t of this.cars)if(t.hp&&dist(t,v)<R.blast)this.damage(t,150*(1-dist(t,v)/R.blast),burst);
@@ -451,6 +491,11 @@ export class Battle{
  bot(p){return decide(this,p,clean())}
  step(){
   if(this.over||this.course?.done||this.course?.failed)return;
+  if(this.time<0){
+   this.inputs.clear();this.time=Math.min(0,this.time+dt);
+   if(this.time>-1e-7)this.time=0;
+   return;
+  }
   this.time+=dt;
   for(const v of this.cars){
    v.drive=v.lift=0;v.brake=false;v.incoming=v.warning===2;v.warning=0;

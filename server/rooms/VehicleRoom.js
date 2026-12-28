@@ -27,8 +27,14 @@ export class VehicleRoom extends colyseus.Room{
   this.onMessage('start',client=>{
    if(this.custom&&client.sessionId===this.host&&(this.fillBots||this.last.size>=2))this.begin();
   });
+  this.onMessage('preset',(client,index)=>{
+   if(this.started)game.select(game.people[client.sessionId],index);
+  });
+  this.onMessage('latency',(client,stamp)=>{
+   if(Number.isFinite(stamp))client.send('latency',stamp);
+  });
   this.onMessage('drive',(client,packet)=>{
-   if(!this.started||!packet||typeof packet!=='object')return;
+   if(game.time<0||!this.started||!packet||typeof packet!=='object')return;
    const id=client.sessionId,u=clean(packet),prev=game.inputs.get(id);
    const p=game.people[id];
    if(!p||p.offline||!Number.isSafeInteger(packet.seq)||packet.seq<1||packet.seq<=(p.ack||0))return;
@@ -70,7 +76,7 @@ export class VehicleRoom extends colyseus.Room{
  }
  begin(){
   if(this.started)return;
-  this.started=true;this.lock();
+  this.started=true;this.lock();this.game.deploy();
   if(this.fillBots)for(const team of ['blue','red']){
    const count=Object.values(this.game.people).filter(p=>p.team===team).length;
    for(let i=count;i<5;i++)this.fill(team,i);
@@ -82,7 +88,8 @@ export class VehicleRoom extends colyseus.Room{
   if(o.accountToken&&!session)return false;
   const uid=session?.account.uid;
   if(this.started||uid&&this.accounts.has(uid))return false;
-  return {uid,owned:trainingSkins(session?.account.vehicleCourses),name:session?.account.nickname,...checkedKit(o.kit,session)};
+  const kits=Array.from({length:5},(_,i)=>checkedKit(o.kits?.[i]||o.kit,session));
+  return {kits,uid,owned:trainingSkins(session?.account.vehicleCourses),name:session?.account.nickname,...checkedKit(o.kit,session)};
  }
  fill(team,i){this.game.add(team+i,'支援 '+(i+1),team,{},true)}
  onJoin(client,o,auth){
@@ -93,6 +100,8 @@ export class VehicleRoom extends colyseus.Room{
   const p=g.add(client.sessionId,String(auth.name||o.name||'驾驶员').slice(0,14),team,auth.kit,false,normalizeLook(o.look),o.skins);
   g.setSkins(p,o.skins,auth.owned);g.setMods(p,o.mods);
   p.notice=auth.notice;
+  const types=[...new Set(g.map.spawns.map(a=>a.type))];
+  g.configure(p,auth.kits,g.map.only?types.indexOf(o.choice):o.preset);
   if(g.map.only){g.leave(p,true);p.choice=String(o.choice||'').slice(0,10);g.assign(p)}
   this.host||=p.id;this.countdown=8;this.last.set(p.id,g.time);
  }

@@ -56,7 +56,7 @@ try {
 
   const health=await request('/health');
   assert.equal(health.protocol,5);
-  assert.equal(health.build,'P03-02V-12');
+  assert.equal(health.build,'P03-02V-12A');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
@@ -66,6 +66,7 @@ try {
   const {token, account:{uid}} = await request('/api/auth/register',account);
   assert(token && uid);
   assert.equal(health.vehicleTraining,1);
+  assert.equal(health.vehicleFlow,1);
   const course='/api/account/vehicle-course';
   await request(course,{i:0,log:[[1,0,0,0,'']]},token,422);
   const drill={i:3,log:[[1,128,0,0,''],[215,2,0,0,''],[500,64,0,0,'']]};

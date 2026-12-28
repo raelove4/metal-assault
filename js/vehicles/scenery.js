@@ -93,6 +93,15 @@ export function obstacle(c,a){
   r(3,2,w-6,h-4,'#b5412d');r(6,3,4,h-6,'#ec7850');
   for(const y of [7,41])r(0,y,w,5,'#4d3831');
   c.translate(w/2,27);c.rotate(.785);r(-8,-8,16,16,'#ffcc5a');r(-4,-4,8,8,ink);
+ }else if(kind==='block'){
+  r(2,2,w-4,h-4,'#687785');r(5,4,w-10,h-9,'#42505b');
+  for(const j of [6,63,120]){
+   r(5,j,w-10,52,'#52616b');r(6,j,w-12,3,'#97a4a6');
+   for(let i=0;i<5;i++)r(16,j+13+i*5,w-32,3,'#263643');
+   for(const x of [8,w-11])for(const y of [j+6,j+44])r(x,y,3,3,ink);
+  }
+  r(2,h-20,w-4,12,ink);
+  for(let i=0;i<4;i++)for(let j=0;j<10;j++)r(9+i*14-j*.58,h-19+j,7,1,'#ffc558');
  }else if(kind==='crate'){
   r(3,3,w-6,h-6,'#855537');
   for(let j=5;j<h;j+=14)r(4,j,w-8,10,'#ad7846');
@@ -107,6 +116,16 @@ export function obstacle(c,a){
    const x=Math.max(i+1,1),width=Math.min(w-1,i+31)-x;
    if(width<=0)continue;
    r(x,j+1,width,16,'#866547');r(x,j+2,width,11,'#b29564');r(x+1,j+2,width-2,3,rim);
+  }
+ }
+ c.restore();
+ c.save();c.translate(x,y);
+ r(2,1,w-4,2,'#fff5dc72');r(w-7,2,5,h-4,'#0c192548');
+ for(let j=0;j<15;j++)r(3+(j*27)%(w-11),4+j*17%(h-8),2+j%4,1,j%2?'#140f093b':'#fffeea55');
+ if(a.maxHp&&a.hp<a.maxHp){
+  for(let i=0;i<Math.ceil((1-a.hp/a.maxHp)*7);i++){
+   const bx=8+i*31%(w-16),by=8+i*13%(h-16);
+   r(bx-3,by-2,6,6,'#fff8cb7a');r(bx-2,by-3,5,5,ink);
   }
  }
  c.restore();

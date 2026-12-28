@@ -24,7 +24,8 @@ export function equip(p,kit){
  for(const w of Object.values(guns))if(w){
   w.reload*=mods.reloadMult;if(w.shellReload)w.shellReload*=mods.reloadMult;w.baseSpread*=mods.spreadMult;w.bloomPerShot*=mods.bloomMult;
  }
- Object.defineProperties(p,{guns:{value:guns},mods:{value:mods},armor:{value:armor},stats:{value:{kills:0,headshots:0,blastKills:0,meleeKills:0,weaponStats:{},humanKills:0,botKills:0}}});
+ Object.defineProperties(p,{guns:{value:guns,configurable:true},mods:{value:mods,configurable:true},armor:{value:armor,configurable:true},stats:{value:p.stats||{kills:0,headshots:0,blastKills:0,meleeKills:0,weaponStats:{},humanKills:0,botKills:0}}});
+ p.bonuses=mods.activeNames.map(({name,color})=>({name,color}));p.rollCost=mods.rollCost;
  p.gadget=Object.hasOwn(GADGETS_DB,kit.gadgetId)?kit.gadgetId:'stim';
  p.maxAp=armor.ap+mods.bonusAp;p.resist=blastResistance(armor,mods);
  p.primary=guns.rifle.id;p.backup=guns.backup?.id||'';p.side=guns.side.id;

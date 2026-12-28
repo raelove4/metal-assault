@@ -37,7 +37,7 @@ export function networkView(id,maps){
   draw(u,now,dt){
    if(!last)return null;
    const s={...last,map:maps[last.arena],people:{...last.people},cars:last.cars.slice()};
-   if(s.over)return s;
+   if(s.over||s.time<0)return s;
    const me=s.people[id];if(!me)return s;
    clock=Math.max(frames[0].time,Math.min(last.time,clock+dt+(last.time-.075-clock)*Math.min(1,dt*10)));
    const i=frames.findIndex(a=>a.time>=clock),b=frames[Math.max(i,0)],a=frames[Math.max(i-1,0)];
