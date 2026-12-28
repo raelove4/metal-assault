@@ -1,3 +1,4 @@
+import {matchPeriod} from '../services/worldTime.js';
 import {ownedSkins} from '../../js/config/vehicleSkins.js';
 import colyseus from 'colyseus';
 import {Battle,clean} from '../../js/vehicles/simulation.js';
@@ -100,6 +101,7 @@ export class VehicleRoom extends colyseus.Room{
  }
  begin(){
   if(this.started)return;
+  this.game.period=matchPeriod(this.roomId);
   this.started=true;this.lock();this.game.deploy();
   if(this.fillBots)for(const team of ['blue','red']){
    const count=Object.values(this.game.people).filter(p=>p.team===team).length;

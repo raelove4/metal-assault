@@ -1,3 +1,4 @@
+import {advancePeriods,verifiedPeriod} from './worldTime.js';
 import {canUseAvatar} from '../../js/config/ranks.js';
 import {applyVehicleRecord,validateReport} from '../../js/shared/vehicleCareer.js';
 import {loadouts} from '../../js/config/vehicleMods.js';
@@ -87,7 +88,7 @@ function sanitizeAccount(acc) {
 async function accountProfile(uid){
   const doc=await loadProfile(uid);
   if(!doc)throw new Error('PROFILE_NOT_FOUND');
-  return {revision:0,...doc};
+  return {revision:0,...doc,periods:advancePeriods(doc.periods)};
 }
 
 export async function registerAccount({ username, password, nickname }) {
@@ -104,6 +105,7 @@ export async function registerAccount({ username, password, nickname }) {
   const defaultProfile = {
     uid,
     revision:0,
+    periods:advancePeriods(),
     ...RULES.starting,
     totalKills: 0,
     totalDeaths: 0,
@@ -301,7 +303,8 @@ function historyEntry(r){
   if(!r||typeof r!=='object'||Array.isArray(r))reject(400,'战绩格式无效');
   const id=r.id??('m_'+crypto.randomUUID());
   if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(id))reject(400,'战绩编号无效');
-  return {id,mode:String(r.mode||'tdm').slice(0,32),mapId:String(r.mapId||'unknown').slice(0,64),
+  const period=verifiedPeriod(id,r.period);
+  return {id,...(period?{period}:{}),mode:String(r.mode||'tdm').slice(0,32),mapId:String(r.mapId||'unknown').slice(0,64),
     queueType:['match','bot'].includes(r.queueType)?r.queueType:'unknown',
     result:['win','loss','draw'].includes(r.result)?r.result:'draw',
     kills:count(r.kills,10000),deaths:count(r.deaths,10000),assists:count(r.assists,10000),
@@ -323,6 +326,7 @@ function addRecords(existing,records){
 }
 async function commit(uid,old,next){
   const rev=old.revision??0;
+  next.periods=advancePeriods(old.periods);
   next.revision=rev+1;
   if(!await saveProfile(uid,next,rev))reject(409,'云存档已更新，请重新登录读取最新进度');
   return next;
@@ -396,6 +400,6 @@ export async function appendMatchRecord(uid, record = {}) {
   const entry=historyEntry(record);
   const prev=existing.matchHistory?.find(r=>r.id===entry.id);
   if(prev)return {entry:prev,profile:existing};
-  const matchHistory=addRecords(existing,[entry]);
+  const matchHistory=addRecords(existing,[{...record,id:entry.id}]);
   return {entry:matchHistory[0],profile:await commit(uid,existing,{...existing,matchHistory})};
 }

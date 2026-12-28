@@ -1,3 +1,4 @@
+import {startWorldClock} from './core/worldClock.js';
 import {reconnecting} from './net/network.js';
 import {initCourse,syncCourse} from './ui/tutorial.js';
 import {actionFor,prefs} from './core/preferences.js';
@@ -162,6 +163,7 @@ function openRange(){
 }
 document.getElementById('btn-practice-range').addEventListener('click',openRange);
 initCourse({enter:openRange,lobby:()=>setScreen('lobby'),restart:()=>{releaseAll();initMatchState()}});
+startWorldClock();
 initUI();
 syncHints();
 bootstrapAuthSession();

@@ -104,7 +104,7 @@ export function setScreen(scr) {
   window.dispatchEvent(new Event('clear-game-input'));
   if(scr!=='lobby') leaveCloset();
   if(scr!=='game'&&state.tutorial)stopCourse();
-  if(scr==='lobby')leaveRange(state);
+  if(scr==='lobby'){leaveRange(state);window.dispatchEvent(new Event('world-lobby'));}
   state.currentScreen = scr;
   refreshTuningScope();
   lobbyEl.classList.toggle('active', scr === 'lobby');

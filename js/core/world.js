@@ -1,3 +1,4 @@
+import {localMatchPeriod} from '../core/worldClock.js';
 import {advanceFire,groundFire,closeTrap} from '../shared/tactical.js';
 import {throws,contactTarget,immobilize,burnShields} from '../shared/tactical.js';
 import {field,inside,advanceFields,throwable} from '../shared/tactical.js';
@@ -63,6 +64,7 @@ export function cycleSpectateTarget(dir = 1) {
 }
 
 export function initMatchState() {
+  state.localPeriod=state.isOnline?null:localMatchPeriod();
   activeOnlineRoom = null;
   netSyncAccum = pingAccum = 0;
   refreshTuningScope();
@@ -1001,7 +1003,7 @@ export function updateWorld(dt) {
   if (result) {
     state.matchState = 'ended';
     state.matchResult = result;
-    state.matchSettlement = settleMatch(result, player);
+    state.matchSettlement = settleMatch({...result,period:state.localPeriod}, player);
   } else if (round) {
     state.matchState = 'round_end';
     state.roundEndTimer = GAMEPLAY_CONFIG.match.roundEndDelaySec;

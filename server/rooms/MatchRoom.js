@@ -1,3 +1,4 @@
+import {matchPeriod} from '../services/worldTime.js';
 import {groundFire,closeTrap,floorAt} from '../../js/shared/tactical.js';
 import {throws,contactTarget,shieldAt,canPlace} from '../../js/shared/tactical.js';
 import {GADGETS_DB} from '../../js/config/perks.js';
@@ -763,6 +764,7 @@ export class MatchRoom extends Room {
     }
 
     this.matchId='m_'+randomUUID();
+    this.period=matchPeriod(this.matchId);
     this.state.resolvedMapId = resolveMapFromPool(this.state.modeId, this.state.mapId);
     this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
 
@@ -867,7 +869,7 @@ export class MatchRoom extends Room {
       const botKills=this.getMeta(p.id).botKills||0;
       split[p.id]={humanKills:Math.max(0,p.kills-botKills),botKills};
     });
-    this.finalResult={winner,reason,matchId:this.matchId,split,
+    this.finalResult={winner,reason,matchId:this.matchId,period:this.period,split,
       teamScore:{blue:this.state.blueScore,red:this.state.redScore}};
     this.broadcast('match_ended',this.finalResult);
   }

@@ -131,3 +131,4 @@
 
 .rank-line em{font-style:normal;color:var(--gold)}
 #lobby-screen .rank-line{flex-wrap:wrap;row-gap:2px}
+#world-clock{font:500 max(10px,.91cqw) monospace;color:#b6c8d7;letter-spacing:0;white-space:nowrap}

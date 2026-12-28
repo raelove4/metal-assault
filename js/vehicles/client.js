@@ -1,3 +1,4 @@
+import {localMatchPeriod} from '../core/worldClock.js';
 import {throwable} from '../shared/tactical.js';
 import {drawFields,tacticalOverlay} from '../render/tacticalFx.js';
 import {modStorage,skinStorage,readPaint} from '../core/vehicleGarage.js';
@@ -192,6 +193,7 @@ async function start(i,online=false,opts={}){
    const p=s.add('me',name,'blue',kit,false,look);s.setSkins(p,readSkins(),ownedSkins(records,getProfile().level));s.setMods(p,readMods(modKey()));
    if(s.map.only){s.leave(p,true);p.choice=choice;s.assign(p)}
    s.configure(p,kits.map(kit=>({kit,notice:''})),s.map.only?[...new Set(s.map.spawns.map(a=>a.type))].indexOf(choice):state.activePresetIdx);
+   s.period=localMatchPeriod();
    s.deploy();
    for(let j=1;j<10;j++)s.add('b'+j,'支援 '+j,j<5?'blue':'red',{},true);
   }
@@ -292,7 +294,7 @@ async function start(i,online=false,opts={}){
    const p=s.people[id],stats=p.stats,custom=!!(s.custom||opts.code||opts.create);
    const winner=s.score.blue===s.score.red?'draw':s.score.blue>s.score.red?'blue':'red';
    const context={custom,online,stats,mode:s.map.only?'纯载具':'联合战场',mapId:level,score:s.score};
-   const result={winner,matchId:room?.roomId,split:{[id]:{humanKills:stats.humanKills,botKills:stats.botKills}}};
+   const result={winner,period:s.period,matchId:room?.roomId,split:{[id]:{humanKills:stats.humanKills,botKills:stats.botKills}}};
    const reward=settleMatch(result,{...p,kills:p.score},context);
    ui.finish(winner,{...reward,humanKills:stats.humanKills,botKills:stats.botKills},custom);return;
   }

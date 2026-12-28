@@ -421,6 +421,7 @@ export function settleMatch(result, player, context=null) {
   const entry = {
     id: result?.matchId || `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     queueType,
+    ...(result?.period?{period:result.period}:{}),
     ...(queueType==='bot'?{humanKills:0,botKills:kills}:result?.split?.[player.id]||{}),
     ...(vehicle?{vehicles:vehicleReport(summary)}:{}),
     mode: vehicle?context.mode:state.currentModeId || 'tdm',
