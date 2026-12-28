@@ -1,3 +1,4 @@
+import {normalizeLook} from '../js/render/assets/wardrobe.js';
 import {decode} from '../js/vehicles/snapshot.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -35,8 +36,9 @@ try{
  records.push({...records[0],id:'gun3'},{...records[1],id:'gun4'});
  await request('/api/profile/sync',{revision:0,records,equipGunSkin:{id:'m4a1',key:'m4a1_anime'}},token);
  for(const vehicle of [false,true]){
+  const outfit=normalizeLook({preset:vehicle?'polar':'tide',mask:'filter',mark:'paint',hat:'helmet'});
   const opts={protocol:PROTOCOL,isPrivate:true,modeId:'tdm',mapId:'port_s',arena:'bridge',vehicleSync:1,fillBots:false};
-  const host=await new Client(url).create(vehicle?'combined_private':'match',{...opts,uid,accountToken:token,name:'甲'});
+  const host=await new Client(url).create(vehicle?'combined_private':'match',{...opts,appearance:outfit,look:outfit,uid,accountToken:token,name:'甲'});
   rooms.push(host);
   host.onMessage('*',()=>{});
   const guest=await new Client(url).joinById(host.roomId,{...opts,name:'乙'});
@@ -46,10 +48,12 @@ try{
    guest.onMessage('frame',s=>frames[0]=decode(s,frames[0]));
    host.send('start');
    await wait(()=>frames[0]?.people[host.sessionId]);
+   assert.deepEqual(frames[0].people[host.sessionId].appearance,outfit);
    assert.equal(frames[0].people[host.sessionId].gunSkins.m4a1,'m4a1_anime');
   }else{
    const remote=()=>guest.state?.players?.get(host.sessionId);
    await wait(()=>remote());
+   assert.deepEqual(JSON.parse(remote().appearance),outfit);
    host.send('sync',{activeWeaponId:'m4a1'});
    await wait(()=>remote()?.gunSkin==='m4a1_anime');
    host.send('sync',{activeWeaponId:'deagle'});

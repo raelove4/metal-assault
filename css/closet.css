@@ -86,3 +86,11 @@
 #kit-note.error{color:#ff9b8c}
 #closet[inert]{opacity:.78}
 #kit-cancel,#kit-apply{white-space:nowrap}
+#closet .kit-presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px}
+#closet .kit-presets button{padding:10px 3px;font-size:14px}
+#closet #kit-choices{min-height:110px;overflow-y:auto;scrollbar-width:thin}
+#kit-choices>div{flex-wrap:wrap;gap:6px}
+#closet #kit-choices button{min-width:0;padding:8px 10px}
+#closet .kit-actions{flex-wrap:wrap}
+.kit-preserve{display:flex;gap:7px;align-items:center;font-size:13px;color:#c4d3de;cursor:pointer}
+.kit-preserve input{accent-color:#ffc969}

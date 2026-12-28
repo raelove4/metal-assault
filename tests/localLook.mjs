@@ -26,3 +26,7 @@ assert.equal(pendingLook(b),false);
 assert.equal('pending' in loadLook(a),false);
 saveLook(a,loadLook(a));
 assert.equal(pendingLook(a),false);
+const {hasLook}=await import('../js/core/localLook.js');
+db.set(b,JSON.stringify({preset:'polar',pending:true}));
+assert(hasLook(b)&&pendingLook(b));
+assert.equal(loadLook(b).pack,'medic');

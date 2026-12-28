@@ -16,7 +16,7 @@ const style={createMesh(geo,name,color,options){
 const {createRig}=await import('../js/render/assets/fighterFactory.js');
 const close=(a,b)=>assert(Math.abs(a-b)<1e-6,a+' != '+b);
 const floors={stand:-.5336,crouch:-.3712,prone:-.16};
-for(const preset of ['field','ridge']){
+for(const preset of ['field','ridge','polar','tide','dune']){
   const rig=createRig(style,{appearance:{preset},team:'blue'});
   const f={stance:'stand',aimAngle:0,vx:0,vy:0,onGround:true};
   const step=(dt=1/60)=>{
@@ -75,4 +75,4 @@ for(const preset of ['field','ridge']){
   f.motionFlags=1;for(let i=0;i<18;i++)step();
   assert(!rig.rolling);
 }
-console.log('PASS 双角色姿态连续性、脚底、步态、双手握点、枪口、落地、翻滚、远端动作')
+console.log('PASS 五套角色姿态连续性、脚底、步态、双手握点、枪口、落地、翻滚、远端动作')

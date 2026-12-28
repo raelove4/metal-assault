@@ -247,7 +247,7 @@ export async function markVehicleCourse(uid,i){
 
 export async function updateAccountAppearance(uid, input) {
   if (!input || typeof input.preset !== 'string' || !Object.hasOwn(presets, input.preset) ||
-      Object.entries(options).some(([slot, [, ...ids]]) => !ids.includes(input[slot]))) {
+      Object.entries(options).some(([slot, [, ...ids]]) => !(slot==='mask'&&input.mask===undefined)&&!ids.includes(input[slot]))) {
     return { ok: false, error: '外观数据不完整或部件无效' };
   }
   const appearance = normalizeLook(input);

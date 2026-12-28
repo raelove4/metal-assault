@@ -1,6 +1,6 @@
 import {paintGun} from '../config/weaponLevels.js';
-import {normalizeLook,options} from '../render/assets/wardrobe.js';
-import {names} from '../render/assets/wardrobeLabels.js';
+import {normalizeLook,options,tryKit} from '../render/assets/wardrobe.js';
+import {names,kitNames} from '../render/assets/wardrobeLabels.js';
 import {makeLobbyModel} from '../render/lobbyModel.js';
 import {getCurrentAccount,isGuestSession,saveAccountLook} from '../core/authClient.js';
 import {state} from '../state.js';
@@ -11,11 +11,11 @@ import {renderConfig} from '../render/renderConfig.js';
 
 const groups={
   '人物':['body','skin','face','hair','hairColor'],
-  '头部':['hat','mark','eyewear'],
+  '头部':['hat','mark','mask','eyewear'],
   '服装':['shirt','pants','boots','gloves'],
   '装备':['vest','pack','knees']
 };
-const colors={honey:'#efa665',ivory:'#ffcf9f',umber:'#9c5838',black:'#2c272e',
+const colors={bronze:'#c98953',flax:'#e6c078',ice:'#75ddf2',dune:'#bf995d',polar:'#e3edf2',navy:'#36536e',honey:'#efa665',ivory:'#ffcf9f',umber:'#9c5838',black:'#2c272e',
   chestnut:'#92432d',silver:'#d2d2c8',olive:'#70734d',sand:'#d4aa70',brown:'#704634',
   amber:'#ffb72c',smoke:'#608595',tan:'#af7745'};
 const $=id=>document.getElementById(id);
@@ -51,8 +51,8 @@ function refresh(){
   const custom=Object.keys(options).some(k=>draft[k]!==preset[k]);
   const changed=Object.keys(draft).some(k=>draft[k]!==applied[k]);
   $('lobby-screen').classList.toggle('fitting',editing);
-  $('kit-title').textContent=draft.preset==='field'?'野战突击':'山地侦察';
-  $('kit-tag').textContent=(draft.preset==='field'?'01 / FIELD':'02 / RIDGE')+(custom?'　改装':'');
+  $('kit-title').textContent=kitNames[draft.preset];
+  $('kit-tag').textContent='0'+(Object.keys(kitNames).indexOf(draft.preset)+1)+' / '+draft.preset.toUpperCase()+(custom?'　改装':'');
   $('kit-stage-btn').setAttribute('aria-label',editing?'切换面部特写':'进入个人衣柜');
   const pending=!isGuestSession()&&pendingLook(identity);
   $('kit-status').textContent=pending&&!editing?'仅本机 · 点击角色重试同步':editing?(changed?'正在试穿 · 尚未应用':'当前搭配'):'点击角色换装';
@@ -114,6 +114,7 @@ function showGroup(){
 }
 function open(event,first=false){
   creating=first;
+  $('kit-preserve').checked=false;
   opener=event.currentTarget;
   identity=owner();
   draft=applied=loadLook(identity);
@@ -190,7 +191,7 @@ export function initCloset(){
     $('kit-'+id).onclick=()=>{view[key]=!view[key];refresh();};
   }
   document.querySelectorAll('[data-kit]').forEach(b=>{
-    b.onclick=()=>{draft=normalizeLook({preset:b.dataset.kit});refresh();};
+    b.onclick=()=>{draft=tryKit(b.dataset.kit,draft,$('kit-preserve').checked);refresh();};
   });
   for(const name of Object.keys(groups)){
     const b=document.createElement('button');

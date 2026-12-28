@@ -20,3 +20,11 @@ assert.equal(login.profile.credits,500);
 assert.equal((await updateAccountAppearance(uid,normalizeLook())).ok,true);
 assert.deepEqual((await getSessionByToken(login.token)).account.appearance,normalizeLook());
 console.log('PASS 注册、外观白名单、账号隔离、战绩同步、重新登录和换装');
+const {mask,...v1}=look;
+assert.deepEqual((await updateAccountAppearance(uid,v1)).appearance,look);
+assert.equal((await updateAccountAppearance(uid,{...look,mask:'unknown'})).ok,false);
+for(const preset of ['dune','polar','tide']){
+ const next=normalizeLook({preset,hat:'watch',mark:'tape',mask:'filter'});
+ assert.deepEqual((await updateAccountAppearance(uid,next)).appearance,next);
+ assert.deepEqual((await loginAccount(user)).account.appearance,next);
+}

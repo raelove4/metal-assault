@@ -84,7 +84,7 @@ const {VISUAL_CONFIG}=await import('../js/config/visualConfig.js');
 const scale=VISUAL_CONFIG.renderer.worldScale;
 const {width,height}=GAMEPLAY_CONFIG.fighter;
 assert.equal(bot.head.geometry.userData.silhouetteCount,undefined);
-for(const preset of ['field','ridge']){
+for(const preset of Object.keys(presets)){
   player.setAppearance({preset});
   const face=player.slots.get('face').meshes[0].geometry;
   assert(face.userData.silhouetteCount>0 && face.userData.silhouetteCount<face.attributes.position.count);
@@ -112,4 +112,4 @@ for(const preset of ['field','ridge']){
     }
   }
 }
-console.log('PASS 两套玩家头部定位、发帽组合、轮廓分层和靴底位置');
+console.log('PASS 五套玩家头部定位、发帽组合、轮廓分层和靴底位置');

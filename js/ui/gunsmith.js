@@ -1,3 +1,4 @@
+import {kitNames} from '../render/assets/wardrobeLabels.js';
 import {paintGun} from '../config/weaponLevels.js';
 import {catalog,titleBadge} from './achievements.js';
 import {wearTitle} from '../shared/achievements.js';
@@ -647,7 +648,7 @@ function paintWaiting(room,st,vehicle=false){
               const tag=document.createElement('small');
               tag.style.cssText='color:#a9bfd0;white-space:nowrap;margin-left:6px';
               tag.textContent=info.source==='missing'?'外观未同步':
-                (info.look.preset==='ridge'?'山地侦察':'野战突击')+(info.source==='legacy'?' · 兼容':'');
+                kitNames[info.look.preset]+(info.source==='legacy'?' · 兼容':'');
               row.appendChild(tag);
             }
             if (p.isBot && st.isPrivate && isHost) {

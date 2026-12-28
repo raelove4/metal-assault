@@ -1,4 +1,4 @@
-import {normalizeLook} from '../render/assets/wardrobe.js';
+import {normalizeLook,presets} from '../render/assets/wardrobe.js';
 
 // 浏览器本地偏好，和进度、付费外观、头像分开存储。
 const volatile=new Map();
@@ -7,7 +7,7 @@ export function hasLook(owner){
   if(volatile.has(owner)) return true;
   try{
     const look=JSON.parse(localStorage.getItem(owner));
-    return look?.preset==='field'||look?.preset==='ridge';
+    return typeof look?.preset==='string'&&Object.hasOwn(presets,look.preset);
   }catch{return false;}
 }
 export function loadLook(owner){
