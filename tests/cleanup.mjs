@@ -56,7 +56,7 @@ try {
 
   const health=await request('/health');
   assert.equal(health.protocol,5);
-  assert.equal(health.build,'P03-02V-09');
+  assert.equal(health.build,'P03-02V-10');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
@@ -65,6 +65,12 @@ try {
   const account = {username:'local_test',password:'local_test_only',nickname:'本机测试'};
   const {token, account:{uid}} = await request('/api/auth/register',account);
   assert(token && uid);
+  assert.equal(health.vehicleTraining,1);
+  const course='/api/account/vehicle-course';
+  await request(course,{i:0,log:[[1,0,0,0,'']]},token,422);
+  const drill={i:3,log:[[1,128,0,0,''],[215,2,0,0,''],[500,64,0,0,'']]};
+  await request(course,drill,token);
+  await request(course,drill,token);
   await request(avatar,{avatarUrl:'invalid'},token,400);
   const updated = await request(avatar,{avatarId:'reaper',avatarUrl:''},token);
   assert.equal(updated.account.avatarId,'reaper');
@@ -81,6 +87,7 @@ try {
   await request('/api/matches/record',{kills:3,result:'win'},token);
   const login = await request('/api/auth/login',account);
   const me = await request('/api/auth/me',undefined,login.token);
+  assert.equal(me.account.vehicleCourses[3],true);
   assert.equal(me.account.avatarId,'reaper');
   assert.equal(me.profile.credits,234);
   assert.equal(me.profile.matchHistory.length,1);

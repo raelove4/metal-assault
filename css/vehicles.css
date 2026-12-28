@@ -35,3 +35,8 @@
 .vh-note [data-roster]{max-width:600px;overflow-wrap:anywhere;line-height:2}
 #vehicle-hub button:disabled{opacity:.55;cursor:default}
 #vehicle-hub select{border:1px solid #455465;background:#142536;color:#ffce73;padding:10px;font:600 15px system-ui}
+.vh-report{width:min(540px,88vw);box-sizing:border-box;padding:26px;border-top:3px solid #ffcd69;max-height:92vh;overflow:auto}
+.vh-report p{line-height:1.8;font-size:14px;color:#afc9d8}
+.vh-results{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:18px 0}
+.vh-results span{background:#14293a;padding:10px 0;border-bottom:2px solid #376076;font-size:13px}
+.vh-results strong{display:block;color:#fff;font-size:21px;font-variant-numeric:tabular-nums}

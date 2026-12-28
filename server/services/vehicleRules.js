@@ -34,7 +34,7 @@ export function checkedKit(raw,session){
  return {kit,notice:denied.length?'已替换未核验的'+[...new Set(denied)].join('、'):''};
 }
 export async function verifyCourse(i,log){
- if(![1,4].includes(i)||!Array.isArray(log)||!log.length||log.length>maxTicks)return false;
+ if(![0,1,2,3,4].includes(i)||!Array.isArray(log)||!log.length||log.length>maxTicks)return false;
  const game=new Battle('drill',i);
  let ticks=0;
  for(const row of log){
@@ -43,6 +43,7 @@ export async function verifyCourse(i,log){
   const u=clean(unpack(row));
   for(let j=0;j<row[0];j++){
    game.inputs.set('me',{...u});game.step();
+   if(game.course.failed)return false;
    if(game.course.done)return true;
    if(++ticks%240===0)await new Promise(resolve=>setImmediate(resolve));
   }

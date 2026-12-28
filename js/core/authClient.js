@@ -117,7 +117,7 @@ function applyCloudProfileToState(profile) {
   if(currentAccount?.vehicleCourses){
     const uid=currentAccount.uid;
     const saved=courseRecords(uid);
-    for(const i of [1,4])if(currentAccount.vehicleCourses[i])saved[i]=true;
+    for(const i of [0,1,2,3,4])if(currentAccount.vehicleCourses[i])saved[i]=true;
     try{localStorage.setItem(courseKey(uid),JSON.stringify(saved))}catch{}
   }
   resetSync(profile);

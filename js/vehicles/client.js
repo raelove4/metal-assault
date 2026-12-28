@@ -1,5 +1,6 @@
 import {launchers,courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
-import {vehicleSkins,skinId,skinLoadout} from '../config/vehicleSkins.js';
+import {metrics} from './coach.js';
+import {trainingSkins,vehicleSkins,skinId,skinLoadout} from '../config/vehicleSkins.js';
 import {armored} from './armor.js';
 import {makeTrails,shake as impactShake} from "./combatFx.js";
 import {Battle,clean,clamp,nearby} from './simulation.js';
@@ -35,7 +36,7 @@ function readSkins(){
  if(memory.has(key))return memory.get(key);
  let raw;
  try{raw=JSON.parse(localStorage.getItem(key))}catch{}
- const skins=skinLoadout(raw);memory.set(key,skins);return skins;
+ const skins=skinLoadout(raw,trainingSkins(records));memory.set(key,skins);return skins;
 }
 function drawCard(canvas,type,skin){
  const c=canvas.getContext('2d');
@@ -65,7 +66,7 @@ function menu(course,error=''){
  if(course){
   main.innerHTML='<p>独立训练场　 /　完成 '+lessons.filter((_,i)=>records[i]).length+' / 5　 ·　'+hint('KeyN')+' 跳过　'+hint('KeyT')+' 重练　Esc 返回</p>'+lessons.map(([name],i)=>'<button class="vh-course" data-i="'+i+'"><strong>0'+(i+1)+'　'+name+'</strong>  '+['坦克 · 悍马 · 防空装甲车','阿帕奇 · 黑鹰 · 空降','仰角 · 力度 · 越障射击','治疗 · 弹药 · 护甲','驾束 · 软锁 · 干扰弹'][i]+'<b>'+(records[i]?'已通过　重练':'开始训练 ›')+'</b></button>').join('');
   for(const b of main.querySelectorAll('button'))b.onclick=()=>start(+b.dataset.i);
-  footer.textContent=error||'跳过不计通过。登录后完成 02、05 可核验联机资格，旧版记录需重练。';
+  footer.textContent=error||'五科通过解锁「金翼教官」涂装 · 跳过不计通过 · 联机需登录并核验全部五科，旧本机记录需重练。';
  }else{
   main.innerHTML='<div class="vh-tabs">'+['runway','bridge','armor'].map(id=>'<button data-map="'+id+'" aria-pressed="'+(arena===id)+'">'+arenas[id].name+'　'+(arenas[id].only?'纯载具':'联合')+'</button>').join('')+'</div><canvas width="1120" height="175"></canvas><p>'+(arenas[arena].only?'纯载具　/　选择优先车型，已占用时分配空车。全程锁定载具，阵亡后重新配车。':'步坦协同　/　E 登乘或脱离　C 换座　F 干扰　1 主枪　2 RPG　3 / 4 补给台领弹')+'</p><div class="vh-fleet"></div><p id="vh-info"></p>';
   const map=arenas[arena],bg=background(map),ctx=bg.getContext('2d');
@@ -80,7 +81,7 @@ function menu(course,error=''){
    const title=document.createElement('b');title.textContent='载具涂装';rack.append(title);
    const status=document.createElement('small');status.textContent='按车型保存在本机 · 驾驶时生效';
    for(const [id,def] of Object.entries(vehicleSkins)){
-    if(skinId(type,id)!==id)continue;
+    if(skinId(type,id,trainingSkins(records))!==id)continue;
     const b=document.createElement('button');b.textContent=def.name;
     b.setAttribute('aria-pressed',skins[type]===id);
     if(def.paint)b.style.setProperty('--coat','linear-gradient(120deg,'+def.paint[0]+' 50%,'+def.paint[1]+' 50%)');
@@ -149,8 +150,8 @@ async function start(i,online=false,opts={}){
  query('.vh-quit').onclick=()=>menu(training);
  const canvas=query('canvas'),c=canvas.getContext('2d'),note=query('.vh-note');
  let back,models,wire,recovering=false,requested=-Infinity;
- const log=[],captureCourse=training&&[1,4].includes(i)&&getAuthToken();
- let ticks=0;
+ const log=[],captureCourse=training&&getAuthToken();
+ let ticks=0,restartAt=0;
  const trails=makeTrails(),cam=view();
  closeGame=()=>{ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
  if(online){
@@ -212,12 +213,12 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-09');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-10');return}
  }else{
   s=new Battle(level,i);
-  if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins())}
+  if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),trainingSkins(records))}
   else{
-   const p=s.add('me',name,'blue',kit,false,look,readSkins());
+   const p=s.add('me',name,'blue',kit,false,look);s.setSkins(p,readSkins(),trainingSkins(records));
    if(s.map.only){s.leave(p,true);p.choice=choice;s.assign(p)}
    for(let j=1;j<10;j++)s.add('b'+j,'支援 '+j,j<5?'blue':'red',{},true);
   }
@@ -268,9 +269,15 @@ async function start(i,online=false,opts={}){
   done=true;playRoundEnd(!skip&&(!s.over||s.over===(s.people[id].team==='blue'?'蓝队胜利':'红队胜利')));
   let title=s.over,info='';
   if(training){
+   const first=!records[i]&&!skip;
    if(!skip)records[i]=true;
    title=skip?'已跳过 · '+lessons[i][0]:lessons.every((_,n)=>records[n])?'五科通过 · 载具训练完成':lessons[i][0]+' · 通过';
    info=save()?'训练进度 '+lessons.filter((_,n)=>records[n]).length+' / 5':'当前浏览器无法保存进度';
+   note.classList.add('vh-report');
+   const values=metrics(s);
+   const unlocked=trainingSkins(records).length;
+   info='<span class="vh-results">'+['本科用时','命中 / 发射','命中率'].map((name,n)=>'<span>'+name+'<strong>'+values[n]+'</strong></span>').join('')+'</span>'+info+
+    '<br>'+(skip?'本次未计入通关':unlocked?(first?'首次全科通过 · 解锁':'已解锁')+'「金翼教官」载具涂装':first?'本科首次通过 · 集齐五科可解锁涂装':'本科重练完成');
   }else{
    const p=s.people[id],stats=p.stats,custom=!!(s.custom||opts.code||opts.create);
    const winner=s.score.blue===s.score.red?'draw':s.score.blue>s.score.red?'blue':'red';
@@ -283,11 +290,11 @@ async function start(i,online=false,opts={}){
   query('[data-home]').onclick=()=>menu(training);query('[data-redo]').onclick=()=>opts.code||opts.create?menu(false):start(i,online,opts);
   if(!skip&&captureCourse){
    const status=document.createElement('p');note.append(status);
-   status.textContent='正在核验联机资格…';
+   status.textContent='正在核验并同步本科进度…';
    if(ticks>maxTicks)status.textContent='本机通过 · 联机核验需在 5 分钟内完成本科目';
    else fetch(API_BASE+'/api/account/vehicle-course',{method:'POST',headers:{Authorization:'Bearer '+captureCourse,'Content-Type':'application/json'},body:JSON.stringify({i,log})})
-    .then(async res=>{if(!res.ok||!(await res.json()).ok)throw Error();status.textContent='本科目联机资格已核验'})
-    .catch(()=>{status.textContent='本机已通过 · 联机核验失败，请登录后重练'});
+    .then(async res=>{if(!res.ok||!(await res.json()).ok)throw Error();status.textContent='本科进度已同步至账号'})
+    .catch(()=>{status.textContent='账号同步失败 · 请登录后重练'});
   }
   if(query('[data-next]'))query('[data-next]').onclick=()=>start(i+1);
  }
@@ -303,10 +310,17 @@ async function start(i,online=false,opts={}){
   raf=requestAnimationFrame(frame);
   dt=Math.min(.08,(now-prev)/1000);prev=now;
   if(recovering||!s?.people[id])return;
+  if(s.course?.failed){
+   if(!restartAt)restartAt=now+2000;
+   note.hidden=false;
+   note.textContent=s.course.failed+' · '+Math.ceil((restartAt-now)/1000)+' 秒后重练本科';
+   if(now>=restartAt)start(i);
+   return;
+  }
   if(online)s=wire.draw(input,now,dt);
   note.hidden=true;const p=s.people[id];
   if(online){if(now-lastSend>=33)send()}
-  else{acc+=dt;s.inputs.set(id,input);while(acc>=1/60){if(captureCourse&&++ticks<=maxTicks){Object.assign(input,clean(input));record(log,input)}s.step();acc-=1/60}}
+  else{acc+=dt;s.inputs.set(id,input);while(acc>=1/60){if(captureCourse&&++ticks<=maxTicks){Object.assign(input,clean(input));record(log,input)}s.step();acc-=1/60;if(s.course?.done||s.course?.failed)break}}
   const v=s.cars[p.car];
   cam.step(p,v,mx,dt,s.map.width);cam.aim(input,mx,my);
   for(const e of s.events)if(e.n>heard){

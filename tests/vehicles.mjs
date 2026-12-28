@@ -22,12 +22,16 @@ function board(type){
 begin(0);drive(594);check(3);act(55,{fire:true,x:750,y:675});act(46,{alt:true,x:810,y:702});check(4);
 act(1,{use:true});board('jeep');drive(s.course.line+8);check(6);act(1,{use:true});board('apc');
 act(60,{fire:true,x:s.cars.at(-1).x,y:360});check();
+assert.ok(await verifyCourse(0,log));assert.ok(s.course.hits>=3&&s.course.hits<=s.course.rounds);
 begin(1);act(107,{w:true});act(25);check(2);drive(613);check(3);
 act(93,{fire:true,x:1040,y:255});act(75,{alt:true,x:1110,y:699});check(4);
 drive(1220);act(1,{use:true});check(5);act(225);board('hawk');act(110,{w:true});drive(1755);act(1,{use:true});check();
 assert.ok(await verifyCourse(1,log));
 begin(2);act(220,{fire:true,x:465,y:438});check(3);act(1,{use:true});check();
+assert.ok(await verifyCourse(2,log));
 begin(3);drive(830);act(390);check();
+assert.ok(await verifyCourse(3,log));assert.equal(s.course.rounds,0);
+begin(2);act(220,{fire:true,x:465,y:438});act(250);assert.ok(s.course.failed);assert.equal(await verifyCourse(2,log),false);
 begin(4);act(1,{slot:'beam'});check(2);
 for(let i=0;i<300&&s.course.step===2;i++)act(1,{fire:i===0,alt:true,x:s.cars[0].x,y:s.cars[0].y});
 check(3);act(1,{slot:'seeker'});
@@ -50,3 +54,12 @@ s.step();assert.equal(missile.guide,'');
 s.walls[0].hp=0;s.step();assert.equal(missile.guide,'');
 const parked=s.cars[0];parked.x+=200;parked.idle=49;s.step();
 assert.equal(parked.hp,0);assert.equal(parked.tick,parked.respawn);
+
+const {trainingSkins,skinId}=await import('../js/config/vehicleSkins.js');
+for(const records of [undefined,[],[true,true,false,true,true],{1:true,4:true}]){
+ assert.equal(skinId('tank','laureate',trainingSkins(records)),'stock');
+}
+for(const type of Object.keys(vehicles)){
+ assert.equal(skinId(type,'laureate',trainingSkins({0:true,1:true,2:true,3:true,4:true})),'laureate');
+}
+console.log('PASS 五科首通涂装授权及未通过回退');

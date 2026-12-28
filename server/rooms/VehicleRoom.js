@@ -1,3 +1,4 @@
+import {trainingSkins} from '../../js/config/vehicleSkins.js';
 import colyseus from 'colyseus';
 import {Battle,clean} from '../../js/vehicles/simulation.js';
 import {normalizeLook} from '../../js/render/assets/wardrobe.js';
@@ -81,7 +82,7 @@ export class VehicleRoom extends colyseus.Room{
   if(o.accountToken&&!session)return false;
   const uid=session?.account.uid;
   if(this.started||uid&&this.accounts.has(uid))return false;
-  return {uid,name:session?.account.nickname,...checkedKit(o.kit,session)};
+  return {uid,owned:trainingSkins(session?.account.vehicleCourses),name:session?.account.nickname,...checkedKit(o.kit,session)};
  }
  fill(team,i){this.game.add(team+i,'支援 '+(i+1),team,{},true)}
  onJoin(client,o,auth){
@@ -90,6 +91,7 @@ export class VehicleRoom extends colyseus.Room{
   const g=this.game,all=Object.values(g.people);
   const team=all.filter(p=>p.team==='blue').length<=all.length/2?'blue':'red';
   const p=g.add(client.sessionId,String(auth.name||o.name||'驾驶员').slice(0,14),team,auth.kit,false,normalizeLook(o.look),o.skins);
+  g.setSkins(p,o.skins,auth.owned);
   p.notice=auth.notice;
   if(g.map.only){g.leave(p,true);p.choice=String(o.choice||'').slice(0,10);g.assign(p)}
   this.host||=p.id;this.countdown=8;this.last.set(p.id,g.time);

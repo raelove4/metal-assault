@@ -1,3 +1,4 @@
+import {hit,failure} from './coach.js';
 import {decide,available,gunnerOf} from './tactics.js';
 import {normalizeLauncher,launcherStats,armorZone} from '../config/antiArmor.js';
 import {advance,contacts,slew} from './physics.js';
@@ -159,6 +160,7 @@ export class Battle{
   if(type==='rifle'){b.life=Math.min(b.life,spec.bulletLife);b.headMult=spec.headshotMult;b.dmg=spec.dmg;b.ap=spec.apDmgMult;b.pen=b.ap>1?.46:0}
   if(type==='howitzer')b.life=6;
   if(spec.guide&&type===p.launcher?.type)b.mod=p.launcher.mod;
+  if(this.course&&p.id==='me'){b.practice=true;this.course.rounds++}
   this.shots.push(b);
   const vehicle=this.cars[p.car];
   this.event('fire',x,y,b.gun,p.id,vehicle?{model:vehicle.type,a}:undefined);return b;
@@ -340,6 +342,7 @@ export class Battle{
    const c=this.course;
    const req=[c.step>=6?'flak':'mg',v.type==='apache'?'auto':'rocket','howitzer','',v.type==='apache'?'seeker':'beam'][c.i];
    if(b.type!==req||c.i===0&&(c.step<3||this.walls[0].hp)||c.i===1&&c.step<3||c.i===4&&(!b.guide||c.step!==(v.type==='apache'?4:2)))return;
+   if(base>0)hit(this,b);
   }
   const dx=Number.isFinite(b.x)?b.x-v.x:0,dy=Number.isFinite(b.y)?b.y-v.y:0;
   const dir=dx||dy?Math.atan2(dy,dx):Math.atan2(-(b.vy||0),-(b.vx||1));
@@ -364,6 +367,7 @@ export class Battle{
   const factor=o=>o===direct?1:r?clamp(1-dist(o,b)/r,0,1):0;
   for(const wall of this.walls)if(wall.hp&&(!wall.require||wall.require===b.type&&this.course.step>=3)){
    const f=wall===direct?1:factor({x:wall.x+wall.w/2,y:wall.y+wall.h/2});
+   if(f>0&&wall.require)hit(this,b);
    wall.hp=Math.max(0,wall.hp-f*g.dmg);
    if(!wall.hp&&wall.kind){
     const x=wall.x+wall.w/2,y=wall.y+wall.h/2;
@@ -436,7 +440,7 @@ export class Battle{
  }
  bot(p){return decide(this,p,clean())}
  step(){
-  if(this.over||this.course?.done)return;
+  if(this.over||this.course?.done||this.course?.failed)return;
   this.time+=dt;
   for(const v of this.cars){
    v.drive=v.lift=0;v.brake=false;v.incoming=v.warning===2;v.warning=0;
@@ -455,7 +459,7 @@ export class Battle{
   contacts(this);
   for(const v of this.cars)if(v.hp&&!v.target)this.finishMove(v);
   this.shots=this.shots.filter(b=>this.projectile(b));
-  if(this.course)courseTick(this,this.people.me,this.cars[this.people.me.car]);
+  if(this.course){courseTick(this,this.people.me,this.cars[this.people.me.car]);this.course.failed=failure(this)}
   else if(Math.max(...Object.values(this.score))>=R.score||this.time>=R.seconds)this.over=this.score.blue===this.score.red?'平局':this.score.blue>this.score.red?'蓝队胜利':'红队胜利';
   while(this.events.length&&this.events[0].t<this.time-.9)this.events.shift();
  }

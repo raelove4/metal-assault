@@ -205,7 +205,7 @@ export async function getSessionByToken(token) {
 
 // 独立于战绩同步，避免旧客户端及结算请求覆盖衣柜。
 export async function markVehicleCourse(uid,i){
-  if(![1,4].includes(i))return false;
+  if(![0,1,2,3,4].includes(i))return false;
   if(DB_PROVIDER==='mongodb'&&MONGODB_URI){
     const col=await getAccountsCollection();
     const result=await col.updateOne({uid},{$set:{['vehicleCourses.'+i]:true}});

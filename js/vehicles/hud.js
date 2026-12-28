@@ -1,3 +1,4 @@
+import {cue,metrics} from './coach.js';
 import {gunnerOf} from './tactics.js';
 import {vehicles as V,arms as A,rules as R,ground,gunSocket} from '../config/vehicles.js';
 import {hint} from '../core/preferences.js';
@@ -25,13 +26,31 @@ export function hud(c,s,p,cam,u){
    y=cam.y(y);r*=cam.z;
    ring(pos,y,r,gold);text(caption,pos,y-r-9,gold);
   }
+  const [key,caption,goal]=cue(s);
+  const pulse=(1+Math.sin(s.time*5))*.5;
+  box(16,12,230,78);
+  const down=pulse>.53;
+  box(27,22+(down?3:0),65,27,down?gold:'#355169');
+  text(hint(key),59,42+(down?3:0),down?ink:white,14);
+  left(caption,101,43,white,14);
+  const [elapsed,,accuracy]=metrics(s);
+  left(elapsed+'   /   命中率 '+accuracy,28,77,teal,14);
+  if(goal){
+   const x=goal.x,y=goal.y;
+   mark(x,y,30+7*pulse,cam.x(x)>1388?'向右 ›':cam.x(x)<52?'‹ 向左':'目标');
+   if(q.i===2&&q.step===2||key.startsWith('Mouse')){
+    c.save();c.setLineDash([6,10]);c.lineDashOffset=-s.time*32;
+    c.strokeStyle='#ffd578ab';c.lineWidth=2;c.beginPath();
+    c.moveTo(cam.x(p.x),cam.y(p.y));c.lineTo(cam.x(x),cam.y(y));c.stroke();c.restore();
+   }
+  }
   if(q.i===0&&q.step===2)mark(570,620,30,'坡顶');
   if(q.i===0&&q.step===5)mark(q.line,652,32,'通过');
   if(q.i===1&&q.step===2)mark(644,329,92,'检查点');
   if(q.i===1&&q.step===4)mark(1290,370,90,'机降区');
-  if(q.i===1&&q.step===5)mark(1820,374,65,'黑鹰空投');
+  if(q.i===1&&q.step===5&&p.car===3)mark(1820,374,65,'黑鹰空投');
   if(q.i===2&&q.step===2)text('参考  /  45°   ·   约 58% 力度',734,125,gold);
-  text(hint('KeyN')+' 跳过科目　 '+hint('KeyT')+' 重练　 Esc 返回',1260,72,white,14);
+  text(hint('KeyN')+' 跳过　 '+hint('KeyT')+' 重练',1287,72,white,14);
  }else{
   box(489,12,461,61);text('蓝队  '+s.score.blue,570,52,'#69bbff',23);text('红队  '+s.score.red,865,52,red,23);
   const t=Math.max(0,Math.ceil(R.seconds-s.time));text(Math.floor(t/60)+':'+String(t%60).padStart(2,'0'),720,40,gold,22);
