@@ -1,3 +1,4 @@
+import {bindTaskCenter} from './taskCenter.js';
 import {activityView} from '../shared/activity.js';
 import {remaining} from '../shared/dailyMissions.js';
 import {rankLabel,unlockLevel,canUseAvatar} from '../config/ranks.js';
@@ -254,6 +255,7 @@ function renderLobby() {
 
 export function renderDailyTasks(prof,redraw=renderLobby) {
   const mList=document.getElementById('lobby-missions-list');
+  bindTaskCenter(prof,act,missionBusy);
   const tasks=prof.missions,day=prof.missionDay?.key;
   if(shownDay!==day){missionPage=0;shownDay=day}
   for(const kind of ['tasks','daily','weekly']){
@@ -271,6 +273,7 @@ export function renderDailyTasks(prof,redraw=renderLobby) {
   missionPage=Math.min(missionPage,pages-1);
   const ready=tasks.filter(m=>!m.claimed&&m.progress>=m.target);
   const left=remaining(prof);
+  const daily=activityView(prof,'daily');
   document.getElementById('mission-count').textContent=tasks.filter(m=>m.progress>=m.target).length+' / '+tasks.length;
   const all=document.getElementById('daily-all'),page=document.getElementById('daily-page');
   page.textContent=(missionPage+1)+' / '+pages+'　下一页 ›';
@@ -284,21 +287,33 @@ export function renderDailyTasks(prof,redraw=renderLobby) {
     if(missionBusy)return;
     missionBusy=true;
     all.disabled=page.disabled=true;
-    const previous=prof.level;
+    const previous=prof.level,credits=prof.credits;
+    const center=document.getElementById('task-center');
+    const fromCenter=center.open;
+    const seen=new Set(prof.rewardBook?.recent?.map(r=>r.id));
     let ok=false;
     try{
       if(isGuestSession()){
         recoverGuestMissions();
-        if(action.claimActivity||action.claimId?.match(/^(daily|weekly):/))ok=claimGuestActivity(activityTab,action.claimId);
-        else if(action.rerollId)ok=replaceGuestMission(action.rerollId);
-        else if(action.claimAll)ok=ready.map(m=>claimMission(m.id)).some(Boolean);
-        else ok=claimMission(action.claimId.slice(8));
+        if(action.rerollId)ok=replaceGuestMission(action.rerollId);
+        if(action.claimAll)ok=ready.map(m=>claimMission(m.id)).some(Boolean);
+        if(action.claimId?.startsWith('mission:'))ok=claimMission(action.claimId.slice(8));
+        const scope=action.claimActivity||action.claimId?.split(':')[0];
+        for(const kind of scope==='all'?['daily','weekly']:[scope]){
+          if(kind==='daily'||kind==='weekly')ok=claimGuestActivity(kind,action.claimId)||ok;
+        }
       }else ok=await syncAccountProfileToCloud({immediate:true,...action});
     }finally{
       missionBusy=false;
       if(state.currentScreen==='lobby'){
         redraw();
-        if(ok&&prof.level>previous)window.openProfileDrawer?.('ranks');
+        if(fromCenter&&center.open){
+          const receipts=(prof.rewardBook?.recent||[]).filter(r=>!seen.has(r.id)&&r.method==='manual');
+          const xp=receipts.reduce((sum,r)=>sum+r.xp,0);
+          document.getElementById('tc-status').textContent=!ok?'操作未确认，请检查时间同步与网络后重试':
+            action.rerollId?'任务已替换':!receipts.length?'进度已同步，请查看领取状态':'领取成功　+'+Math.max(0,prof.credits-credits)+' 金币　+'+xp+' XP'+
+            (prof.level>previous?'　已升至 '+prof.level+' 级':'');
+        }else if(ok&&prof.level>previous&&!center.open)window.openProfileDrawer?.('ranks');
       }
     }
   }
@@ -338,7 +353,7 @@ export function renderDailyTasks(prof,redraw=renderLobby) {
       </div>
       ${m.claimed?'<span class="daily-paid">已领取</span>':done?'<button class="mission-btn">领取</button>':`<div class="mission-prog">${m.progress} / ${m.target}${left&&day?'<button class="daily-change">替换</button>':''}</div>`}`;
     item.querySelector('strong').textContent=m.title;
-    item.querySelector('.mission-desc').textContent=m.desc+(m.activity?'　+'+m.activity+' 活跃':'');
+    item.querySelector('.mission-desc').textContent=m.desc+(!done&&daily.points>=daily.goal?'　今日活跃已满':m.activity?'　+'+m.activity+' 活跃':'');
     const button=item.querySelector('button');
     if(button){
       button.disabled=missionBusy;

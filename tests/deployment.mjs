@@ -115,3 +115,57 @@ assert.equal(get('daily-all').disabled,true);
 get('daily-page').onclick();
 assert.equal(rows.length,3);
 console.log('PASS 大厅日周活跃度切换、阶段状态与返回任务');
+
+const {worldTime}=await import('../server/services/worldTime.js');
+const {syncWorldTime}=await import('../js/core/worldClock.js');
+const {timeLeft}=await import('../js/ui/taskCenter.js');
+const {recoverGuestMissions}=await import('../js/core/progression.js');
+const instant=Date.parse('2026-12-28T05:00:00+08:00');
+const sample=worldTime(instant);
+assert.equal(timeLeft(sample,sample.nextWeeklyReset),'7天 00:00:00');
+assert.equal(timeLeft(sample,instant+1),'00:00:01');
+assert.equal(timeLeft(null,null),'同步中');
+globalThis.fetch=async()=>({ok:true,json:async()=>({ok:true,...sample})});
+await syncWorldTime();
+resetProfileToDefault();
+recoverGuestMissions();
+const modal=get('task-center'),content=get('tc-content');
+let onClose,buttons;
+modal.showModal=()=>modal.open=true;
+modal.addEventListener=(event,fn)=>{if(event==='close')onClose=fn};
+Object.defineProperty(content,'innerHTML',{
+ set(s){
+  this.html=s;
+  buttons=[...s.matchAll(/data-(claim|replace)="([^"]+)"/g)].map(m=>({dataset:{[m[1]]:m[2]}}));
+ }
+});
+content.querySelectorAll=()=>buttons;
+redraw();
+get('open-task-center').onclick();
+try{
+ assert(modal.open);
+ assert.equal(buttons.length,6);
+ assert.equal(content.html.match(/class="tc-tier"/g).length,10);
+ const oldId=profile.missions[0].id;
+ globalThis.confirm=()=>false;
+ buttons[0].onclick();
+ assert.equal(profile.missions[0].id,oldId);
+ globalThis.confirm=()=>true;
+ await buttons[0].onclick();
+ assert.notEqual(profile.missions[0].id,oldId);
+ assert.equal(buttons.length,0);
+ for(const m of profile.missions)m.progress=m.target;
+ recoverGuestMissions();
+ redraw();
+ assert.equal(buttons.length,12);
+ await buttons.find(b=>b.dataset.claim.startsWith('weekly:')).onclick();
+ assert.equal(buttons.length,11);
+ assert.match(get('tc-status').textContent,/150 XP/);
+ await get('tc-all').onclick();
+ assert.equal(buttons.length,0);
+ assert(get('tc-all').disabled);
+ assert.equal(profile.rewardBook.recent.length,12);
+ assert.equal(get('daily-all').disabled,true);
+ assert.match(get('tc-Weekly').textContent,/后刷新/);
+}finally{modal.open=false;onClose()}
+console.log('PASS 任务中心打开、倒计时、取消和确认替换、跨页单领、全部领取与大厅联动');

@@ -92,8 +92,10 @@ export function settleRewards(old,data,now=Date.now()){
  if(data.rerollId!==undefined&&!reroll(p,data.rerollId))invalid('该任务无法替换或今日次数已用完');
  if(data.records?.length)queueStages(p,clock);
  deliver(p,data.claimId,now);
- if(['daily','weekly'].includes(data.claimActivity)){
-  for(const row of p.rewardBook?.pending||[])if(row.id.startsWith(data.claimActivity+':'))deliver(p,row.id,now);
+ const kinds=data.claimActivity==='all'?['daily','weekly']:[data.claimActivity];
+ for(const kind of kinds){
+  if(!['daily','weekly'].includes(kind))continue;
+  for(const row of p.rewardBook?.pending||[])if(row.id.startsWith(kind+':'))deliver(p,row.id,now);
  }
  if(data.claimAll===true){
   for(const m of p.missions)if(!m.claimed&&m.progress>=m.target)deliver(p,'mission:'+m.id,now);

@@ -49,3 +49,14 @@ assert.equal(points(monday),0);
 assert(wasPaid(monday,'weekly:'+worldTime(mon-1).weeklyKey+':100'));
 assert(wasPaid(monday,'daily:2027-01-03:100'));
 console.log('PASS 活跃度按完成计分、替换与领取去重、七日封顶、跨年周界迟到战报、离线补发');
+
+const before=settleRewards({}, {},start);
+complete(before);
+const bulk={claimAll:true,claimActivity:'all'};
+const after=settleRewards(before,bulk,start);
+assert.equal(after.rewardBook.recent.length,12);
+assert.deepEqual(settleRewards(after,bulk,start),after);
+assert(after.missions.every(m=>m.claimed));
+assert.equal(after.rewardBook.pending.length,0);
+assert.equal(points(after,'weekly'),100);
+console.log('PASS 服务端一次领取任务与日周奖励，重复提交无新增收益');
