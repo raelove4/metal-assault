@@ -21,7 +21,8 @@ import {loadLook,ownerKey} from '../core/localLook.js';
 import {getSavedNickname,getSavedAccount,getAuthToken,API_BASE} from '../net/authAdapter.js';
 import {resolveMatchEndpoint} from '../config/networkConfig.js';
 import {PROTOCOL,REJOIN_SECONDS} from '../shared/version.js';
-import {unlockAudio,playShoot,playExplosion,playHit,playGadget,playRoundEnd} from '../core/audio.js';
+import {vehicleSound} from './sound.js';
+import {unlockAudio,playRoundEnd} from '../core/audio.js';
 import {Client} from 'https://esm.sh/colyseus.js@0.15';
 
 const root=document.createElement('dialog');
@@ -144,7 +145,7 @@ async function start(i,online=false,opts={}){
  let level=training?'drill':arena;
  const kit={...preset,launcher:normalizeLauncher(required(preset.launcher,records).length?null:preset.launcher)};
  const name=getSavedNickname()||'驾驶员';
- let id='me',s,room,raf,done=false,dt=0,prev=performance.now(),lastSend=0,lastBeep=0,heard=0,acc=0;
+ let id='me',s,room,raf,done=false,dt=0,prev=performance.now(),lastSend=0,acc=0;
  const ctrl=new AbortController(),listen=(el,t,fn)=>el.addEventListener(t,fn,{capture:true,signal:ctrl.signal});
  root.innerHTML='<div class="vh-stage"><canvas width="1440" height="810"></canvas><button class="vh-quit">Esc　返回</button><div class="vh-note">准备战场…</div></div>';
  query('.vh-quit').onclick=()=>menu(training);
@@ -152,8 +153,10 @@ async function start(i,online=false,opts={}){
  let back,models,wire,recovering=false,requested=-Infinity;
  const log=[],captureCourse=training&&getAuthToken();
  let ticks=0,restartAt=0;
+ const sound=vehicleSound();
+ listen(document,'visibilitychange',()=>{if(document.hidden)sound.pause()});
  const trails=makeTrails(),cam=view();
- closeGame=()=>{ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
+ closeGame=()=>{sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
  if(online){
   try{
    const endpoint=resolveMatchEndpoint(location),client=new Client(endpoint);
@@ -191,7 +194,7 @@ async function start(i,online=false,opts={}){
      if(!s||!link.reconnectionToken||![1001,1005,1006,1011,1012,1013].includes(code)){
       menu(false,'载具房间连接已断开');return;
      }
-     recovering=true;wire.reset();held.clear();input=clean();
+     recovering=true;sound.pause();wire.reset();held.clear();input=clean();
      note.hidden=false;note.textContent='连接中断 · 正在返回原对局…';
      const until=performance.now()+REJOIN_SECONDS*1000;
      for(const wait of [180,380,650,1050,1350,1700,1900]){
@@ -213,7 +216,7 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-10');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-11');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),trainingSkins(records))}
@@ -266,7 +269,7 @@ async function start(i,online=false,opts={}){
  listen(canvas,'contextmenu',e=>e.preventDefault());
  listen(window,'blur',()=>{held.clear();input=clean();send()});
  function end(skip=false){
-  done=true;playRoundEnd(!skip&&(!s.over||s.over===(s.people[id].team==='blue'?'蓝队胜利':'红队胜利')));
+  done=true;sound.pause();playRoundEnd(!skip&&(!s.over||s.over===(s.people[id].team==='blue'?'蓝队胜利':'红队胜利')));
   let title=s.over,info='';
   if(training){
    const first=!records[i]&&!skip;
@@ -311,7 +314,7 @@ async function start(i,online=false,opts={}){
   dt=Math.min(.08,(now-prev)/1000);prev=now;
   if(recovering||!s?.people[id])return;
   if(s.course?.failed){
-   if(!restartAt)restartAt=now+2000;
+   if(!restartAt){sound.pause();restartAt=now+2000}
    note.hidden=false;
    note.textContent=s.course.failed+' · '+Math.ceil((restartAt-now)/1000)+' 秒后重练本科';
    if(now>=restartAt)start(i);
@@ -323,16 +326,7 @@ async function start(i,online=false,opts={}){
   else{acc+=dt;s.inputs.set(id,input);while(acc>=1/60){if(captureCourse&&++ticks<=maxTicks){Object.assign(input,clean(input));record(log,input)}s.step();acc-=1/60;if(s.course?.done||s.course?.failed)break}}
   const v=s.cars[p.car];
   cam.step(p,v,mx,dt,s.map.width);cam.aim(input,mx,my);
-  for(const e of s.events)if(e.n>heard){
-   heard=e.n;
-   const volume=clamp(1-Math.abs(p.x-e.x)/950,0,1);
-   if(!volume)continue;
-   if(e.kind==='boom')playExplosion(volume*(e.wreck?1:clamp(Number(e.value||90)/95,.1,1)));
-   if(e.kind==='fire')playShoot(['howitzer','rocket','shell','beam','seeker'].includes(e.value)?'rpg':e.value,false,volume*.57);
-   if(['metal','hit'].includes(e.kind)&&e.id===id)playHit(false);
-  }
-  const alarm=v?.warning||v&&v.hp<V[v.type].hp*.3;
-  if((alarm||p.lock)&&now>lastBeep){playGadget('sonar_pulse');lastBeep=now+(alarm?240:Math.round(590-455*p.lock))}
+  sound.update(s,p,now);
   const magnitude=impactShake(s,p,v),offset=clamp(cam.left+Math.sin(now*.097)*magnitude/cam.z,0,s.map.width-cam.width);
   c.save();
   c.translate(0,cam.top);c.scale(cam.z,cam.z);

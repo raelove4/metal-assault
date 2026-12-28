@@ -6,7 +6,7 @@ const noise = (filter, frequency, duration, gain) =>
 
 export const AUDIO_CONFIG = {
   enabled: true,
-  mix: { master: 1, weapons: 1, scene: 1, feedback: 1 },
+  mix: { master: 1, weapons: 1, scene: 1, feedback: 1, motors: 0.8 },
   distance: { shot: 950, explosion: 1100, door: 750, noListener: 0.5 },
   source: { local: 1, bot: 0.65, remote: 0.7 },
   threshold: { shot: 0.03, explosion: 0.04, door: 0.05 },

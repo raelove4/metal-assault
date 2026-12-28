@@ -18,7 +18,7 @@ const {initOnlineMatchState}=await import('../js/core/world.js');
 const sources=[];
 let buffers=0, contexts=0;
 function param() {
-  return { setValueAtTime(v,t){ this.start=[v,t]; }, exponentialRampToValueAtTime(v,t){ this.end=[v,t]; } };
+  return { setTargetAtTime(v,t){assert(Number.isFinite(v));this.value=v}, setValueAtTime(v,t){ this.start=[v,t]; }, exponentialRampToValueAtTime(v,t){ this.end=[v,t]; } };
 }
 function node() { return {connect(dest){this.out=dest;return dest;}}; }
 class Context {
@@ -27,7 +27,8 @@ class Context {
   createBiquadFilter(){return {...node(),frequency:param()};}
   createBuffer(channels,len,rate){buffers++;return {duration:len/rate,getChannelData:()=>new Float32Array(len)};}
   createOscillator(){return {...node(),frequency:param(),start(t){this.begin=t;sources.push(this);},stop(t){this.end=t;}};}
-  createBufferSource(){return this.createOscillator();}
+  createBufferSource(){return {...this.createOscillator(),playbackRate:param()};}
+  createStereoPanner(){return {...node(),pan:param()};}
 }
 function count(fn) {const n=sources.length; fn();return sources.length-n;}
 function near(x,y){assert(Math.abs(x-y)<1e-8,[x,y].join(' vs '));}
@@ -113,3 +114,46 @@ state.player.multiKill=0;
 notifyPlayerKill(state.player,'enemy','enemy');
 assert.equal(state.announcements.at(-1).title,VISUAL_CONFIG.hud.announcements.streak[5].title);
 console.log('PASS 远端普通/消音开火、雷达独立、静音时复仇及连杀优先级');
+
+const {vehicleSound,warning}=await import('../js/vehicles/sound.js');
+const {Battle}=await import('../js/vehicles/simulation.js');
+const {vehicles}=await import('../js/config/vehicles.js');
+const {discharge}=await import('../js/config/vehicleAudio.js');
+const game=new Battle('runway'),listener=game.add('driver','测试','blue');
+const sound=vehicleSound(),tank=game.cars[0];
+game.board(listener,tank);
+const update=now=>sound.update(game,listener,now);
+const active=()=>sources.filter(x=>x.loop&&!x.end);
+assert.equal(count(()=>update(0)),0);
+a.resetAudioMix();a.setSoundEnabled(true);
+update(100);assert.equal(active().length,2);
+const motor=active()[1],idle=motor.playbackRate.value;
+tank.vx=100;update(155);assert.equal(active().length,3);
+assert.ok(motor.playbackRate.value>idle);
+game.event('fire',tank.x,tank.y,'shell',listener.id,{model:'tank'});
+assert.equal(count(()=>update(160)),discharge.shell.length);
+assert.equal(count(()=>update(170)),0);
+tank.hp=90;assert.equal(warning(game,listener)[0],'critical');
+tank.warning=1;tank.from=tank.x+200;tank.fromY=tank.y;
+assert.equal(warning(game,listener)[0],'tracked');
+tank.warning=2;assert.equal(warning(game,listener)[0],'inbound');
+assert.ok(count(()=>update(180))>0);
+assert.ok(sources.at(-1).out.out.pan.value>0);
+assert.equal(count(()=>update(185)),0);
+a.setAudioLevel('motors',0);update(250);assert.equal(active().length,1);
+sound.pause();assert.equal(active().length,0);
+a.resetAudioMix();
+game.leave(listener,true);
+listener.lock=.5;assert.equal(warning(game,listener)[0],'acquire');
+listener.lock=1;assert.equal(warning(game,listener)[0],'locked');
+listener.lock=0;
+for(const v of game.cars.filter(v=>v.team==='blue')){
+ game.board(listener,v);
+ for(const gun of vehicles[v.type].guns)assert.ok(discharge[gun]);
+ update(300+v.id*60);
+ assert.equal(active().length,vehicles[v.type].air?3:v.type==='gun'?1:v.vx?3:2);
+ game.leave(listener,true);sound.pause();
+}
+assert.equal(active().length,0);
+assert.equal(contexts,1);
+console.log('PASS 七车型声源、转速、告警优先级、声像、重复帧、静音与释放');

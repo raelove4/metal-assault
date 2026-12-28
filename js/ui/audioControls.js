@@ -1,6 +1,6 @@
 import { state } from '../state.js';
 import {
-  getAudioMix, setAudioLevel, resetAudioMix, setSoundEnabled, unlockAudio, playHit, playDoor, playShoot
+  getAudioMix, setAudioLevel, resetAudioMix, setSoundEnabled, unlockAudio, playLayers, playHit, playDoor, playShoot
 } from '../core/audio.js';
 
 export function initAudioControls(button) {
@@ -9,7 +9,7 @@ export function initAudioControls(button) {
   panel.id = 'audio-mix';
   panel.innerHTML = '<summary>音量调节</summary>';
   const controls = {};
-  const labels = { master:'总音量', weapons:'武器与换弹', scene:'爆炸与门', feedback:'战斗提示' };
+  const labels = { master:'总音量', weapons:'武器与换弹', motors:'引擎与旋翼', scene:'场景与爆炸', feedback:'战斗提示' };
   for (const [key, name] of Object.entries(labels)) {
     const label = document.createElement('label');
     label.textContent = name;
@@ -24,6 +24,7 @@ export function initAudioControls(button) {
     };
     slider.onchange = () => {
       if (key === 'weapons') playShoot('m4a1');
+      else if (key === 'motors') playLayers('motors', [{wave:'triangle',from:75,to:160,duration:.42,gain:.18,delay:0}]);
       else if (key === 'scene') playDoor();
       else playHit();
     };

@@ -24,7 +24,7 @@ export function resetAudioMix() {
   for (const [key, value] of Object.entries(cfg.mix)) setAudioLevel(key, value);
 }
 
-// 复用一条总线与三个分组。只在用户操作或首次实际播放时创建。
+// 复用一条总线与四个分组。只在用户操作或首次实际播放时创建。
 export function unlockAudio() {
   if (!state.soundEnabled || !mix.master) return null;
   try {
@@ -36,7 +36,7 @@ export function unlockAudio() {
       master.gain.value = mix.master;
       master.connect(ac.destination);
       channels = {};
-      for (const key of ['weapons', 'scene', 'feedback']) {
+      for (const key of ['weapons', 'scene', 'feedback', 'motors']) {
         const node = ac.createGain();
         node.gain.value = mix[key];
         node.connect(master);
@@ -66,12 +66,29 @@ function getNoiseBuffer(ac, duration) {
   return noiseBuffer;
 }
 
+// 移动声源也连接到同一个主音量和分组，避免额外创建 AudioContext。
+export function audioBus(channel) {
+  if (!mix[channel]) return null;
+  const ac = unlockAudio();
+  return ac ? { ac, output: channels[channel] } : null;
+}
+
 function play(channel, name, volume = 1) {
+  playLayers(channel, cfg.sounds[name], volume);
+}
+
+export function playLayers(channel, layers, volume = 1, pan = 0) {
   if (!mix[channel] || !Number.isFinite(volume) || volume <= 0) return;
   const ac = unlockAudio();
   if (!ac) return;
   const now = ac.currentTime;
-  for (const layer of cfg.sounds[name]) {
+  let out = channels[channel];
+  if (pan && ac.createStereoPanner) {
+    out = ac.createStereoPanner();
+    out.pan.value = Math.max(-1, Math.min(1, pan));
+    out.connect(channels[channel]);
+  }
+  for (const layer of layers) {
     const { duration, delay, gain } = layer;
     if (!(duration > 0 && gain > 0)) continue;
     const start = now + delay;
@@ -79,7 +96,7 @@ function play(channel, name, volume = 1) {
     const envelope = ac.createGain();
     envelope.gain.setValueAtTime(Math.max(0.0001, gain * volume), start);
     envelope.gain.exponentialRampToValueAtTime(0.0001, end);
-    envelope.connect(channels[channel]);
+    envelope.connect(out);
     let source;
     if (layer.filter) {
       source = ac.createBufferSource();
