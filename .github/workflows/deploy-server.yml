@@ -1,61 +1,18 @@
-name: Deploy Backend to HK Server
-
-on:
-  push:
-    branches: [master]
-    paths:
-      - 'server/**'
-      - 'js/config/**'
-      - 'js/shared/**'
-      - 'js/vehicles/**'
-      - 'js/render/assets/wardrobe.js'
-      - '.github/workflows/deploy-server.yml'
-  workflow_dispatch:
-
-concurrency:
-  group: metal-assault-hk
-  cancel-in-progress: false
-
-jobs:
-  deploy:
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    steps:
-      - name: SSH to HK Server and Deploy
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          script: |
-            set -eu
-            cd /opt/metal-assault
-            test "$(git branch --show-current)" = master || { echo "Expected master"; exit 1; }
-            git fetch origin refs/heads/master:refs/remotes/origin/master
-            target=$(git rev-parse origin/master)
-            test "$target" = "${{ github.sha }}" || { echo "Stale run. Deploy latest master."; exit 1; }
-            git diff --quiet HEAD -- || { echo "Tracked files changed on server"; exit 1; }
-            if git cat-file -e "$target:server/ecosystem.config.cjs" 2>/dev/null; then
-              echo "Stop to protect the server-local PM2 configuration"
-              exit 1
-            fi
-            git merge --ff-only "$target"
-            test "$(git rev-parse HEAD)" = "$target"
-            git log -1 --oneline
-            cd server
-            npm ci --omit=dev
-            node --check index.js
-            pm2 restart metal-assault-server
-            for attempt in $(seq 1 20); do
-              if curl -fsS --max-time 3 http://127.0.0.1:2567/health | node -e '
-                let h;
-                try { h=JSON.parse(require("fs").readFileSync(0,"utf8")) } catch { process.exit(1) }
-                if (!h.ok || h.vehicleFlow!==1 || h.vehicleMods!==1 || h.vehicleTraining!==1 || h.vehicleBots!==1 || h.vehicleSync!==1 || h.vehicleCombat!==1 || h.vehicleFx!==1 || h.vehiclePhysics!==1 || h.vehicleSkins!==1 || h.vehicles!==1 || h.protocol!==5 || h.profileRevision!==1 || h.appearanceApi!==1 || h.roomAppearance!==1 || h.damageFloat!==1 || h.combatSync!==2) process.exit(1);
-                console.log("Health OK", h);
-              '; then
-                exit 0
-              fi
-              sleep 2
-            done
-            echo "Local health check failed. Check PM2 logs and port 2567."
-            exit 1
+pm2 restart metal-assault-server
+         sleep 2
+         last_health=""
+         for attempt in $(seq 1 20); do
+           if last_health=$(curl -fsS --max-time 3 http://127.0.0.1:2567/health 2>&1); then
+             if printf '%s' "$last_health" | node -e '
+               let h;
+               try { h=JSON.parse(require("fs").readFileSync(0,"utf8")) } catch { process.exit(1) }
+               if (!h.ok || h.vehicleFlow!==1 || h.vehicleMods!==1 || h.vehicleTraining!==1 || h.vehicleBots!==1 || h.vehicleSync!==1 || h.vehicleCombat!==1 || h.vehicleFx!==1 || h.vehiclePhysics!==1 || h.vehicleSkins!==1 || h.vehicles!==1 || h.protocol!==9 || h.profileRevision!==1 || h.appearanceApi!==1 || h.roomAppearance!==1 || h.damageFloat!==1 || h.combatSync!==2) process.exit(1);
+               console.log("Health OK", h);
+             '; then
+               exit 0
+             fi
+           fi
+           sleep 2
+         done
+         echo "Local health check failed. Last response: $last_health"
+         exit 1
