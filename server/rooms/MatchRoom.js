@@ -1,3 +1,5 @@
+import {equippedPaints} from '../../js/config/weaponLevels.js';
+import {getSessionByToken} from '../services/auth.js';
 import {matchPeriod} from '../services/worldTime.js';
 import {groundFire,closeTrap,floorAt} from '../../js/shared/tactical.js';
 import {throws,contactTarget,shieldAt,canPlace} from '../../js/shared/tactical.js';
@@ -37,7 +39,7 @@ class PlayerState extends Schema {
     this.x = 100; this.y = 500; this.vx = 0; this.vy = 0;
     this.aimAngle = 0; this.stance = 'stand';
     this.weaponIdx = 0; this.primaryId = 'm4a1'; this.activeWeaponId = 'm4a1';
-    this.hasLaser = false; this.visualParts = 0;
+    this.hasLaser = false; this.visualParts = 0; this.gunSkin='stock';
     this.hp = GAMEPLAY_CONFIG.fighter.maxHp; this.ap = 50; this.maxAp = 50; this.alive = true;
     this.kills = 0; this.deaths = 0; this.assists = 0;
   }
@@ -49,7 +51,7 @@ defineTypes(PlayerState, {
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
   hasLaser: 'boolean',
   hp: 'number', ap: 'number', maxAp: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number',
-  appearance: 'string', motionFlags:'uint8', visualParts:'uint8',castPose:'uint8'
+  appearance: 'string', motionFlags:'uint8', visualParts:'uint8',castPose:'uint8',gunSkin:'string'
 });
 
 class MatchState extends Schema {
@@ -277,6 +279,7 @@ export class MatchRoom extends Room {
       if(Number.isInteger(data.weaponIdx)&&data.weaponIdx>=0&&data.weaponIdx<=3)p.weaponIdx=data.weaponIdx;
       for(const k of ['primaryId','activeWeaponId'])
         if(typeof data[k]==='string'&&Object.hasOwn(WEAPONS_DB,data[k]))p[k]=data[k];
+      p.gunSkin=this.getMeta(p.id).gunPaints?.[p.activeWeaponId]||'stock';
       p.visualParts = Number.isInteger(data.visualParts) ? data.visualParts & 255 : 0;
       if (typeof data.hasLaser === 'boolean') p.hasLaser = data.hasLaser;
     });
@@ -632,10 +635,14 @@ export class MatchRoom extends Room {
       if (!options.password) throw new Error('PASSWORD_REQUIRED');
       if (options.password !== this.roomPassword) throw new Error('WRONG_PASSWORD');
     }
+    if(typeof options.accountToken==='string'&&options.accountToken){
+      return getSessionByToken(options.accountToken).then(session=>session&&session.account.uid===options.uid?
+        {paints:equippedPaints(session.profile)}:false);
+    }
     return true;
   }
 
-  onJoin(client, options) {
+  onJoin(client, options,auth) {
     if (this.state.matchState !== 'waiting' || this.state.players.size >= this.maxClients) throw new Error('ROOM_FULL');
     const uid = typeof options.uid === 'string' ? options.uid.trim() : '';
     if (uid && this.uidToSession.has(uid)) {
@@ -668,6 +675,7 @@ export class MatchRoom extends Room {
       : '';
     p.team = team;
     p.isBot = false;
+    this.getMeta(p.id).gunPaints=auth?.paints||{};
     const packed=unpackAvatar(p.avatarId);
     if(packed)p.avatarId=packed.avatar;
     p.appearance = encodeRoomLook(options.appearance??packed?.look,packed?.visor);

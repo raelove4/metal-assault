@@ -1,3 +1,4 @@
+import {gunProgress} from '../../js/config/weaponLevels.js';
 import {WEAPON_COSTS,DEFAULT_UNLOCKED_WEAPONS} from '../../js/config/progressionConfig.js';
 import {WEAPONS_DB,findWeaponAttachment} from '../../js/config/weapons.js';
 import {normalizeLauncher,required} from '../../js/config/antiArmor.js';
@@ -15,18 +16,17 @@ export function checkedKit(raw,session){
   }
   if(field==='primary2Id'&&!id)id=kit.primaryId==='lmg'?'m4a1':'lmg';
   kit[field]=id;kit[parts]={};
-  const stats=profile.weaponStats?.[id]||{};
-  const progress={kills:Math.max(stats.kills||0,profile.weaponKills?.[id]||0),wins:stats.wins||0,headshots:stats.headshots||0};
+  const level=gunProgress(profile,id).level;
   for(const k of ['muzzle','underbarrel','ammo','magazine']){
    const value=raw?.[parts]?.[k];if(!value||value==='none')continue;
    const part=typeof value==='string'&&findWeaponAttachment(id,k,value);
-   if(part&&Object.entries(part.unlock||{}).every(([key,n])=>progress[key]>=n))kit[parts][k]=value;
+   if(part&&level>=(part.unlock?.level||1))kit[parts][k]=value;
    else denied.push('配件');
   }
  }
  kit.launcher=normalizeLauncher(raw?.launcher);
- if(required(kit.launcher,session?.account?.vehicleCourses).length){
-  kit.launcher=normalizeLauncher(null);denied.push('制导武器');
+ if(required(kit.launcher,profile).length){
+  kit.launcher=normalizeLauncher({type:kit.launcher.type});denied.push('制导武器');
  }
  // 其余属性在共享 equip() 中按游戏目录计算，不接受传入的属性数值。
  kit.perks=raw?.perks||{};

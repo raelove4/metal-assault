@@ -5,7 +5,7 @@ import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
 import { NETWORK_CONFIG, resolveMatchEndpoint } from '../config/networkConfig.js';
 import {packAvatar} from '../shared/roomLook.js';
 import { loadLook, ownerKey } from '../core/localLook.js';
-import { getUserIdentity } from './authAdapter.js';
+import { API_BASE,getAuthToken,getUserIdentity } from './authAdapter.js';
 import { getCurrentAccount } from '../core/authClient.js';
 import { getProfile } from '../core/progression.js';
 
@@ -16,6 +16,7 @@ function getJoinVisuals(user) {
   const appearance=loadLook(ownerKey(user.provider==='account'?user:null));
   return {
     protocol:PROTOCOL,appearance,
+    accountToken:acc&&resolveMatchEndpoint(window.location)===API_BASE&&!new URLSearchParams(window.location.search).has('server')?getAuthToken():'',
     avatarId: packAvatar(acc?.avatarId || prof?.avatarId || 'vanguard',appearance,prof?.equippedVisor),
     avatarUrl: acc ? (acc.avatarUrl || '') : (prof?.avatarUrl || '')
   };

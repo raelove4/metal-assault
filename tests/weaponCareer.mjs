@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import {WEAPONS_DB,WEAPON_ATTACHMENTS_DB} from '../js/config/weapons.js';
+import {GUN_XP,GUN_SKINS,gunProgress,gunSkin,skinOwned} from '../js/config/weaponLevels.js';
+import {required,launchers} from '../js/config/antiArmor.js';
+import {setGunSkin} from '../js/shared/weaponCareer.js';
+import {careerPanel} from '../js/ui/weaponCareer.js';
+import {checkedKit} from '../server/services/vehicleRules.js';
+import {PROTOCOL} from '../js/shared/version.js';
+process.env.DB_PROVIDER='memory';process.env.MONGODB_URI='';
+const {registerAccount,loginAccount,syncAccountProfile:sync}=await import('../server/services/auth.js');
+const {MatchRoom}=await import('../server/rooms/MatchRoom.js');
+const {loadProfile}=await import('../server/services/db.js');
+const {getProfile,isAttachmentUnlocked,getAttachmentUnlockText}=await import('../js/core/progression.js');
+const p=getProfile();
+let n=0;
+for(const [id,pool] of Object.entries(WEAPON_ATTACHMENTS_DB)){
+ for(const [slot,list] of Object.entries(pool))for(const att of list){
+  if(att.id==='none')continue;
+  n++;
+  assert.deepEqual(Object.keys(att.unlock),['level']);
+  const lv=att.unlock.level,threshold=GUN_XP.thresholds[lv-1];
+  assert(lv>1&&threshold>0);
+  p.weaponKills[id]=threshold/10-1;
+  assert(!isAttachmentUnlocked(id,att.id,slot));
+  assert.match(getAttachmentUnlockText(id,slot,att.id),new RegExp('Lv.'+lv));
+  p.weaponKills[id]++;
+  assert(isAttachmentUnlocked(id,att.id,slot));
+ }
+}
+assert.equal(n,57);
+for(const type of ['beam','seeker'])for(const [mod,o] of Object.entries(launchers[type].mods)){
+ const launcher={type,mod};
+ const session={account:{vehicleCourses:[true,true,true,true,true]},profile:{weaponKills:{[type]:0}}};
+ assert.equal(checkedKit({launcher},session).kit.launcher.mod,'stock');
+ session.profile.weaponKills[type]=GUN_XP.thresholds[o.level-1]/10;
+ session.account.vehicleCourses=[];
+ assert.equal(required(launcher,session.profile).length,0);
+ assert.equal(checkedKit({launcher},session).kit.launcher.mod,mod);
+}
+console.log('PASS 全部 57 个配件与 4 个 AT 改装按等级解锁，训练通关不绕过');
+const legacy={weaponStats:{m4a1:{kills:30,headshots:0,matches:9,wins:4}}};
+assert.equal(gunProgress(legacy,'m4a1').level,12);
+assert(skinOwned(legacy,'m4a1','ember'));
+assert(!skinOwned(legacy,'m4a1','crown'));
+legacy.weaponStats.m4a1.wins++;
+setGunSkin(legacy,'m4a1','crown');
+assert.equal(gunSkin(legacy,'m4a1'),'crown');
+assert.equal(gunSkin(legacy,'akm'),'stock');
+assert.match(careerPanel(legacy,'m4a1',true),/黑金典藏/);
+assert.match(careerPanel(legacy,'beam',true),/伺服导引器/);
+assert.equal(gunProgress({weaponKills:{mp5:8}},'mp5').xp,80);
+assert.throws(()=>setGunSkin(legacy,'knife','tide'));
+assert.equal(Object.keys(GUN_SKINS).length,5);
+const creds={username:'career09',password:'test-local-09'};
+const {account:{uid},token}=await registerAccount(creds);
+const r={id:'gun_match',mode:'联合战场',queueType:'match',result:'win',kills:3,headshots:1,assists:0,deaths:0,xpGained:210,creditsGained:180,gunStats:{beam:{kills:3,headshots:1}}};
+await assert.rejects(sync(uid,{revision:0,weaponStats:legacy.weaponStats,equipGunSkin:{id:'m4a1',key:'crown'}}),{status:400});
+await assert.rejects(sync(uid,{revision:0,records:[{...r,gunStats:{beam:{kills:4,headshots:0}}}]}),{status:400});
+const req={revision:0,requestId:'gun_test01',records:[r],equipGunSkin:{id:'beam',key:'tide'}};
+const s=await sync(uid,req);
+assert.deepEqual(s.weaponStats.beam,{kills:3,headshots:1,matches:1,wins:1});
+assert.equal(gunProgress(s,'beam').xp,45);
+assert.equal(gunSkin(await sync(uid,req),'beam'),'tide');
+assert.equal((await loadProfile(uid)).weaponKills.beam,3);
+const room=Object.create(MatchRoom.prototype);
+Object.assign(room,{state:{matchState:'waiting',players:new Map()},maxClients:10});
+const auth=await room.onAuth({},{protocol:PROTOCOL,uid,accountToken:token});
+assert.deepEqual(auth.paints,{beam:'tide'});
+const logged=(await loginAccount(creds)).profile;
+assert.equal(gunSkin(logged,'beam'),'tide');
+assert.equal(gunSkin(logged,'seeker'),'stock');
+assert.equal(gunSkin(await sync(uid,{revision:1,equipGunSkin:{id:'beam',key:'stock'}}),'beam'),'stock');
+console.log('PASS 旧档、精通挑战、专属奖励、战报校验、皮肤切换、跨端同步和重登');

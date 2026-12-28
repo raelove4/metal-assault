@@ -1,3 +1,4 @@
+import {paintGun} from '../config/weaponLevels.js';
 import {drawCast} from '../shared/gadgetPose.js';
 import {firearm} from './soldier.js';
 import {fleetLayer} from './armorRig.js';
@@ -17,7 +18,7 @@ export function layer(){
  const release=r=>{world.remove(r.root);style.releaseTree(r.root)};
  return {
   get hardware(){return !!renderer&&!renderer.getContext().isContextLost()},
-  draw(c,s,cam,dt,width=1440){
+  draw(c,s,cam,dt,width=1440,localId,profile){
    if(this.hardware)fleet.update(s.cars,cam,s.time,width);
    for(const [id,r] of rigs)if(!s.people[id]){release(r);rigs.delete(id)}else r.root.visible=false;
    for(const p of Object.values(s.people)){
@@ -30,6 +31,8 @@ export function layer(){
     }
     const f={...p,reloadTimer:p.loading,stance:p.landing>0||p.crouch?'crouch':'stand',aimAngle:p.aim,onGround:p.grounded,isBot:p.bot,alive:true,
      weapon:firearm(p.slot)?(p.w||{...WEAPONS_DB[p.key],visualParts:p.parts,hasLaser:p.laser,silentRadar:p.quiet}):p.slot==='knife'?WEAPONS_DB.knife:{...WEAPONS_DB.rpg,variant:p.slot,launcherMod:p.launcher?.type===p.slot?p.launcher.mod:null}};
+    if(p.id===localId)f.weapon=paintGun(profile,f.weapon);
+    else if(p.gunSkins)f.weapon={...f.weapon,gunSkin:p.gunSkins[f.weapon.variant||f.weapon.id]};
     if(!rigs.has(p.id)){const r=createRig(style,f);world.add(r.root);rigs.set(p.id,r)}
     const r=rigs.get(p.id);r.root.visible=true;r.root.position.set(Math.round(p.x)*.02,-Math.round(p.y)*.02,.25);r.update(f,dt);
    }

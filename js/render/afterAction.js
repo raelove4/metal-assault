@@ -72,8 +72,8 @@ export function drawReport(c,s,mode,map){
     box(591,289,258,6,line);box(591,289,258*enter*Math.min(1,profile.xp/next),6,blue);
     text(r.previousDay?'跨日对局 · 按开局日结算任务':
       r.missionsCompletedNow?'完成 '+r.missionsCompletedNow+' 项每日任务 · 返回大厅领取':'每日任务进度已记录',591,329,14,'#81e6bf','left',258);
-    const items=r.newlyUnlockedAtts;
-    text(items.length?'新解锁配件   × '+items.length:'本局无新解锁配件',591,374,14,items.length?gold:muted);
+    const items=[...(r.gunRewards||[]),...r.newlyUnlockedAtts];
+    text(items.length?'枪械成长与奖励   × '+items.length:'本局无新增枪械奖励',591,374,14,items.length?gold:muted);
     items.slice(0,2).forEach((name,i)=>text(name+(i===1&&items.length>2?' 等':''),591,404+i*24,14,white,'left',258));
   }
   box(0,476,900,1,line);

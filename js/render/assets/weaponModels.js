@@ -1,3 +1,4 @@
+import {GUN_SKINS} from '../../config/weaponLevels.js';
 import * as THREE from 'three';
 import {WEAPON_ATTACHMENTS_DB,PART_FLAGS as flags} from '../../config/weapons.js';
 import {geometry} from './rigCore.js';
@@ -17,9 +18,10 @@ export const profiles={
   g18:{tip:376,grip:135,y:-82,mag:84},
   knife:{tip:484,grip:-56,y:-137,mag:0}
 };
-const ink=0x131b24, dark=0x283342, steel=0x56697b, edge=0x96acbb, brass=0xe7ab4c;
+const ink=0x131b24;
 const templates=new Map();
-function drawModel(id,suppressed,laser,parts,variant,mod){
+function drawModel(id,suppressed,laser,parts,variant,mod,skin){
+  const [dark,steel,edge,brass]=GUN_SKINS[skin].colors.map(c=>parseInt(c.slice(1),16));
   const tip=profiles[id].tip;
   return geometry((b,p)=>{
     // 侧视轮廓、金属切面和局部高光合并为一个顶点色网格。
@@ -74,7 +76,7 @@ function drawModel(id,suppressed,laser,parts,variant,mod){
     }else if(id==='rpg'){
       p(ink,0,125,[-409,147,-221,91,-211,-60,-409,-118]);
       p(steel,68,7,[-388,122,-240,79,-240,-46,-388,-95]);
-      panel(179,21,891,163,0x5c6439,13);
+      panel(179,21,891,163,skin==='stock'?0x5c6439:steel,13);
       for(const x of [-241,-73,293,555])b(ink,x,21,0,36,187,127,6);
       b(0xeab445,505,21,58,27,140,6);
       rib(12,22,6,39,93,0x383e2a);
@@ -86,7 +88,7 @@ function drawModel(id,suppressed,laser,parts,variant,mod){
       optic(169,140);
       if(variant){
         const top=variant==='seeker',led=top?0xf9ba47:0x55ebde;
-        panel(821,21,478,top?205:141,top?0x8b835c:0x3a5361,14);
+        panel(821,21,478,top?205:141,skin!=='stock'?steel:top?0x8b835c:0x3a5361,14);
         for(const x of [681,945])b(ink,x,21,67,37,top?222:164,21,6);
         b(led,822,22,68,143,29,12,5);
         panel(365,158,top?222:166,top?135:72,dark,12);
@@ -317,9 +319,10 @@ export function buildWeapon(style){
     if(parts&flags.ext_mag)parts&=~flags.fast_mag;
     const variant=id==='rpg'&&['beam','seeker'].includes(w.variant)?w.variant:'';
     const mod=variant&&['servo','brace','optic','pack'].includes(w.launcherMod)?w.launcherMod:'';
-    const key=mod+id+Number(suppressed)+Number(laser)+'/'+parts+variant;
+    const skin=Object.hasOwn(GUN_SKINS,w?.gunSkin)?w.gunSkin:'stock';
+    const key=skin+'/'+mod+id+Number(suppressed)+Number(laser)+'/'+parts+variant;
     if(key===previous)return;
-    if(!templates.has(key))templates.set(key,drawModel(id,suppressed,laser,parts,variant,mod));
+    if(!templates.has(key))templates.set(key,drawModel(id,suppressed,laser,parts,variant,mod,skin));
     const mesh=style.createMesh(templates.get(key).clone(),'heldWeapon',0xffffff,
       {texType:'operator',outline:false,edges:false});
     mesh.castShadow=true;mesh.name=id;

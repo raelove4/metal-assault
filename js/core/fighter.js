@@ -1,3 +1,4 @@
+import {gunSkin} from '../config/weaponLevels.js';
 import {shieldAt,canPlace} from '../shared/tactical.js';
 import {currentRoom} from '../net/network.js';
 import {SONAR_ENABLED} from '../config/perks.js';
@@ -21,7 +22,7 @@ import { ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../config/weapon
 import { GADGETS_DB, computePerksModifiers, staminaRate, reloadFactor } from '../config/perks.js';
 import { state } from '../state.js';
 import { rectOverlap, raycastSolid, getActiveSolidRects } from './physics.js';
-import { sanitizePreset, isPracticeMode, recordPlayerKill, getEquippedCosmetics } from './progression.js';
+import { getProfile, sanitizePreset, isPracticeMode, recordPlayerKill, getEquippedCosmetics } from './progression.js';
 import { notifyPlayerKill } from './killFeedback.js';
 import { playWeaponSound, playHit, playReload, playGadget } from './audio.js';
 import { sendShootEvent, sendGrenadeEvent, sendHealEvent, sendHitEvent, sendRollEvent, sendSupplyTakenEvent } from '../net/network.js';
@@ -115,6 +116,10 @@ export class Fighter {
     this.ammo[idx] = adjust(this.ammo[idx], this.weapons[idx]?.mag, w?.mag ?? 0);
     this.reserveAmmo[idx] = adjust(this.reserveAmmo[idx], this.maxReserve[idx], reserve);
     this.maxReserve[idx] = reserve;
+    if(w&&!this.isRemote&&!this.isBot){
+      const skin=gunSkin(getProfile(),id);
+      if(skin!=='stock')w.gunSkin=skin;
+    }
     this.weapons[idx] = w;
     this.weaponAttachments[idx] = { ...attachments };
   }

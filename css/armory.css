@@ -143,3 +143,16 @@ body:has(#loadout-screen.active) #fps-monitor-badge{display:none!important}
 .ar-perks.gear button svg{width:2cqw;height:2cqw}
 .ar-perks.gear button small{min-height:0}
 @media(max-width:850px){.ar-perks.gear section:is(:first-child,:last-child)>div{grid-template-columns:1fr 1fr}}
+
+#loadout-screen .gun-level{display:flex;justify-content:space-between;align-items:center;width:100%;padding:.65em .8em;margin-bottom:.8em;background:linear-gradient(100deg,#25435b,#142433);color:#ffd27d}
+.gun-career .ar-bar{margin:.55em 0 .7em;background:#364658;height:5px}
+.gun-career .ar-bar i{display:block;background:#77debf;height:100%}
+#ar-right .gun-career h3{margin:1em 0 .6em}
+.gun-paints{display:grid;grid-template-columns:1fr 1fr;gap:.4em}
+#loadout-screen .gun-paints button{padding:.45em}
+.gun-paints i{display:block;height:.6em;margin:0 auto .4em}
+#ar-right [data-act=paint]{width:100%;margin-top:.55em;padding:.6em;color:#ffd27d}
+.gun-career p{margin:.55em 0 .2em;color:#ffd27d}
+.gun-prize{display:flex;gap:.6em;align-items:center;border-bottom:1px solid #ffffff19;padding:.5em 0}
+.gun-prize b{color:#76c9ff}
+.gun-prize small{margin-left:auto}

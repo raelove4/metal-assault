@@ -1,5 +1,6 @@
+import {paintGun} from '../config/weaponLevels.js';
 import {arms} from '../config/vehicles.js';
-import {launchers,normalizeLauncher,launcherStats,required} from '../config/antiArmor.js';
+import {launchers,normalizeLauncher,launcherStats} from '../config/antiArmor.js';
 import {WEAPONS_DB} from '../config/weapons.js';
 import {thumb} from '../render/armoryView.js';
 const model=({type,mod})=>({...WEAPONS_DB.rpg,variant:type,launcherMod:mod});
@@ -8,14 +9,14 @@ export function supplyCards(){
  return Object.entries(launchers).filter(([id])=>arms[id].guide).map(([type,item])=>
   `<button data-launcher="${type}">${thumb(model({type,mod:'stock'}))}<b>${item.title}</b><small>AT 箱限定 · 查看改装与战绩</small></button>`).join('');
 }
-export function launcherPanel(raw,records){
+export function launcherPanel(raw,profile){
  const kit=normalizeLauncher(raw),{type,mod}=kit,item=launchers[type],gun=launcherStats(kit),base=launcherStats({type});
  const choices=Object.entries(launchers).map(([id,o])=>{
-  const need=required({type:id},records);
-  return `<button data-launcher="${id}" ${pressed(type===id)}>${thumb(model({type:id,mod:'stock'}))}${o.title}<small>${need.length?'改装待解锁':id==='rpg'?'主武器':'仅补给箱领取'}</small></button>`;
+
+  return `<button data-launcher="${id}" ${pressed(type===id)}>${thumb(paintGun(profile,model({type:id,mod:'stock'})))}${o.title}<small>${id==='rpg'?'主武器':'仅补给箱领取'}</small></button>`;
  }).join('');
  const mods=Object.entries({stock:{name:'原厂',hint:'标准参数'},...item.mods}).map(([id,o])=>
-  `<button data-module="${id}" ${pressed(mod===id)}>${o.name}<small>${o.hint}</small></button>`).join('');
+  `<button data-module="${id}" ${pressed(mod===id)}>${o.name}<small>${o.level?"Lv."+o.level+" · ":""}${o.hint}</small></button>`).join('');
  const center=`<div class="ar-model"><header><div><small>联合战场　/　补给武器改装</small><h2>${item.title}</h2></div><button data-view>放大</button></header>
  <canvas width="1160" height="386" aria-label="拖动查看发射器"></canvas><small class="ar-hint">${item.hint}</small></div>
  <div class="ar-choices weapons">${choices}</div><div class="ar-choices">${mods}</div>`;

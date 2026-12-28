@@ -3,8 +3,8 @@ import {normalizeLauncher,launcherStats,required} from '../js/config/antiArmor.j
 import {Battle,clean} from '../js/vehicles/simulation.js';
 assert.deepEqual(normalizeLauncher({type:'beam',mod:'pack'}),{type:'beam',mod:'stock'});
 assert.equal(normalizeLauncher({type:'constructor'}).type,'rpg');
-assert.equal(required({type:'seeker'},[false,true,false,false,true]).length,0);
-assert.equal(required({type:'beam'},[]).length,1);
+assert.equal(required({type:'seeker',mod:'pack'},{weaponKills:{seeker:4}}).length,0);
+assert.equal(required({type:'beam'},{}).length,0);
 const s=new Battle('runway'),p=s.add('me','甲','blue',{launcher:{type:'seeker',mod:'optic'}}),v=s.cars[1];
 assert.equal(p.ammo.seeker,0);s.input(p,clean({slot:'key4'}));assert.equal(p.ammo.seeker,3);
 v.x=960;

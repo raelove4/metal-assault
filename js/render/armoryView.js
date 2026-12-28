@@ -52,7 +52,7 @@ function project(ctx,weapon,yaw,pitch,viewScale){
 }
 
 export function weaponCanvas(w){
-  const key=[w.id,w.variant,w.launcherMod,w.visualParts,w.silentRadar,w.hasLaser].join('/');
+  const key=[w.id,w.gunSkin,w.variant,w.launcherMod,w.visualParts,w.silentRadar,w.hasLaser].join('/');
   if(!thumbs.has(key)){
     const canvas=document.createElement('canvas');
     canvas.width=340;canvas.height=114;

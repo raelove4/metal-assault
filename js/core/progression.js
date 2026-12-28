@@ -1,3 +1,5 @@
+import {launchers} from '../config/antiArmor.js';
+import {gunProgress,GUN_SKINS,skinOwned} from '../config/weaponLevels.js';
 import {achievementBook,advanceAchievements} from '../shared/achievements.js';
 import {migrateMissions} from '../shared/missionMigration.js';
 import {syncActivity,activityView} from '../shared/activity.js';
@@ -45,6 +47,7 @@ function createDefaultProfile() {
     totalMatches: 0,
     unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
     vehicleStats: {},
+    gunSkins:{},
     weaponStats: {}, // 结构: { [weaponId]: { kills: 0, headshots: 0, wins: 0 } }
     weaponKills: {}, // 仅保留兼容旧存档，读取时自动合并
     unlockedTracers: ['default'],
@@ -165,7 +168,7 @@ export function getWeaponStats(weaponId) {
   return { kills, headshots, headshotRate, matches, wins, winRate };
 }
 
-// 核心：按单武器独立配件池检查是否解锁（支持 kills / headshots / wins）
+// 核心：按单武器等级检查配件
 export function isAttachmentUnlocked(weaponId, attId, slotKey = null) {
   if (isPracticeMode() || !attId || attId === 'none') return true;
 
@@ -182,25 +185,13 @@ export function isAttachmentUnlocked(weaponId, attId, slotKey = null) {
   if (!att) return false;
   if (!att.unlock) return true;
 
-  const stats = getWeaponStats(weaponId);
-  const req = att.unlock;
-  if (req.kills && stats.kills < req.kills) return false;
-  if (req.headshots && stats.headshots < req.headshots) return false;
-  if (req.wins && stats.wins < req.wins) return false;
-  return true;
+  return gunProgress(profile,weaponId).level>=att.unlock.level;
 }
 
-// 给军械库 UI 显示解锁进度用（例如："击杀 2/5 · 胜场 1/2"）
-export function getAttachmentUnlockText(weaponId, slotKey, attId) {
-  if (isPracticeMode()) return '靶场全解锁';
-  const att = findWeaponAttachment(weaponId, slotKey, attId);
-  if (!att?.unlock) return '';
-  const stats = getWeaponStats(weaponId);
-  const parts = [];
-  if (att.unlock.kills)     parts.push(`击杀 ${Math.min(stats.kills, att.unlock.kills)}/${att.unlock.kills}`);
-  if (att.unlock.headshots) parts.push(`爆头 ${Math.min(stats.headshots, att.unlock.headshots)}/${att.unlock.headshots}`);
-  if (att.unlock.wins)      parts.push(`胜场 ${Math.min(stats.wins, att.unlock.wins)}/${att.unlock.wins}`);
-  return parts.join(' · ');
+export function getAttachmentUnlockText(weaponId,slotKey,attId){
+  if(isPracticeMode())return '靶场全解锁';
+  const req=findWeaponAttachment(weaponId,slotKey,attId)?.unlock;
+  return req?'枪械 Lv.'+req.level+' 解锁':'';
 }
 
 export function buyWeapon(weaponId) {
@@ -321,7 +312,7 @@ export function settleMatch(result, player, context=null) {
   const xpGained = xp[matchResult] + kills * xp.kill + assists * xp.assist + summary.headshots * xp.headshot;
   const creditsGained = credits[matchResult] + kills * credits.kill + assists * credits.assist;
 
-  const newlyUnlockedAtts = [];
+  const newlyUnlockedAtts = [],gunRewards=[];
   if (!profile.weaponStats || typeof profile.weaponStats !== 'object') {
     profile.weaponStats = {};
   }
@@ -331,6 +322,8 @@ export function settleMatch(result, player, context=null) {
     if (!delta || delta.kills < 1) continue;
 
     const prev = getWeaponStats(wid);
+    const before=gunProgress(profile,wid);
+    const lockedSkins=Object.keys(GUN_SKINS).filter(k=>!skinOwned(profile,wid,k));
     const winDelta = isWin ? 1 : 0;
 
     // 结算前记录当前仍未解锁的配件
@@ -354,6 +347,15 @@ export function settleMatch(result, player, context=null) {
     };
     profile.weaponKills[wid] = profile.weaponStats[wid].kills;
 
+    if(wid!=='knife'){
+      const name=WEAPONS_DB[wid]?.name||({beam:'追光',seeker:'猎空'})[wid]||wid;
+      const now=gunProgress(profile,wid);
+      for(const part of Object.values(launchers[wid]?.mods||{})){
+        if(before.level<part.level&&now.level>=part.level)newlyUnlockedAtts.push(name+' · '+part.name);
+      }
+      if(now.level>before.level)gunRewards.push(name+' Lv.'+now.level);
+      for(const key of lockedSkins)if(skinOwned(profile,wid,key))gunRewards.push(name+' · '+GUN_SKINS[key].name);
+    }
     // 对比本次新解锁的专属配件
     for (const slot of ATTACHMENT_SLOTS) {
       if (!slot.active) continue;
@@ -392,7 +394,7 @@ export function settleMatch(result, player, context=null) {
   const receipt=grant(profile,'match:'+matchId,{credits:creditsGained,xp:xpGained});
   const levelsGained=receipt.level-receipt.from;
   const entry = {
-    id:matchId,throwKills:summary.throwKills||0,
+    id:matchId,gunStats:structuredClone(summary.weaponStats),throwKills:summary.throwKills||0,
     ...(vehicle?{enemyVehicles:summary.enemyVehicles??0,seconds:context.seconds}:
       {seconds:Math.max(0,Math.floor((performance.now()-(state.missionStart??performance.now()))/1000))}),
     headshots:summary.headshots,blastKills:summary.blastKills||0,meleeKills:summary.meleeKills||0,
@@ -438,7 +440,7 @@ export function settleMatch(result, player, context=null) {
     levelsGained,
     levelRewards: rewardsBetween(profile.level-levelsGained,profile.level),
     newLevel: profile.level,
-    newlyUnlockedAtts,
+    newlyUnlockedAtts,gunRewards,
     previousDay:!!entry.period?.dailyKey&&entry.period.dailyKey!==(currentWorldTime()?.dailyKey||profile.missionDay?.key||entry.period.dailyKey),
     missionsCompletedNow
   };

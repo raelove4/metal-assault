@@ -1,13 +1,16 @@
+import {careerPanel} from './weaponCareer.js';
+import {paintGun,skinOwned} from '../config/weaponLevels.js';
+import {setGunSkin} from '../shared/weaponCareer.js';
 import {throws,throwable} from '../shared/tactical.js';
 import {throwableVehicleRow} from '../core/armoryStats.js';
 import {launcherPanel,supplyCards} from './launcher.js';
-import {courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
-import {getSavedAccount} from '../net/authAdapter.js';
+import {required,normalizeLauncher} from '../config/antiArmor.js';
+
 import {state,savePresets} from '../state.js';
 import {WEAPONS_DB,ARMORS_DB,ATTACHMENT_SLOTS,getWeaponAttachments,computeWeaponStats} from '../config/weapons.js';
 import {PERK_SLOTS,PERKS_DB,GADGETS_DB} from '../config/perks.js';
-import {getProfile,getWeaponStats,sanitizePreset,isWeaponUnlocked,isAttachmentUnlocked,getAttachmentUnlockText,buyWeapon,WEAPON_COSTS} from '../core/progression.js';
-import {syncAccountProfileToCloud} from '../core/authClient.js';
+import {saveProfile,getProfile,getWeaponStats,sanitizePreset,isWeaponUnlocked,isAttachmentUnlocked,getAttachmentUnlockText,buyWeapon,WEAPON_COSTS} from '../core/progression.js';
+import {isGuestSession,syncAccountProfileToCloud} from '../core/authClient.js';
 import {slots,weaponFor,compareKits} from '../core/armoryStats.js';
 import {mountView,thumb} from '../render/armoryView.js';
 import {badge,partIcon} from './armoryIcons.js';
@@ -22,7 +25,7 @@ const stat=(title,v)=>`<div><small>${title}</small><strong>${v}</strong></div>`;
 
 export function openArmory(exit){
   const root=$('loadout-screen');
-  const records=courseRecords(getSavedAccount()?.uid);
+  let career=false,paint='',paintBusy=false;
   let base,draft,slot,focus,page,comparison=0,notice='',gear='armorId';
   function select(i){
     state.activePresetIdx=state.pendingPresetIdx=state.editingPresetIdx=i;
@@ -38,8 +41,8 @@ export function openArmory(exit){
   const dirty=()=>JSON.stringify(draft)!==JSON.stringify(base);
   const leave=()=>!dirty()||window.confirm('有未应用的试装，确定放弃改动吗？');
   function lockInfo(){
-    const need=required(draft.launcher,records);
-    if(need.length&&(page==='launcher'||JSON.stringify(draft.launcher)!==JSON.stringify(base.launcher)))return '本机训练解锁 · '+need.join('、');
+    const need=required(draft.launcher,getProfile());
+    if(need.length&&(page==='launcher'||JSON.stringify(draft.launcher)!==JSON.stringify(base.launcher)))return '反载具改装 · '+need.join('、');
     for(const [id,key,label] of slots){
       const w=draft[id];
       if(!w)continue;
@@ -93,7 +96,7 @@ export function openArmory(exit){
     return `<h3>随身装备</h3>`+slots.map(([id,parts,label],i)=>{
       const w=weaponFor(draft,i);
       return `<button class="ar-kit" data-slot="${i}" ${pressed(slot===i&&['attachments','weapons'].includes(page))}>
-        <small>${label} <span>更换 ⇄</span></small>${w?thumb(w):''}<b>${w?.name||'未装备'}</b></button>`;
+        <small>${label} <span>更换 ⇄</span></small>${w?thumb(paintGun(getProfile(),w)):''}<b>${w?.name||'未装备'}</b></button>`;
     }).join('')+['armorId','gadgetId'].map(k=>{
       const armor=k==='armorId',item=armor?ARMORS_DB[draft[k]]:GADGETS_DB[draft[k]]||GADGETS_DB.stim;
       return `<button class="ar-gear-link" data-gear="${k}" ${pressed(page==='gear'&&gear===k)}>
@@ -105,7 +108,7 @@ export function openArmory(exit){
     return `<div class="ar-choices weapons">`+Object.values(WEAPONS_DB).filter(w=>w.slot===(slot===2?'secondary':'primary')).map(w=>{
       const used=slot<2&&draft[slots[1-slot][0]]===w.id;
       return `<button data-weapon="${w.id}" ${pressed(w.id===draft[id])} ${used?'disabled':''}>
-        ${thumb(computeWeaponStats(w.id))}<b>${w.name}</b><small>${used?'另一主武器已装备':isWeaponUnlocked(w.id)?'已解锁':WEAPON_COSTS[w.id]+' 金币'}</small></button>`;
+        ${thumb(paintGun(getProfile(),computeWeaponStats(w.id)))}<b>${w.name}</b><small>${used?'另一主武器已装备':isWeaponUnlocked(w.id)?'已解锁':WEAPON_COSTS[w.id]+' 金币'}</small></button>`;
     }).join('')+(slot<2?supplyCards():'')+'</div>';
   }
   function workshop(w,available){
@@ -122,7 +125,7 @@ export function openArmory(exit){
       <div class="ar-choices parts">${list.map(o=>{
         const ok=isAttachmentUnlocked(w.id,o.id,focus);
         return `<button data-part="${o.id}" ${pressed(selected===o)}>
-          ${partIcon(focus,o.id,w.id)}<b>${o.name}</b><small>${ok?(o.id===(base[slots[slot][1]][focus]||'none')&&w.id===base[slots[slot][0]]?'已装备':'可装备'):'未解锁 · 可试装'}</small>
+          ${partIcon(focus,o.id,w.id)}<b>${o.name}</b><small>${ok?(o.id===(base[slots[slot][1]][focus]||'none')&&w.id===base[slots[slot][0]]?'已装备':'可装备'):getAttachmentUnlockText(w.id,focus,o.id)+' · 可试装'}</small>
         </button>`;
       }).join('')}</div><div class="ar-desc">${selected.desc}</div>`;
     return `<div class="ar-model">
@@ -162,7 +165,7 @@ export function openArmory(exit){
     $('preset-tabs').innerHTML=state.presets.map((p,i)=>`<button data-preset="${i}" ${pressed(i===state.editingPresetIdx)}>配置 ${i+1}</button>`).join('');
     $('ar-left').innerHTML=equipment();
     $('ar-tabs').innerHTML=Object.entries(pages).map(([id,name])=>`<button id="tab-${id}" data-page="${id}" ${pressed(page===id||(id==='attachments'&&page==='weapons'))}>${name}</button>`).join('');
-    const anti=page==='launcher'?launcherPanel(draft.launcher,records):null;
+    const anti=page==='launcher'?launcherPanel(draft.launcher,getProfile()):null;
     const scroll=$('ar-center').querySelector('.ar-perks.gear')?.scrollTop||0;
     $('ar-center').innerHTML=anti?anti.center:page==='perks'?perks():page==='gear'?equipmentPage():workshop(w,available);
     if(scroll&&page==='gear')$('ar-center').querySelector('.ar-perks.gear').scrollTop=scroll;
@@ -172,21 +175,42 @@ export function openArmory(exit){
       if(item)list.scrollTop=Math.max(0,item.getBoundingClientRect().bottom-list.getBoundingClientRect().bottom);
     }
     if(page!=='attachments'&&comparison===2)comparison=0;
-    $('ar-right').innerHTML=anti?anti.right+weaponRecord(draft.launcher.type):details();
+    const wid=anti?draft.launcher.type:w.id;
+    const visible=page!=='gear'&&page!=='perks';
+    const panel=visible?careerPanel(getProfile(),wid,career,paint,paintBusy):'';
+    $('ar-right').innerHTML=panel+(visible&&career?weaponRecord(wid):anti?anti.right+weaponRecord(wid):details());
     $('ar-right').scrollTop=0;
     $('ar-message').textContent=notice||lock||(preview?'试装中 · 确认应用后生效':'已装备 · 选择配件或天赋可试装');
     $('ar-message').className=lock?'warn':'';
     $('ar-apply').disabled=!!lock||!preview;
     $('ar-revert').disabled=!preview;
     const stage=root.querySelector('.ar-model');
-    if(stage)mountView(stage,anti?anti.weapon:w,anti?[]:available,focus,k=>{notice='';focus=k;page='attachments';render()});
+    const display=paintGun(getProfile(),anti?anti.weapon:w);
+    if(career&&paint)display.gunSkin=paint;
+    if(stage)mountView(stage,display,anti?[]:available,focus,k=>{notice='';focus=k;page='attachments';render()});
   }
-  root.onclick=e=>{
+  root.onclick=async e=>{
     const b=e.target.closest('button');
     if(!b||b.disabled)return;
     const d=b.dataset;
     const [id,key]=slots[slot];
     notice='';
+    const wid=page==='launcher'?draft.launcher.type:draft[id];
+    if(d.act==='career'){career=!career;paint='';render();return}
+    if(d.paint){paint=d.paint;render();return}
+    if(d.act==='paint'){
+      if(paintBusy||!paint||!skinOwned(getProfile(),wid,paint))return;
+      const key=paint;
+      paintBusy=true;render();
+      try{
+        let ok=true;
+        if(isGuestSession()){setGunSkin(getProfile(),wid,key);saveProfile()}
+        else ok=await syncAccountProfileToCloud({immediate:true,equipGunSkin:{id:wid,key}});
+        notice=ok?'皮肤已装备 · 该枪所有配置生效':'未确认保存，请检查连接';
+      }finally{paintBusy=false;if(root.onclick===handler)render()}
+      return;
+    }
+    if(d.slot!=null||d.weapon||d.page||d.launcher||d.preset!=null||d.gear||d.act==='revert')paint='';
     if(d.exit){if(leave())exit(d.exit);return}
     if(d.preset!=null){if(+d.preset!==state.editingPresetIdx&&leave())select(+d.preset);return}
     if(d.slot!=null){slot=+d.slot;page='weapons'}
@@ -218,5 +242,6 @@ export function openArmory(exit){
     }else return;
     render();
   };
+  const handler=root.onclick;
   select(state.activePresetIdx);
 }

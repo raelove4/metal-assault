@@ -1,3 +1,4 @@
+import {PROTOCOL} from '../js/shared/version.js';
 // 项目根目录运行 node tests/modes.mjs。使用真实房间逻辑，替换网络和时钟。
 import assert from 'node:assert/strict';
 import { MatchRoom } from '../server/rooms/MatchRoom.js';
@@ -17,7 +18,7 @@ function make(options = {}) {
   r.onCreate(options);
   r.join = sessionId => {
     const client = { sessionId };
-    r.onAuth(client, {protocol:9});
+    r.onAuth(client, {protocol:PROTOCOL});
     r.onJoin(client, {});
     r.clients.push(client);
     return client;

@@ -1,3 +1,4 @@
+import {addGunRecord,setGunSkin} from '../../js/shared/weaponCareer.js';
 import {achievementBook,advanceAchievements,wearTitle} from '../../js/shared/achievements.js';
 import {excludedMatch} from '../../js/shared/dailyMissions.js';
 import {syncActivity} from '../../js/shared/activity.js';
@@ -413,6 +414,11 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
     for(const record of payload.records||[])advanceAchievements(career,record);
     if(payload.equipTitle!==undefined&&!wearTitle(career,payload.equipTitle))reject(400,'称号尚未解锁');
     merged.achievements=career.achievements;
+    merged.weaponStats=structuredClone(existing.weaponStats||{});
+    merged.weaponKills=structuredClone(existing.weaponKills||{});
+    merged.gunSkins={...existing.gunSkins};
+    for(const r of payload.records||[])addGunRecord(merged,r);
+    if(payload.equipGunSkin!==undefined)setGunSkin(merged,payload.equipGunSkin?.id,payload.equipGunSkin?.key);
     merged.lastRewardSync=payload.requestId??null;
   }
   if(payload.vehicleGarage!==undefined){

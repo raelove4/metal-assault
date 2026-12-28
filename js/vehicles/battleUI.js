@@ -1,3 +1,4 @@
+import {paintGun} from '../config/weaponLevels.js';
 import {SONAR_ENABLED} from '../config/perks.js';
 import {VIEW_W as W,VIEW_H as H} from '../state.js';
 import {getProfile} from '../core/progression.js';
@@ -31,7 +32,7 @@ function weaponFor(p,k){
   short:k==='rpg'?'RPG':arms[k].name.split(' ')[0],mag:arms[k].ammo,auto:false};
 }
 function infantry(p){
- const weapons=p.loadout.map(k=>weaponFor(p,k));
+ const weapons=p.loadout.map(k=>paintGun(getProfile(),weaponFor(p,k)));
  const i=p.loadout.indexOf(p.slot),rocket=!firearm(p.slot),g=GADGETS_DB[p.gadget];
  const weapon=weaponFor(p,p.slot);
  const empty=p.slot==='rpg'?'弹药耗尽':'前往 AT 补给箱';
@@ -48,7 +49,7 @@ export function drawAT(c,p,y=58){
   const active=k===p.slot,col=active?gold:muted;
   rect(c,12,y,144,48,active?'#393125':'#08131ef2',active?gold:edge);
   label(c,hint('Digit'+(i+4)),18,y+11,11,col,'left',28);
-  c.drawImage(weaponCanvas(weaponFor(p,k)),18,y+17,64,23);
+  c.drawImage(weaponCanvas(paintGun(getProfile(),weaponFor(p,k))),18,y+17,64,23);
   label(c,arms[k].name.split(' ')[0],89,y+14,13,col);
   label(c,'× '+p.ammo[k],89,y+33,14,p.ammo[k]?green:red,'left',62);
   y+=52;

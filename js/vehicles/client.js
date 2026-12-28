@@ -103,10 +103,10 @@ async function start(i,online=false,opts={}){
  const training=i!=null,look=loadLook(ownerKey(getSavedAccount())),preset=sanitizePreset(state.presets[state.activePresetIdx]);
  const kits=state.presets.map(raw=>{
   const k=sanitizePreset(raw);
-  return {...k,launcher:normalizeLauncher(required(k.launcher,records).length?null:k.launcher)};
+  return {...k,launcher:normalizeLauncher(required(k.launcher,getProfile()).length?{type:k.launcher.type}:k.launcher)};
  });
  let level=training?'drill':arena;
- const kit={...preset,launcher:normalizeLauncher(required(preset.launcher,records).length?null:preset.launcher)};
+ const kit={...preset,launcher:normalizeLauncher(required(preset.launcher,getProfile()).length?{type:preset.launcher.type}:preset.launcher)};
  const name=getSavedNickname()||'驾驶员';
  let id='me',s,room,raf,done=false,dt=0,prev=performance.now(),lastSend=0,acc=0;
  const ctrl=new AbortController(),listen=(el,t,fn)=>el.addEventListener(t,fn,{capture:true,signal:ctrl.signal});
@@ -356,7 +356,7 @@ async function start(i,online=false,opts={}){
    c.drawImage(back,offset,0,cam.width,1,0,-pad,cam.width,pad+1);
    c.drawImage(back,offset,809,cam.width,1,0,809,cam.width,pad+1);
   }
-  scene(c,s,offset,back,()=>models.draw(c,s,offset,dt,cam.width),models.hardware,trails);
+  scene(c,s,offset,back,()=>models.draw(c,s,offset,dt,cam.width,id,getProfile()),models.hardware,trails);
   c.translate(-offset,0);drawFields(c,s.fields,focus);
   c.restore();tacticalOverlay(c,s.fields,p,1440,810);if(ui)ui.draw(s,p,cam,input,dt,ping);else{hud(c,s,p,cam,input);if(p.hp&&p.car<0)drawAT(c,p,108)}
   if(s.over||s.course?.done)end();

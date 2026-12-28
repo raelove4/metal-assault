@@ -335,6 +335,7 @@ export function initOnlineMatchState(room) {
           if (!f.weapons[f.weaponIdx] || f.weapons[f.weaponIdx].id !== p.activeWeaponId) {
             f.weapons[f.weaponIdx] = computeWeaponStats(p.activeWeaponId, {}, 'pvp');
           }
+          f.weapons[f.weaponIdx].gunSkin=p.gunSkin||'stock';
         } else if (p.primaryId && f.weapons[0]?.id !== p.primaryId) {
           f.weapons[0] = computeWeaponStats(p.primaryId, {}, 'pvp');
         }

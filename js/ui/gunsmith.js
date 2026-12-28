@@ -1,3 +1,4 @@
+import {paintGun} from '../config/weaponLevels.js';
 import {catalog,titleBadge} from './achievements.js';
 import {wearTitle} from '../shared/achievements.js';
 import {bindTaskCenter} from './taskCenter.js';
@@ -554,7 +555,7 @@ export function renderRespawnPresets() {
     const btn = document.createElement('button');
     const gad = GADGETS_DB[p.gadgetId] || GADGETS_DB.stim;
     btn.className = 'rp-btn' + (idx === state.pendingPresetIdx ? ' active' : '');
-    btn.innerHTML = `<b>${hint('F'+(idx+1))}　配置 ${idx + 1}</b>${thumb(weaponFor(p,0))}<small>${WEAPONS_DB[p.primaryId].short} · ${gad.short}</small>`;
+    btn.innerHTML = `<b>${hint('F'+(idx+1))}　配置 ${idx + 1}</b>${thumb(paintGun(getProfile(),weaponFor(p,0)))}<small>${WEAPONS_DB[p.primaryId].short} · ${gad.short}</small>`;
     btn.onclick = () => selectInGamePreset(idx);
     wrap.appendChild(btn);
   });
@@ -882,7 +883,7 @@ export function initUI() {
       <div class="file-level"><b>${rankLabel(prof.level)}　Lv. ${prof.level}</b><small>${prof.xp} / ${next} XP</small></div>
       <progress value="${prof.xp}" max="${next}"></progress>
       <div class="file-totals">${[['总场次',prof.totalMatches],['胜场',prof.totalWins],['总击杀',prof.totalKills]].map(([label,n])=>`<span>${label}<b>${Number(n)||0}</b></span>`).join('')}</div>
-      <div class="file-gun">${thumb(weaponFor(sanitizePreset(state.presets[state.activePresetIdx]),0))}<small>当前配置　0${state.activePresetIdx+1}</small></div>`;
+      <div class="file-gun">${thumb(paintGun(getProfile(),weaponFor(sanitizePreset(state.presets[state.activePresetIdx]),0)))}<small>当前配置　0${state.activePresetIdx+1}</small></div>`;
     if(activeAvatarUrl){
       const pic=file.querySelector('.file-pic');
       const img=new Image();
@@ -1033,7 +1034,7 @@ export function initUI() {
       content.innerHTML=state.presets.map((pr,i)=>{
         const sp=sanitizePreset(pr);
         return `<div class="file-kit ${i===state.activePresetIdx?'current':''}"><b>0${i+1}</b>
-          ${thumb(weaponFor(sp,0))}<span>${[sp.primaryId,sp.primary2Id,sp.secondaryId].map(id=>WEAPONS_DB[id]?.name||'空').join('　/　')}
+          ${thumb(paintGun(getProfile(),weaponFor(sp,0)))}<span>${[sp.primaryId,sp.primary2Id,sp.secondaryId].map(id=>WEAPONS_DB[id]?.name||'空').join('　/　')}
           <small>${ARMORS_DB[sp.armorId]?.name||'-'}　·　${GADGETS_DB[sp.gadgetId]?.name||'-'}</small></span></div>`;
       }).join('');
     } else {

@@ -9,7 +9,7 @@ export const ATTACHMENT_SLOTS = [
 ];
 
 // 每把武器完全独立的配件池与解锁条件（互不通用）
-// unlock 支持任意组合：{ kills: 击杀数, headshots: 爆头数, wins: 携带胜场 }，不写则默认解锁
+// unlock.level 是该枪的解锁等级，原厂件默认可用
 function fieldKit(muzzle,grip,mag,ammo){
   const slot=(name,options)=>[{id:'none',name,desc:'无加成',mods:{}},...options];
   return {muzzle:slot('原厂枪口',muzzle),underbarrel:slot('标准护木',grip),
@@ -17,161 +17,161 @@ function fieldKit(muzzle,grip,mag,ammo){
 }
 export const WEAPON_ATTACHMENTS_DB = {
   akm:fieldKit(
-    [{id:'comp',name:'斜切制退器',desc:'后坐力 −22% / 连射扩散 −12%',mods:{recoilMult:.78,bloomMult:.88},unlock:{kills:3}}],
-    [{id:'grip',name:'突击握把',desc:'连射扩散 −25% / 移速 −4%',mods:{bloomMult:.75,moveMult:.96},unlock:{wins:1}}],
-    [{id:'fast_mag',name:'快拔弹匣',desc:'换弹 −22% / 弹容 −10%',mods:{reloadMult:.78,magMult:.9},unlock:{kills:6}}],
-    [{id:'ap_rounds',name:'钢芯弹',desc:'破甲 ×1.8 / 后坐力 +15%',mods:{apDmgMult:1.8,recoilMult:1.15},unlock:{headshots:4}}]),
+    [{id:'comp',name:'斜切制退器',desc:'后坐力 −22% / 连射扩散 −12%',mods:{recoilMult:.78,bloomMult:.88},unlock:{level:3}}],
+    [{id:'grip',name:'突击握把',desc:'连射扩散 −25% / 移速 −4%',mods:{bloomMult:.75,moveMult:.96},unlock:{level:2}}],
+    [{id:'fast_mag',name:'快拔弹匣',desc:'换弹 −22% / 弹容 −10%',mods:{reloadMult:.78,magMult:.9},unlock:{level:6}}],
+    [{id:'ap_rounds',name:'钢芯弹',desc:'破甲 ×1.8 / 后坐力 +15%',mods:{apDmgMult:1.8,recoilMult:1.15},unlock:{level:6}}]),
   vector:fieldKit(
-    [{id:'suppressor',name:'紧凑消音管',desc:'开火不露雷达 / 伤害 −8%',mods:{silentRadar:true,dmgMult:.92},unlock:{kills:5}}],
-    [{id:'laser',name:'近战激光',desc:'激光指示 / 基础散布 −24%',mods:{hasLaser:true,spreadMult:.76},unlock:{kills:3}}],
-    [{id:'ext_mag',name:'长直弹匣',desc:'弹容 +50% / 换弹 +25%',mods:{magMult:1.5,reloadMult:1.25},unlock:{wins:2}}],
-    [{id:'ap_rounds',name:'轻型破甲弹',desc:'破甲 ×1.6 / 射程 −10%',mods:{apDmgMult:1.6,rangeMult:.9},unlock:{headshots:4}}]),
+    [{id:'suppressor',name:'紧凑消音管',desc:'开火不露雷达 / 伤害 −8%',mods:{silentRadar:true,dmgMult:.92},unlock:{level:5}}],
+    [{id:'laser',name:'近战激光',desc:'激光指示 / 基础散布 −24%',mods:{hasLaser:true,spreadMult:.76},unlock:{level:3}}],
+    [{id:'ext_mag',name:'长直弹匣',desc:'弹容 +50% / 换弹 +25%',mods:{magMult:1.5,reloadMult:1.25},unlock:{level:4}}],
+    [{id:'ap_rounds',name:'轻型破甲弹',desc:'破甲 ×1.6 / 射程 −10%',mods:{apDmgMult:1.6,rangeMult:.9},unlock:{level:6}}]),
   svd:fieldKit(
-    [{id:'suppressor',name:'精确消音器',desc:'开火不露雷达 / 伤害 −10%',mods:{silentRadar:true,dmgMult:.9},unlock:{headshots:3}},
-     {id:'comp',name:'重型制退器',desc:'后坐力 −25% / 移速 −3%',mods:{recoilMult:.75,moveMult:.97},unlock:{kills:3}}],
-    [{id:'grip',name:'稳定握把',desc:'基础散布 −20% / 连射扩散 −20%',mods:{spreadMult:.8,bloomMult:.8},unlock:{wins:1}}],
-    [{id:'fast_mag',name:'快拔短匣',desc:'换弹 −25% / 弹容 −20%',mods:{reloadMult:.75,magMult:.8},unlock:{kills:6}}],
-    [{id:'ap_rounds',name:'精确穿甲弹',desc:'破甲 ×2 / 后坐力 +20%',mods:{apDmgMult:2,recoilMult:1.2},unlock:{headshots:5}}]),
+    [{id:'suppressor',name:'精确消音器',desc:'开火不露雷达 / 伤害 −10%',mods:{silentRadar:true,dmgMult:.9},unlock:{level:4}},
+     {id:'comp',name:'重型制退器',desc:'后坐力 −25% / 移速 −3%',mods:{recoilMult:.75,moveMult:.97},unlock:{level:3}}],
+    [{id:'grip',name:'稳定握把',desc:'基础散布 −20% / 连射扩散 −20%',mods:{spreadMult:.8,bloomMult:.8},unlock:{level:2}}],
+    [{id:'fast_mag',name:'快拔短匣',desc:'换弹 −25% / 弹容 −20%',mods:{reloadMult:.75,magMult:.8},unlock:{level:6}}],
+    [{id:'ap_rounds',name:'精确穿甲弹',desc:'破甲 ×2 / 后坐力 +20%',mods:{apDmgMult:2,recoilMult:1.2},unlock:{level:7}}]),
   m4a1: {
     muzzle: [
       { id: 'none',       name: '原厂枪口',   desc: '无加成', mods: {} },
-      { id: 'comp',       name: '制退器',     desc: '连射扩散-20% / 后坐力-15%', mods: { bloomMult: 0.8, recoilMult: 0.85 }, unlock: { kills: 3 } },
-      { id: 'suppressor', name: '战术消音器', desc: '开火不露雷达 / 伤害-10%',   mods: { dmgMult: 0.9, silentRadar: true },  unlock: { headshots: 3 } }
+      { id: 'comp',       name: '制退器',     desc: '连射扩散-20% / 后坐力-15%', mods: { bloomMult: 0.8, recoilMult: 0.85 }, unlock:{level:3} },
+      { id: 'suppressor', name: '战术消音器', desc: '开火不露雷达 / 伤害-10%',   mods: { dmgMult: 0.9, silentRadar: true },  unlock:{level:4} }
     ],
     underbarrel: [
       { id: 'none',  name: '标准护木', desc: '无加成', mods: {} },
-      { id: 'laser', name: '战术激光', desc: '开启激光瞄准 / 腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03, hasLaser: true }, unlock: { kills: 10 } },
-      { id: 'grip',  name: '垂直握把', desc: '基础散布-25% 连射稳 / 移速-3%', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.97 }, unlock: { wins: 1 } }
+      { id: 'laser', name: '战术激光', desc: '开启激光瞄准 / 腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03, hasLaser: true }, unlock:{level:10} },
+      { id: 'grip',  name: '垂直握把', desc: '基础散布-25% 连射稳 / 移速-3%', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.97 }, unlock:{level:2} }
     ],
     magazine: [
       { id: 'none',     name: '标准弹匣', desc: '均衡换弹', mods: {} },
-      { id: 'fast_mag', name: '快拔弹匣', desc: '换弹-25% / 弹容-15%', mods: { magMult: 0.85, reloadMult: 0.75 }, unlock: { kills: 6 } },
-      { id: 'ext_mag',  name: '扩容弹匣', desc: '弹容+40% / 换弹+20%', mods: { magMult: 1.4, reloadMult: 1.2 },   unlock: { wins: 2 } }
+      { id: 'fast_mag', name: '快拔弹匣', desc: '换弹-25% / 弹容-15%', mods: { magMult: 0.85, reloadMult: 0.75 }, unlock:{level:6} },
+      { id: 'ext_mag',  name: '扩容弹匣', desc: '弹容+40% / 换弹+20%', mods: { magMult: 1.4, reloadMult: 1.2 },   unlock:{level:4} }
     ],
     ammo: [
       { id: 'none',      name: '标准弹药', desc: '常规弹头', mods: {} },
-      { id: 'ap_rounds', name: '穿甲弹',   desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock: { headshots: 5, wins: 2 } }
+      { id: 'ap_rounds', name: '穿甲弹',   desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock:{level:9} }
     ]
   },
 
   mp5: {
     muzzle: [
       { id: 'none',       name: '原厂枪口',   desc: '无加成', mods: {} },
-      { id: 'comp',       name: '微冲制退器', desc: '连射扩散-20% / 后坐力-15%', mods: { bloomMult: 0.8, recoilMult: 0.85 }, unlock: { kills: 3 } },
-      { id: 'suppressor', name: '一体消音管', desc: '开火不露雷达 / 伤害-8%',    mods: { dmgMult: 0.92, silentRadar: true }, unlock: { kills: 6 } }
+      { id: 'comp',       name: '微冲制退器', desc: '连射扩散-20% / 后坐力-15%', mods: { bloomMult: 0.8, recoilMult: 0.85 }, unlock:{level:3} },
+      { id: 'suppressor', name: '一体消音管', desc: '开火不露雷达 / 伤害-8%',    mods: { dmgMult: 0.92, silentRadar: true }, unlock:{level:6} }
     ],
     underbarrel: [
       { id: 'none',  name: '标准护木', desc: '无加成', mods: {} },
-      { id: 'laser', name: '近战激光', desc: '开启激光瞄准 / 腰射精准+25% / 移速+4%', mods: { spreadMult: 0.75, moveMult: 1.04, hasLaser: true }, unlock: { kills: 10 } }
+      { id: 'laser', name: '近战激光', desc: '开启激光瞄准 / 腰射精准+25% / 移速+4%', mods: { spreadMult: 0.75, moveMult: 1.04, hasLaser: true }, unlock:{level:10} }
     ],
     magazine: [
       { id: 'none',     name: '标准弹匣', desc: '均衡换弹', mods: {} },
-      { id: 'fast_mag', name: '并联快拔', desc: '换弹-30% / 弹容-10%', mods: { magMult: 0.9, reloadMult: 0.7 },  unlock: { wins: 1 } },
-      { id: 'ext_mag',  name: '加长弹匣', desc: '弹容+35% / 换弹+15%', mods: { magMult: 1.35, reloadMult: 1.15 }, unlock: { kills: 8 } }
+      { id: 'fast_mag', name: '并联快拔', desc: '换弹-30% / 弹容-10%', mods: { magMult: 0.9, reloadMult: 0.7 },  unlock:{level:2} },
+      { id: 'ext_mag',  name: '加长弹匣', desc: '弹容+35% / 换弹+15%', mods: { magMult: 1.35, reloadMult: 1.15 }, unlock:{level:8} }
     ],
     ammo: [
       { id: 'none',      name: '标准弹药', desc: '常规弹头', mods: {} },
-      { id: 'ap_rounds', name: '破甲弹',   desc: '对护甲 AP 造成 1.8 倍破坏', mods: { apDmgMult: 1.8, recoilMult: 1.1 }, unlock: { headshots: 4 } }
+      { id: 'ap_rounds', name: '破甲弹',   desc: '对护甲 AP 造成 1.8 倍破坏', mods: { apDmgMult: 1.8, recoilMult: 1.1 }, unlock:{level:6} }
     ]
   },
 
   m870: {
     muzzle: [
       { id: 'none', name: '原厂枪口', desc: '无加成', mods: {} },
-      { id: 'comp', name: '收束器',   desc: '基础散布-18% / 后坐力-10%', mods: { spreadMult: 0.82, recoilMult: 0.9 }, unlock: { kills: 4 } }
+      { id: 'comp', name: '收束器',   desc: '基础散布-18% / 后坐力-10%', mods: { spreadMult: 0.82, recoilMult: 0.9 }, unlock:{level:4} }
     ],
     underbarrel: [
       { id: 'none',  name: '标准护木', desc: '无加成', mods: {} },
-      { id: 'laser', name: '战术激光', desc: '开启激光瞄准 / 腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03, hasLaser: true }, unlock: { kills: 7 } }
+      { id: 'laser', name: '战术激光', desc: '开启激光瞄准 / 腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03, hasLaser: true }, unlock:{level:7} }
     ],
     magazine: [
       { id: 'none',    name: '标准弹仓', desc: '6发弹仓', mods: {} },
-      { id: 'ext_mag', name: '加长弹仓', desc: '弹容+35% / 装填+15%', mods: { magMult: 1.35, reloadMult: 1.15 }, unlock: { wins: 1 } }
+      { id: 'ext_mag', name: '加长弹仓', desc: '弹容+35% / 装填+15%', mods: { magMult: 1.35, reloadMult: 1.15 }, unlock:{level:2} }
     ],
     ammo: [
       { id: 'none',      name: '标准鹿弹', desc: '常规霰弹', mods: {} },
-      { id: 'ap_rounds', name: '重型独头弹', desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock: { kills: 8, wins: 1 } }
+      { id: 'ap_rounds', name: '重型独头弹', desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock:{level:9} }
     ]
   },
 
   lmg: {
     muzzle: [
       { id: 'none', name: '原厂枪口', desc: '无加成', mods: {} },
-      { id: 'comp', name: '重型制退器', desc: '连射扩散-25% / 后坐力-20%', mods: { bloomMult: 0.75, recoilMult: 0.8 }, unlock: { kills: 5 } }
+      { id: 'comp', name: '重型制退器', desc: '连射扩散-25% / 后坐力-20%', mods: { bloomMult: 0.75, recoilMult: 0.8 }, unlock:{level:5} }
     ],
     underbarrel: [
       { id: 'none', name: '标准护木', desc: '无加成', mods: {} },
-      { id: 'grip', name: '重型握把', desc: '基础散布-25% / 连射稳', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.96 }, unlock: { kills: 6 } },
-      { id: 'laser', name: '战术激光', desc: '开启激光瞄准 / 腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03, hasLaser: true }, unlock: { kills: 10 } }
+      { id: 'grip', name: '重型握把', desc: '基础散布-25% / 连射稳', mods: { spreadMult: 0.75, bloomMult: 0.78, moveMult: 0.96 }, unlock:{level:6} },
+      { id: 'laser', name: '战术激光', desc: '开启激光瞄准 / 腰射精准+20% / 移速+3%', mods: { spreadMult: 0.8, moveMult: 1.03, hasLaser: true }, unlock:{level:10} }
     ],
     magazine: [
       { id: 'none',     name: '标准弹链箱', desc: '60发弹箱', mods: {} },
-      { id: 'fast_mag', name: '轻量化弹袋', desc: '换弹-25% / 弹容-20%', mods: { magMult: 0.8, reloadMult: 0.75 }, unlock: { wins: 1 } },
-      { id: 'ext_mag',  name: '扩容弹链箱', desc: '弹容+40% / 换弹+20%', mods: { magMult: 1.4, reloadMult: 1.2 },  unlock: { wins: 2 } }
+      { id: 'fast_mag', name: '轻量化弹袋', desc: '换弹-25% / 弹容-20%', mods: { magMult: 0.8, reloadMult: 0.75 }, unlock:{level:2} },
+      { id: 'ext_mag',  name: '扩容弹链箱', desc: '弹容+40% / 换弹+20%', mods: { magMult: 1.4, reloadMult: 1.2 },  unlock:{level:4} }
     ],
     ammo: [
       { id: 'none',      name: '标准弹药', desc: '常规弹头', mods: {} },
-      { id: 'ap_rounds', name: '穿甲弹链', desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock: { kills: 10 } }
+      { id: 'ap_rounds', name: '穿甲弹链', desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock:{level:10} }
     ]
   },
 
   awp: {
     muzzle: [
       { id: 'none',       name: '原厂枪口',   desc: '无加成', mods: {} },
-      { id: 'comp',       name: '狙击制退器', desc: '后坐力-25%', mods: { recoilMult: 0.75 }, unlock: { headshots: 2 } },
-      { id: 'suppressor', name: '狙击消音器', desc: '开火不露雷达 / 伤害-8%', mods: { dmgMult: 0.92, silentRadar: true }, unlock: { headshots: 5 } }
+      { id: 'comp',       name: '狙击制退器', desc: '后坐力-25%', mods: { recoilMult: 0.75 }, unlock:{level:3} },
+      { id: 'suppressor', name: '狙击消音器', desc: '开火不露雷达 / 伤害-8%', mods: { dmgMult: 0.92, silentRadar: true }, unlock:{level:7} }
     ],
     magazine: [
       { id: 'none',     name: '标准弹匣', desc: '5发弹匣', mods: {} },
-      { id: 'fast_mag', name: '快拔弹匣', desc: '换弹-25%', mods: { reloadMult: 0.75 }, unlock: { kills: 5 } },
-      { id: 'ext_mag',  name: '扩容弹匣', desc: '弹容+40% / 换弹+15%', mods: { magMult: 1.4, reloadMult: 1.15 }, unlock: { headshots: 4 } }
+      { id: 'fast_mag', name: '快拔弹匣', desc: '换弹-25%', mods: { reloadMult: 0.75 }, unlock:{level:5} },
+      { id: 'ext_mag',  name: '扩容弹匣', desc: '弹容+40% / 换弹+15%', mods: { magMult: 1.4, reloadMult: 1.15 }, unlock:{level:6} }
     ],
     ammo: [
       { id: 'none',      name: '标准弹药',   desc: '常规弹头', mods: {} },
-      { id: 'ap_rounds', name: '重型穿甲弹', desc: '对护甲 AP 造成 2.5 倍破坏', mods: { apDmgMult: 2.5 }, unlock: { wins: 2 } }
+      { id: 'ap_rounds', name: '重型穿甲弹', desc: '对护甲 AP 造成 2.5 倍破坏', mods: { apDmgMult: 2.5 }, unlock:{level:4} }
     ]
   },
 
   rpg: {
     magazine: [
       { id: 'none',     name: '标准装填', desc: '常规装填速度', mods: {} },
-      { id: 'fast_mag', name: '快速装填器', desc: '换弹-20%', mods: { reloadMult: 0.8 }, unlock: { kills: 5, wins: 1 } }
+      { id: 'fast_mag', name: '快速装填器', desc: '换弹-20%', mods: { reloadMult: 0.8 }, unlock:{level:6} }
     ]
   },
 
   deagle: {
     muzzle: [
       { id: 'none', name: '原厂枪口', desc: '无加成', mods: {} },
-      { id: 'comp', name: '手枪制退器', desc: '后坐力-20%', mods: { recoilMult: 0.8 }, unlock: { headshots: 2 } }
+      { id: 'comp', name: '手枪制退器', desc: '后坐力-20%', mods: { recoilMult: 0.8 }, unlock:{level:3} }
     ],
     magazine: [
       { id: 'none',    name: '标准弹匣', desc: '7发弹匣', mods: {} },
-      { id: 'ext_mag', name: '扩容弹匣', desc: '弹容+30% / 换弹+15%', mods: { magMult: 1.3, reloadMult: 1.15 }, unlock: { kills: 5 } }
+      { id: 'ext_mag', name: '扩容弹匣', desc: '弹容+30% / 换弹+15%', mods: { magMult: 1.3, reloadMult: 1.15 }, unlock:{level:5} }
     ],
     ammo: [
       { id: 'none',      name: '标准弹药', desc: '常规弹头', mods: {} },
-      { id: 'ap_rounds', name: '穿甲弹',   desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock: { headshots: 4 } }
+      { id: 'ap_rounds', name: '穿甲弹',   desc: '对护甲 AP 造成 2 倍破坏', mods: { apDmgMult: 2.0, recoilMult: 1.15 }, unlock:{level:6} }
     ]
   },
 
   g18: {
     muzzle: [
       { id: 'none',       name: '原厂枪口', desc: '无加成', mods: {} },
-      { id: 'suppressor', name: '手枪消音器', desc: '开火不露雷达 / 伤害-10%', mods: { dmgMult: 0.9, silentRadar: true }, unlock: { kills: 4 } }
+      { id: 'suppressor', name: '手枪消音器', desc: '开火不露雷达 / 伤害-10%', mods: { dmgMult: 0.9, silentRadar: true }, unlock:{level:4} }
     ],
     magazine: [
       { id: 'none',    name: '标准弹匣', desc: '18发弹匣', mods: {} },
-      { id: 'ext_mag', name: '加长弹匣', desc: '弹容+40% / 换弹+20%', mods: { magMult: 1.4, reloadMult: 1.2 }, unlock: { kills: 6 } }
+      { id: 'ext_mag', name: '加长弹匣', desc: '弹容+40% / 换弹+20%', mods: { magMult: 1.4, reloadMult: 1.2 }, unlock:{level:6} }
     ]
   }
 };
 
 // 同系列弹药各枪独立解锁。仍占弹药槽，不能与穿甲弹叠加。
-function addAmmo(ids,id,name,desc,mods,kills){
+function addAmmo(ids,id,name,desc,mods,level){
  for(const key of ids){
   const pool=WEAPON_ATTACHMENTS_DB[key];
   pool.ammo??=[{id:'none',name:'标准弹药',desc:'常规弹头',mods:{}}];
-  pool.ammo.push({id,name,desc,mods:{...mods},unlock:{kills}});
+  pool.ammo.push({id,name,desc,mods:{...mods},unlock:{level}});
  }
 }
 addAmmo(['m4a1','akm','lmg'],'breaker','破障弹','载具伤害系数 ×1.8 / 基础伤害 −8% / 后坐力 +12%',

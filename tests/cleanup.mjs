@@ -57,8 +57,8 @@ try {
   const clock=await request('/api/world-time');
   assert.ok(clock.nextDailyReset>clock.serverTime&&clock.nextWeeklyReset>=clock.nextDailyReset);
   const health=await request('/health');
-  assert.equal(health.protocol,9);
-  assert.equal(health.build,'P03-08');
+  assert.equal(health.protocol,10);
+  assert.equal(health.build,'P03-09');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
@@ -81,11 +81,17 @@ try {
   assert(!('passwordHash' in updated.account));
   const stats = {m4a1:{kills:3,headshots:1,wins:1,matches:2}};
   await request(sync,{revision:0,credits:234,weaponStats:stats},token,400);
-  const saved = await request(sync,{revision:0,credits:120,weaponStats:stats},token);
-  assert.equal(saved.profile.revision,1);
+  const raw = await request(sync,{revision:0,credits:120,weaponStats:stats},token);
+  assert.deepEqual(raw.profile.weaponStats,{});
+  const records=[
+    {id:'gun1',mode:'tdm',queueType:'match',result:'win',kills:2,assists:0,deaths:0,xpGained:170,creditsGained:160,gunStats:{m4a1:{kills:2,headshots:0}}},
+    {id:'gun2',mode:'tdm',queueType:'bot',result:'loss',kills:1,assists:0,deaths:1,xpGained:100,creditsGained:70,gunStats:{m4a1:{kills:1,headshots:1}}}
+  ];
+  const saved=await request(sync,{revision:1,records,equipGunSkin:{id:'m4a1',key:'tide'}},token);
+  assert.equal(saved.profile.revision,2);
   await request(sync,{revision:0,credits:99},token,409);
-  await request(sync,{revision:1,credits:999999},token,400);
-  await request(sync,{revision:1,level:-1},token,400);
+  await request(sync,{revision:2,credits:999999},token,400);
+  await request(sync,{revision:2,level:-1},token,400);
   await request(sync,{credits:99},token,409);
   assert.deepEqual(saved.profile.weaponStats,stats);
   await request('/api/matches/record',{mode:'practice',mapId:'range_practice',kills:3,result:'win'},token,400);
@@ -94,9 +100,10 @@ try {
   const me = await request('/api/auth/me',undefined,login.token);
   assert.equal(me.account.vehicleCourses[3],true);
   assert.equal(me.account.avatarId,'reaper');
-  assert.equal(me.profile.credits,120);
-  assert.equal(me.profile.matchHistory.length,1);
+  assert.equal(me.profile.credits,450);
+  assert.equal(me.profile.matchHistory.length,3);
   assert.deepEqual(me.profile.weaponStats,stats);
+  assert.equal(me.profile.gunSkins.m4a1,'tide');
   const legacyPath = '/api/profile/' + uid;
   await request(legacyPath,undefined,null,401);
   await request('/api/profile/other',undefined,login.token,403);

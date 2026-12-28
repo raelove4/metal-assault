@@ -116,3 +116,14 @@ player.weaponIdx=2;
 for(const [group,id] of [['gadgetId','shield'],['throwableId','trap'],['slot1','marathon']])applyPracticeSelection(player,{group,id});
 assert.equal(player.gadget.id,'shield');assert.equal(player.throwableId,'trap');
 assert(player.perkMods.moveMult>1);assert.equal(player.weaponIdx,2);assert.deepEqual(player.weapons.map(w=>w?.id),oldIds);
+
+for(const id of [...Object.keys(WEAPON_ATTACHMENTS_DB),'beam','seeker']){
+ const w=['beam','seeker'].includes(id)?{id:'rpg',variant:id}:{id};
+ const stock=shape(w);
+ for(const gunSkin of ['tide','frost','ember','crown']){
+  const painted=shape({...w,gunSkin});
+  assert.deepEqual(painted[0],stock[0],id);
+  assert.notDeepEqual(painted[1],stock[1],id+gunSkin);
+ }
+}
+console.log('PASS 13 把枪及发射器的四套皮肤只改变颜色，模型几何一致');
