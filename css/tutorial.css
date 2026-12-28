@@ -1,5 +1,3 @@
-#lobby-screen .lobby-menu #btn-course{border-left-color:#ffc869}
-#course-badge{color:#ffce78;letter-spacing:0;font-size:.8em;padding:2px 5px;background:#ffc56c13;border:1px solid #ffc56c48;border-radius:2px}
 #course{position:absolute;left:1.2cqw;top:5.6cqw;width:27cqw;z-index:13;background:linear-gradient(110deg,#102538f7,#081420f2);border:1px solid #536477;border-left:3px solid #ffcb6a;border-radius:3px;padding:1.15cqw;box-shadow:0 6px 18px #0003;font-size:1.15cqw;color:#f0f7ff;pointer-events:none}
 #course header,#course footer,#course .course-bars{display:flex;align-items:center;justify-content:space-between;gap:.35cqw}
 #course header{font-size:1.04cqw;color:#ffce73}

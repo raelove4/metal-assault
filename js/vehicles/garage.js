@@ -35,14 +35,14 @@ function stats(type,from,to){
   return '<div class="vm-stat"><span>'+label+'</span><b>'+fmt(n)+unit+'</b><em class="'+(diff===0?'neutral':diff*sign>0?'up':'down')+'">'+(diff?(diff>0?'+':'')+fmt(diff):'—')+'</em><div><i style="width:'+pct(n)+'%"></i><u style="left:'+pct(old)+'%"></u></div></div>';
  }).join('');
 }
-export function garage(root,type,key,skin,owned,saveSkin,back){
+export function garage(root,type,key,skin,owned,saveSkin,{select,exit,message}){
  const current=readMods(key),base=current[type];
  let draft=base,paint=skin,slot=0;
  const labels=[...slots(type),'迷彩涂装'];
  const paints=Object.keys(vehicleSkins).filter(id=>skinId(type,id,owned)===id);
  const entries=i=>i===5?paints.map(id=>[vehicleSkins[id].name,'仅改变外观']):options(type,i);
  const pick=i=>i===5?paints.indexOf(paint):+draft[i];
- root.innerHTML='<section class="vh-panel vm"><header><button data-leave>‹ 载具作战</button><h2>'+V[type].name+'　/　改装</h2><small>按车型保存　·　驾驶员配装生效</small></header><main><nav></nav><section><canvas width="640" height="320" aria-label="载具改装预览"></canvas><div class="vm-options"></div></section><aside><h3>性能对比</h3><small>白标为已装备值　<b class="up">提升</b>　<b class="down">降低</b></small><div data-stats></div></aside></main><footer><span role="status"></span><button data-factory>恢复原厂</button><button data-undo>撤销试装</button><button class="vh-gold" data-confirm>应用配装</button></footer></section>';
+ root.innerHTML='<section class="vh-panel vm"><header><button data-leave>‹ 返回大厅</button><h2>载具改装</h2><select aria-label="选择改装车型"></select><small>按车型保存　·　驾驶员配装生效</small><button data-weapons class="vh-gold">武器配装 ›</button></header><main><nav></nav><section><canvas width="640" height="320" aria-label="载具改装预览"></canvas><div class="vm-options"></div></section><aside><h3>性能对比</h3><small>白标为已装备值　<b class="up">提升</b>　<b class="down">降低</b></small><div data-stats></div></aside></main><footer><span role="status"></span><button data-factory>恢复原厂</button><button data-undo>撤销试装</button><button class="vh-gold" data-confirm>应用配装</button></footer></section>';
  const q=k=>root.querySelector(k);
  const tabs=[],items=q('.vm-options');
  function render(){
@@ -76,14 +76,20 @@ export function garage(root,type,key,skin,owned,saveSkin,back){
   const b=document.createElement('button');tabs[i]=b;q('nav').append(b);
   b.onclick=()=>{slot=i;render()};
  });
- q('[data-leave]').onclick=()=>back();
+ const picker=q('select');
+ for(const [id,vehicle] of Object.entries(V))picker.add(new Option(vehicle.name,id,false,id===type));
+ const leave=()=>draft===base&&paint===skin||confirm('有未应用的试装，确定放弃改动吗？');
+ picker.onchange=()=>{if(leave())select(picker.value);else picker.value=type};
+ q('[data-leave]').onclick=()=>{if(leave())exit('lobby')};
+ q('[data-weapons]').onclick=()=>{if(leave())exit('loadout')};
+ root.oncancel=e=>{e.preventDefault();q('[data-leave]').click()};
  q('[data-undo]').onclick=()=>{draft=base;paint=skin;render()};
  q('[data-factory]').onclick=()=>{draft=stock;paint='stock';render()};
  q('[data-confirm]').onclick=()=>{
   current[type]=draft;
   let saved=saveSkin(paint);
   try{localStorage.setItem(key,JSON.stringify(current))}catch{saved=false}
-  back(saved?'配装已保存 · '+V[type].name:'存储受限 · 本次会话已应用');
+  select(type,saved?'配装已保存 · '+V[type].name:'存储受限 · 本次会话已应用');
  };
- render();root.scrollTop=0;
+ render();if(message)q('[role=status]').textContent=message;root.scrollTop=0;
 }

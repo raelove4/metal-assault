@@ -95,14 +95,14 @@ function shot(s,p,v,u,t,block){
  }else{
   if(t.id==null||range>1150)return;
   const speed=v?A[V[v.type].guns[0]]?.speed:heavy?A.rpg.speed:p.w.speed;
-  const lead=Math.min(.6,range/(speed||900))*.72;
+  const lead=Math.min(.6,range/(speed||900))*(s.veteran?.95:.72);
   u.x=t.x+(t.vx||0)*lead;u.y=t.y+(t.vy||0)*lead;
   if(!s.clear(p,t))return;
  }
  if(!v&&(u.slot==='beam'||p.slot==='beam'&&s.shots.some(b=>b.guide==='beam'&&b.owner===p.id))){
   u.slot='beam';u.alt=true;u.fire=!p.held&&p.cd<=0&&!!p.ammo.beam;return;
  }
- const burst=Math.sin(s.time*5+p.x*.001)>-.4;
+ const burst=Math.sin(s.time*5+p.x*.001)>(s.veteran?-.72:-.4);
  const co=v?.type==='tank'&&!heavy&&!breach;
  const rocket=v?.type==='apache'&&heavy&&v.cd[1]<=0&&range>180;
  u.alt=!!(co&&burst||rocket);

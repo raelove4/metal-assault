@@ -34,16 +34,23 @@ export function normalize(type,raw){
 }
 export const loadouts=raw=>Object.fromEntries(Object.keys(V).map(t=>[t,normalize(t,raw?.[t])]));
 export const replace=(code,i,n)=>code.slice(0,i)+n+code.slice(i+1);
+// 下标依次对应标准、长效、快装。基础冷却秒数在 vehicles.js 各车型 defense 中设置。
+export const countermeasures={
+ smoke:{deflectRadius:550,duration:[2.2,3,1.55],cooldownMult:[1,1.25,.8]},
+ flare:{deflectRadius:550,duration:[2.2,3,1.55],cooldownMult:[1,1.25,.8]}
+};
 const memo=new Map();
 export function spec({type,fit=stock}){
  const key=type+':'+fit;
  if(memo.has(key))return memo.get(key);
  const code=normalize(type,fit),d=V[type],h=handling[type];
  const [, ,plate,drive,guard]=Array.from(code,Number);
+ const device=d.air?countermeasures.flare:countermeasures.smoke;
  const tuned={...d,armor:d.armor+[0,.04,-.055][plate],
   speed:d.speed*[1,.91,1.09][plate]*[1,1.11,.92][drive],
   accel:(h.accel||0)*[1,.79,1.26][drive],slew:(h.slew||0)*(type==='gun'?[1,.8,1.23][plate]:1),
-  defense:(d.defense||0)*[1,1.25,.8][guard],duration:[2.2,3,1.55][guard],
+  deflectRadius:device.deflectRadius,
+  defense:(d.defense||0)*device.cooldownMult[guard],duration:device.duration[guard],
   weapons:d.guns.map((id,i)=>{
    const n=+code[i],g=arms[id];
    return Object.freeze({...g,name:options(type,i)[n][0],dmg:g.dmg*[1,1.18,.81][n],cd:g.cd*[1,1.24,.82][n]});

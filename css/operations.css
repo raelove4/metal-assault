@@ -164,3 +164,32 @@ body:has(:is(#profile-drawer,#mode-screen,#wait-screen).active) #fps-monitor-bad
  .file-binding{flex-wrap:wrap}
  .history-table{min-width:550px}
 }
+
+/* 教学与对战复用同一部署框架，操作区始终放在简报底部。 */
+#play-nav-tabs[hidden]{display:none}
+#play-tab-content{grid-template-rows:minmax(0,1fr)}
+#op-action,.op-brief>.op-rule,.op-brief>h3{flex:none}
+.op-fleet{flex:1 1 auto;min-height:5.5em;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;touch-action:pan-y}
+.op-fleet::-webkit-scrollbar{display:none}
+.op-fleet h3{margin-bottom:.5em}
+.op-fleet strong{display:block;color:var(--gold);font-size:.9em;margin:.65em 0 .35em}
+.op-fleet>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.28em .55em}
+.op-fleet span,#mode-screen .op-fleet button{font-size:.87em;color:#d2e4ef;font-variant-numeric:tabular-nums;line-height:1.55}
+#mode-screen .op-fleet button{padding:.32em;text-align:left}
+#mode-screen .op-fleet button[aria-pressed=true]{color:var(--gold)}
+.op-brief:has(.op-fleet){gap:.65em}
+.op-brief:has(.op-fleet) .op-rule{padding:.6em 0}
+.op-select:has([data-combined][aria-pressed=true]) .op-maps{grid-template-rows:repeat(2,minmax(0,1fr));grid-template-columns:repeat(2,minmax(0,1fr))}
+.school-types,.school-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85cqw}
+.school-grid{overflow:auto;align-content:start}
+#mode-screen .school-row{display:flex;align-items:center;gap:1em;background:#152433;border:1px solid var(--edge);padding:1.2em;text-align:left;border-radius:3px}
+#mode-screen .school-row:last-child:nth-child(odd){grid-column:1/-1}
+#mode-screen .school-row small:first-child{color:var(--gold);font:bold 1em monospace}
+.school-row small:last-child{margin-left:auto}
+#mode-screen .school-row[aria-pressed=true]{background:linear-gradient(120deg,#413426,#22282e);border-color:var(--gold)}
+#mode-screen button.school-row:hover{border-color:var(--gold)}
+@media(max-width:740px){
+ .op-fleet{max-height:12em}
+ .school-grid{grid-template-columns:1fr}
+ .school-row{min-height:52px}
+}

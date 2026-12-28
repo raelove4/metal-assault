@@ -1,15 +1,14 @@
-import {launchers,courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
+import {courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
 import {garage,readMods} from './garage.js';
 import {metrics} from './coach.js';
-import {trainingSkins,vehicleSkins,skinId,skinLoadout} from '../config/vehicleSkins.js';
+import {trainingSkins,skinLoadout} from '../config/vehicleSkins.js';
 import {armored} from './armor.js';
 import {makeTrails,shake as impactShake} from "./combatFx.js";
 import {Battle,clean,clamp,nearby} from './simulation.js';
 import {background,scene,paintCar} from './art.js';
-import {obstacle} from './scenery.js';
 import {carried} from './soldier.js';
 import {battleUI,drawAT} from './battleUI.js';
-import {actionFor,hint,prefs} from '../core/preferences.js';
+import {actionFor,prefs} from '../core/preferences.js';
 import {settleMatch,sanitizePreset} from '../core/progression.js';
 import {networkView} from './netView.js';
 import {record,maxTicks} from './drillLog.js';
@@ -30,8 +29,7 @@ import {Client} from 'https://esm.sh/colyseus.js@0.15';
 const root=document.createElement('dialog');
 root.id='vehicle-hub';document.body.append(root);
 const query=q=>root.querySelector(q);
-let queue='pvp_match';
-let arena='runway',choice='tank',closeGame,task,session=0,records;
+let arena='runway',choice='tank',closeGame,session=0,records;
 const storage=()=>courseKey(getSavedAccount()?.uid);
 const modKey=()=>'ma_h5_vehicle_mods_v1:'+(getSavedAccount()?.uid||'guest');
 const skinKey=()=>'ma_h5_vehicle_skins_v1:'+(getSavedAccount()?.uid||'guest');
@@ -59,106 +57,41 @@ function save(){
 function stop(){
  session++;closeGame?.();closeGame=null;
 }
-function menu(course,error=''){
+// 部署、训练选科均由主界面持有。只在实际开局或改装时打开载具层。
+function enter(onExit){
  stop();
  records=courseRecords(getSavedAccount()?.uid);
-
- task=course;
- root.innerHTML='<section class="vh-panel"><header><h2>'+(course?'载具操作训练':'载具作战')+'</h2><button data-toggle>'+(course?'载具作战':'操作训练')+'</button><button data-back>返回大厅</button></header><main></main><footer></footer></section>';
- query('[data-back]').onclick=()=>root.close();
- query('[data-toggle]').onclick=()=>menu(!course);
- const main=query('main'),footer=query('footer');
- if(course){
-  main.innerHTML='<p>独立训练场　 /　完成 '+lessons.filter((_,i)=>records[i]).length+' / 5　 ·　'+hint('KeyN')+' 跳过　'+hint('KeyT')+' 重练　Esc 返回</p>'+lessons.map(([name],i)=>'<button class="vh-course" data-i="'+i+'"><strong>0'+(i+1)+'　'+name+'</strong>  '+['坦克 · 悍马 · 防空装甲车','阿帕奇 · 黑鹰 · 空降','仰角 · 力度 · 越障射击','治疗 · 弹药 · 护甲','驾束 · 软锁 · 干扰弹'][i]+'<b>'+(records[i]?'已通过　重练':'开始训练 ›')+'</b></button>').join('');
-  for(const b of main.querySelectorAll('button'))b.onclick=()=>start(+b.dataset.i);
-  footer.textContent=error||'五科通过解锁「金翼教官」涂装 · 跳过不计通过 · 联机需登录并核验全部五科，旧本机记录需重练。';
- }else{
-  main.innerHTML='<div class="vh-tabs">'+['runway','bridge','armor'].map(id=>'<button data-map="'+id+'" aria-pressed="'+(arena===id)+'">'+arenas[id].name+'　'+(arenas[id].only?'纯载具':'联合')+'</button>').join('')+'</div><canvas width="1120" height="175"></canvas><p>'+(arenas[arena].only?'纯载具　/　选择优先车型，已占用时分配空车。全程锁定载具，阵亡后重新配车。':'步坦协同　/　1～3 配装　4 / 5 反甲　V 近战')+'</p><div class="vh-fleet"></div><p id="vh-info"></p>';
-  const map=arenas[arena],bg=background(map),ctx=bg.getContext('2d');
-  for(const wall of map.walls)obstacle(ctx,wall);
-  query('canvas').getContext('2d').drawImage(bg,0,0,1120,175);
-  main.querySelector('p').textContent=map.brief+'　/　'+(map.only?'优先车型 · 阵亡自动配车':hint('KeyW')+' / '+hint('KeyS')+' 爬梯　'+hint('KeyE')+' 登乘　'+hint('KeyF')+' 干扰　'+hint('Digit3')+' / '+hint('Digit4')+' 箱旁领取　'+hint('Digit4')+' / '+hint('Digit5')+' 切 AT　'+hint('KeyV')+' 近战');
-  for(const b of main.querySelectorAll('[data-map]'))b.onclick=()=>{arena=b.dataset.map;menu(false)};
-  const fleet=query('.vh-fleet'),skins=readSkins();
-  const rack=document.createElement('div');rack.className='vh-rack';main.append(rack);
-  function showSkins(type,canvas){
-   rack.replaceChildren();
-   const title=document.createElement('b');title.textContent='载具涂装';rack.append(title);
-   const status=document.createElement('small');status.textContent='按车型保存在本机 · 驾驶时生效';
-   for(const [id,def] of Object.entries(vehicleSkins)){
-    if(skinId(type,id,trainingSkins(records))!==id)continue;
-    const b=document.createElement('button');b.textContent=def.name;
-    b.setAttribute('aria-pressed',skins[type]===id);
-    if(def.paint)b.style.setProperty('--coat','linear-gradient(120deg,'+def.paint[0]+' 50%,'+def.paint[1]+' 50%)');
-    b.onclick=()=>{
-     skins[type]=id;
-     for(const a of rack.querySelectorAll('button'))a.setAttribute('aria-pressed',a===b);
-     drawCard(canvas,type,id);
-     try{localStorage.setItem(skinKey(),JSON.stringify(skins));status.textContent=V[type].name+' · 已保存至本机'}
-     catch{status.textContent='存储不可用 · 本次会话生效'}
-    };
-    rack.append(b);
-   }
-   const open=document.createElement('button');open.className='vh-gold';open.textContent='载具改装 ›';
-   open.onclick=()=>garage(root,type,modKey(),skins[type],trainingSkins(records),paint=>{
-    skins[type]=paint;
-    try{localStorage.setItem(skinKey(),JSON.stringify(skins));return true}catch{return false}
-   },msg=>menu(false,msg));
-   rack.append(status,open);
-  }
-  const types=[...new Set(arenas[arena].spawns.map(s=>s.type))];
-  if(!types.includes(choice))choice=types[0];
-  for(const type of types){
-   const b=document.createElement('button');b.innerHTML='<canvas width="310" height="136"></canvas>'+V[type].name;
-   drawCard(b.firstChild,type,skins[type]);
-   b.onclick=()=>{
-    choice=type;showSkins(type,b.firstChild);
-    for(const a of fleet.children)a.setAttribute('aria-pressed',a===b);
-    const d=V[type];query('#vh-info').textContent=d.hp+' 耐久　 /　'+d.seats+' 座　 /　'+['主炮破障，右键同轴机枪','左键航炮，右键火箭，W / S 升降','第二座控制舱门机枪，E 空降','大仰角速射，对空增伤','高速突袭，重机枪压制','鼠标调仰角，距离控制力度','停稳治疗并补充弹药'][Object.keys(V).indexOf(type)];
-   };fleet.append(b);
-  }
-  fleet.children[types.indexOf(choice)].click();
-  footer.innerHTML='<span></span><button data-local>人机对战</button><button class="vh-gold" data-net>在线作战 ›</button>';
-  if(!arenas[arena].only){
-   const select=document.createElement('select');select.setAttribute('aria-label','联合战场出击配置');
-   state.presets.forEach((kit,i)=>select.add(new Option('配置 '+(i+1)+' · '+kit.primaryId.toUpperCase(),String(i))));
-   select.value=String(state.activePresetIdx);
-   select.onchange=()=>{state.activePresetIdx=state.pendingPresetIdx=Number(select.value);menu(false)};
-   footer.insertBefore(select,query('[data-local]'));
-  }
-  const chosen=state.presets[state.activePresetIdx].launcher;
-  const title=required(chosen,records).length?'AT 箱领取原厂弹':normalizeLauncher(chosen).type==='rpg'?'AT 箱手动领取':'AT 箱改装 · '+launchers[normalizeLauncher(chosen).type].title;
-  footer.firstChild.textContent=error||'5v5 · 7 分钟 · 先达 20 击杀 · '+(arenas[arena].only?'空位由 Bot 补齐':title);
-  query('[data-local]').onclick=()=>start(null);
-  const pane=document.createElement('div');pane.className='vh-private';
-  pane.innerHTML='<label><input type="checkbox" checked data-fill> 允许补充 Bot</label><input data-pass type="password" maxlength="32" placeholder="房间密码（可选）"><button data-create>创建自定义房</button><input data-code maxlength="24" placeholder="载具房间号"><button data-join>加入房间</button>';
-  main.append(pane);
-  const nav=document.createElement('nav');nav.className='vh-tabs vh-queue';
-  for(const [id,title] of [['pvp_match','对战匹配'],['bot_practice','人机练习'],['custom_room','自定义房间']]){
-   const btn=document.createElement('button');btn.textContent=title;btn.setAttribute('aria-pressed',id===queue);
-   btn.onclick=()=>{queue=id;menu(false)};nav.append(btn);
-  }
-  query('header').insertBefore(nav,query('[data-toggle]'));
-  pane.hidden=queue==='bot_practice';
-  for(const el of pane.children)if(!el.matches('label'))el.hidden=queue!=='custom_room';
-  query('[data-local]').hidden=queue!=='bot_practice';
-  query('[data-net]').hidden=queue!=='pvp_match';
-  const options=()=>({fillBots:query('[data-fill]').checked,password:query('[data-pass]').value});
-  query('[data-net]').onclick=()=>start(null,true,{fillBots:options().fillBots});
-  query('[data-create]').onclick=()=>start(null,true,{...options(),create:true});
-  query('[data-join]').onclick=()=>{
-   const code=query('[data-code]').value.trim();
-   if(code)start(null,true,{...options(),code});else query('[data-code]').focus();
-  };
- }
-}
-export function open(course,tab='pvp_match'){
- queue=tab;
+ root.onclose=()=>{stop();root.replaceChildren();onExit(root.returnValue)};
+ root.returnValue='';
  if(!root.open)root.showModal();
- menu(course);
 }
-root.oncancel=e=>{e.preventDefault();if(closeGame)menu(task);else root.close()};
-root.onclose=()=>{stop();window.dispatchEvent(new Event('vehicle-lobby'))};
+function menu(course,error=''){
+ stop();
+ root.close(course?'training':'mode');
+ if(error)alert(error);
+}
+export function deploy(level,preferred,online,options,onExit){
+ enter(onExit);
+ arena=level;choice=preferred;
+ root.oncancel=e=>{e.preventDefault();menu(false)};
+ return start(null,online,options);
+}
+export function train(i,onExit){
+ enter(onExit);
+ root.oncancel=e=>{e.preventDefault();menu(true)};
+ return start(i);
+}
+export function workshop(onExit){
+ enter(onExit);
+ const skins=readSkins();
+ function show(type,message){
+  garage(root,type,modKey(),skins[type],trainingSkins(records),paint=>{
+   skins[type]=paint;
+   try{localStorage.setItem(skinKey(),JSON.stringify(skins));return true}catch{return false}
+  },{select:show,exit:screen=>root.close(screen),message});
+ }
+ show('tank');
+}
 async function start(i,online=false,opts={}){
  stop();const token=session;unlockAudio();
  const training=i!=null,look=loadLook(ownerKey(getSavedAccount())),preset=sanitizePreset(state.presets[state.activePresetIdx]);
@@ -213,7 +146,7 @@ async function start(i,online=false,opts={}){
      const data=wire.receive(packet,performance.now());
      if(!data){if(performance.now()-requested>700){requested=performance.now();link.send('sync')}return}
      if(data.people[id]&&!Array.isArray(data.people[id].loadout)){
-      menu(false,'载具后端版本不匹配，请更新至 P03-02V-12C');return;
+      menu(false,'载具后端版本不匹配，请更新至 P03-02V-12D');return;
      }
      if(data.arena!==level){arena=level=data.arena;back=background(arenas[level])}
      if(recovering){recovering=false;prev=performance.now();held.clear();input=clean();trails.paths.clear()}
@@ -246,9 +179,10 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12C');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12D');return}
  }else{
   s=new Battle(level,i);
+  s.veteran=!training&&opts.difficulty==='veteran';
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),trainingSkins(records))}
   else{
    const p=s.add('me',name,'blue',kit,false,look);s.setSkins(p,readSkins(),trainingSkins(records));s.setMods(p,readMods(modKey()));
@@ -287,7 +221,7 @@ async function start(i,online=false,opts={}){
   query('.vh-quit').hidden=true;
   const skins=readSkins();
   ui=battleUI(query('.vh-stage'),c,online,kits,s.map,(el,type)=>drawCard(el,type,skins[type]),{
-   select,release,again:()=>start(i),garage:()=>menu(false),home:()=>{stop();root.close()}
+   select,release,again:()=>start(i,false,opts),garage:()=>menu(false),home:()=>{stop();root.close('lobby')}
   });
   root.oncancel=e=>{e.preventDefault();ui.pause()};
  }

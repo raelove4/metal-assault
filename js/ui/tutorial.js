@@ -23,10 +23,11 @@ function prompt(id,p){
     case 'map':return '按 '+k('KeyM')+' 打开战术地图，找到自己的黄色标记，再按一次关闭。';
   }
 }
-export function refreshCourseBadge(){
-  const n=readCourse(key()).length;
-  el('course-badge').textContent=n===lessons.length?'已完成':n?n+'/'+lessons.length:'入门';
+export function infantryProgress(){
+  const done=readCourse(key());
+  return lessons.map(id=>({title:titles[id],passed:done.includes(id)}));
 }
+export let beginInfantry;
 let last='';
 export function stopCourse(){
   state.tutorial=null;last='';
@@ -44,7 +45,7 @@ function prepareTrainingWeapon(){
   state.tutorial.actor=state.player;
 }
 export function initCourse({enter,lobby,restart}){
-  el('btn-course').onclick=()=>{enter();startCourse()};
+  beginInfantry=()=>{enter();startCourse()};
   el('course').onclick=e=>{
     const course=state.tutorial;
     if(!course)return;
@@ -75,7 +76,7 @@ export function syncCourse(dt){
   const full=n===total;
   const bars=lessons.map(item=>'<i class="'+(c.done.has(item)?'passed':id===item?'current':'')+'"></i>').join('');
   const msg=c.time>0?'✓ '+titles[c.flash]+' 完成':'新手教学';
-  const body=id?prompt(id,p):full?'已掌握基础操作。可以留在靶场练习，或返回大厅进入人机练习。':'还有 '+(total-n)+' 项未完成。可以继续补练，或稍后从大厅回来。';
+  const body=id?prompt(id,p):full?'已掌握基础操作。可以留在靶场练习，或从大厅「开始游戏」进入人机练习。':'还有 '+(total-n)+' 项未完成。可以继续补练，或稍后从大厅回来。';
   const title=id?titles[id]:full?'基础训练完成':'本轮练习结束';
   const buttons=id?'<button data-do="skip">跳过本项</button>':
     (full?'<button data-do="again">重新训练</button>':'<button data-do="resume">补练未完成项</button>')+

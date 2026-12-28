@@ -41,7 +41,7 @@ export function panels(stage,online,kits,map,card,actions){
  resume.addEventListener('pointerdown',resumePress,true);
  undo.push(()=>resume.removeEventListener('pointerdown',resumePress,true));
  const garage=document.createElement('button');
- garage.className='btn-secondary';garage.textContent='返回载具作战 / 改装';garage.onclick=actions.garage;
+ garage.className='btn-secondary';garage.textContent='返回作战部署';garage.onclick=actions.garage;
  get('btn-pause-lobby').before(garage);undo.push(()=>garage.remove());
  const toggle=get('dr-toggle-icon');
  change(toggle,'textContent','▼ 折叠');

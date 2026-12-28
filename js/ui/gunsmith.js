@@ -1,5 +1,7 @@
 import {PROTOCOL} from '../shared/version.js';
-import {refreshCourseBadge,stopCourse} from './tutorial.js';
+import {vehiclePool,battlefieldImage,fleetBrief,trainingPage} from './deployment.js';
+import {arenas,rules as vehicleRules} from '../config/vehicles.js';
+import {stopCourse} from './tutorial.js';
 import {hint} from '../core/preferences.js';
 import {boardOpen} from '../render/combatInfo.js';
 import {thumb} from '../render/armoryView.js';
@@ -57,6 +59,21 @@ const drToggleIconEl = document.getElementById('dr-toggle-icon');
 const canvas = document.getElementById('gameCanvas');
 
 let lastRenderedDR = null;
+let combined=false,vehicleMap='random',preference='tank',privateFill=true;
+let opening=false;
+async function vehicleLayer(show){
+  if(opening||document.getElementById('vehicle-hub')?.open)return;
+  const screen=state.currentScreen;
+  opening=true;
+  try{
+    const hub=await import('../vehicles/client.js');
+    if(state.currentScreen===screen){
+      opening=false;
+      await show(hub);
+    }
+  }catch(e){console.error(e);alert('载具模块加载失败，请刷新后重试')}
+  finally{opening=false}
+}
 let playTab = 'pvp_match'; // 'pvp_match' | 'bot_practice' | 'custom_room' | 'pve'
 let selectedMapChoice = 'random'; // 'random' | mapId
 let matchFillBots = MATCHMAKING.defaultFillBots;
@@ -88,7 +105,7 @@ export function setScreen(scr) {
   state.currentScreen = scr;
   refreshTuningScope();
   lobbyEl.classList.toggle('active', scr === 'lobby');
-  modeEl.classList.toggle('active', scr === 'mode');
+  modeEl.classList.toggle('active', scr === 'mode'||scr==='training');
   loadoutEl.classList.toggle('active', scr === 'loadout');
   waitEl.classList.toggle('active', scr === 'wait');
   canvas.classList.toggle('in-game', scr === 'game');
@@ -109,8 +126,14 @@ export function setScreen(scr) {
     state.isBotMatch = true;
     renderLobby();
   }
-  if (scr === 'mode') renderModeSelection();
-  if (scr === 'loadout') openArmory(setScreen);
+  if(scr==='mode'||scr==='training'){
+    const training=scr==='training';
+    modeEl.querySelector('.op-top h2').textContent=training?'教学训练':'作战部署';
+    document.getElementById('play-nav-tabs').hidden=training;
+    if(training)trainingPage(document.getElementById('play-tab-content'),i=>vehicleLayer(hub=>hub.train(i,setScreen)));
+    else renderModeSelection();
+  }
+  if(scr==='loadout')openArmory(dest=>dest==='garage'?vehicleLayer(hub=>hub.workshop(setScreen)):setScreen(dest));
 }
 
 export function syncInGameUI() {
@@ -140,7 +163,7 @@ export function syncInGameUI() {
 }
 
 function renderLobby() {
-  refreshCourseBadge();
+
   if(state.currentScreen==='lobby') refreshCloset();
   const prof = getProfile();
   const nextXp = getXpForNextLevel(prof.level);
@@ -244,9 +267,9 @@ function renderLobby() {
 }
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const mapName=id=>id==='random'?'随机地图':MAPS_DB[id]?.name.split('/')[0].trim()||id;
+const mapName=id=>id==='random'?'随机地图':arenas[id]?.name||MAPS_DB[id]?.name.split('/')[0].trim()||id;
 function mapArt(id,pool){
-  const image=k=>'<img alt="" src="./assets/maps/'+encodeURIComponent(k)+'.webp">';
+  const image=k=>arenas[k]?'<img alt="" src="'+battlefieldImage(k)+'">':'<img alt="" src="./assets/maps/'+encodeURIComponent(k)+'.webp">';
   return id==='random'?'<span class="map-mix">'+pool.slice(-3).map(image).join('')+'</span>':image(id);
 }
 const modeGlyph={
@@ -286,10 +309,12 @@ function renderModeSelection() {
     selectedMapChoice = 'random';
   }
 
-  const curMode=GAME_MODES[state.currentModeId];
-  const pool=getMapPool(curMode);
-  if(!pool.includes(selectedMapChoice))selectedMapChoice='random';
-  const chosen=MAPS_DB[selectedMapChoice];
+  const curMode=combined?{teamSize:5,timeLimitSec:vehicleRules.seconds}:GAME_MODES[state.currentModeId];
+  const pool=combined?vehiclePool:getMapPool(curMode);
+  if(!combined&&!pool.includes(selectedMapChoice))selectedMapChoice='random';
+  const selection=combined?vehicleMap:selectedMapChoice;
+  const chosen=combined?arenas[selection]:MAPS_DB[selection];
+  const summary=combined?(chosen?.only?'纯载具':chosen?'联合战场':'载具作战')+' · 目标 '+vehicleRules.score+' 杀':curMode.short+' · '+modeGoal(curMode);
   const sec=curMode.timeLimitSec;
   box.innerHTML=`
     <main class="op-select">
@@ -299,22 +324,23 @@ function renderModeSelection() {
           <svg viewBox="0 0 24 24"><path d="${modeGlyph[m.id]||modeGlyph.tdm}"/></svg>
           <span>${m.name}<small>${m.teamSize}v${m.teamSize}　·　${modeGoal(m)}</small></span>
         </button>`).join('')}
-        <button data-combined><svg viewBox="0 0 24 24"><path d="M2 13h20l-3 6H5zM5 13l2-5h8l2 5M15 9l8-4M8 16h8"/></svg>
-        <span>载具作战<small>联合 / 纯载具　›</small></span></button></div>
+        <button data-combined aria-pressed="${combined}"><svg viewBox="0 0 24 24"><path d="M2 13h20l-3 6H5zM5 13l2-5h8l2 5M15 9l8-4M8 16h8"/></svg>
+        <span>载具作战<small>联合 / 纯载具</small></span></button></div>
       <h3>选择战场<small>${pool.length} 张地图</small></h3>
       <div class="op-maps">${['random',...pool].map((id,i)=>`
-        <button data-map="${esc(id)}" aria-pressed="${selectedMapChoice===id}">
+        <button data-map="${esc(id)}" aria-pressed="${selection===id}">
           ${mapArt(id,pool)}<small>${i?String(i).padStart(2,'0'):'RND'}</small>
           <b>${esc(mapName(id))}</b>
         </button>`).join('')}</div>
     </main>
     <aside class="op-brief">
       <h3>战场简报<small>${curMode.teamSize} V ${curMode.teamSize}</small></h3>
-      ${chosen?`<button id="op-expand" class="op-pan" aria-label="放大战场全景">${mapArt(selectedMapChoice,pool)}<span>放大 ↗</span></button>`:
+      ${chosen?`<button id="op-expand" class="op-pan" aria-label="放大战场全景">${mapArt(selection,pool)}<span>放大 ↗</span></button>`:
         `<div class="op-pan">${mapArt('random',pool)}</div>`}
-      <h2>${esc(mapName(selectedMapChoice))}</h2>
-      <p>${chosen?esc(chosen.desc):'从当前模式的 '+pool.length+' 张地图中随机抽取一张。'}</p>
-      <div class="op-rule"><span>${curMode.short} · ${modeGoal(curMode)}</span><span>${curMode.isRoundBased?'每回合':'时限'} ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</span></div>
+      <h2>${esc(mapName(selection))}</h2>
+      <p>${chosen?esc(combined?chosen.brief:chosen.desc):'从当前模式的 '+pool.length+' 张地图中随机抽取一张。'}</p>
+      <div class="op-rule"><span>${summary}</span><span>${curMode.isRoundBased?'每回合':'时限'} ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</span></div>
+      ${combined?fleetBrief(chosen,preference):''}
       <section id="op-action"></section>
     </aside>`;
   if(chosen)document.getElementById('op-expand').onclick=()=>{
@@ -325,20 +351,26 @@ function renderModeSelection() {
   };
   function pick(key,value){
     const saved=['input-create-pwd','input-join-id'].map(id=>[id,document.getElementById(id)?.value]);
-    if(key==='map')selectedMapChoice=value;
-    else state.currentModeId=value;
+    if(key==='map'){
+      if(combined)vehicleMap=value;else selectedMapChoice=value;
+    }else{combined=false;state.currentModeId=value}
     renderModeSelection();
-    for(const [id,v] of saved)if(v)document.getElementById(id).value=v;
+    for(const [id,v] of saved)if(v&&document.getElementById(id))document.getElementById(id).value=v;
     box.querySelector('[data-'+key+'][aria-pressed=true]')?.focus({preventScroll:true});
   }
   for(const btn of box.querySelectorAll('[data-mode]'))btn.onclick=()=>pick('mode',btn.dataset.mode);
   for(const btn of box.querySelectorAll('[data-map]'))btn.onclick=()=>pick('map',btn.dataset.map);
-  box.querySelector('[data-combined]').onclick=async()=>{
-    try{
-      const hub=await import('../vehicles/client.js');
-      if(state.currentScreen==='mode')hub.open(false,playTab);
-    }catch(e){console.error(e);alert('载具模块加载失败，请刷新后重试')}
+  box.querySelector('[data-combined]').onclick=()=>{combined=true;renderModeSelection()};
+  for(const btn of box.querySelectorAll('[data-priority]'))btn.onclick=()=>{
+    preference=btn.dataset.priority;
+    for(const other of box.querySelectorAll('[data-priority]'))other.setAttribute('aria-pressed',other===btn);
   };
+  function deploy(options={}){
+    const level=selection==='random'?pool[Math.floor(Math.random()*pool.length)]:selection;
+    const online=playTab!=='bot_practice';
+    const opts={difficulty:state.botDifficulty,fillBots:matchFillBots,...options};
+    return vehicleLayer(hub=>hub.deploy(level,preference,online,opts,setScreen));
+  }
   const actionSec=document.getElementById('op-action');
 
   if (playTab === 'pvp_match') {
@@ -360,6 +392,7 @@ function renderModeSelection() {
     }
     document.getElementById('btn-start-pvp-match').onclick = async () => {
       try {
+        if(combined)return deploy();
         const room = await quickMatch(state.currentModeId, selectedMapChoice, matchFillBots, '战士');
         enterWaitRoom(room);
       } catch (e) { console.error(e); alert('匹配失败：' + (e.message || e)); }
@@ -373,7 +406,7 @@ function renderModeSelection() {
     const diffRow = document.getElementById('bot-diff-row');
     [
       { id: 'normal', label: '普通', desc: '标准反应与枪法' },
-      { id: 'veteran', label: '老兵', desc: '精准点射、手雷与翻滚' }
+      { id: 'veteran', label: '老兵', desc: combined?'增强预判与持续压制':'精准点射、手雷与翻滚' }
     ].forEach(d => {
       const b = document.createElement('button');
       b.className = 'diff-btn' + (state.botDifficulty === d.id ? ' active' : '');
@@ -382,32 +415,32 @@ function renderModeSelection() {
       diffRow.appendChild(b);
     });
     document.getElementById('btn-start-bot-match').onclick = () => {
+      if(combined)return deploy();
       state.currentMapId = resolveMapFromPool(state.currentModeId, selectedMapChoice);
       launchMatch();
     };
   } else if (playTab === 'custom_room') {
     actionSec.innerHTML = `
       <h3>房间设置</h3>
-      <div><input type="password" aria-label="房间密码" id="input-create-pwd" placeholder="房间密码（可选）"><button class="btn-primary" id="btn-create-custom">创建房间</button></div>
+      ${combined?'<label><input type="checkbox" id="private-fill" '+(privateFill?'checked':'')+'> 允许补充人机</label>':''}
+      <div><input type="password" aria-label="房间密码" id="input-create-pwd" ${combined?'maxlength="32"':''} placeholder="房间密码（可选）"><button class="btn-primary" id="btn-create-custom">创建房间</button></div>
       <div><input id="input-join-id" aria-label="房间号" placeholder="输入已有房间号"><button id="btn-join-custom">加入房间</button></div>
     `;
+    if(combined)document.getElementById('private-fill').onchange=e=>{privateFill=e.target.checked};
     document.getElementById('btn-create-custom').onclick = async () => {
       const pwd = document.getElementById('input-create-pwd').value;
+      if(combined)return deploy({password:pwd,create:true,fillBots:privateFill});
       try { enterWaitRoom(await createPrivateRoom(state.currentModeId, selectedMapChoice, pwd, '房主')); }
       catch (e) { console.error(e); alert('创建失败：' + (e.message || e)); }
     };
     document.getElementById('btn-join-custom').onclick = async () => {
       const rid = document.getElementById('input-join-id').value;
       if (!rid.trim()) return alert('请输入房号');
+      if(combined)return deploy({code:rid.trim(),password:document.getElementById('input-create-pwd').value});
       try { enterWaitRoom(await joinRoomById(rid, '挑战者')); }
       catch (e) { console.error(e); alert('加入失败：' + (e.message || e)); }
     };
   }
-  const combined=document.createElement('button');
-  combined.className='btn-primary';
-  combined.textContent='载具作战 · 匹配 / 自定义房';
-  combined.onclick=()=>document.getElementById('btn-combined').click();
-  actionSec.append(combined);
 }
 
 export function renderRespawnPresets() {
@@ -443,16 +476,22 @@ function launchMatch() {
 }
 
 export function initUI() {
-  window.addEventListener('vehicle-lobby',()=>setScreen('lobby'));
+  document.getElementById('btn-course').onclick=()=>setScreen('training');
   initCloset();
   window.addEventListener('keydown',e=>{
     if(state.currentScreen!=='lobby'||document.getElementById('map-editor-overlay')?.offsetHeight||e.repeat||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||
        lobbyEl.classList.contains('fitting')||document.querySelector('.modal-backdrop.active')||
        e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+    if(document.querySelector('dialog[open]'))return;
+    if(e.code==='KeyM'&&EDITOR_CONFIG.enabled){
+      e.preventDefault();
+      openMapEditor(id=>{state.currentMapId=id;launchMatch()});
+      return;
+    }
     if(/^[1-5]$/.test(e.key))document.getElementById('lobby-slots').children[Number(e.key)-1]?.click();
   });
   lobbyEl.querySelectorAll('[data-play]').forEach(btn=>{
-    btn.onclick=()=>{playTab=btn.dataset.play;setScreen('mode');};
+    btn.onclick=()=>{combined=false;playTab=btn.dataset.play;setScreen('mode');};
   });
   document.getElementById('btn-mode-back').onclick = () => setScreen('lobby');
   document.getElementById('lobby-edit').onclick =
@@ -494,15 +533,6 @@ export function initUI() {
   };
 
   loadSavedCustomMaps();
-  const editorBtn = document.getElementById('btn-open-editor');
-  if (editorBtn && EDITOR_CONFIG.enabled) {
-    editorBtn.style.display = 'flex';
-    editorBtn.onclick = () => openMapEditor((customMapId) => {
-      state.currentMapId = customMapId;
-      launchMatch();
-    });
-  }
-
   document.querySelectorAll('#play-nav-tabs .preset-tab').forEach(btn => {
     btn.onclick = () => { playTab = btn.dataset.tab; renderModeSelection(); };
   });

@@ -50,18 +50,6 @@ function applyWeaponToPlayer(slotIdx, weaponId, attachments) {
 }
 
 export function initPracticePanel() {
-  // 自动同步主菜单「靶场」按钮样式，与下方「军械库」按钮保持一致
-  const rangeBtn = document.getElementById('btn-practice-range');
-  if (rangeBtn) {
-    const sibling = rangeBtn.nextElementSibling;
-    if (sibling && sibling.tagName === 'BUTTON' && sibling.className) {
-      rangeBtn.className = sibling.className;
-      rangeBtn.removeAttribute('style');
-    } else {
-      rangeBtn.style.cssText = 'width:100%;padding:14px 18px;background:#161e2e;color:#e2e8f0;border:1px solid #334155;border-radius:6px;font-size:15px;font-weight:bold;text-align:left;cursor:pointer;';
-    }
-  }
-
   if (document.getElementById('practice-hud-bar')) return;
 
   // 1. 靶场顶部快捷栏

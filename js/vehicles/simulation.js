@@ -493,12 +493,13 @@ export class Battle{
   if(b.guide){
    const lose=reason=>{b.guide='';this.event('lost',b.x,b.y,reason,b.owner)};
    const u=this.inputs.get(b.owner),t=this.cars[b.target];
-   for(const v of this.cars)if(v.hp&&v.team!==b.team&&dist(v,b)<800){
+   for(const v of this.cars)if(v.hp&&v.team!==b.team){
     if(!b.guide)break;
-    if(v.warning!==2||dist(v,b)<Math.hypot(v.from-v.x,v.fromY-v.y)){
+    const distance=dist(v,b);
+    if(distance<800&&(v.warning!==2||distance<Math.hypot(v.from-v.x,v.fromY-v.y))){
      v.warning=2;v.from=b.x;v.fromY=b.y;
     }
-    if(v.shield&&dist(v,b)<550&&b.guide){
+    if(v.shield&&distance<vehicleSpec(v).deflectRadius){
      const heat=V[v.type].air;
      lose(heat?'热诱弹干扰':'烟幕干扰');
      if(heat){b.vy=-b.speed*.86;b.vx*=.54}
