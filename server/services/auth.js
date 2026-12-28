@@ -1,3 +1,4 @@
+import {achievementBook,advanceAchievements,wearTitle} from '../../js/shared/achievements.js';
 import {excludedMatch} from '../../js/shared/dailyMissions.js';
 import {syncActivity} from '../../js/shared/activity.js';
 import {deliver,initialMissions,settleRewards,prepare} from './rewards.js';
@@ -93,10 +94,11 @@ export async function recoverRewards(uid){
     const old=await loadProfile(uid);
     const next=structuredClone(old);
     const now=Date.now();
+    achievementBook(next);
     const refreshed=prepare(next,worldTime(now));
-    if(!deliver(next,undefined,now).length&&!refreshed&&old.missions?.length&&
+    if(!deliver(next,undefined,now).length&&!refreshed&&old.achievements&&old.missions?.length&&
       next.rewardBook?.pending.length===old.rewardBook?.pending.length)
-      return {revision:0,...old,periods:advancePeriods(old.periods)};
+      return {revision:0,...old,achievements:next.achievements,periods:advancePeriods(old.periods)};
     try{return await commit(uid,old,next)}catch(e){if(e.status!==409)throw e}
   }
   reject(409,'存档已更新，请重试');
@@ -142,6 +144,7 @@ export async function registerAccount({ username, password, nickname }) {
     matchHistory: []
   };
   syncActivity(defaultProfile,day);
+  achievementBook(defaultProfile);
 
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     const col = await getAccountsCollection();
@@ -404,6 +407,12 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
   };
   if(payload.revision!==undefined&&existing.uid){
     Object.assign(merged,settleRewards(existing,payload));
+    const career={statsByMode:existing.statsByMode,vehicleStats:existing.vehicleStats,
+      achievements:structuredClone(existing.achievements)};
+    achievementBook(career);
+    for(const record of payload.records||[])advanceAchievements(career,record);
+    if(payload.equipTitle!==undefined&&!wearTitle(career,payload.equipTitle))reject(400,'称号尚未解锁');
+    merged.achievements=career.achievements;
     merged.lastRewardSync=payload.requestId??null;
   }
   if(payload.vehicleGarage!==undefined){

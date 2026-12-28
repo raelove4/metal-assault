@@ -1,3 +1,4 @@
+import {achievementBook,advanceAchievements} from '../shared/achievements.js';
 import {syncActivity} from '../shared/activity.js';
 import {currentWorldTime as activityClock} from './worldClock.js';
 import {advanceDaily} from '../shared/dailyMissions.js';
@@ -143,6 +144,7 @@ function applyCloudProfileToState(profile) {
       totalWins: profile.totalWins ?? 0,
       totalMatches: profile.totalMatches ?? 0,
       unlockedWeapons: Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : localProf.unlockedWeapons,
+      achievements:profile.achievements,
       activity:profile.activity??null,missionDay:profile.missionDay??null,
       rewardBook: profile.rewardBook,
       vehicleStats: profile.vehicleStats||{},
@@ -160,6 +162,7 @@ function applyCloudProfileToState(profile) {
     });
   }
 
+  achievementBook(localProf);
   saveProfile();
 
   if (profile && Array.isArray(profile.presets) && profile.presets.length === 5) {
@@ -316,7 +319,7 @@ export async function updateAvatarClient({ avatarId, avatarUrl } = {}) {
 }
 
 // 同一会话串行写入，延迟合并的调用者共享结果。切换账号时撤销尚未发送的旧请求。
-export async function syncAccountProfileToCloud({ immediate=false, record, claimId, rerollId, claimAll, claimActivity }={}) {
+export async function syncAccountProfileToCloud({ immediate=false, record, claimId, rerollId, claimAll, claimActivity, equipTitle }={}) {
   const token=getAuthToken(),active=session;
   if(!token||isGuestMode)return false;
   if(active.outdated){notice('云存档服务版本过旧，已暂停上传，请先更新后端。');return false}
@@ -336,7 +339,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
     const records=active.records.slice(-25);
     const prof = getProfile();
     const payload = {
-      requestId:globalThis.crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_'),claimId,rerollId,claimAll,claimActivity,
+      requestId:globalThis.crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_'),claimId,rerollId,claimAll,claimActivity,equipTitle,
       level: prof.level,
       xp: prof.xp,
       credits: prof.credits,
@@ -399,15 +402,21 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
           (prof.rewardBook?.recent.find(x=>x.id==='match:'+r.id)?.levelCredits||0),0)-prof.credits;
         const fresh={level:saved.level,xp:saved.xp,credits:saved.credits,
           activity:structuredClone(saved.activity),missionDay:structuredClone(saved.missionDay),missions:structuredClone(saved.missions),rewardBook:structuredClone(saved.rewardBook)};
+        if(saved.achievements)fresh.achievements=structuredClone(saved.achievements);
         for(const r of active.records){
-          if(grant(fresh,'match:'+r.id,{credits:r.creditsGained,xp:r.xpGained}))
+          if(grant(fresh,'match:'+r.id,{credits:r.creditsGained,xp:r.xpGained})){
             advanceDaily(fresh,r,r.period?.dailyKey);
+            if(fresh.achievements)advanceAchievements(fresh,r);
+          }
         }
         if(active.records.length)syncActivity(fresh,activityClock());
         fresh.credits-=Math.max(0,spent);
         Object.assign(prof,fresh);
         saveProfile();
         window.dispatchEvent(new CustomEvent('ma:rewards-synced'));
+      }
+      if(payload.equipTitle!==undefined&&saved.achievements?.title!==payload.equipTitle){
+        notice('服务器未确认称号，请检查前后端版本。');return false;
       }
       if(claimId&&!wasPaid(saved,claimId)){
         notice('服务器未确认奖励，请更新后端或重新登录。');return false;

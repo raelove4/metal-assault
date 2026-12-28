@@ -1,3 +1,5 @@
+import {catalog,titleBadge} from './achievements.js';
+import {wearTitle} from '../shared/achievements.js';
 import {bindTaskCenter} from './taskCenter.js';
 import {activityView} from '../shared/activity.js';
 import {remaining} from '../shared/dailyMissions.js';
@@ -45,7 +47,7 @@ import { MAPS_DB } from '../config/maps.js';
 import { state } from '../state.js';
 import { initMatchState, initOnlineMatchState } from '../core/world.js';
 import {
-  AVATARS_DB, getProfile, getXpForNextLevel,
+  AVATARS_DB, getProfile, saveProfile, getXpForNextLevel,
   sanitizePreset, claimGuestActivity, claimMission, recoverGuestMissions, replaceGuestMission, getModeStats
 } from '../core/progression.js';
 import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
@@ -190,7 +192,7 @@ function renderLobby() {
     badgeEl.innerHTML = `
       <span class="avatar-box"></span>
       <span class="pilot-data">
-        <strong></strong>
+        <span class="pilot-name"><strong></strong>${titleBadge(prof)}</span>
         <span class="rank-line"><em>${rankLabel(prof.level)}</em> Lv.${prof.level} <i><b style="width:${xpPct}%"></b></i> ${prof.xp} / ${nextXp} XP</span>
       </span>
       <span class="lobby-stats">匹配 KDA <b>${matchStats.kda}</b><br>胜率 <b>${matchStats.winRate}</b></span>
@@ -859,7 +861,7 @@ export function initUI() {
   }
 
   // ==================== 账户弹窗 & 个人档案抽屉 ====================
-  let drawerTab = 'overview';
+  let drawerTab = 'overview',honorFilter='全部',titleBusy=false;
   const drawerEl = document.getElementById('profile-drawer');
   let statsSubTab = 'match',careerType;
 
@@ -875,6 +877,7 @@ export function initUI() {
     file.innerHTML=`
       <div class="file-pic" style="--ink:${avatar.color}">${avatarMark(avatar)}</div>
       <h2 id="drawer-account-title">${esc(name)}</h2>
+      ${titleBadge(prof)}
       <small id="drawer-account-sub">${acc?'UID　'+esc(acc.uid):'游客 · 进度保存在本机'}</small>
       <div class="file-level"><b>${rankLabel(prof.level)}　Lv. ${prof.level}</b><small>${prof.xp} / ${next} XP</small></div>
       <progress value="${prof.xp}" max="${next}"></progress>
@@ -972,6 +975,33 @@ export function initUI() {
           renderDrawer();
         }
       };
+    } else if(drawerTab==='achievements'){
+      content.innerHTML=catalog(prof,honorFilter);
+      content.querySelectorAll('[data-honor-filter]').forEach(btn=>{
+        btn.onclick=()=>{honorFilter=btn.dataset.honorFilter;renderDrawer()};
+      });
+      content.querySelectorAll('[data-honor]').forEach(btn=>{
+        btn.disabled=titleBusy;
+        btn.onclick=async()=>{
+          if(titleBusy)return;
+          const id=btn.dataset.honor,scroll=content.scrollTop;
+          titleBusy=true;
+          content.querySelectorAll('[data-honor]').forEach(b=>b.disabled=true);
+          try{
+            if(isGuestSession()){
+              if(wearTitle(prof,id))saveProfile();
+            }else if(!await syncAccountProfileToCloud({immediate:true,equipTitle:id})){
+              alert('称号保存未确认，请检查网络或重新登录核对。');
+            }
+          }finally{
+            titleBusy=false;
+            if(state.currentScreen==='lobby')renderLobby();
+            if(drawerTab==='achievements'&&drawerEl.classList.contains('active')){
+              renderDrawer();content.scrollTop=scroll;
+            }
+          }
+        };
+      });
     } else if (drawerTab === 'ranks') {
       content.innerHTML=rankPanel(prof);
     } else if (drawerTab === 'stats') {
@@ -1086,7 +1116,7 @@ export function initUI() {
   });
   window.addEventListener('ma:rewards-synced',()=>{
     if(state.currentScreen==='lobby')renderLobby();
-    if(drawerTab==='ranks'&&document.getElementById('profile-drawer')?.classList.contains('active'))renderDrawer();
+    if(['ranks','achievements'].includes(drawerTab)&&document.getElementById('profile-drawer')?.classList.contains('active'))renderDrawer();
   });
   window.addEventListener('ma:profile-synced', () => {
     renderLobby();

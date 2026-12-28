@@ -1,3 +1,4 @@
+import {achievementBook,advanceAchievements} from '../shared/achievements.js';
 import {migrateMissions} from '../shared/missionMigration.js';
 import {syncActivity,activityView} from '../shared/activity.js';
 import {currentWorldTime} from './worldClock.js';
@@ -367,6 +368,7 @@ export function settleMatch(result, player, context=null) {
 
 
   // 分模式累计数据（match / bot）
+  achievementBook(profile);
   const buckets = ensureStatsByMode(profile);
   const b = buckets[queueType];
   b.matches += 1;
@@ -415,6 +417,7 @@ export function settleMatch(result, player, context=null) {
   syncActivity(profile,currentWorldTime());
   if (!Array.isArray(profile.matchHistory)) profile.matchHistory = [];
   applyVehicleRecord(profile,entry);
+  advanceAchievements(profile,entry);
   profile.matchHistory.unshift(entry);
   if (profile.matchHistory.length > RULES.matchHistoryLimit) profile.matchHistory.length = RULES.matchHistoryLimit;
 
