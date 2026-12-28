@@ -1,3 +1,4 @@
+import {syncActivity} from '../../js/shared/activity.js';
 import {advanceDaily,initialMissions,refreshDay,reroll} from '../../js/shared/dailyMissions.js';
 export {initialMissions};
 import {MISSION_POOL,PROGRESSION_CONFIG as rules} from '../../js/config/progressionConfig.js';
@@ -22,6 +23,9 @@ function ready(p,list,deadline){
   enqueue(p,id,{xp:m.xp,credits:m.credits},deadline);
  }
 }
+function queueStages(p,clock){
+ for(const row of syncActivity(p,clock))enqueue(p,row.id,row.items,row.dueAt);
+}
 export function prepare(p,clock){
  const old=p.missionDay;
  // 旧版云档只保留符合原模板的悬赏，不接受客户端定义的发奖金额。
@@ -34,7 +38,10 @@ export function prepare(p,clock){
   });
  }
  ready(p,p.missions,old?.until??clock.nextDailyReset);
- return refreshDay(p,clock);
+ const changed=refreshDay(p,clock);
+ const before=JSON.stringify(p.activity);
+ queueStages(p,clock);
+ return changed||before!==JSON.stringify(p.activity);
 }
 export function deliver(p,claim,now=Date.now()){
  const book=p.rewardBook;
@@ -59,7 +66,7 @@ export function deliver(p,claim,now=Date.now()){
 // 在独立副本上核算，再与战报、配装一起按 revision 原子提交。
 export function settleRewards(old,data,now=Date.now()){
  const p={level:old.level??1,xp:old.xp??0,credits:old.credits??rules.starting.credits,
-  missionDay:structuredClone(old.missionDay),missions:structuredClone(old.missions),rewardBook:structuredClone(old.rewardBook)};
+  activity:structuredClone(old.activity),missionDay:structuredClone(old.missionDay),missions:structuredClone(old.missions),rewardBook:structuredClone(old.rewardBook)};
  const clock=worldTime(now);
  prepare(p,clock);
  for(const r of data.records||[]){
@@ -83,7 +90,11 @@ export function settleRewards(old,data,now=Date.now()){
  // 对局收入已核算。保留原有的金币消费。
  p.credits=data.credits??p.credits;
  if(data.rerollId!==undefined&&!reroll(p,data.rerollId))invalid('该任务无法替换或今日次数已用完');
+ if(data.records?.length)queueStages(p,clock);
  deliver(p,data.claimId,now);
+ if(['daily','weekly'].includes(data.claimActivity)){
+  for(const row of p.rewardBook?.pending||[])if(row.id.startsWith(data.claimActivity+':'))deliver(p,row.id,now);
+ }
  if(data.claimAll===true){
   for(const m of p.missions)if(!m.claimed&&m.progress>=m.target)deliver(p,'mission:'+m.id,now);
  }

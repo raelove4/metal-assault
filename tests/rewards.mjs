@@ -37,7 +37,7 @@ await assert.rejects(sync(uid,{revision:0,claimId:id,missions:[{...initialMissio
 await assert.rejects(sync(uid,{revision:0,credits:151}),{status:400});
 assert.equal((await loadProfile(uid)).revision,0);
 const one=await sync(uid,{revision:0,records:[record],credits:270,xp:120});
-assert.equal(one.rewardBook.pending.length,2);
+assert.equal(one.rewardBook.pending.length,4);
 const req={revision:1,claimId:id,requestId:'request_1'};
 const results=await Promise.allSettled([sync(uid,req),sync(uid,{...req,requestId:'request_2'})]);
 assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
@@ -54,14 +54,14 @@ const earlier=await loadProfile(other.uid);
 await saveProfile(other.uid,{...earlier,missionDay:{key:stamp.dailyKey,until:worldTime(now-86400000).nextDailyReset,used:0}},0);
 const cross=await sync(other.uid,{revision:0,records:[{...record,period:stamp}]});
 assert.equal(cross.rewardBook.recent[0].method,'auto');
-assert.equal(cross.credits,610);
+assert.equal(cross.credits,690);
 const late=await create('reward-recover');
 await sync(late.uid,{revision:0,records:[record]});
 const original=Date.now;
 try{
  Date.now=()=>worldTime(now).nextDailyReset+1;
  const recovered=await Promise.all([recoverRewards(late.uid),recoverRewards(late.uid)]);
- assert(recovered.every(r=>r.credits===610&&r.revision===2));
+ assert(recovered.every(r=>r.credits===690&&r.revision===2));
  assert.equal((await recoverRewards(late.uid)).rewardBook.pending.length,0);
 }finally{Date.now=original}
 console.log('PASS 奖励账本、库存、原子领取、重试去重、补发、跨日开局、并发以及账号隔离');

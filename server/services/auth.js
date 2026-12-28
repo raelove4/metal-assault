@@ -1,3 +1,4 @@
+import {syncActivity} from '../../js/shared/activity.js';
 import {deliver,initialMissions,settleRewards,prepare} from './rewards.js';
 import {advancePeriods,verifiedPeriod,worldTime} from './worldTime.js';
 import {canUseAvatar} from '../../js/config/ranks.js';
@@ -139,6 +140,7 @@ export async function registerAccount({ username, password, nickname }) {
     presets: null,
     matchHistory: []
   };
+  syncActivity(defaultProfile,day);
 
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     const col = await getAccountsCollection();

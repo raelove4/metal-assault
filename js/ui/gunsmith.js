@@ -1,3 +1,4 @@
+import {activityView} from '../shared/activity.js';
 import {remaining} from '../shared/dailyMissions.js';
 import {rankLabel,unlockLevel,canUseAvatar} from '../config/ranks.js';
 import {rankPanel} from './rankPanel.js';
@@ -44,7 +45,7 @@ import { state } from '../state.js';
 import { initMatchState, initOnlineMatchState } from '../core/world.js';
 import {
   AVATARS_DB, getProfile, getXpForNextLevel,
-  sanitizePreset, claimMission, recoverGuestMissions, replaceGuestMission, getModeStats
+  sanitizePreset, claimGuestActivity, claimMission, recoverGuestMissions, replaceGuestMission, getModeStats
 } from '../core/progression.js';
 import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
 import { BOT_DEBUG_CONFIG } from '../core/fighter.js';
@@ -170,7 +171,7 @@ function avatarMark(a){
   if(!a.path)return a.name.slice(0,2);
   return `<svg role="img" aria-label="${a.name}" width="82%" height="82%" viewBox="0 0 32 36" fill="none" stroke="${a.color}" stroke-width="2" stroke-linejoin="round"><path d="M16 2l14 5v15l-14 12L2 22V7z"/><path d="${a.path}"/></svg>`;
 }
-let missionPage=0,missionBusy=false,shownDay;
+let activityTab='tasks',missionPage=0,missionBusy=false,shownDay;
 function renderLobby() {
 
   if(state.currentScreen==='lobby') refreshCloset();
@@ -255,6 +256,17 @@ export function renderDailyTasks(prof,redraw=renderLobby) {
   const mList=document.getElementById('lobby-missions-list');
   const tasks=prof.missions,day=prof.missionDay?.key;
   if(shownDay!==day){missionPage=0;shownDay=day}
+  for(const kind of ['tasks','daily','weekly']){
+    const tab=document.getElementById('activity-'+kind);
+    tab.disabled=missionBusy;
+    tab.className=kind===activityTab?'selected':'';
+    tab.onclick=()=>{activityTab=kind;redraw()};
+    if(kind==='tasks')continue;
+    const view=activityView(prof,kind);
+    tab.textContent=(kind==='daily'?'日活跃 ':'周活跃 ')+view.points+'/'+view.goal+
+      (view.rows.some(r=>r.earned&&!r.paid)?' ◆':'');
+    tab.title=kind==='daily'?'完成任务自动计分，每日 05:00 刷新':'累计每天实际获得的活跃度，周一 05:00 刷新';
+  }
   const pages=Math.max(1,Math.ceil(tasks.length/3));
   missionPage=Math.min(missionPage,pages-1);
   const ready=tasks.filter(m=>!m.claimed&&m.progress>=m.target);
@@ -277,7 +289,8 @@ export function renderDailyTasks(prof,redraw=renderLobby) {
     try{
       if(isGuestSession()){
         recoverGuestMissions();
-        if(action.rerollId)ok=replaceGuestMission(action.rerollId);
+        if(action.claimActivity||action.claimId?.match(/^(daily|weekly):/))ok=claimGuestActivity(activityTab,action.claimId);
+        else if(action.rerollId)ok=replaceGuestMission(action.rerollId);
         else if(action.claimAll)ok=ready.map(m=>claimMission(m.id)).some(Boolean);
         else ok=claimMission(action.claimId.slice(8));
       }else ok=await syncAccountProfileToCloud({immediate:true,...action});
@@ -290,6 +303,29 @@ export function renderDailyTasks(prof,redraw=renderLobby) {
     }
   }
   mList.replaceChildren();
+  if(activityTab!=='tasks'){
+    const {rows}=activityView(prof,activityTab);
+    page.textContent='‹ 每日任务';
+    page.disabled=missionBusy;
+    page.onclick=()=>{activityTab='tasks';redraw()};
+    document.getElementById('daily-left').textContent=activityTab==='daily'?'每日 05:00 刷新':'周一 05:00 刷新';
+    const count=rows.filter(r=>r.earned&&!r.paid).length;
+    all.textContent='一键领取'+(count?' ('+count+')':'');
+    all.disabled=!count||missionBusy;
+    all.onclick=()=>act({claimActivity:activityTab});
+    if(!rows.length)mList.textContent='等待服务器同步活跃度';
+    for(const row of rows){
+      const item=document.createElement('div');
+      item.className='activity-stage';
+      item.innerHTML='<strong>'+row.at+' 点</strong><span>'+row.items.credits+' 金币　'+row.items.xp+' XP</span><button class="mission-btn"></button>';
+      const btn=item.querySelector('button');
+      btn.textContent=row.paid?'已领取':row.earned?'领取':'未达成';
+      btn.disabled=missionBusy||row.paid||!row.earned;
+      btn.onclick=()=>act({claimId:row.id});
+      mList.appendChild(item);
+    }
+    return;
+  }
   tasks.slice(missionPage*3,missionPage*3+3).forEach(m=>{
     const done=m.progress>=m.target;
     const item=document.createElement('div');
@@ -302,7 +338,7 @@ export function renderDailyTasks(prof,redraw=renderLobby) {
       </div>
       ${m.claimed?'<span class="daily-paid">已领取</span>':done?'<button class="mission-btn">领取</button>':`<div class="mission-prog">${m.progress} / ${m.target}${left&&day?'<button class="daily-change">替换</button>':''}</div>`}`;
     item.querySelector('strong').textContent=m.title;
-    item.querySelector('.mission-desc').textContent=m.desc;
+    item.querySelector('.mission-desc').textContent=m.desc+(m.activity?'　+'+m.activity+' 活跃':'');
     const button=item.querySelector('button');
     if(button){
       button.disabled=missionBusy;

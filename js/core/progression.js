@@ -1,3 +1,4 @@
+import {syncActivity,activityView} from '../shared/activity.js';
 import {currentWorldTime} from './worldClock.js';
 import {initialMissions,refreshDay,advanceDaily,reroll} from '../shared/dailyMissions.js';
 import {grant,wasPaid} from '../shared/rewards.js';
@@ -33,7 +34,7 @@ export const AVATARS_DB = [
 function createDefaultProfile() {
   const missions=initialMissions();
   return {
-    missionDay:null,
+    activity:null,missionDay:null,
     ...RULES.starting,
     totalKills: 0,
     totalDeaths: 0,
@@ -410,6 +411,7 @@ export function settleMatch(result, player, context=null) {
   };
 
   const missionsCompletedNow=advanceDaily(profile,entry,profile.missionDay?entry.period?.dailyKey:null);
+  syncActivity(profile,currentWorldTime());
   if (!Array.isArray(profile.matchHistory)) profile.matchHistory = [];
   applyVehicleRecord(profile,entry);
   profile.matchHistory.unshift(entry);
@@ -442,7 +444,9 @@ export function settleMatch(result, player, context=null) {
 // 游客没有云端奖励队列。只按已校准的服务器换日时间补领。
 export function recoverGuestMissions(clock=currentWorldTime()){
   if(!clock)return 0;
+  const before=JSON.stringify(profile.activity);
   const changed=refreshDay(profile,clock);
+  const rows=syncActivity(profile,clock);
   let count=0;
   const prev=profile.missionDay.previous;
   if(prev)for(const m of prev.missions){
@@ -450,8 +454,20 @@ export function recoverGuestMissions(clock=currentWorldTime()){
       m.claimed=true;count++;
     }
   }
-  if(count||changed)saveProfile();
+  for(const row of rows)if(row.dueAt<=clock.serverTime&&grant(profile,row.id,row.items,'auto',clock.serverTime))count++;
+  if(count||changed||before!==JSON.stringify(profile.activity))saveProfile();
   return changed||count>0;
+}
+export function claimGuestActivity(kind,id){
+  const clock=currentWorldTime();
+  if(!clock)return false;
+  recoverGuestMissions(clock);
+  let paid=false;
+  for(const row of activityView(profile,kind).rows){
+    if(row.earned&&!row.paid&&(!id||id===row.id)&&grant(profile,row.id,row.items,'manual',clock.serverTime))paid=true;
+  }
+  if(paid)saveProfile();
+  return paid;
 }
 export function replaceGuestMission(id){
   recoverGuestMissions();

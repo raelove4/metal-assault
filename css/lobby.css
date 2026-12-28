@@ -141,3 +141,11 @@
 #lobby-missions-list .daily-change{display:block;margin:.2em 0 0 auto;font-size:max(10px,.82cqw)}
 #lobby-missions-list .daily-change:hover,#lobby-screen #daily-page:hover{border-color:var(--gold);color:var(--gold)}
 .daily-paid{font-size:max(11px,.92cqw);color:#72dbb7;white-space:nowrap}
+
+#lobby-screen .activity-tabs{display:flex;gap:4px;margin-top:.65cqw}
+#lobby-screen .activity-tabs button{flex:auto;padding:.35em .25em;font-size:max(11px,.96cqw);background:#162838;color:#c8d8e5;border:1px solid #374e61}
+#lobby-screen .activity-tabs button:is(.selected,:hover){color:var(--gold);border-color:var(--gold);background:#392f21}
+#lobby-missions-list .activity-stage{display:flex;align-items:center;justify-content:space-between;font-size:max(12px,1cqw);color:#e8eff7}
+#lobby-missions-list .activity-stage span{color:#efbe72}
+#lobby-missions-list .activity-stage button{min-width:5em;padding:.3em;font-size:inherit}
+#lobby-missions-list .activity-stage button:disabled{background:#1a2c3c;color:#9eb5c7;cursor:default}

@@ -1,3 +1,5 @@
+import {syncActivity} from '../shared/activity.js';
+import {currentWorldTime as activityClock} from './worldClock.js';
 import {advanceDaily} from '../shared/dailyMissions.js';
 import {grant,wasPaid} from '../shared/rewards.js';
 import {canUseAvatar} from '../config/ranks.js';
@@ -141,7 +143,7 @@ function applyCloudProfileToState(profile) {
       totalWins: profile.totalWins ?? 0,
       totalMatches: profile.totalMatches ?? 0,
       unlockedWeapons: Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : localProf.unlockedWeapons,
-      missionDay:profile.missionDay??null,
+      activity:profile.activity??null,missionDay:profile.missionDay??null,
       rewardBook: profile.rewardBook,
       vehicleStats: profile.vehicleStats||{},
       weaponStats: profile.weaponStats && typeof profile.weaponStats === 'object' ? profile.weaponStats : {},
@@ -314,7 +316,7 @@ export async function updateAvatarClient({ avatarId, avatarUrl } = {}) {
 }
 
 // 同一会话串行写入，延迟合并的调用者共享结果。切换账号时撤销尚未发送的旧请求。
-export async function syncAccountProfileToCloud({ immediate=false, record, claimId, rerollId, claimAll }={}) {
+export async function syncAccountProfileToCloud({ immediate=false, record, claimId, rerollId, claimAll, claimActivity }={}) {
   const token=getAuthToken(),active=session;
   if(!token||isGuestMode)return false;
   if(active.outdated){notice('云存档服务版本过旧，已暂停上传，请先更新后端。');return false}
@@ -328,7 +330,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
     const records=active.records.slice(-25);
     const prof = getProfile();
     const payload = {
-      requestId:globalThis.crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_'),claimId,rerollId,claimAll,
+      requestId:globalThis.crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_'),claimId,rerollId,claimAll,claimActivity,
       level: prof.level,
       xp: prof.xp,
       credits: prof.credits,
@@ -380,11 +382,12 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
         const spent=payload.credits+active.records.reduce((sum,r)=>sum+r.creditsGained+
           (prof.rewardBook?.recent.find(x=>x.id==='match:'+r.id)?.levelCredits||0),0)-prof.credits;
         const fresh={level:saved.level,xp:saved.xp,credits:saved.credits,
-          missionDay:structuredClone(saved.missionDay),missions:structuredClone(saved.missions),rewardBook:structuredClone(saved.rewardBook)};
+          activity:structuredClone(saved.activity),missionDay:structuredClone(saved.missionDay),missions:structuredClone(saved.missions),rewardBook:structuredClone(saved.rewardBook)};
         for(const r of active.records){
           if(grant(fresh,'match:'+r.id,{credits:r.creditsGained,xp:r.xpGained}))
             advanceDaily(fresh,r,r.period?.dailyKey);
         }
+        if(active.records.length)syncActivity(fresh,activityClock());
         fresh.credits-=Math.max(0,spent);
         Object.assign(prof,fresh);
         saveProfile();

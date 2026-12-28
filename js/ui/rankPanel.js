@@ -20,7 +20,7 @@ export function rewardSummary(rewards){
 function recentRewards(book){
  if(!book?.recent?.length)return '';
  const rows=book.recent.map(r=>{
-  const source=r.id.startsWith('match:')?'对局':r.id.startsWith('mission:')?'悬赏':'其他奖励';
+  const source=r.id.startsWith('match:')?'对局':r.id.startsWith('mission:')?'每日任务':r.id.startsWith('daily:')?'每日活跃 '+r.id.split(':')[2]:r.id.startsWith('weekly:')?'每周活跃 '+r.id.split(':')[2]:'其他奖励';
   const mode=r.method==='auto'?'自动补发':r.method==='manual'?'手动领取':'自动发放';
   const date=new Date(r.at).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
   const details=Object.entries(r.unlocked).flatMap(([type,ids])=>ids.map(id=>describe({type,id})));
