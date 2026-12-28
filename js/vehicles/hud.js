@@ -8,7 +8,7 @@ import {WEAPONS_DB} from '../config/weapons.js';
 import {GADGETS_DB} from '../config/perks.js';
 import {GAMEPLAY_CONFIG as cfgGame} from '../config/gameplay.js';
 import {launcherStats} from '../config/antiArmor.js';
-import {nearby,depotAt,depotWait,laserStop} from './simulation.js';
+import {artillery,nearby,depotAt,depotWait,laserStop} from './simulation.js';
 import {teal,red,gold,white,label,ink} from './art.js';
 import {lessons} from './course.js';
 export function hud(c,s,p,cam,u,shared=false){
@@ -92,7 +92,7 @@ export function hud(c,s,p,cam,u,shared=false){
   left(s.map.name+'  /  击杀 '+p.score+'   阵亡 '+p.deaths,20,123,gold);
   for(const [i,e] of s.events.filter(e=>e.kind==='kill').slice(-4).entries())text((s.people[e.id]?.name||'爆炸')+'  ▸  '+e.value,1408,96+i*24,gold,15,'right');
  }
- if(!shared){box(18,741,1404,62);box(18,741,5,62,gold)}
+ if(!shared){box(18,750,1404,60);box(18,750,5,60,gold)}
  if(p.notice&&s.time<8)text(p.notice,720,108,gold,17);
  if(p.waiting){text('等待可用载具，刷新后自动部署',720,780,gold,22);return}
  if(!p.hp){text('阵亡   /   '+Math.ceil(p.respawn)+' 秒后重新部署',720,781,gold,24);return}
@@ -165,11 +165,14 @@ export function hud(c,s,p,cam,u,shared=false){
    left('力度  '+Math.round(v.power*100)+'%',817,791,white,14);
    meter(911,782,143,v.power,gold);
    left('鼠标调节仰角和力度',1100,768,gold);
-   left('虚线仅显示近段弹道',1100,792,white,14);
+   left('虚线预估弹道',1100,792,white,14);
    }
-   const g=A.howitzer,o=gunSocket(v);
-   for(let t=.12;t<.69;t+=.052){
-    const x=v.x+o.x+Math.cos(v.aim)*g.speed*v.power*t,y=v.y+o.y+Math.sin(v.aim)*g.speed*v.power*t+g.gravity*t*t/2;
+   const g=A.howitzer,o=gunSocket(v),aim=artillery(v,u.x,u.y);
+   if(!aim.valid)text('超出射界',cam.x(u.x),cam.y(u.y)+32,red,14);
+   const end=Math.min(g.lifetime,aim.valid?aim.time:.69),dots=Math.ceil(end/.05);
+   for(let i=1;i<=dots;i++){
+    const t=end*i/dots;
+    const x=v.x+o.x+Math.cos(aim.angle)*g.speed*aim.power*t,y=v.y+o.y+Math.sin(aim.angle)*g.speed*aim.power*t+g.gravity*t*t/2;
     if(y>=ground(s.map,x)||s.walls.some(w=>w.hp&&x>=w.x&&x<=w.x+w.w&&y>=w.y&&y<=w.y+w.h))break;
     box(cam.x(x)-2,cam.y(y)-2,5,5,gold);
    }
@@ -192,8 +195,8 @@ export function hud(c,s,p,cam,u,shared=false){
   const names=p.loadout.map(k=>k==='rpg'?'RPG':WEAPONS_DB[p[k==='rifle'?'primary':k]]?.short||'—');
   p.loadout.forEach((k,i)=>{
    const x=298+i*131;
-   if(k===p.slot)box(x-6,746,126,26,'#614725');
-   left(hint('Digit'+(i+1))+' '+names[i]+(A[k]?' ×'+p.ammo[k]:''),x,765,p.slot===k?gold:white,14);
+   if(k===p.slot)box(x-6,752,126,22,'#614725');
+   left(hint('Digit'+(i+1))+' '+names[i]+(A[k]?' ×'+p.ammo[k]:''),x,769,p.slot===k?gold:white,14);
   });
   const wait=p.loading||p.cd,g=GADGETS_DB[p.gadget];
   const status=p.cast?'使用中 '+p.cast.toFixed(1)+'s':p.gcd?p.gcd.toFixed(1)+'s':'×'+p.charges;

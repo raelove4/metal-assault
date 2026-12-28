@@ -24,8 +24,29 @@ export class VehicleRoom extends colyseus.Room{
    this.sendFull(client);
   });
   this.last=new Map();this.started=false;this.countdown=8;
+  this.portraits=new Map();
+  this.onMessage('password',(client,value)=>{
+   if(this.custom&&!this.started&&client.sessionId===this.host&&typeof value==='string')this.password=value.slice(0,32);
+  });
+  this.onMessage('switch',client=>{
+   const p=game.people[client.sessionId];
+   if(!this.custom||this.started||!p)return;
+   const team=p.team==='red'?'blue':'red';
+   if(Object.values(game.people).filter(a=>a.team===team).length>=5)return;
+   game.leave(p,true);p.team=team;game.reset(p);
+  });
+  this.onMessage('bot',(client,o)=>{
+   if(!this.custom||this.started||client.sessionId!==this.host||!o)return;
+   const p=typeof o.id==='string'?game.people[o.id]:null;
+   if(o.action==='add'&&['red','blue'].includes(o.team)){
+    if(Object.values(game.people).filter(a=>a.team===o.team).length<5)this.fill(o.team,0);
+   }else if(p?.bot){
+    if(o.action==='remove')game.remove(p.id);
+    if(o.action==='level')p.difficulty=o.difficulty==='veteran'?'veteran':'normal';
+   }
+  });
   this.onMessage('start',client=>{
-   if(this.custom&&client.sessionId===this.host&&(this.fillBots||this.last.size>=2))this.begin();
+   if(this.custom&&client.sessionId===this.host&&(this.fillBots||new Set(Object.values(game.people).map(p=>p.team)).size===2))this.begin();
   });
   this.onMessage('preset',(client,index)=>{
    if(this.started)game.select(game.people[client.sessionId],index);
@@ -58,7 +79,9 @@ export class VehicleRoom extends colyseus.Room{
      if((heartbeat-=ms)<=0){
       heartbeat=250;
       this.broadcast('lobby',{arena,host:this.host,custom:this.custom,fill:this.fillBots,seconds:Math.ceil(this.countdown),
-       players:Object.values(game.people).map(({team,name})=>({team,name}))});
+       locked:!!this.password,
+       players:Object.values(game.people).map(p=>({team:p.team,name:p.name,id:p.id,isBot:p.bot,
+        look:p.appearance,avatarId:this.portraits.get(p.id)?.avatarId,difficulty:p.difficulty}))});
      }
      return;
     }
@@ -90,12 +113,21 @@ export class VehicleRoom extends colyseus.Room{
   const uid=session?.account.uid;
   if(this.started||uid&&this.accounts.has(uid))return false;
   const kits=Array.from({length:5},(_,i)=>checkedKit(o.kits?.[i]||o.kit,session));
-  return {kits,uid,owned:trainingSkins(session?.account.vehicleCourses),name:session?.account.nickname,...checkedKit(o.kit,session)};
+  return {kits,uid,avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?.account.avatarUrl||o.avatarUrl,owned:trainingSkins(session?.account.vehicleCourses),name:session?.account.nickname,...checkedKit(o.kit,session)};
  }
- fill(team,i){this.game.add(team+i,'支援 '+(i+1),team,{},true)}
+ fill(team,i){
+  while(this.game.people[team+i])i++;
+  this.game.add(team+i,'支援 '+(i+1),team,{},true);
+ }
  onJoin(client,o,auth){
   if(this.started||auth.uid&&this.accounts.has(auth.uid))throw Error('无法重复加入');
+  if(Object.keys(this.game.people).length>=10)throw Error('房间已满');
   if(auth.uid)this.accounts.set(auth.uid,client.sessionId);
+  const portrait={id:client.sessionId,avatarId:auth.avatarId||'vanguard'};
+  if(typeof auth.avatarUrl==='string'&&/^(https:\/\/|data:image\/(png|webp|jpeg);base64,)/i.test(auth.avatarUrl)&&auth.avatarUrl.length<=350000)portrait.url=auth.avatarUrl;
+  for(const entry of this.portraits.values())if(entry.url)client.send('portrait',entry);
+  this.portraits.set(client.sessionId,portrait);
+  if(portrait.url)this.broadcast('portrait',portrait);
   const g=this.game,all=Object.values(g.people);
   const team=all.filter(p=>p.team==='blue').length<=all.length/2?'blue':'red';
   const p=g.add(client.sessionId,String(auth.name||o.name||'驾驶员').slice(0,14),team,auth.kit,false,normalizeLook(o.look),o.skins);
@@ -118,12 +150,12 @@ export class VehicleRoom extends colyseus.Room{
    }catch{}
   }
   if(client.auth?.uid)this.accounts.delete(client.auth.uid);
-  g.remove(p.id);this.last.delete(p.id);
+  this.portraits.delete(p.id);g.remove(p.id);this.last.delete(p.id);
   if(this.host===p.id)this.host=this.last.keys().next().value;
   if(!this.started){
    this.countdown=8;
    const all=Object.values(g.people);
-   for(const [i,a] of all.entries()){
+   if(!this.custom)for(const [i,a] of all.entries()){
     const team=i%2?'red':'blue';
     if(a.team!==team){g.leave(a,true);a.team=team;g.reset(a)}
    }

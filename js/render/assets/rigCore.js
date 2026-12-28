@@ -1,3 +1,4 @@
+import {gadgetPose,castHand} from '../../shared/gadgetPose.js';
 import {slashPose,guardHand} from '../../shared/meleePose.js';
 import * as THREE from 'three';
 
@@ -43,7 +44,8 @@ export function bindPose({root,body,team,gun,head,torso,legs,arms,setLens}) {
     const prone=f.stance==='prone', crouch=f.stance==='crouch';
     const a=f.aimAngle, facing=Math.cos(a)>=0?1:-1;
     const slash=slashPose(gun.userData.weaponProfile?.blade&&f.meleeSlashTimer);
-    const angle=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)))+slash.angle;
+    const use=gadgetPose(f),aim=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)))+slash.angle;
+    const angle=aim+((-.64+.56*Number(prone))-aim)*(use?.w||0);
     const c=Math.cos(angle),s=Math.sin(angle);
     body.scale.x=facing;
     setLens(tint);
@@ -57,7 +59,7 @@ export function bindPose({root,body,team,gun,head,torso,legs,arms,setLens}) {
     head.position.set(prone ? .137:crouch ? .061:.027,(prone ? .159:crouch ? .224:.403)+bob,0);
     gun.rotation.z=angle;
     torso.rotation.z-=.19*slash.weight;
-    head.rotation.z=gun.rotation.z*.1;
+    head.rotation.z=-.22*(use?.w||0)+gun.rotation.z*.1;
     // 卧姿缩短侧视投影，给弹匣留出离地空间。握点和激光共用同一变换。
     const reach=prone ? .84 : 1;
     gun.scale.setScalar(reach);
@@ -78,6 +80,7 @@ export function bindPose({root,body,team,gun,head,torso,legs,arms,setLens}) {
     }
     for(const {upper,lower,hand,near} of arms){
       if(!near&&slash.weight)guardHand(hand,gun,c,s,reach,slash.weight);
+      if(!near&&use)castHand(hand,gun,c,s,reach,use,torso);
       const hx=gun.position.x+reach*(c*hand.position.x-s*hand.position.y);
       const hy=gun.position.y+reach*(s*hand.position.x+c*hand.position.y);
       const sx=prone ? .028:near?-.062:.074, sy=torso.position.y+(prone ? .024:.079);

@@ -49,7 +49,7 @@ if (process.argv[2] === '--client') {
     return {damage:state.floatTexts.map(t=>t.text),me:state.player?.id, sid:room?.sessionId, isOnline:state.isOnline,
       room:room?.roomId, connected:net.currentRoom===room, booted, first,
       result:state.matchResult?.winner, screenState:state.matchState, lost,
-      rows:state.fighters.map(f=>({id:f.id,name:f.name,look:f.appearance,remote:f.isRemote,flags:f.motionFlags,parts:f.visualParts,reveal:f.radarRevealTimer,recoil:f.recoilOffset,weapon:f.weapon?.id,x:f.x,y:f.y,netX:f.netX,netY:f.netY,team:f.team,alive:f.alive})),
+      rows:state.fighters.map(f=>({id:f.id,name:f.name,look:f.appearance,remote:f.isRemote,pose:f.castPose,flags:f.motionFlags,parts:f.visualParts,reveal:f.radarRevealTimer,recoil:f.recoilOffset,weapon:f.weapon?.id,x:f.x,y:f.y,netX:f.netX,netY:f.netY,team:f.team,alive:f.alive})),
       players:room&&net.currentRoom===room?[...(room.state.players||[])].map(([sid,p])=>({sid,appearance:p.appearance,x:p.x,y:p.y,name:p.name,team:p.team,ping:p.ping})):[]};
   };
   async function enter(type,args) {
@@ -91,11 +91,11 @@ if (process.argv[2] === '--client') {
         net.sendShootEvent({x:100,y:100,angle:0,weaponId:args.id,revealSec:99});
       }
       else if(cmd==='parts'){
-        state.player.weaponIdx=0;state.player.weapon.visualParts=11;
+        state.player.weaponIdx=0;state.player.weapon.visualParts=11;state.player.gadgetCastTimer=.5;state.player.gadgetCastTotal=1;
         net.sendPlayerSync(state.player);
       }
       else if(cmd==='move'){
-        state.player.weaponIdx=3;state.player.meleeSlashTimer=.14;state.player.onLadder=true;state.player.onGround=false;state.player.reloadTimer=.4;
+        state.player.gadgetCastTimer=0;state.player.weaponIdx=3;state.player.meleeSlashTimer=.14;state.player.onLadder=true;state.player.onGround=false;state.player.reloadTimer=.4;
         state.player.x=args.x;state.player.y=args.y;
         state.player.vx=args.vx??0;state.player.vy=0;state.player.aimAngle=1.23456;
         net.sendPlayerSync(state.player);
@@ -230,9 +230,9 @@ if (process.argv[2] === '--client') {
         await send.call('radar',{id:'deagle'});
         await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&Math.abs(r.reveal-0.77)<1e-6),'幽灵天赋与不可装消音器的手枪');
         await send.call('parts');
-        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.parts===11),'远端配件');
+        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.pose>0&&r.parts===11),'远端配件');
         await send.call('move',target);
-        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.netX===target.x&&r.netY===target.y&&r.flags===167&&r.parts===0&&r.weapon==='knife'),'远端移动和动作标记');
+        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.netX===target.x&&r.netY===target.y&&r.pose===0&&r.flags===167&&r.parts===0&&r.weapon==='knife'),'远端移动和动作标记');
         const visual=await receive.call('interpolate',{sid:id});
         assert(Math.abs(visual.v-target.x)<1.5,JSON.stringify(visual));
       }

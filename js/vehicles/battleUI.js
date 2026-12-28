@@ -61,21 +61,21 @@ function cockpit(c,s,p,v){
   label(c,title,x,y+18,13,muted,'left',w*.59);
   label(c,n,x+w,y+18,14,color,'right',w*.41);
   meter(c,x,y+31,w,8,Math.max(0,Math.min(1,frac)),color,8);
-  label(c,sub,x,y+54,12,muted,'left',w);
+  label(c,sub,x,y+50,12,muted,'left',w);
  };
  stat(22,177,a.name,Math.ceil(v.hp),v.hp/a.hp,v.hp/a.hp<rules.critical?red:green,'基础减伤 '+Math.round(a.armor*100)+'%  ·  座位 '+(seat+1)+'/'+a.seats);
  stat(216,158,seat?control?'炮手':'乘员':a.speed?'驾驶':'炮位',Math.round(Math.hypot(v.vx,v.vy))+' px/s',a.speed?Math.abs(v.vx)/a.speed:v.power,blue,
   s.map.only?'专属载具':(a.seats>1?hint('KeyC')+' 换座   ':'')+hint('KeyE')+' 脱离');
  a.weapons.forEach((w,i)=>{
   const t=v.cd[i],bx=394+235*i;
-  rect(c,bx,y+8,226,56,control&&!t?'#393125':'#132333',control&&!t?gold:edge);
+  rect(c,bx,y+3,226,56,control&&!t?'#393125':'#132333',control&&!t?gold:edge);
   label(c,hint(i?'Mouse2':'Mouse0')+' · '+w.name,bx+10,y+24,14,control?gold:muted,'left',132);
   label(c,t?t.toFixed(1)+' s':control?'∞ 就绪':'炮手控制',bx+215,y+24,13,t?gold:green,'right',72);
   meter(c,bx+10,y+44,205,7,Math.max(0,1-t/w.cd),t?gold:green,12);
  });
  if(a.aura)stat(398,448,'医疗与弹药补给',v.active?v.tick.toFixed(1)+' s':'未启动',v.active?1-v.tick/a.resupply:0,green,'停稳自动开启 · 范围 '+a.aura+' px · 每秒恢复 '+a.heal+' HP');
  else if(a.guns.length===1)stat(636,210,v.type==='gun'?'仰角 '+Math.round(Math.asin(-Math.sin(v.aim))*180/Math.PI)+'°':'乘员',v.type==='gun'?Math.round(v.power*100)+'%':v.crew.filter(Boolean).length+' / '+a.seats,v.type==='gun'?v.power:v.crew.filter(Boolean).length/a.seats,blue,v.type==='gun'?'移动鼠标调节力度':'座位占用');
- const motion=v.type==='gun'?'近段弹道预估 · 曲射':hint('KeyA')+' / '+hint('KeyD')+(a.air?' 平飞  '+hint('KeyW')+' / '+hint('KeyS')+' 升降':' 行驶')+'  '+hint('Space')+(a.air?' 悬停':' 急刹');
+ const motion=v.type==='gun'?'准星弹道预估 · 曲射':hint('KeyA')+' / '+hint('KeyD')+(a.air?' 平飞  '+hint('KeyW')+' / '+hint('KeyS')+' 升降':' 行驶')+'  '+hint('Space')+(a.air?' 悬停':' 急刹');
  if(a.defense)stat(871,284,(seat?'驾驶员':hint('KeyF'))+(a.air?' 热诱弹':' 烟幕弹'),v.shield?'生效中':v.def?v.def.toFixed(1)+' s':'就绪',1-v.def/a.defense,green,motion);
  else{label(c,v.brake?'制动中':a.air?'航空机动':a.speed?'地面机动':'固定阵地',871,y+21,15,gold);label(c,motion,871,y+50,13,muted)}
 }

@@ -1,3 +1,4 @@
+import {drawCast} from '../shared/gadgetPose.js';
 import {drawKnife} from '../render/combatFx.js';
 import {SLASH_SECONDS} from '../shared/meleePose.js';
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
@@ -894,7 +895,9 @@ export class Fighter {
       ctx.restore();
 
       const w = this.weapon;
-      ctx.save(); ctx.translate(this.cx, this.cy); ctx.rotate(this.aimAngle);
+      ctx.save(); ctx.translate(this.cx, this.cy);
+      if(!drawCast(ctx,this)){
+      ctx.rotate(this.aimAngle);
       const rx = -this.recoilOffset;
       if (this.meleeSlashTimer>0||w.isMelee) {
         ctx.rotate(-this.aimAngle);
@@ -926,6 +929,7 @@ export class Fighter {
         if (w.silentRadar) {
           ctx.fillStyle = '#1e293b'; ctx.fillRect(rx + w.len, -2.5, 9, 5);
         }
+      }
       }
       ctx.restore();
     }

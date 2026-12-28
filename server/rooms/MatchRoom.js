@@ -22,7 +22,7 @@ class PlayerState extends Schema {
     this.id = '';
     this.name = '战术兵';
     this.appearance = '';
-    this.motionFlags = 0;
+    this.motionFlags = 0;this.castPose=0;
     this.avatarId = 'vanguard';
     this.avatarUrl = '';
     this.team = 'blue';
@@ -44,7 +44,7 @@ defineTypes(PlayerState, {
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
   hasLaser: 'boolean',
   hp: 'number', ap: 'number', maxAp: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number',
-  appearance: 'string', motionFlags:'uint8', visualParts:'uint8'
+  appearance: 'string', motionFlags:'uint8', visualParts:'uint8',castPose:'uint8'
 });
 
 class MatchState extends Schema {
@@ -245,6 +245,7 @@ export class MatchRoom extends Room {
       if(Number.isFinite(data.aimAngle))p.aimAngle=data.aimAngle;
       if(['stand','crouch','prone'].includes(data.stance))p.stance=data.stance;
       if(Number.isInteger(data.motionFlags))p.motionFlags=data.motionFlags&255;
+      p.castPose=Number.isInteger(data.castPose)&&data.castPose>0&&data.castPose<=252?data.castPose:0;
       if(Number.isInteger(data.weaponIdx)&&data.weaponIdx>=0&&data.weaponIdx<=3)p.weaponIdx=data.weaponIdx;
       for(const k of ['primaryId','activeWeaponId'])
         if(typeof data[k]==='string'&&Object.hasOwn(WEAPONS_DB,data[k]))p[k]=data[k];
@@ -482,7 +483,7 @@ export class MatchRoom extends Room {
           victim.hp = fighterCfg.maxHp;
           victim.ap = meta.maxAp || 50;
           victim.alive = true;
-          victim.motionFlags = 0;
+          victim.motionFlags = 0;victim.castPose=0;
           meta.invulnUntil = Date.now() + Math.round(fighterCfg.invulnTime * 1000);
           meta.lastDamageAt = 0;
           meta.rollUntil = 0;
@@ -656,7 +657,7 @@ export class MatchRoom extends Room {
       meta.assistTimers.clear();
       p.hp = GAMEPLAY_CONFIG.fighter.maxHp;
       p.alive = true;
-      p.motionFlags = 0;
+      p.motionFlags = 0;p.castPose=0;
       if (p.isBot) return this.resetBotArmor(p);
       const sp = this.getSpawnPos(p.team);
       p.x = sp.x;
@@ -717,7 +718,7 @@ export class MatchRoom extends Room {
         p.hp = GAMEPLAY_CONFIG.fighter.maxHp;
         p.ap = meta.maxAp || 50;
         p.alive = true;
-        p.motionFlags = 0;
+        p.motionFlags = 0;p.castPose=0;
         meta.invulnUntil = 0;
         meta.lastDamageAt = 0;
         meta.rollUntil = 0;

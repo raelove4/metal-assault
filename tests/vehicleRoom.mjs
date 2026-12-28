@@ -57,6 +57,13 @@ try{
  rooms.push(guest);guest.onMessage('lobby',()=>{});guest.onMessage('frame',s=>frames[3]=decode(s,frames[3]));
  await wait(()=>lobby?.players.length===2);
  assert.equal(lobby.custom,true);assert.equal(lobby.host,host.sessionId);
+ host.send('password','');await wait(()=>!lobby.locked);
+ host.send('bot',{action:'add',team:'red'});await wait(()=>lobby.players.some(p=>p.isBot));
+ const botId=lobby.players.find(p=>p.isBot).id;
+ host.send('bot',{action:'level',id:botId,difficulty:'veteran'});await wait(()=>lobby.players.find(p=>p.id===botId)?.difficulty==='veteran');
+ host.send('bot',{action:'remove',id:botId});await wait(()=>lobby.players.length===2);
+ guest.send('switch');await wait(()=>lobby.players.every(p=>p.team==='blue'));
+ guest.send('switch');await wait(()=>lobby.players.some(p=>p.team==='red'));
  host.send('start');await wait(()=>frames[3]);
  assert.equal(Object.keys(frames[3].people).length,2);assert.equal(frames[3].custom,true);
  await wait(()=>frames[3].time>=0);

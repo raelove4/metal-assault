@@ -8,7 +8,7 @@ export const vehicles={
  hawk:{name:'UH-60 黑鹰',socket:[-9,5],w:156,h:64,hp:495,armor:.61,speed:230,air:true,lift:174,seats:5,guns:['mg'],door:true},
  apc:{name:'防空装甲车',w:119,h:59,hp:540,armor:.76,speed:174,seats:3,up:86,down:19,guns:['flak']},
  jeep:{name:'悍马',w:104,h:52,hp:310,armor:.48,speed:292,seats:2,up:84,down:21,guns:['heavy']},
- gun:{name:'阵地榴弹炮',w:102,h:48,hp:420,armor:.64,speed:0,seats:1,up:79,down:-12,guns:['howitzer'],exposed:true},
+ gun:{name:'阵地榴弹炮',previewDistance:720,w:102,h:48,hp:420,armor:.64,speed:0,seats:1,up:79,down:-12,guns:['howitzer'],exposed:true},
  medic:{name:'野战救护车',w:111,h:63,hp:370,armor:.53,speed:194,seats:3,guns:[],aura:175,heal:10,resupply:5}
 };
 // 渲染与模拟共用挂点。这里只计算炮座位置，后坐仅作用于显示。
@@ -25,7 +25,7 @@ export const arms={
  flak:{vehicleDmgMult:1,name:'高射机炮',speed:1240,cd:.16,dmg:20,r:21,pen:.48,vsAir:2.1},
  heavy:{vehicleDmgMult:1,name:'重机枪',speed:1090,cd:.082,dmg:11,r:9,pen:.23},
  rocket:{name:'机载火箭',speed:675,cd:2.1,dmg:80,r:69,vehicleDmgMult:2.65,pen:.85},
- howitzer:{name:'高爆榴弹',speed:1070,min:460,cd:3.6,dmg:164,r:156,gravity:410,vehicleDmgMult:2.45,pen:.96,kick:370},
+ howitzer:{name:'高爆榴弹',lifetime:6,speed:1070,min:460,cd:3.6,dmg:164,r:156,gravity:410,vehicleDmgMult:2.45,pen:.96,kick:370},
  frag:{name:'手雷',speed:cfg.grenade.throwSpeed,cd:cfg.grenade.cooldown,dmg:cfg.grenade.explosionDmg,r:cfg.grenade.explosionRadius,gravity:cfg.fighter.gravity*cfg.grenade.gravityMult,vehicleDmgMult:cfg.grenade.vehicleDmgMult,pen:.74,kick:cfg.grenade.explosionKnockback},
  rpg:{name:'RPG',speed:1500,cd:1.7,dmg:WEAPONS_DB.rpg.dmg,r:WEAPONS_DB.rpg.splashRadius,vehicleDmgMult:WEAPONS_DB.rpg.vehicleDmgMult,pen:.72,kick:WEAPONS_DB.rpg.knockback,range:1600,ammo:6},
  beam:{name:'追光 · 驾束',guide:'beam',speed:496,boost:.16,turn:2.35,cd:3.35,dmg:38,r:38,vehicleDmgMult:10.5,pen:.96,ammo:4,slow:.42},

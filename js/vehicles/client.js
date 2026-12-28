@@ -9,7 +9,7 @@ import {background,scene,paintCar} from './art.js';
 import {carried} from './soldier.js';
 import {battleUI,drawAT} from './battleUI.js';
 import {actionFor,prefs} from '../core/preferences.js';
-import {settleMatch,sanitizePreset} from '../core/progression.js';
+import {getProfile,settleMatch,sanitizePreset} from '../core/progression.js';
 import {networkView} from './netView.js';
 import {record,maxTicks} from './drillLog.js';
 import {view} from './view.js';
@@ -113,29 +113,25 @@ async function start(i,online=false,opts={}){
  const sound=vehicleSound();
  listen(document,'visibilitychange',()=>{if(document.hidden)sound.pause()});
  const trails=makeTrails(),cam=view();
- let ui,ping=0,nextPing=0;
+ let waiting,ui,ping=0,nextPing=0;
  const cancel=root.oncancel;
- closeGame=()=>{root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
+ closeGame=()=>{waiting?.dispose();root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
  if(online){
   try{
    const endpoint=resolveMatchEndpoint(location),client=new Client(endpoint);
    const accountToken=endpoint===API_BASE&&!new URLSearchParams(location.search).has('server')?getAuthToken():'';
-   const login={arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
+   const identity=getSavedAccount()||getProfile();
+   const login={avatarId:identity?.avatarId,avatarUrl:identity?.avatarUrl,arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
    room=opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login);
    if(opts.code&&room.name!=='combined_private'){room.leave();throw Error('房间类型错误')}
    if(token!==session){room.leave();return}
    id=room.sessionId;
-   note.innerHTML='<h2>等待战友</h2><p data-status></p><p data-roster></p><button data-begin hidden>开始作战</button>';
-   const begin=query('[data-begin]');
-   begin.onclick=()=>room.send('start');
+   waiting=opts.wait(root,room,()=>menu(false));
+   query('.vh-stage').hidden=true;
+   const portraits=new Map();
+   room.onMessage('portrait',p=>{if(!s)portraits.set(p.id,p.url)});
    room.onMessage('lobby',l=>{
-    if(token!==session||s)return;
-    const count=l.players.length;
-    const status=l.custom?'自定义房 '+room.roomId+' · 不计奖励':count<2?'等待对方真人加入':l.fill?l.seconds+' 秒后补齐 Bot':'等待 10 名真人';
-    query('[data-status]').textContent=arenas[l.arena].name+' · '+status+' · '+count+'/10';
-    query('[data-roster]').textContent=l.players.map(p=>(p.team==='blue'?'蓝 ':'红 ')+p.name).join('　');
-    begin.hidden=!l.custom||id!==l.host;begin.disabled=!l.fill&&count<2;
-    if(begin.disabled)begin.textContent='等待对方加入';else begin.textContent='开始作战';
+    if(token===session&&!s)waiting?.update(l,portraits);
    });
    wire=networkView(id,arenas);
    const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -146,7 +142,10 @@ async function start(i,online=false,opts={}){
      const data=wire.receive(packet,performance.now());
      if(!data){if(performance.now()-requested>700){requested=performance.now();link.send('sync')}return}
      if(data.people[id]&&!Array.isArray(data.people[id].loadout)){
-      menu(false,'载具后端版本不匹配，请更新至 P03-02V-12D');return;
+      menu(false,'载具后端版本不匹配，请更新至 P03-02V-12E');return;
+     }
+     if(waiting){
+      waiting.dispose();waiting=null;query('.vh-stage').hidden=false;
      }
      if(data.arena!==level){arena=level=data.arena;back=background(arenas[level])}
      if(recovering){recovering=false;prev=performance.now();held.clear();input=clean();trails.paths.clear()}
@@ -179,7 +178,7 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12D');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12E');return}
  }else{
   s=new Battle(level,i);
   s.veteran=!training&&opts.difficulty==='veteran';
@@ -302,6 +301,7 @@ async function start(i,online=false,opts={}){
  }
  for(const type of ['keydown','keyup'])listen(window,type,e=>{
   if(document.getElementById('settings')?.open)return;
+  if(waiting&&e.code!=='Escape')return;
   e.stopImmediatePropagation();e.preventDefault();
   const down=type==='keydown',k=e.code;
   if(e.repeat)return;

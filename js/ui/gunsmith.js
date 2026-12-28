@@ -368,7 +368,7 @@ function renderModeSelection() {
   function deploy(options={}){
     const level=selection==='random'?pool[Math.floor(Math.random()*pool.length)]:selection;
     const online=playTab!=='bot_practice';
-    const opts={difficulty:state.botDifficulty,fillBots:matchFillBots,...options};
+    const opts={wait:vehicleWaiting,difficulty:state.botDifficulty,fillBots:matchFillBots,...options};
     return vehicleLayer(hub=>hub.deploy(level,preference,online,opts,setScreen));
   }
   const actionSec=document.getElementById('op-action');
@@ -475,6 +475,153 @@ function launchMatch() {
   renderRespawnPresets();
 }
 
+function paintWaiting(room,st,vehicle=false){
+      const isHost = st.hostId === room.sessionId;
+      const modeName = vehicle?(arenas[st.mapId].only?'纯载具':'联合战场'):GAME_MODES[st.modeId]?.name || st.modeId;
+      const id=vehicle?st.mapId:Object.hasOwn(MAPS_DB,st.mapId)?st.mapId:'random';
+      const brief=document.getElementById('wait-brief');
+      const mode=vehicle?{id:'combined',targetKills:vehicleRules.score}:GAME_MODES[st.modeId]||GAME_MODES.tdm;
+      if(brief.dataset.key!==mode.id+'/'+id){
+        brief.dataset.key=mode.id+'/'+id;
+        brief.innerHTML=`<div class="op-pan">${mapArt(id,vehicle?vehiclePool:getMapPool(mode))}</div>
+          <div><small>${esc(modeName)}　 /　 ${st.teamSize}v${st.teamSize}　 ·　 ${modeGoal(mode)}</small>
+          <h2>${esc(mapName(id))}</h2></div><strong></strong>`;
+      }
+      brief.querySelector('strong').textContent=st.players.size+' / '+st.teamSize*2;
+      document.getElementById('wait-title').textContent = st.isPrivate
+        ? '自定义房间　'+room.roomId+(st.hasPassword?' · 已加密':''):'正在匹配';
+      const subEl = document.getElementById('wait-sub');
+      if (st.isPrivate) {
+        subEl.textContent = vehicle&&st.fillBots?(isHost?'你是房主，开局时自动补齐人机':'等待房主开始游戏，空位将由人机补齐'):isHost ? '你是房主：可自由添加/移除人机、修改人机难度与房间密码，双方均有成员后即可开局' : '等待房主调整阵容并开始游戏...';
+      } else if (!st.fillBots) {
+        subEl.textContent = `纯真人匹配中（${st.players.size} / ${st.teamSize * 2}），人满自动开局...`;
+      } else {
+        subEl.textContent = st.waitCountdown > 0
+          ? `已匹配到对手！${st.waitCountdown} 秒后自动用人机补齐空位开战...`
+          : '等待至少 1 名对手加入对面队伍...';
+      }
+
+      const copyIdBtn = document.getElementById('btn-wait-copy-id');
+      if (copyIdBtn) copyIdBtn.style.display = st.isPrivate ? 'block' : 'none';
+      document.getElementById('btn-wait-copy').style.display = st.isPrivate ? 'block' : 'none';
+      document.getElementById('btn-wait-invite').style.display = st.isPrivate ? 'block' : 'none';
+      if(st.damageFeed!==2)subEl.textContent+=' · 旧版房间，逐击信息可能不完整';
+      document.getElementById('btn-wait-pwd').style.display = (st.isPrivate && isHost) ? 'block' : 'none';
+      document.getElementById('btn-wait-switch').style.display = st.isPrivate ? 'block' : 'none';
+      const startBtn = document.getElementById('btn-wait-start');
+      startBtn.style.display = (st.isPrivate && isHost) ? 'block' : 'none';
+      const canStart = vehicle&&st.fillBots||bothTeamsPresent(st.players);
+      startBtn.disabled = !canStart;
+      startBtn.style.opacity = canStart ? '1' : '0.45';
+      startBtn.style.cursor = canStart ? 'pointer' : 'not-allowed';
+      startBtn.textContent = canStart ? '▶ 开始游戏' : '双方各需至少一名玩家或人机';
+
+     const renderTeamSlots = (team, containerId) => {
+        const list = [];
+        st.players.forEach(p => { if (p.team === team) list.push(p); });
+        const el = document.getElementById(containerId);
+        el.innerHTML = '';
+
+        for (let i = 0; i < st.teamSize; i++) {
+          const p = list[i];
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:rgba(30,41,59,0.75); border:1px solid #334155; border-radius:4px; font-size:13px;';
+
+          if (p) {
+            const info=roomVisual(p);
+            const av = AVATARS_DB.find(a => a.id === info.avatar) || AVATARS_DB[0];
+            const avatarInner = p.isBot
+              ? `<span style="font-size:13px;">AI</span>`
+              : (p.avatarUrl
+                ? `<img src="${esc(p.avatarUrl)}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">`
+                : `<span style="color:${av.color}; font-size:10px; font-weight:bold;">${av.name.slice(0, 2)}</span>`);
+            const avatarBox = `<span style="width:24px; height:24px; border-radius:4px; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:#0f172a; border:1px solid ${p.isBot ? '#475569' : av.color}; flex-shrink:0;">${avatarInner}</span>`;
+            const label = `${esc(p.name)}${p.id === room.sessionId ? ' (你)' : ''}${st.isPrivate && p.id === st.hostId ? ' · 房主' : ''}`;
+            row.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px;">${avatarBox}<span>${label}</span></span>`;
+
+            if (!p.isBot) {
+              const tag=document.createElement('small');
+              tag.style.cssText='color:#a9bfd0;white-space:nowrap;margin-left:6px';
+              tag.textContent=info.source==='missing'?'外观未同步':
+                (info.look.preset==='ridge'?'山地侦察':'野战突击')+(info.source==='legacy'?' · 兼容':'');
+              row.appendChild(tag);
+            }
+            if (p.isBot && st.isPrivate && isHost) {
+              const ctrl = document.createElement('div');
+              ctrl.style.cssText = 'display:flex; gap:6px; align-items:center;';
+              const sel = document.createElement('select');
+              sel.style.cssText = 'background:#0f172a; color:#facc15; border:1px solid #475569; border-radius:3px; padding:2px 6px; font-size:11.5px;';
+              sel.innerHTML = `<option value="normal" ${p.difficulty === 'normal' ? 'selected' : ''}>普通难度</option><option value="veteran" ${p.difficulty === 'veteran' ? 'selected' : ''}>老兵难度</option>`;
+              sel.onchange = () => vehicle?room.send('bot',{action:'level',id:p.id,difficulty:sel.value}):sendSetBotDiff(p.id, sel.value);
+              const del = document.createElement('button');
+              del.textContent = '✕';
+              del.style.cssText = 'background:#ef4444; color:#fff; border:none; border-radius:3px; padding:2px 7px; cursor:pointer; font-size:11px;';
+              del.onclick = () => vehicle?room.send('bot',{action:'remove',id:p.id}):sendRemoveBot(p.id);
+              ctrl.appendChild(sel);
+              ctrl.appendChild(del);
+              row.appendChild(ctrl);
+            } else if (p.isBot) {
+              row.innerHTML += `<span style="font-size:11px; color:#94a3b8;">${p.difficulty === 'veteran' ? '老兵' : '普通'}</span>`;
+            }
+          } else {
+            row.style.borderStyle = 'dashed';
+            row.innerHTML = `<span style="color:#64748b;">空位</span>`;
+            if (st.isPrivate && isHost) {
+              const addBtn = document.createElement('button');
+              addBtn.textContent = '+ 添加人机';
+              addBtn.style.cssText = 'background:#2563eb; color:#fff; border:none; border-radius:3px; padding:3px 9px; cursor:pointer; font-size:11.5px;';
+              addBtn.onclick = () => vehicle?room.send('bot',{action:'add',team}):sendAddBot(team, 'normal');
+              row.appendChild(addBtn);
+            }
+          }
+          el.appendChild(row);
+        }
+      };
+
+      renderTeamSlots('blue', 'wait-blue-list');
+      renderTeamSlots('red', 'wait-red-list');
+}
+
+export function vehicleWaiting(root,room,leave){
+  const mark=document.createComment('wait-screen'),buttons=[...waitEl.querySelectorAll('button[id]')];
+  const previous=buttons.map(b=>b.onclick);
+  waitEl.replaceWith(mark);
+  const frame=document.createElement('div');frame.className='vehicle-wait';
+  root.append(frame);frame.append(waitEl);
+  const bind=(key,fn)=>document.getElementById('btn-wait-'+key).onclick=fn;
+  bind('leave',leave);
+  bind('switch',()=>room.send('switch'));
+  bind('start',()=>room.send('start'));
+  bind('pwd',()=>{
+    const password=prompt('输入新密码，留空取消密码限制');
+    if(password!==null)room.send('password',password.slice(0,32));
+  });
+  async function copy(value){
+    try{await navigator.clipboard.writeText(value);alert('已复制 '+value)}
+    catch{prompt('请手动复制',value)}
+  }
+  bind('copy-id',()=>copy(room.roomId));
+  bind('copy',()=>copy(location.origin+location.pathname+'?vehicleRoom='+encodeURIComponent(room.roomId)));
+  bind('invite',()=>inviteFriendStub(room.roomId));
+  let last='',active=true;
+  return {
+    update(l,portraits){
+      const key=JSON.stringify(l)+portraits.size;
+      if(!active||key===last)return;
+      last=key;waitEl.classList.add("active");
+      const players=new Map(l.players.map((p,i)=>[p.id??i,{...p,avatarUrl:portraits.get(p.id),appearance:JSON.stringify(p.look)}]));
+      paintWaiting(room,{players,teamSize:5,modeId:'combined',mapId:l.arena,isPrivate:l.custom,
+        hostId:l.host,hasPassword:l.locked,fillBots:l.fill,waitCountdown:players.size>=2?l.seconds:0,damageFeed:2},true);
+    },
+    dispose(){
+      if(!active)return;
+      active=false;
+      buttons.forEach((b,i)=>b.onclick=previous[i]);
+      waitEl.classList.remove('active');mark.replaceWith(waitEl);frame.remove();
+    }
+  };
+}
+
 export function initUI() {
   document.getElementById('btn-course').onclick=()=>setScreen('training');
   initCloset();
@@ -559,110 +706,7 @@ export function initUI() {
       if(st.protocol!==PROTOCOL)return incompatible();
       if (st.matchState === 'countdown' || st.matchState === 'playing') return start();
       if (state.currentScreen !== 'wait') return;
-      const isHost = st.hostId === room.sessionId;
-      const modeName = GAME_MODES[st.modeId]?.name || st.modeId;
-      const id=Object.hasOwn(MAPS_DB,st.mapId)?st.mapId:'random';
-      const brief=document.getElementById('wait-brief');
-      const mode=GAME_MODES[st.modeId]||GAME_MODES.tdm;
-      if(brief.dataset.key!==mode.id+'/'+id){
-        brief.dataset.key=mode.id+'/'+id;
-        brief.innerHTML=`<div class="op-pan">${mapArt(id,getMapPool(mode))}</div>
-          <div><small>${esc(modeName)}　 /　 ${st.teamSize}v${st.teamSize}　 ·　 ${modeGoal(mode)}</small>
-          <h2>${esc(mapName(id))}</h2></div><strong></strong>`;
-      }
-      brief.querySelector('strong').textContent=st.players.size+' / '+st.teamSize*2;
-      document.getElementById('wait-title').textContent = st.isPrivate
-        ? '自定义房间　'+room.roomId+(st.hasPassword?' · 已加密':''):'正在匹配';
-      const subEl = document.getElementById('wait-sub');
-      if (st.isPrivate) {
-        subEl.textContent = isHost ? '你是房主：可自由添加/移除人机、修改人机难度与房间密码，双方均有成员后即可开局' : '等待房主调整阵容并开始游戏...';
-      } else if (!st.fillBots) {
-        subEl.textContent = `纯真人匹配中（${st.players.size} / ${st.teamSize * 2}），人满自动开局...`;
-      } else {
-        subEl.textContent = st.waitCountdown > 0
-          ? `已匹配到对手！${st.waitCountdown} 秒后自动用人机补齐空位开战...`
-          : '等待至少 1 名对手加入对面队伍...';
-      }
-
-      const copyIdBtn = document.getElementById('btn-wait-copy-id');
-      if (copyIdBtn) copyIdBtn.style.display = st.isPrivate ? 'block' : 'none';
-      document.getElementById('btn-wait-copy').style.display = st.isPrivate ? 'block' : 'none';
-      document.getElementById('btn-wait-invite').style.display = st.isPrivate ? 'block' : 'none';
-      if(st.damageFeed!==2)subEl.textContent+=' · 旧版房间，逐击信息可能不完整';
-      document.getElementById('btn-wait-pwd').style.display = (st.isPrivate && isHost) ? 'block' : 'none';
-      document.getElementById('btn-wait-switch').style.display = st.isPrivate ? 'block' : 'none';
-      const startBtn = document.getElementById('btn-wait-start');
-      startBtn.style.display = (st.isPrivate && isHost) ? 'block' : 'none';
-      const canStart = bothTeamsPresent(st.players);
-      startBtn.disabled = !canStart;
-      startBtn.style.opacity = canStart ? '1' : '0.45';
-      startBtn.style.cursor = canStart ? 'pointer' : 'not-allowed';
-      startBtn.textContent = canStart ? '▶ 开始游戏' : '双方各需至少一名玩家或人机';
-
-     const renderTeamSlots = (team, containerId) => {
-        const list = [];
-        st.players.forEach(p => { if (p.team === team) list.push(p); });
-        const el = document.getElementById(containerId);
-        el.innerHTML = '';
-
-        for (let i = 0; i < st.teamSize; i++) {
-          const p = list[i];
-          const row = document.createElement('div');
-          row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:rgba(30,41,59,0.75); border:1px solid #334155; border-radius:4px; font-size:13px;';
-
-          if (p) {
-            const info=roomVisual(p);
-            const av = AVATARS_DB.find(a => a.id === info.avatar) || AVATARS_DB[0];
-            const avatarInner = p.isBot
-              ? `<span style="font-size:13px;">AI</span>`
-              : (p.avatarUrl
-                ? `<img src="${esc(p.avatarUrl)}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">`
-                : `<span style="color:${av.color}; font-size:10px; font-weight:bold;">${av.name.slice(0, 2)}</span>`);
-            const avatarBox = `<span style="width:24px; height:24px; border-radius:4px; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:#0f172a; border:1px solid ${p.isBot ? '#475569' : av.color}; flex-shrink:0;">${avatarInner}</span>`;
-            const label = `${esc(p.name)}${p.id === room.sessionId ? ' (你)' : ''}${st.isPrivate && p.id === st.hostId ? ' · 房主' : ''}`;
-            row.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px;">${avatarBox}<span>${label}</span></span>`;
-
-            if (!p.isBot) {
-              const tag=document.createElement('small');
-              tag.style.cssText='color:#a9bfd0;white-space:nowrap;margin-left:6px';
-              tag.textContent=info.source==='missing'?'外观未同步':
-                (info.look.preset==='ridge'?'山地侦察':'野战突击')+(info.source==='legacy'?' · 兼容':'');
-              row.appendChild(tag);
-            }
-            if (p.isBot && st.isPrivate && isHost) {
-              const ctrl = document.createElement('div');
-              ctrl.style.cssText = 'display:flex; gap:6px; align-items:center;';
-              const sel = document.createElement('select');
-              sel.style.cssText = 'background:#0f172a; color:#facc15; border:1px solid #475569; border-radius:3px; padding:2px 6px; font-size:11.5px;';
-              sel.innerHTML = `<option value="normal" ${p.difficulty === 'normal' ? 'selected' : ''}>普通难度</option><option value="veteran" ${p.difficulty === 'veteran' ? 'selected' : ''}>老兵难度</option>`;
-              sel.onchange = () => sendSetBotDiff(p.id, sel.value);
-              const del = document.createElement('button');
-              del.textContent = '✕';
-              del.style.cssText = 'background:#ef4444; color:#fff; border:none; border-radius:3px; padding:2px 7px; cursor:pointer; font-size:11px;';
-              del.onclick = () => sendRemoveBot(p.id);
-              ctrl.appendChild(sel);
-              ctrl.appendChild(del);
-              row.appendChild(ctrl);
-            } else if (p.isBot) {
-              row.innerHTML += `<span style="font-size:11px; color:#94a3b8;">${p.difficulty === 'veteran' ? '老兵' : '普通'}</span>`;
-            }
-          } else {
-            row.style.borderStyle = 'dashed';
-            row.innerHTML = `<span style="color:#64748b;">空位</span>`;
-            if (st.isPrivate && isHost) {
-              const addBtn = document.createElement('button');
-              addBtn.textContent = '+ 添加人机';
-              addBtn.style.cssText = 'background:#2563eb; color:#fff; border:none; border-radius:3px; padding:3px 9px; cursor:pointer; font-size:11.5px;';
-              addBtn.onclick = () => sendAddBot(team, 'normal');
-              row.appendChild(addBtn);
-            }
-          }
-          el.appendChild(row);
-        }
-      };
-
-      renderTeamSlots('blue', 'wait-blue-list');
-      renderTeamSlots('red', 'wait-red-list');
+      paintWaiting(room,st);
     };
 
     room.onStateChange(renderWait);
@@ -702,7 +746,12 @@ export function initUI() {
   document.getElementById('btn-wait-leave').onclick = async () => { await leaveRoom(); setScreen('mode'); };
 
   const urlRoomId = new URLSearchParams(window.location.search).get('room');
-  if (urlRoomId) {
+  const vehicleId=new URLSearchParams(window.location.search).get('vehicleRoom');
+  if(vehicleId){
+    combined=true;playTab='custom_room';setScreen('mode');
+    document.getElementById('input-join-id').value=vehicleId;
+    document.getElementById('input-create-pwd').focus();
+  }else if (urlRoomId) {
     joinRoomById(urlRoomId, '链接玩家')
       .then(r => enterWaitRoom(r))
       .catch(e => alert('通过链接加入房间失败：' + (e.message || e)));

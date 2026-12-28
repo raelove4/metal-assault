@@ -1,3 +1,4 @@
+import {castCode} from '../../js/shared/gadgetPose.js';
 import { decideBot, resetBotAI } from '../../js/shared/botAI.js';
 import { getBotDifficulty } from '../../js/config/botConfig.js';
 import { blastResistance } from '../../js/shared/damage.js';
@@ -169,6 +170,7 @@ export class BotSimulation {
     if (p.weaponIdx !== bot.weaponIdx) p.weaponIdx = bot.weaponIdx;
     if (p.primaryId !== bot.primaryId) p.primaryId = bot.primaryId;
     if (p.activeWeaponId !== wid) p.activeWeaponId = wid;
+    p.castPose=castCode(bot);
     p.motionFlags = bot.weapon?.silentRadar ? 64 : 0;
     if (p.hasLaser !== hl) p.hasLaser = hl;
   }

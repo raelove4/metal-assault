@@ -1,3 +1,4 @@
+import {gadgetPose,castHand} from '../../shared/gadgetPose.js';
 import {slashPose,guardHand} from '../../shared/meleePose.js';
 import * as T from 'three';
 import {link} from './rigCore.js';
@@ -82,10 +83,11 @@ export function bindPlayerMotion({root,body,team,gun,head,torso,legs,arms,setLen
     const item=gun.userData.weaponProfile;
     const tip=item?.tip??.9135;
     const slash=slashPose(item?.blade&&f.meleeSlashTimer);
-    const angle=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)))+slash.angle;
+    const use=gadgetPose(f),aim=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)))+slash.angle;
+    const angle=aim+((-.64+.56*Number(prone))-aim)*(use?.w||0);
     torso.rotation.z-=.19*slash.weight;
     const c=Math.cos(angle),s=Math.sin(angle);
-    head.rotation.z=angle*.1-lean*.3;
+    head.rotation.z=-.22*(use?.w||0)+angle*.1-lean*.3;
     const reach=(1-.16*P)*(1-.39*tuck);
     gun.rotation.z=angle;
     gun.scale.setScalar(reach);
@@ -132,6 +134,7 @@ export function bindPlayerMotion({root,body,team,gun,head,torso,legs,arms,setLen
         hand.position.y=mix(mix(handY,-.163,reload),(c*ry-s*rx)/reach,grip);
       }
       if(!near&&slash.weight)guardHand(hand,gun,c,s,reach,slash.weight);
+      if(!near&&use)castHand(hand,gun,c,s,reach,use,torso);
       const hx=gun.position.x+reach*(c*hand.position.x-s*hand.position.y);
       const hy=gun.position.y+reach*(s*hand.position.x+c*hand.position.y);
       const hz=gun.position.z+reach*hand.position.z;

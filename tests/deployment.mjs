@@ -19,7 +19,7 @@ registerHooks({resolve(name,ctx,next){
 const noop=()=>{},nodes=new Map();
 const ctx=new Proxy({createLinearGradient:()=>({addColorStop:noop}),createRadialGradient:()=>({addColorStop:noop}),measureText:()=>({width:80})},{get:(o,k)=>o[k]??noop});
 function get(id){
- if(!nodes.has(id))nodes.set(id,{style:{},dataset:{},setAttribute:noop,replaceChildren:noop,add:noop,get firstChild(){return get("child")},getContext:()=>ctx,toDataURL:()=> 'data:image/webp,test',classList:{toggle:noop,remove:noop,add:noop,contains:()=>false},append:noop,addEventListener:noop,querySelector:get,focus:noop,querySelectorAll:q=>q==='[data-school]'?[get('foot'),get('vehicle')]:q==='[data-lesson]'?Array.from({length:5},(_,i)=>get('lesson'+i)):[]});
+ if(!nodes.has(id))nodes.set(id,{style:{},dataset:{},setAttribute:noop,replaceChildren:noop,add:noop,get firstChild(){return get("child")},getContext:()=>ctx,toDataURL:()=> 'data:image/webp,test',classList:{toggle:noop,remove:noop,add:noop,contains:()=>false},appendChild:noop,replaceWith:noop,remove:noop,append:noop,addEventListener:noop,querySelector:get,focus:noop,querySelectorAll:q=>q==='[data-school]'?[get('foot'),get('vehicle')]:q==='[data-lesson]'?Array.from({length:5},(_,i)=>get('lesson'+i)):[]});
  return nodes.get(id);
 }
 globalThis.cancelAnimationFrame=noop;globalThis.requestAnimationFrame=noop;
@@ -54,3 +54,15 @@ for(const type of Object.keys(vehicles)){
  get('[data-weapons]').onclick();assert.equal(screen,'loadout');
  get('[data-leave]').onclick();assert.equal(screen,'lobby');
 }
+document.createComment=()=>get('wait-placeholder');
+const {vehicleWaiting}=await import('../js/ui/gunsmith.js');
+const waiting=vehicleWaiting(get('hub'),{sessionId:'me',roomId:'example'},noop);
+const info={arena:'runway',players:[{id:'me',name:'甲',team:'blue',look:{preset:'ridge'}}],fill:true,host:'me'};
+waiting.update(info,new Map());
+assert.match(get('wait-brief').innerHTML,/西风机场/);
+assert.equal(get('wait-title').textContent,'正在匹配');
+assert.equal(get('strong').textContent,'1 / 10');
+waiting.update({...info,custom:true,locked:true,players:[...info.players,{id:'bot',team:'red',name:'乙',isBot:true}]},new Map());
+assert.match(get('wait-title').textContent,/已加密/);
+assert.equal(get('btn-wait-start').disabled,false);
+waiting.dispose();

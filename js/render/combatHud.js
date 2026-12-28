@@ -108,13 +108,13 @@ export function drawLoadout(c,p){
   let left=x+8;
   for(let i=0;i<count;i++,left+=step){
     const weapon=p.weapons[i]?.isMelee?null:p.weapons[i];
-    slot(c,left,y+8,i+1,weapon?.short||'空',i===p.weaponIdx,muted,weapon,'',step-slotGap);
+    slot(c,left,y+3,i+1,weapon?.short||'空',i===p.weaponIdx,muted,weapon,'',step-slotGap);
   }
   for(const [key,name,qty,cd,color] of [
     ['G','破片雷',p.grenades,p.grenadeCd,gold],
     ['Q',p.gadget.short,p.gadgetCharges,p.gadgetCd,green]
   ]){
-    slot(c,left,y+8,key,name,key==='G'?p.isAimingGrenade:p.gadgetCastTimer>0,qty&&cd<=0?color:muted,null,
+    slot(c,left,y+3,key,name,key==='G'?p.isAimingGrenade:p.gadgetCastTimer>0,qty&&cd<=0?color:muted,null,
       qty&&cd>0?cd.toFixed(1)+'s':'× '+qty,step-slotGap);
     left+=step;
   }
@@ -131,8 +131,8 @@ export function drawLoadout(c,p){
     if(i===2)rect(c,bx+Math.round(statWidth*fraction(p.perkMods.rollCost,max)),y+29,2,12,white);
   }
   const stance=p.onLadder?'爬梯':p.rollTimer>0?'翻滚中':!p.onGround?'空中':({stand:'站立',crouch:'静音蹲',prone:'静音趴'}[p.stance]||'站立');
-  label(c,stance,left,y+55,12,white);
-  p.perkMods.activeNames.forEach((pk,i)=>label(c,'◆ '+pk.name,left+64+i*87,y+55,11,pk.color,'left',84));
+  label(c,stance,left,y+50,12,white);
+  p.perkMods.activeNames.forEach((pk,i)=>label(c,'◆ '+pk.name,left+64+i*87,y+50,11,pk.color,'left',84));
   const rx=left+3*statWidth+2*statGap+17,rw=x+w-rx-12;
   rect(c,rx,y+9,1,h-18,edge);
   const a=ammoInfo(p),weapon=p.weapon;
@@ -145,7 +145,7 @@ export function drawLoadout(c,p){
     label(c,String(a.ammo).padStart(2,'0'),rx+rw-52,y+28,34,color,'right');
     label(c,'/ '+String(a.reserve).padStart(2,'0'),rx+rw,y+34,15,muted,'right',49);
   }
-  if(!weapon.isMelee||busy)meter(c,rx+14,y+55,rw-14,6,a.progress,busy?gold:a.low?red:gold,busy?0:Math.min(30,weapon.mag));
+  if(!weapon.isMelee||busy)meter(c,rx+14,y+52,rw-14,6,a.progress,busy?gold:a.low?red:gold,busy?0:Math.min(30,weapon.mag));
   c.restore();
 }
 export function drawBoard(c,s,mode,map,avatar){

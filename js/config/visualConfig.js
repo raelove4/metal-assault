@@ -51,7 +51,7 @@ export const VISUAL_CONFIG = {
     score:{ width:326, height:60, top:8, teamOffset:73 },
     minimap:{ width:240, height:64, right:14, top:12, selfDot:3.6, otherDot:2.7 },
     killFeed:{ maxEntries:5, lifetimeSec:5.5, fadeSec:0.8, topGap:10, rowHeight:26, rowGap:6 },
-    bottom:{ height:72, bottom:6, marginX:10, slotSize:68, slotGap:5, statWidth:115, statGap:12 },
+    bottom:{ height:62, bottom:0, marginX:10, slotSize:68, slotGap:5, statWidth:115, statGap:12 },
     lowAmmoRatio:0.25,
     scoreboard:{ width:1020, rowHeight:48 },
     tacticalMap:{ width:860, height:440, padX:24, padTop:44, padBottom:38 },

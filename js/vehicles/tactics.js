@@ -85,9 +85,7 @@ function shot(s,p,v,u,t,block){
   if(!breach&&range>1100)return;
  }
  if(v?.type==='gun'){
-  const dx=t.x-p.x;
-  const power=Math.min(615,Math.sqrt(Math.abs(dx)*A.howitzer.gravity)*620/A.howitzer.speed);
-  u.x=p.x+Math.sign(dx)*power*.707;u.y=p.y-power*.707;u.fire=range>320&&range<2700&&t.id!=null;
+  u.x=t.x;u.y=t.y;u.fire=range>320&&range<2700&&t.id!=null;
   return;
  }
  if(breach){
@@ -95,14 +93,14 @@ function shot(s,p,v,u,t,block){
  }else{
   if(t.id==null||range>1150)return;
   const speed=v?A[V[v.type].guns[0]]?.speed:heavy?A.rpg.speed:p.w.speed;
-  const lead=Math.min(.6,range/(speed||900))*(s.veteran?.95:.72);
+  const lead=Math.min(.6,range/(speed||900))*((s.veteran||p.difficulty==='veteran')?.95:.72);
   u.x=t.x+(t.vx||0)*lead;u.y=t.y+(t.vy||0)*lead;
   if(!s.clear(p,t))return;
  }
  if(!v&&(u.slot==='beam'||p.slot==='beam'&&s.shots.some(b=>b.guide==='beam'&&b.owner===p.id))){
   u.slot='beam';u.alt=true;u.fire=!p.held&&p.cd<=0&&!!p.ammo.beam;return;
  }
- const burst=Math.sin(s.time*5+p.x*.001)>(s.veteran?-.72:-.4);
+ const burst=Math.sin(s.time*5+p.x*.001)>((s.veteran||p.difficulty==='veteran')?-.72:-.4);
  const co=v?.type==='tank'&&!heavy&&!breach;
  const rocket=v?.type==='apache'&&heavy&&v.cd[1]<=0&&range>180;
  u.alt=!!(co&&burst||rocket);

@@ -69,3 +69,29 @@ for(const type of ['apache','hawk']){
  assert(deck.v.y>=494+17+V[type].h/2);
 }
 console.log('PASS 加速、倒车、急刹、悬挂、转向限速、推挤、墙体、碾压、悬停及空降');
+
+const {artillery}=await import('../js/vehicles/simulation.js');
+const {arms,gunSocket}=await import('../js/config/vehicles.js');
+const gun={type:'gun',x:1700,y:700},origin=gunSocket(gun);
+for(const dx of [-360,360,1450]){
+ const x=gun.x+dx,y=245,a=artillery(gun,x,y),r=arms.howitzer.speed*a.power*a.time;
+ assert(a.valid);
+ assert(Math.abs(gun.x+origin.x+r*Math.cos(a.angle)-x)<.001);
+ assert(Math.abs(gun.y+origin.y+r*Math.sin(a.angle)+arms.howitzer.gravity*a.time**2/2-y)<.001);
+}
+const sim=new Battle('runway'),pilot=sim.add('p','P','blue');
+sim.cars=[];sim.walls=[];
+sim.map={...sim.map,decks:[{x:202,y:275,w:60,h:60}]};
+const fire=type=>sim.launch(pilot,type,200,300,0);
+assert.equal(sim.projectile(fire('mg')),false);
+const shell=fire('howitzer');
+assert.equal(shell.life,arms.howitzer.lifetime);
+assert.equal(sim.projectile(shell),true);
+sim.walls=[{x:220,y:275,w:18,h:60,hp:300}];
+assert.equal(sim.projectile(shell),false);
+sim.walls=[];
+const expiring=fire('howitzer');
+expiring.age=expiring.life-.001;
+assert.equal(sim.projectile(expiring),false);
+assert(Math.abs(expiring.x-201.07)<.001);
+console.log('PASS 榴弹双向准星、跨平台、撞墙、寿命与末帧截断');

@@ -1,3 +1,4 @@
+import {castCode} from '../shared/gadgetPose.js';
 import {PROTOCOL,REJOIN_SECONDS} from '../shared/version.js';
 import { GAME_MODES, MATCHMAKING } from '../config/modes.js';
 import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
@@ -191,6 +192,7 @@ export function sendPlayerSync(p) {
     aimAngle: Number(p.aimAngle.toFixed(NETWORK_CONFIG.sync.anglePrecision)),
     stance: p.stance,
     // 仅供远端动画。最低位用于区分旧协议，不参与实际无敌和射击判断。
+    castPose:castCode(p),
     motionFlags: 1 | (p.onLadder?2:0) | (p.onGround===false?4:0) |
       (p.rollTimer>0?(p.rollDir<0?24:8):0) | (p.reloadTimer>0?32:0) |
       (p.weapon?.silentRadar?64:0) | (p.meleeSlashTimer>0?128:0),

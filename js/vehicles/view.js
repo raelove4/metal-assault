@@ -1,3 +1,4 @@
+import {vehicles} from '../config/vehicles.js';
 // 世界投影与鼠标反算共享稳定镜头。冲击只偏移画面，不参与输入。
 const bound=(x,max)=>Math.min(max,Math.max(0,x));
 export function view(){
@@ -23,7 +24,8 @@ export function view(){
     center=this.left+half;
     return;
    }
-   const goal=half+bound(p.x+(mx-720)*.29/this.z+lead-half,mapWidth-this.width);
+   const pan=v.type==='gun'?Math.min(1,Math.max(-1,(mx-720)/720))*vehicles.gun.previewDistance:(mx-720)*.29/this.z;
+   const goal=half+bound(p.x+pan+lead-half,mapWidth-this.width);
    center=center==null?goal:center+(goal-center)*(1-Math.exp(-dt*8));
    this.left=bound(center-half,mapWidth-this.width);
    center=this.left+half;

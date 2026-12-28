@@ -23,7 +23,7 @@ export function slew(v,wanted,dt){
   const next=limit(to(elevation(v.aim,old),desired,amount),-cfg.up*rad,cfg.down*rad);
   const local=limit(next+side*v.tilt,-1.558,1.558);
   v.aim=side<0?Math.PI-local:local;
-  v.turning=Math.abs(v.yaw-sign)>.001||Math.abs(next-desired)>.018;
+  v.turning=Math.abs(v.yaw-sign)>.001||Math.abs(next-desired)>(v.type==='gun'?1e-6:.018);
  }
  return !v.turning;
 }

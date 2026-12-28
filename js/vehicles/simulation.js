@@ -75,7 +75,25 @@ export function depotAt(m,p){
 }
 export const atDepot=(m,p)=>depotAt(m,p)>=0;
 export const depotWait=(p,i,time)=>Math.max(0,Math.ceil((p.depots?.[i]||0)-Math.max(0,time)-1e-7));
+// 以准星为弹道上的目标点。按距离给初速，保留足够仰角翻越掩体。
+export function artillery(v,x,y){
+ const o=gunSocket(v),g=A.howitzer,dx=x-v.x-o.x,d=Math.abs(dx),h=v.y+o.y-y;
+ const range=Math.hypot(d,h),gravity=g.gravity;
+ const need=Math.sqrt(Math.max(0,gravity*(range+h)));
+ const speed=clamp(Math.max(need,Math.min(range*1.78,need*1.3)),g.min,g.speed);
+ const sq=speed*speed,disc=sq*sq-gravity*(gravity*d*d+2*h*sq);
+ // 取低弧解，目标过低时取可用的高弧解。
+ const root=Math.sqrt(Math.max(0,disc));
+ const low=Math.atan2(gravity*d*d+2*h*sq,d*(sq+root));
+ const high=Math.atan2(sq+root,gravity*d);
+ const max=V.gun.up*Math.PI/180,min=-V.gun.down*Math.PI/180;
+ const elevation=clamp(low<min&&high<=max?high:low,min,max);
+ const time=d/(speed*Math.cos(elevation));
+ const angle=dx<0?Math.PI+elevation:-elevation;
+ return {angle,power:speed/g.speed,time,valid:disc>=-1&&time<=g.lifetime&&Math.abs(speed*Math.sin(elevation)*time-gravity*time*time/2-h)<2};
+}
 export function pitch(v,x,y){
+ if(v.type==='gun')return artillery(v,x,y).angle;
  const cfg=V[v.type],left=x<v.x;
  const a=Math.atan2(y-v.y+cfg.h*.34,Math.abs(x-v.x));
  if(cfg.air){const o=gunSocket(v);return Math.atan2(y-v.y-o.y,x-v.x-o.x)}
@@ -234,7 +252,7 @@ export class Battle{
   const b={id:++this.counter,owner:p.id,team:p.team,type,x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
     speed,target,age:0,guide:spec.guide||'',life:(spec.range||spec.maxRange||3300)/speed,gun:type==='rifle'?p.key:type};
   if(type==='rifle'){b.life=Math.min(b.life,spec.bulletLife);b.vehicleDmgMult=spec.vehicleDmgMult;b.headMult=spec.headshotMult;b.dmg=spec.dmg;b.ap=spec.apDmgMult;b.pen=b.ap>1?.46:0}
-  if(type==='howitzer')b.life=6;
+  if(type==='howitzer')b.life=spec.lifetime;
   if(spec.guide&&type===p.launcher?.type)b.mod=p.launcher.mod;
   if(this.course&&p.id==='me'){b.practice=true;this.course.rounds++}
   if(p.car>=0)b.model=this.cars[p.car].type;
@@ -279,10 +297,11 @@ export class Battle{
    }
    const gunner=gunnerOf(v,this.people);
    if(gunner!==p.id||!cfg.guns.length)return;
-   const aligned=slew(v,pitch(v,u.x,u.y),dt);
+   const solution=v.type==='gun'?artillery(v,u.x,u.y):null;
+   const aligned=slew(v,solution?.angle??pitch(v,u.x,u.y),dt);
    const slot=u.alt&&cfg.guns.length>1?1:0,type=cfg.guns[slot];
    const gun=cfg.weapons[slot];
-   v.power=type==='howitzer'?clamp(dist(v,u)/620,gun.min/gun.speed,1):1;
+   v.power=solution?.power??1;
    if(aligned&&(u.fire||slot)&&v.cd[slot]<=0){
     const o=gunSocket(v),x=v.x+o.x,y=v.y+o.y;
     const shot=this.launch(p,type,x,y,v.aim,v.power);
@@ -478,7 +497,10 @@ export class Battle{
   }
  }
  projectile(b){
-  const g=A[b.type]||b,p=this.people[b.owner];b.age+=dt;
+  const g=A[b.type]||b,p=this.people[b.owner],shell=b.type==='howitzer';
+  if(shell&&b.age>=b.life)return false;
+  const step=shell?Math.min(dt,b.life-b.age):dt;
+  b.age+=step;
   if(b.type==='frag'){
    const f=cfg.grenade;
    if(b.age>=f.fuse){this.impact(b);return false}
@@ -525,15 +547,16 @@ export class Battle{
     b.vx=b.speed*Math.cos(next);b.vy=b.speed*Math.sin(next);
    }
   }
-  b.vy+=(g.gravity||0)*dt;
-  const steps=Math.ceil(Math.hypot(b.vx,b.vy)*dt/8);
+  if(!shell)b.vy+=(g.gravity||0)*step;
+  const steps=Math.max(1,Math.ceil(Math.hypot(b.vx,b.vy)*step/8)),h=step/steps;
   for(let i=0;i<steps;i++){
-   b.x+=b.vx*dt/steps;b.y+=b.vy*dt/steps;
-   if(b.x<0||b.x>this.map.width||b.y< -950)return false;
+   b.x+=b.vx*h;b.y+=b.vy*h;
+   if(shell){b.y+=g.gravity*h*h/2;b.vy+=g.gravity*h}
+   if(b.x<0||b.x>this.map.width||(!shell&&b.y< -950))return false;
    const wall=this.walls.find(r=>r.hp&&point(r,b.x,b.y));
    const person=Object.values(this.people).find(a=>!a.waiting&&a.hp&&a.team!==b.team&&(a.car<0||V[this.cars[a.car].type].exposed)&&Math.abs(b.x-a.x)<13&&b.y>a.y-(a.crouch?9:24)&&b.y<a.y+24);
    const hit=wall||person||this.cars.find(v=>v.hp&&v.team!==b.team&&Math.abs(b.x-v.x)<V[v.type].w/2&&Math.abs(b.y-v.y)<V[v.type].h/2);
-   if(hit||b.y>=ground(this.map,b.x)||this.map.decks.some(d=>point(d,b.x,b.y))){this.impact(b,hit);return false}
+   if(hit||b.y>=ground(this.map,b.x)||(!shell&&this.map.decks.some(d=>point(d,b.x,b.y)))){this.impact(b,hit);return false}
   }
   return b.age<b.life;
  }
