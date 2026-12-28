@@ -158,7 +158,7 @@ export function contacts(s){
    if(lead<d.w/2-12||lead>d.w/2+12||Math.abs(p.y-v.y)>d.h/2+21)continue;
    p.ramUntil=s.time+1;
    const damage=Math.round(h.impact*limit(speed/d.speed,.4,1));
-   s.hurt(p,damage,{owner:id,team:v.team,x:v.x},Math.min(speed*1.5,270));
+   s.hurt(p,damage,{owner:id,model:v.type,team:v.team,x:v.x},Math.min(speed*1.5,270));
    v.vx*=.76;
   }
  }

@@ -1,17 +1,10 @@
-import {stock,slots,options,measures,replace,loadouts} from '../config/vehicleMods.js';
+import {stock,slots,options,measures,replace} from '../config/vehicleMods.js';
 import {vehicleSkins,skinId} from '../config/vehicleSkins.js';
 import {vehicles as V} from '../config/vehicles.js';
 import {drawArmor} from './armor.js';
 
-const memory=new Map();
-export function readMods(key){
- if(!memory.has(key)){
-  let raw;
-  try{raw=JSON.parse(localStorage.getItem(key))}catch{}
-  memory.set(key,loadouts(raw));
- }
- return memory.get(key);
-}
+import {readMods} from '../core/vehicleGarage.js';
+export {readMods};
 const fmt=x=>String(+x.toFixed(3));
 function preview(canvas,type,fit,skin,slot){
  const c=canvas.getContext('2d'),air=V[type].air;

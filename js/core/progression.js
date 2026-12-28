@@ -1,3 +1,4 @@
+import {vehicleReport,applyVehicleRecord} from '../shared/vehicleCareer.js';
 import { WEAPONS_DB, ATTACHMENT_SLOTS, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
 import { state } from '../state.js';
 import { PROGRESSION_CONFIG as RULES, DEFAULT_UNLOCKED_WEAPONS, WEAPON_COSTS, COSMETICS_DB, MISSION_POOL } from '../config/progressionConfig.js';
@@ -49,6 +50,7 @@ function createDefaultProfile() {
     totalWins: 0,
     totalMatches: 0,
     unlockedWeapons: [...DEFAULT_UNLOCKED_WEAPONS],
+    vehicleStats: {},
     weaponStats: {}, // 结构: { [weaponId]: { kills: 0, headshots: 0, wins: 0 } }
     weaponKills: {}, // 仅保留兼容旧存档，读取时自动合并
     unlockedTracers: ['default'],
@@ -414,6 +416,7 @@ export function settleMatch(result, player, context=null) {
     id: result?.matchId || `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     queueType,
     ...(queueType==='bot'?{humanKills:0,botKills:kills}:result?.split?.[player.id]||{}),
+    ...(vehicle?{vehicles:vehicleReport(summary)}:{}),
     mode: vehicle?context.mode:state.currentModeId || 'tdm',
     mapId: vehicle?context.mapId:state.currentMapId || 'unknown',
     result: matchResult,
@@ -428,6 +431,7 @@ export function settleMatch(result, player, context=null) {
   };
 
   if (!Array.isArray(profile.matchHistory)) profile.matchHistory = [];
+  applyVehicleRecord(profile,entry);
   profile.matchHistory.unshift(entry);
   if (profile.matchHistory.length > RULES.matchHistoryLimit) profile.matchHistory.length = RULES.matchHistoryLimit;
 

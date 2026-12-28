@@ -1,3 +1,4 @@
+import {duty} from '../shared/vehicleCareer.js';
 import {spec as vehicleSpec,loadouts} from '../config/vehicleMods.js';
 import {hit,failure} from './coach.js';
 import {decide,available,gunnerOf} from './tactics.js';
@@ -177,7 +178,7 @@ export class Battle{
   Object.assign(p,{x:p.team==='blue'?153:this.map.width-153,y:705,vx:0,vy:0,hp:100,ap:50,car:-1,
     cd:0,frag:0,respawn:0,slot:'rifle',lock:0,target:-1,chute:false,canopy:0,landing:0,ramUntil:0,aim:0,mag:0,loading:0,
     atOwned:{},ammo:{rpg:p.loadout.includes('rpg')?A.rpg.ammo:0,beam:0,seeker:0},grounded:true,immune:this.course?0:2,held:false});
-  resetSoldier(p);p.hits={};if(p.bot){p.job='';p.avoidUntil=0}
+  resetSoldier(p);p.hits={};p.hitModels={};if(p.bot){p.job='';p.avoidUntil=0}
   this.inputs.delete(p.id);
   p.waiting=false;if(this.map.only)this.assign(p);
  }
@@ -404,6 +405,12 @@ export class Battle{
   if(v.active){
    v.tick-=dt;
    for(const p of Object.values(this.people))if(p.hp&&p.team===v.team&&dist(v,p)<cfg.aura){
+    const medic=this.people[v.crew[0]];
+    const support=medic&&medic!==p&&!medic.offline?duty(medic,v.type):null;
+    if(support){
+     support.healing+=Math.max(0,Math.min(100-p.hp,cfg.heal*dt));
+     if(v.tick<=0&&(p.mag<p.w.mag||(p.loadout.includes('rpg')&&p.ammo.rpg<A.rpg.ammo)))support.supplies++;
+    }
     p.hp=Math.min(100,p.hp+cfg.heal*dt);p.ap=Math.min(p.maxAp,p.ap+5*dt);
     if(v.tick<=0){p.mag=p.w.mag;if(p.loadout.includes('rpg'))p.ammo.rpg=Math.min(A.rpg.ammo,p.ammo.rpg+1);this.event('heal',p.x,p.y,'+ 补给')}
    }
@@ -419,10 +426,18 @@ export class Battle{
   const loss=resolveDamage({hp:p.hp,ap:p.ap,baseDmg:dmg,isBlast:blast,blastResist:p.resist,isHeadshot:head,headshotMult:b.headMult,apDmgMult:b.ap});
   if(!loss)return;
   p.hp=loss.hp;p.ap=loss.ap;p.recovery=4;
-  if(this.people[b.owner])p.hits[b.owner]=this.time;
+  const sourceRow=duty(this.people[b.owner],b.model);
+  if(sourceRow)sourceRow.damage+=loss.hpLoss+loss.apLoss;
+  if(this.people[b.owner]){
+   p.hits[b.owner]=this.time;
+   (p.hitModels??={})[b.owner]=b.model;
+  }
   p.vx+=Math.sign(p.x-b.x)*kick;
   this.event('hit',p.x,p.y-27,damageText(loss.hpLoss+loss.apLoss,head),b.owner);
   if(!p.hp){
+   if(sourceRow)sourceRow.kills++;
+   const victimRow=duty(p,this.cars[p.car]?.type);
+   if(victimRow)victimRow.deaths++;
    const killer=this.people[b.owner],vehicle=this.cars[killer?.car];
    const source=b.type==='wreck'?'载具殉爆':b.type==='fuel'?'油桶爆炸':!b.type?'载具撞击':A[b.type]?.name||WEAPONS_DB[b.gun||b.type]?.name||'环境伤害';
    const weapon=(V[b.model]?.name?V[b.model].name+' · ':'')+source+(b.cause?'（'+b.cause+'）':'');
@@ -440,7 +455,11 @@ export class Battle{
    p.held=p.throwing=false;p.vx=p.vy=p.loading=p.meleeSlashTimer=0;
    this.leave(p,true);p.respawn=cfg.fighter.respawnTime;p.deaths++;
    this.score[b.team]++;if(killer){killer.score++;credit(killer,p,b,blast,head)}
-   for(const [id,t] of Object.entries(p.hits))if(id!==b.owner&&this.time-t<=8&&this.people[id])this.people[id].assists++;
+   for(const [id,t] of Object.entries(p.hits))if(id!==b.owner&&this.time-t<=8&&this.people[id]){
+    this.people[id].assists++;
+    const row=duty(this.people[id],p.hitModels?.[id]);
+    if(row)row.assists++;
+   }
    this.event('kill',p.x,p.y,p.name,b.owner,{weapon,head,blast,revenge,weaponId:b.gun||b.type||'ram',team:p.team,chain:killer?.chain||1,streak:killer?.lifeKills||1});
   }
  }
@@ -460,6 +479,8 @@ export class Battle{
   const zone=this.course||b.type==='wreck'||!(dx||dy)?{mult:1,name:''}:armorZone(v,dir);
   const n=base*(1-cfg.armor*(1-(g.pen||0)))*(cfg.air?g.vsAir||1:1)*zone.mult*(g.vehicleDmgMult??1);
   if(!(n>0))return;
+  const row=duty(this.people[b.owner],b.model);
+  if(row){row.armorDamage+=Math.min(v.hp,n);if(n>=v.hp)row.destroyed++}
   v.hp=Math.max(0,v.hp-n);
   const reach=1/Math.max(Math.abs(Math.cos(dir))*2/cfg.w,Math.abs(Math.sin(dir))*2/cfg.h);
   this.event('metal',v.x+Math.cos(dir)*reach,v.y+Math.sin(dir)*reach,Math.ceil(n),b.owner,{normal:dir,zone:zone.name});
@@ -487,7 +508,7 @@ export class Battle{
     const x=wall.x+wall.w/2,y=wall.y+wall.h/2;
     this.event('break',x,y,wall.kind,b.owner);
     // 先置零再传播，连锁引爆不会重复触发原油桶。
-    if(wall.kind==='fuel')this.impact({type:'fuel',owner:b.owner,team:b.team,x,y,r:154,dmg:130,pen:.55,kick:165});
+    if(wall.kind==='fuel')this.impact({type:'fuel',model:b.model,owner:b.owner,team:b.team,x,y,r:154,dmg:130,pen:.55,kick:165});
    }
   }
   for(const v of this.cars)if(v.hp&&factor(v))this.damage(v,dmg*factor(v),b);
@@ -581,6 +602,12 @@ export class Battle{
    if(p.offline)continue;
    const u=p.bot?this.bot(p):this.inputs.get(p.id)||clean();
    this.input(p,u);
+   const aboard=this.cars[p.car];
+   if(aboard&&!this.course&&!p.waiting){
+    const row=duty(p,aboard.type);
+    row.aboard++;
+    if(aboard.crew[0]===p.id)row.driving++;
+   }
    for(const k of ['seat','use','jump','flare','frag','reload','slot','roll','gadget','melee'])u[k]=false;
   }
   for(const v of this.cars)if(!v.target)this.move(v);

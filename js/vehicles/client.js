@@ -1,7 +1,9 @@
+import {modStorage,skinStorage,readPaint} from '../core/vehicleGarage.js';
+import {getCurrentAccount,isGuestSession,syncAccountProfileToCloud} from '../core/authClient.js';
 import {courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
 import {garage,readMods} from './garage.js';
 import {metrics} from './coach.js';
-import {trainingSkins,skinLoadout} from '../config/vehicleSkins.js';
+import {trainingSkins} from '../config/vehicleSkins.js';
 import {armored} from './armor.js';
 import {makeTrails,shake as impactShake} from "./combatFx.js";
 import {Battle,clean,clamp,nearby} from './simulation.js';
@@ -31,16 +33,10 @@ root.id='vehicle-hub';document.body.append(root);
 const query=q=>root.querySelector(q);
 let arena='runway',choice='tank',closeGame,session=0,records;
 const storage=()=>courseKey(getSavedAccount()?.uid);
-const modKey=()=>'ma_h5_vehicle_mods_v1:'+(getSavedAccount()?.uid||'guest');
-const skinKey=()=>'ma_h5_vehicle_skins_v1:'+(getSavedAccount()?.uid||'guest');
-const memory=new Map();
-function readSkins(){
- const key=skinKey();
- if(memory.has(key))return memory.get(key);
- let raw;
- try{raw=JSON.parse(localStorage.getItem(key))}catch{}
- const skins=skinLoadout(raw,trainingSkins(records));memory.set(key,skins);return skins;
-}
+const garageOwner=()=>isGuestSession()?undefined:getCurrentAccount()?.uid;
+const modKey=()=>modStorage(garageOwner());
+const skinKey=()=>skinStorage(garageOwner());
+const readSkins=()=>readPaint(skinKey(),records);
 function drawCard(canvas,type,skin){
  const c=canvas.getContext('2d');
  c.clearRect(0,0,canvas.width,canvas.height);c.save();
@@ -89,6 +85,13 @@ export function workshop(onExit){
    skins[type]=paint;
    try{localStorage.setItem(skinKey(),JSON.stringify(skins));return true}catch{return false}
   },{select:show,exit:screen=>root.close(screen),message});
+  if(message&&garageOwner()){
+   const status=root.querySelector('[role=status]');
+   status.textContent=message+' · 正在同步';
+   syncAccountProfileToCloud({immediate:true}).then(ok=>{
+    if(status.isConnected&&status.textContent.endsWith('正在同步'))status.textContent=ok?'配装已同步至账号 · '+V[type].name:message+' · 云端未确认，请检查同步提示';
+   });
+  }
  }
  show('tank');
 }
@@ -142,7 +145,7 @@ async function start(i,online=false,opts={}){
      const data=wire.receive(packet,performance.now());
      if(!data){if(performance.now()-requested>700){requested=performance.now();link.send('sync')}return}
      if(data.people[id]&&!Array.isArray(data.people[id].loadout)){
-      menu(false,'载具后端版本不匹配，请更新至 P03-02V-12E');return;
+      menu(false,'载具后端版本不匹配，请更新至 P03-02V-13');return;
      }
      if(waiting){
       waiting.dispose();waiting=null;query('.vh-stage').hidden=false;
@@ -178,7 +181,7 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12E');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-13');return}
  }else{
   s=new Battle(level,i);
   s.veteran=!training&&opts.difficulty==='veteran';

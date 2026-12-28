@@ -1,3 +1,6 @@
+import {applyVehicleRecord,validateReport} from '../../js/shared/vehicleCareer.js';
+import {loadouts} from '../../js/config/vehicleMods.js';
+import {skinLoadout,trainingSkins} from '../../js/config/vehicleSkins.js';
 import { normalizeLook, presets, options } from '../../js/render/assets/wardrobe.js';
 import crypto from 'crypto';
 import {checkProgress} from './profileGuard.js';
@@ -303,6 +306,7 @@ function historyEntry(r){
       {humanKills:count(r.humanKills,10000),botKills:count(r.botKills,10000)}),
     scoreBlue:count(r.scoreBlue,10000),scoreRed:count(r.scoreRed,10000),
     xpGained:count(r.xpGained,1000000),creditsGained:count(r.creditsGained,1000000),
+    ...(r.vehicles===undefined?{}:{vehicles:validateReport(r)}),
     playedAt:Date.now()};
 }
 function addRecords(existing,records){
@@ -320,7 +324,7 @@ async function commit(uid,old,next){
   if(!await saveProfile(uid,next,rev))reject(409,'云存档已更新，请重新登录读取最新进度');
   return next;
 }
-export async function syncAccountProfile(uid, payload = {}) {
+export async function syncAccountProfile(uid, payload = {}, courses={}) {
   const existing = (await loadProfile(uid)) || {};
   if(payload.revision!==undefined&&count(payload.revision)!==(existing.revision??0))
     reject(409,'云存档已更新，请重新登录读取最新进度');
@@ -367,6 +371,19 @@ export async function syncAccountProfile(uid, payload = {}) {
     presets: Array.isArray(payload.presets) ? payload.presets : (existing.presets || null),
     matchHistory:addRecords(existing,payload.records||[])
   };
+  if(payload.vehicleGarage!==undefined){
+    const g=payload.vehicleGarage;
+    if(!g?.mods||!g.skins||!Number.isSafeInteger(payload.revision))reject(400,'载具配装无效');
+    merged.vehicleGarage={mods:loadouts(g.mods),skins:skinLoadout(g.skins,trainingSkins(courses))};
+  }
+  // 不接收客户端自报的累计值。沿用战报 ID 去重及修订号保护。
+  if(payload.revision!==undefined&&payload.records?.length){
+    merged.vehicleStats=structuredClone(existing.vehicleStats||{});
+    const ids=new Set((existing.matchHistory||[]).map(r=>r.id));
+    for(const record of payload.records)if(record.vehicles&&!ids.has(record.id)){
+      applyVehicleRecord(merged,historyEntry(record));ids.add(record.id);
+    }
+  }
   return commit(uid,existing,merged);
 }
 

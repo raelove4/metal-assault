@@ -11,7 +11,7 @@ function row(obj){
 }
 export function capture(game,custom){
  const people={};
- for(const [id,{w,stock,hits,...a}] of Object.entries(game.people)){
+ for(const [id,{w,stock,hits,hitModels,...a}] of Object.entries(game.people)){
   people[id]=row({...a,ammo:{...a.ammo},stats:game.over?game.people[id].stats:undefined});
  }
  return {time:number(game.time),arena:game.id,custom,score:{...game.score},over:game.over||'',people,

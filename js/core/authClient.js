@@ -1,3 +1,4 @@
+import {restoreGarage,garagePayload} from './vehicleGarage.js';
 import {courseRecords,courseKey} from '../config/antiArmor.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
 import { state, savePresets } from '../state.js';
@@ -121,6 +122,8 @@ function applyCloudProfileToState(profile) {
     try{localStorage.setItem(courseKey(uid),JSON.stringify(saved))}catch{}
   }
   resetSync(profile);
+  const uid=currentAccount?.uid;
+  const migrate=restoreGarage(uid,profile?.vehicleGarage,courseRecords(uid));
   // 先彻底重置为全新初始状态，禁止用 localStorage 旧数据兜底
   const localProf = resetProfileToDefault({ clearStorage: true });
 
@@ -135,6 +138,7 @@ function applyCloudProfileToState(profile) {
       totalWins: profile.totalWins ?? 0,
       totalMatches: profile.totalMatches ?? 0,
       unlockedWeapons: Array.isArray(profile.unlockedWeapons) ? profile.unlockedWeapons : localProf.unlockedWeapons,
+      vehicleStats: profile.vehicleStats||{},
       weaponStats: profile.weaponStats && typeof profile.weaponStats === 'object' ? profile.weaponStats : {},
       weaponKills: profile.weaponKills && typeof profile.weaponKills === 'object' ? profile.weaponKills : {},
       unlockedTracers: Array.isArray(profile.unlockedTracers) ? profile.unlockedTracers : ['default'],
@@ -160,6 +164,7 @@ function applyCloudProfileToState(profile) {
 
   state.account = currentAccount;
   state.profile = localProf;
+  if(migrate)void syncAccountProfileToCloud();
   window.dispatchEvent(new CustomEvent('ma:profile-synced', { detail: { account: currentAccount, profile: localProf } }));
 }
 
@@ -328,6 +333,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record }={}) 
       unlockedWeapons: prof.unlockedWeapons,
       weaponKills: prof.weaponKills,
       weaponStats: prof.weaponStats,
+      vehicleGarage: garagePayload(currentAccount?.uid,courseRecords(currentAccount?.uid)),
       unlockedTracers: prof.unlockedTracers,
       unlockedVisors: prof.unlockedVisors,
       equippedTracer: prof.equippedTracer,
@@ -357,6 +363,14 @@ export async function syncAccountProfileToCloud({ immediate=false, record }={}) 
       }
       active.revision=data.profile.revision;
       if(records.length)active.records.splice(0,active.records.indexOf(records.at(-1))+1);
+      if(payload.vehicleGarage&&!data.profile.vehicleGarage){
+        notice('当前服务器未确认载具配装，请更新后端。');return false;
+      }
+      if(payload.vehicleGarage&&Object.keys(payload.vehicleGarage.skins).some(type=>
+         data.profile.vehicleGarage.skins?.[type]!==payload.vehicleGarage.skins[type]||
+         data.profile.vehicleGarage.mods?.[type]!==payload.vehicleGarage.mods[type])){
+        notice('云端已按账号权限修正载具配装，请确认训练通关状态。');return false;
+      }
       notice();return true;
     }catch{
       if(valid())notice('云端保存未确认，请检查网络。下次保存时会再次尝试。');

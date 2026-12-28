@@ -1,4 +1,5 @@
 import {PROTOCOL} from '../shared/version.js';
+import {careerPanel,vehicleDetails} from './vehicleCareer.js';
 import {vehiclePool,battlefieldImage,fleetBrief,trainingPage} from './deployment.js';
 import {arenas,rules as vehicleRules} from '../config/vehicles.js';
 import {stopCourse} from './tutorial.js';
@@ -760,7 +761,7 @@ export function initUI() {
   // ==================== 账户弹窗 & 个人档案抽屉 ====================
   let drawerTab = 'overview';
   const drawerEl = document.getElementById('profile-drawer');
-  let statsSubTab = 'match';
+  let statsSubTab = 'match',careerType;
 
   const renderDrawer = () => {
     const acc = getCurrentAccount();
@@ -888,6 +889,14 @@ export function initUI() {
           renderDrawer();
         };
       });  
+    } else if (drawerTab === 'vehicles') {
+      content.innerHTML=careerPanel(prof,statsSubTab,careerType);
+      content.querySelectorAll('[data-stab]').forEach(b=>b.onclick=()=>{
+        statsSubTab=b.dataset.stab;careerType=undefined;renderDrawer();
+      });
+      content.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{
+        careerType=b.dataset.model;renderDrawer();
+      });
     } else if (drawerTab === 'loadouts') {
       content.innerHTML=state.presets.map((pr,i)=>{
         const sp=sanitizePreset(pr);
@@ -905,7 +914,7 @@ export function initUI() {
             const cls = m.result === 'win' ? 'res-win' : (m.result === 'loss' ? 'res-loss' : 'res-draw');
             const label = m.result === 'win' ? '胜利' : (m.result === 'loss' ? '失败' : '平局');
             const t = new Date(m.playedAt).toLocaleString();
-            return `<tr><td>${t}</td><td>${m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(m.mode)}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}${Number.isInteger(m.humanKills)?'<br><small>真人 '+Number(m.humanKills)+' · Bot '+Number(m.botKills)+'</small>':''}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
+            return `<tr><td>${t}</td><td>${m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(m.mode)}${vehicleDetails(m)}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}${Number.isInteger(m.humanKills)?'<br><small>真人 '+Number(m.humanKills)+' · Bot '+Number(m.botKills)+'</small>':''}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
           }).join('')
         }</tbody></table>`;
       }
