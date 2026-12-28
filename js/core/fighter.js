@@ -14,7 +14,7 @@ import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../config/weapons.js';
-import { GADGETS_DB, computePerksModifiers } from '../config/perks.js';
+import { GADGETS_DB, computePerksModifiers, staminaRate, reloadFactor } from '../config/perks.js';
 import { state } from '../state.js';
 import { rectOverlap, raycastSolid, getActiveSolidRects } from './physics.js';
 import { sanitizePreset, recordPlayerKill, getEquippedCosmetics } from './progression.js';
@@ -86,7 +86,7 @@ export class Fighter {
     this.grenades = gc.startCount + (this.perkMods.bonusGrenade || 0);
     this.maxGrenades = gc.maxCount + (this.perkMods.bonusGrenade || 0);
 
-    this.gadgetCharges = this.gadget.maxCharges;
+    this.gadgetCharges = (this.gadget.maxCharges + this.perkMods.extraCharges);
     this.gadgetCd = 0;
     this.gadgetCastTimer = 0;
     this.gadgetCastTotal = 0;
@@ -239,7 +239,7 @@ export class Fighter {
     const baseTime = this.weapon.reloadType === 'shell'
       ? (this.weapon.shellReload || 0.42)
       : this.weapon.reload;
-    this.reloadTotal = baseTime * this.perkMods.reloadMult;
+    this.reloadTotal = baseTime * this.perkMods.reloadMult * reloadFactor(this.perkMods,this.weapon,this.ammo[this.weaponIdx]);
     this.reloadTimer = this.reloadTotal;
     this.isScoped = false;
     this.showToast('RELOADING...', '#facc15', visual.hud.messages.weaponSec);
@@ -702,7 +702,7 @@ export class Fighter {
     this.bloom = Math.max(0, this.bloom - dt * 0.22);
 
     if (this.rollTimer <= 0) {
-      this.stamina = Math.min(fc.stamina.max, this.stamina + dt * fc.stamina.regenPerSec * this.perkMods.staminaRegenMult);
+      this.stamina = Math.min(fc.stamina.max, this.stamina + dt * fc.stamina.regenPerSec * staminaRate(this.perkMods,this.hp,this.maxHp));
     }
 
     if (this.perkMods.quickFix && this.combatTimer <= 0 && this.hp < this.maxHp) {
@@ -825,7 +825,7 @@ export class Fighter {
         this.ammo = this.weapons.map(w => w ? w.mag : 0);
         this.reserveAmmo = [...this.maxReserve];
         this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
-        this.gadgetCharges = Math.min(this.gadget.maxCharges, this.gadgetCharges + 1);
+        this.gadgetCharges = Math.min((this.gadget.maxCharges + this.perkMods.extraCharges), this.gadgetCharges + 1);
         sup.active = false;
         sup.respawnTimer = supplyCfg.respawnTime;
         state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -45, text: '+补给 (血/甲/弹/道具)', color: '#4ade80', life: 1.1 });

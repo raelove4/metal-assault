@@ -166,6 +166,21 @@ export const WEAPON_ATTACHMENTS_DB = {
   }
 };
 
+// 同系列弹药各枪独立解锁。仍占弹药槽，不能与穿甲弹叠加。
+function addAmmo(ids,id,name,desc,mods,kills){
+ for(const key of ids){
+  const pool=WEAPON_ATTACHMENTS_DB[key];
+  pool.ammo??=[{id:'none',name:'标准弹药',desc:'常规弹头',mods:{}}];
+  pool.ammo.push({id,name,desc,mods:{...mods},unlock:{kills}});
+ }
+}
+addAmmo(['m4a1','akm','lmg'],'breaker','破障弹','载具伤害系数 ×1.8 / 基础伤害 −8% / 后坐力 +12%',
+ {vehicleMult:1.8,dmgMult:.92,recoilMult:1.12},8);
+addAmmo(['mp5','vector','g18','deagle'],'compact','近战低压弹','连射扩散 −28% / 后坐力 −15% / 射程 −20%',
+ {bloomMult:.72,recoilMult:.85,rangeMult:.8},5);
+addAmmo(['m870','svd','awp'],'match_grade','精密弹','基础散布 −15% / 射程 +18% / 备弹 −20%',
+ {spreadMult:.85,rangeMult:1.18,bulletLifeMult:1.18,reserveMult:.8},7);
+
 export function getWeaponAttachments(weaponId, slotKey = null) {
   const pool = WEAPON_ATTACHMENTS_DB[weaponId] || {};
   if (slotKey) return pool[slotKey] || [];
@@ -298,7 +313,7 @@ export const DEFAULT_PRESETS = [
 ];
 
 // 只传递外观。消音器和激光继续复用原有联机字段。
-export const PART_FLAGS=Object.freeze({comp:1,grip:2,fast_mag:4,ext_mag:8,ap_rounds:16});
+export const PART_FLAGS=Object.freeze({comp:1,grip:2,fast_mag:4,ext_mag:8,ap_rounds:16,breaker:32,compact:64,match_grade:128});
 export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp', pveData = null, extraMods = null) {
   const base = WEAPONS_DB[weaponId];
   const res = {
@@ -321,6 +336,7 @@ export function computeWeaponStats(weaponId, attachmentIds = {}, gameMode = 'pvp
     if (!att || !att.mods) continue;
     const m = att.mods;
     res.visualParts |= PART_FLAGS[att.id] || 0;
+    if (m.vehicleMult) res.vehicleDmgMult = (res.vehicleDmgMult ?? 1)*m.vehicleMult;
     if (m.dmgMult) res.dmg *= m.dmgMult;
     if (m.fireRateMult) res.fireRate *= m.fireRateMult;
     if (m.spreadMult) res.baseSpread *= m.spreadMult;

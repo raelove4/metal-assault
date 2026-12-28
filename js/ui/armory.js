@@ -56,7 +56,7 @@ export function openArmory(exit){
       mode===1?{...draft,[key]:{},perks:{},armorId:'standard'}:base;
     const compare=compareKits(baseline,draft,slot);
     const order=page==='perks'||page==='gear'
-      ? ['mobility','stealth','regen','roll','swap','reload','spread','bloom','ap','blast','cooldown','grenades','loot','heal','radar']
+      ? ['mobility','stealth','regen','criticalRegen','roll','swap','reload','emptyReload','charges','spread','bloom','ap','blast','cooldown','grenades','loot','heal','radar']
       : ['damage','rpm','mag','reload','spread','bloom','recoil','mobility','apDamage','radar','range','reserve','laser','vehicleDmgMult'];
     const rank=r=>(r.delta?0:100)+(order.includes(r.key)?order.indexOf(r.key):50);
     const rows=compare.filter(r=>r.delta||order.includes(r.key)).sort((a,b)=>rank(a)-rank(b));

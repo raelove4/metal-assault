@@ -61,3 +61,38 @@ for(const [group,list] of Object.entries(PERKS_DB))for(const perk of list){
   assert.equal(q.reload,player.weapon.reload*player.perkMods.reloadMult);
 }
 console.log('PASS',count,'配件的模型、实战装备与指标，以及分组天赋和旧存档');
+
+const {staminaRate}=await import('../js/config/perks.js');
+const {Battle}=await import('../js/vehicles/simulation.js');
+const {reload,tickSoldier}=await import('../js/vehicles/soldier.js');
+const {checkedKit}=await import('../server/services/vehicleRules.js');
+const kit={...preset,primaryId:'m4a1',attachments:{ammo:'breaker'},perks:{slot1:'second_wind',slot2:'last_round',slot3:'quartermaster'}};
+const close=(a,b)=>assert(Math.abs(a-b)<1e-7,a+' != '+b);
+player.applyLoadout(kit);player.alive=true;player.isBot=true;
+const mods=player.perkMods;
+close(staminaRate(mods,40),1.8);close(staminaRate(mods,41),1);
+assert.equal(player.gadgetCharges,3);
+for(const remaining of [0,1]){
+ player.ammo[0]=remaining;player.reloadTimer=0;player.startReload();
+ close(player.reloadTotal,player.weapon.reload*(remaining?1:.65));
+}
+for(const kills of [7,8]){
+ const checked=checkedKit(kit,{profile:{weaponKills:{m4a1:kills}},account:{}});
+ assert.equal(checked.kit.attachments.ammo,kills===8?'breaker':undefined);
+}
+function hitTank(attachments){
+ const s=new Battle('runway'),p=s.add('me','A','blue',{...kit,attachments});
+ const v=s.cars.find(v=>v.team==='red'&&v.type==='tank'),hp=v.hp;
+ const shot=s.launch(p,'rifle',v.x-80,v.y,0);
+ s.impact(shot,v);
+ return hp-v.hp;
+}
+close(hitTank(kit.attachments)/hitTank({}),.92*1.8);
+const battle=new Battle('runway'),q=battle.add('b','B','blue',{...kit,primaryId:'m870',attachments:{ammo:'match_grade'}});
+q.mag=0;reload(q,{});close(q.loading,q.w.shellReload*.65);
+q.loading=.001;reload(q,{});close(q.loading,q.w.shellReload);
+q.hp=40;q.stamina=0;tickSoldier(q,{});const boosted=q.stamina;
+q.hp=41;q.stamina=0;tickSoldier(q,{});close(boosted,q.stamina*1.8);
+assert.equal(q.charges,3);close(q.mods.gadgetCdMult,1.15);
+assert.equal(evaluateKit({...kit,primaryId:'rpg'},0).emptyReload,evaluateKit({...kit,primaryId:'rpg'},0).reload);
+console.log('PASS P03-03 低血阈值、空仓与逐发装填、道具储备、配件权限及对车倍率');

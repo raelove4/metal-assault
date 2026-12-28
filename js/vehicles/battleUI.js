@@ -37,7 +37,7 @@ function infantry(p){
  return {...p,weapons,weapon,weaponIdx:i,maxHp:100,stance:p.crouch?'crouch':'stand',onGround:p.grounded,
   ammo:{[i]:rocket?p.ammo[p.slot]:p.mag},reserveAmmo:{[i]:rocket?0:p.reserve},
   ammoHint:rocket&&!p.cd?(p.ammo[p.slot]?(p.slot==='beam'?hint('Mouse2')+' 持续引导':p.slot==='seeker'?'瞄准载具锁定':'无制导 · 高爆'):empty):'',
-  reloadTimer:rocket?p.cd:p.loading,reloadTotal:rocket?arms[p.slot].cd:weapon.reload,
+  reloadTimer:rocket?p.cd:p.loading,reloadTotal:rocket?arms[p.slot].cd:(p.loadingTotal||weapon.reload),
   perkMods:{rollCost:p.rollCost,activeNames:p.bonuses||[]},gadget:g,grenadeCd:p.frag,gadgetCd:p.gcd,gadgetCharges:p.charges,
   gadgetCastTimer:p.cast,gadgetCastTotal:g.castTime,isAimingGrenade:p.throwing};
 }

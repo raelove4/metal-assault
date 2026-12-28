@@ -1,5 +1,5 @@
 import {WEAPONS_DB,ARMORS_DB,computeWeaponStats,findWeaponAttachment} from '../config/weapons.js';
-import {computePerksModifiers,GADGETS_DB} from '../config/perks.js';
+import {computePerksModifiers,GADGETS_DB,staminaRate,reloadFactor} from '../config/perks.js';
 import {GAMEPLAY_CONFIG as cfg} from '../config/gameplay.js';
 import {blastResistance} from '../shared/damage.js';
 const dt=1/60;
@@ -45,7 +45,7 @@ function select(p,slot){
 }
 export function resetSoldier(p){
  Object.assign(p,{stock:{},ap:p.maxAp,grenades:cfg.grenade.startCount+p.mods.bonusGrenade,
-  meleeCooldown:0,stamina:100,recoilOffset:0,rollTimer:0,meleeSlashTimer:0,cast:0,gcd:0,charges:GADGETS_DB[p.gadget].maxCharges,
+  meleeCooldown:0,stamina:100,recoilOffset:0,rollTimer:0,meleeSlashTimer:0,cast:0,gcd:0,loadingTotal:0,charges:GADGETS_DB[p.gadget].maxCharges+p.mods.extraCharges,
   recovery:0,sonar:0,reveal:0,bloom:0,crouch:false,onLadder:false,throwing:false});
  p.w=p.guns.rifle;resupply(p);select(p,'rifle');p.slot=p.loadout[0];
 }
@@ -65,7 +65,7 @@ export function tickSoldier(p,u){
  if(u.roll&&p.grounded&&p.stamina>=m.rollCost&&!p.rollTimer){
   p.stamina-=m.rollCost;p.rollTimer=cfg.fighter.roll.duration;p.rollDir=(+u.d-+u.a)||Math.sign(u.x-p.x)||1;
  }
- if(!p.rollTimer)p.stamina=Math.min(100,p.stamina+dt*cfg.fighter.stamina.regenPerSec*m.staminaRegenMult);
+ if(!p.rollTimer)p.stamina=Math.min(100,p.stamina+dt*cfg.fighter.stamina.regenPerSec*staminaRate(m,p.hp));
  if(u.gadget&&p.charges&&!p.gcd&&!p.cast)p.cast=g.castTime;
  if(p.cast&&(p.cast=Math.max(0,p.cast-dt))===0){
   p.charges--;p.gcd=g.cooldown*m.gadgetCdMult;
@@ -80,9 +80,9 @@ export function reload(p,u){
  p.bloom=Math.max(0,p.bloom-dt*.1);
  if(p.loading>0&&(p.loading=Math.max(0,p.loading-dt))===0){
   const n=Math.min(p.reserve,p.w.mag-p.mag,p.w.shellReload?1:Infinity);p.mag+=n;p.reserve-=n;
-  if(p.w.shellReload&&p.reserve&&p.mag<p.w.mag)p.loading=p.w.shellReload;
+  if(p.w.shellReload&&p.reserve&&p.mag<p.w.mag)p.loading=p.loadingTotal=p.w.shellReload;
  }
- if((u.reload||!p.mag)&&p.reserve&&p.mag<p.w.mag&&!p.loading)p.loading=p.w.shellReload||p.w.reload;
+ if((u.reload||!p.mag)&&p.reserve&&p.mag<p.w.mag&&!p.loading)p.loading=p.loadingTotal=(p.w.shellReload||p.w.reload)*reloadFactor(p.mods,p.w,p.mag);
  if(p.w.shellReload&&u.fire&&p.mag)p.loading=0;
 }
 export function credit(killer,victim,b,blast,head){

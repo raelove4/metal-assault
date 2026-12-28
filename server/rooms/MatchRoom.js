@@ -249,7 +249,7 @@ export class MatchRoom extends Room {
       if(Number.isInteger(data.weaponIdx)&&data.weaponIdx>=0&&data.weaponIdx<=3)p.weaponIdx=data.weaponIdx;
       for(const k of ['primaryId','activeWeaponId'])
         if(typeof data[k]==='string'&&Object.hasOwn(WEAPONS_DB,data[k]))p[k]=data[k];
-      p.visualParts = Number.isInteger(data.visualParts) ? data.visualParts & 31 : 0;
+      p.visualParts = Number.isInteger(data.visualParts) ? data.visualParts & 255 : 0;
       if (typeof data.hasLaser === 'boolean') p.hasLaser = data.hasLaser;
     });
 

@@ -19,7 +19,7 @@ function refillPlayerSupplies() {
   p.reserveAmmo = [...p.maxReserve];
   p.grenades = p.maxGrenades;
   p.grenadeCd = 0;
-  p.gadgetCharges = p.gadget?.maxCharges ?? p.gadgetCharges;
+  p.gadgetCharges = p.gadget ? p.gadget.maxCharges+(p.perkMods?.extraCharges||0) : p.gadgetCharges;
   p.gadgetCd = 0;
   p.reloadTimer = 0;
   p.reloadTotal = 0;

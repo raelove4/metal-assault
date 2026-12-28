@@ -14,11 +14,14 @@ const parts={
 export function partIcon(key,id,weapon){
   const kind=id==='none'?key:id;
   let body=parts[kind];
-  if(!body)body=[22,40,58].map(x=>'<g transform="translate('+x+',0)"><path fill="#d89a46" d="M0 18h11v26H0z"/><path fill="'+(kind==='ammo'?'#c8d6dd':'#ff714e')+'" d="M1 18V11L5 4l5 7v7z"/><path d="M0 40h11"/></g>').join('');
+  if(!body)body=[22,40,58].map(x=>'<g transform="translate('+x+',0)"><path fill="#d89a46" d="M0 18h11v26H0z"/><path fill="'+(({ammo:'#c8d6dd',breaker:'#ffca52',compact:'#5eefd5',match_grade:'#93bfff'})[kind]||'#ff714e')+'" d="M1 18V11L5 4l5 7v7z"/><path d="M0 40h11"/></g>').join('');
   if(weapon==='rpg')body='<path fill="#80945a" d="M8 21h38l10-9 16 6 12 8-12 8-16 6-10-9H8z"/><path stroke="#ffd072" stroke-width="5" d="M56 15v22"/>'+(id==='none'?'':'<rect x="31" y="12" width="11" height="28" fill="#e2a344"/>');
   return '<svg viewBox="0 0 90 52" stroke="#14202c" stroke-width="2" stroke-linejoin="round" aria-hidden="true">'+body+'</svg>';
 }
 const badges={
+ second_wind:'M2 12h5l3-8 4 16 3-8h5M3 6h3M18 6h3',
+ last_round:'M4 8a9 9 0 1 1 0 9M2 3v6h6M10 17V9l2-3 2 3v8z',
+ quartermaster:'M3 7h18v13H3zM9 7V4h6v3M3 11h18M12 12v6m-3-3h6',
  marathon:'M2 7h9L7 11h5L5 20l15-12h-7l4-5M2 14h4',
  ghost:'M4 20V10a8 8 0 1 1 16 0v10l-4-3-4 4-4-4zM8 10l2 2m6-2-2 2',
  parkour:'M3 10a9 9 0 1 1 2 8M2 4l1 6 6-1m0 6 3-6 3 6',

@@ -278,10 +278,11 @@ function drawModel(id,suppressed,laser,parts,variant,mod){
         if(!ext)b(ink,x,y-9,94,width*.52,17,5,4);
       }
     }
-    if(parts&flags.ap_rounds){
+    if(parts&(flags.ap_rounds|flags.breaker|flags.compact|flags.match_grade)){
+      const tipColor=parts&flags.breaker?0xffca52:parts&flags.compact?0x5eefd5:parts&flags.match_grade?0x93bfff:0xff7954;
       const x=pistol?265:186;
       b(ink,x,26,93,100,40,6,5);
-      for(let i=0;i<3;i++)b(0xff7954,x-27+27*i,26,100,15,24,6,3);
+      for(let i=0;i<3;i++)b(tipColor,x-27+27*i,26,100,15,24,6,3);
     }
     if(suppressed){
       panel(tip+76,21,166,84,dark,10);rib(tip+22,21,3,16,63,steel);

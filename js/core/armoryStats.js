@@ -1,5 +1,5 @@
 import {computeWeaponStats,ARMORS_DB} from '../config/weapons.js';
-import {GADGETS_DB,computePerksModifiers} from '../config/perks.js';
+import {GADGETS_DB,computePerksModifiers,staminaRate,reloadFactor} from '../config/perks.js';
 import {GAMEPLAY_CONFIG as cfg} from '../config/gameplay.js';
 import {blastResistance} from '../shared/damage.js';
 
@@ -22,6 +22,9 @@ export function evaluateKit(p,i){
     spread:Math.min(w.maxSpread*1.4,w.baseSpread*m.spreadMult)*180/Math.PI,
     bloom:Math.min(w.maxSpread,w.bloomPerShot*m.bloomMult)*180/Math.PI,
     recoil:w.recoil,mag:w.mag,reserve:w.maxReserve,
+    charges:g.maxCharges+m.extraCharges,
+    criticalRegen:cfg.fighter.stamina.regenPerSec*staminaRate(m,40),
+    emptyReload:(shell?w.shellReload:w.reload)*m.reloadMult*reloadFactor(m,w,0),
     reload:(shell?w.shellReload:w.reload)*m.reloadMult,
     mobility:mob*100,apDamage:w.apDmgMult,range:Math.min(w.maxRange,w.speed*w.bulletLife),
     radar:w.silentRadar?0:cfg.radar.firingRevealSec*m.radarRevealMult,
@@ -34,6 +37,7 @@ export function evaluateKit(p,i){
 // 条形图是物理量在显示范围中的占比，正负效果由数值方向单独判断。
 export const metrics={
   vehicleDmgMult:['载具伤害系数',12,'×'],damage:['单次伤害',100,''],rpm:['理论射速',850,'/分'],mag:['弹匣容量',85,'发'],
+  charges:['道具携带量',3,'次'],criticalRegen:['低血耐力恢复',40,'/s'],emptyReload:['空仓首发装填',4,'s',true],
   reload:['换弹用时',4,'s',true],spread:['站立散布',9,'°',true],bloom:['连射扩散',4,'°',true],
   recoil:['后坐偏移',16,'px',true],mobility:['移动倍率',130,'%'],apDamage:['破甲倍率',3,'×'],
   radar:['开火暴露',2.2,'s',true],range:['有效距离',1600,'px'],reserve:['备弹',150,'发'],

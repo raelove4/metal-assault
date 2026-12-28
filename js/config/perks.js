@@ -22,6 +22,11 @@ export const PERKS_DB = {
       id: 'parkour', name: '敏捷翻滚',
       desc: '翻滚耐力消耗降至 38（原 55）',
       mods: { rollCost: 38 }
+    },
+    {
+      id:'second_wind', name:'逆境奔袭',
+      desc:'生命不高于 40% 时，耐力恢复 +80%',
+      mods:{criticalRegen:1.8}
     }
   ],
   slot2: [
@@ -39,6 +44,11 @@ export const PERKS_DB = {
       id: 'scavenger', name: '拾荒者',
       desc: '击杀回复主武器 30% 弹药 / 开局 +1 手雷',
       mods: { ammoOnKill: 0.3, bonusGrenade: 1 }
+    },
+    {
+      id:'last_round', name:'空仓快装',
+      desc:'空仓换弹用时 −35%，逐发枪仅首发，火箭筒除外',
+      mods:{emptyReload:.65}
     }
   ],
   slot3: [
@@ -56,6 +66,11 @@ export const PERKS_DB = {
       id: 'hardline', name: '战术充能',
       desc: '道具冷却 -25% / 开局额外 +10 AP',
       mods: { gadgetCdMult: 0.75, bonusAp: 10 }
+    },
+    {
+      id:'quartermaster', name:'战术储备',
+      desc:'战术道具携带量 +1 / 冷却时间 +15%',
+      mods:{extraCharges:1,gadgetCdMult:1.15}
     }
   ],
   slot4: []
@@ -100,7 +115,7 @@ export function computePerksModifiers(perkSelection = {}) {
     blastResistAdd: 0,
     quickFix: false,
     gadgetCdMult: 1.0,
-    bonusAp: 0,
+    bonusAp: 0, criticalRegen:1,emptyReload:1,extraCharges:0,
     activeNames: []
   };
 
@@ -130,7 +145,17 @@ export function computePerksModifiers(perkSelection = {}) {
     if (m.blastResistAdd) mods.blastResistAdd += m.blastResistAdd;
     if (m.quickFix) mods.quickFix = true;
     if (m.gadgetCdMult) mods.gadgetCdMult *= m.gadgetCdMult;
+    if(m.criticalRegen)mods.criticalRegen=m.criticalRegen;
+    if(m.emptyReload)mods.emptyReload=m.emptyReload;
+    if(m.extraCharges)mods.extraCharges+=m.extraCharges;
     if (m.bonusAp) mods.bonusAp += m.bonusAp;
   }
   return mods;
+}
+
+export function staminaRate(mods,hp,max=100){
+ return mods.staminaRegenMult*(hp<=max*.4?(mods.criticalRegen??1):1);
+}
+export function reloadFactor(mods,weapon,remaining){
+ return remaining===0&&weapon.id!=='rpg'&&!weapon.isMelee?(mods.emptyReload??1):1;
 }

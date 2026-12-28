@@ -145,7 +145,7 @@ async function start(i,online=false,opts={}){
      const data=wire.receive(packet,performance.now());
      if(!data){if(performance.now()-requested>700){requested=performance.now();link.send('sync')}return}
      if(data.people[id]&&!Array.isArray(data.people[id].loadout)){
-      menu(false,'载具后端版本不匹配，请更新至 P03-02V-13');return;
+      menu(false,'载具后端版本不匹配，请更新至 P03-03');return;
      }
      if(waiting){
       waiting.dispose();waiting=null;query('.vh-stage').hidden=false;
@@ -181,7 +181,7 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-13');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-03');return}
  }else{
   s=new Battle(level,i);
   s.veteran=!training&&opts.difficulty==='veteran';
