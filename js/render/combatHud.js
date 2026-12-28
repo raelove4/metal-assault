@@ -1,7 +1,6 @@
-import {badges} from '../ui/armoryIcons.js';
+import {drawKit} from './kitArt.js';
 import {throwable} from '../shared/tactical.js';
 import {hint,presetHint} from '../core/preferences.js';
-import {drawFrag} from './combatFx.js';
 import {VIEW_W as W,VIEW_H as H,WORLD_VIEW_W,WORLD_VIEW_H} from '../state.js';
 import {GAMEPLAY_CONFIG} from '../config/gameplay.js';
 import {VISUAL_CONFIG} from '../config/visualConfig.js';
@@ -89,7 +88,6 @@ export function drawRadar(c,s,map){
   c.restore();
   return y+h+20;
 }
-const stamps=new Map();
 function slot(c,x,y,key,caption,active,color,icon,status,w=cfg.bottom.slotSize,id){
   rect(c,x,y,w,56,active?'#393125':'#132333',active?gold:edge);
   label(c,hint(typeof key==='number'?'Digit'+key:'Key'+key),x+5,y+9,11,active?gold:muted,'left',w-10);
@@ -97,11 +95,7 @@ function slot(c,x,y,key,caption,active,color,icon,status,w=cfg.bottom.slotSize,i
     c.drawImage(weaponCanvas(icon),x+4,y+14,w-8,22);
     label(c,caption,x+w/2,y+46,11,active?gold:white,'center',w-4);
   }else{
-    if(id==='frag')drawFrag(c,x+w/2-5,y+20,.30,1.22);
-    else if(badges[id]&&typeof Path2D!=='undefined'){
-      if(!stamps.has(id))stamps.set(id,new Path2D(badges[id]));
-      c.save();c.translate(x+w/2-17,y+6);c.strokeStyle=color;c.lineWidth=2;c.lineJoin='round';c.lineCap='round';c.stroke(stamps.get(id));c.restore();
-    }
+    drawKit(c,id,x+w/2-4,y+20,33);
     label(c,status,x+w-4,y+24,11,color,'right',w*.32);
     label(c,caption,x+w/2,y+46,11,active?gold:white,'center',w-4);
   }

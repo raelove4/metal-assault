@@ -1,3 +1,4 @@
+import {kitSVG} from '../render/kitArt.js';
 // 小尺寸配件侧视图与天赋徽章。配件的整枪外观由 weaponModels 驱动。
 const parts={
   muzzle:'<path fill="#465767" d="M9 21h60v10H9z"/><rect x="50" y="16" width="28" height="20" rx="3" fill="#899bad"/><path d="M57 18v16m6-16v16m6-16v16"/>',
@@ -47,4 +48,4 @@ export const badges={
  ammo_pack:'M3 6h18v14H3zM7 10v6m5-6v6m5-6v6',
  sonar_pulse:'M12 12l8-8M16 4a9 9 0 1 0 4 4M12 8a4 4 0 1 0 4 4'
 };
-export const badge=id=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+badges[id]+'"/></svg>';
+export const badge=id=>kitSVG(id)||'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+badges[id]+'"/></svg>';

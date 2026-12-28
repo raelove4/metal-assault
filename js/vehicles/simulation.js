@@ -1,3 +1,4 @@
+import {advanceFire,groundFire,closeTrap} from '../shared/tactical.js';
 import {throws,contactTarget,immobilize,shieldAt,canPlace,burnShields} from '../shared/tactical.js';
 import {GADGETS_DB} from '../config/perks.js';
 import {field,inside,obscured,advanceFields,throwable} from '../shared/tactical.js';
@@ -277,7 +278,7 @@ export class Battle{
    if(phase==='start')p.repairTarget=this.cars.filter(eligible).sort((a,b)=>dist(p,a)-dist(p,b)||a.hp-b.hp)[0]?.id??-1;
    const target=this.cars[p.repairTarget];
    if(!eligible(target)){
-    this.event('lost',p.x,p.y,phase==='start'?'需靠近受损载具':'维修中断',p.id);return false;
+    this.event('equipment',p.x,p.y,phase==='start'?'需靠近受损载具':'维修中断',p.id);return false;
    }
    if(phase==='finish'){
     const max=vehicleSpec(target).hp,heal=Math.min(max-target.hp,max*g.fraction);
@@ -301,9 +302,9 @@ export class Battle{
   for(const z of [...this.fields]){
    const t=contactTarget(z,people,cars);
    if(!t)continue;
+   if(z.kind==='trap'){closeTrap(z,t);immobilize(this.people[t.id],throws.trap.hold);continue}
    this.fields.splice(this.fields.indexOf(z),1);
-   if(z.kind==='trap')immobilize(this.people[t.id],throws.trap.hold);
-   else this.impact({...A.frag,...z,type:z.kind,gun:z.kind,r:A.frag.r,vehicleDmgMult:throws[z.kind].vehicleDmgMult},z.kind==='antiTank'?this.cars[t.id]:this.people[t.id]);
+   this.impact({...A.frag,...z,type:z.kind,gun:z.kind,r:A.frag.r,vehicleDmgMult:throws[z.kind].vehicleDmgMult},z.kind==='antiTank'?this.cars[t.id]:this.people[t.id]);
   }
  }
  input(p,u){
@@ -405,11 +406,19 @@ export class Battle{
    p.lock=p.target===target.id?Math.min(1,p.lock+dt/w.lock):0;p.target=target.id;
    target.warning=1;target.from=p.x;target.fromY=p.y;
   }else{p.lock=0;p.target=-1}
-  p.throwing=!!(!this.course&&!p.cast&&!p.rollTimer&&u.throwing&&p.grenades&&p.frag<=0);
+  const place=throwable(p.throwableId).contact;
+  p.throwing=!!(!place&&!this.course&&!p.cast&&!p.rollTimer&&u.throwing&&p.grenades&&p.frag<=0);
   if(!this.course&&u.frag&&p.frag<=0&&p.grenades&&!p.cast&&!p.rollTimer){
-   const g=cfg.grenade,b=this.launch(p,'frag',p.x,p.y,p.aim);
-   b.vx=Math.cos(p.aim)*g.throwSpeed+p.vx*g.inheritVx;b.vy=Math.sin(p.aim)*g.throwSpeed+g.liftVy;
-   b.kind=p.throwableId;b.life=g.fuse;p.frag=g.cooldown;p.grenades--;
+   const g=cfg.grenade;
+   if(place){
+    if(!p.grounded||p.onLadder){this.event('equipment',p.x,p.y,'请在平台或地面放置',p.id);return}
+    this.fields.push(field(p.throwableId,p.x,p.y+23,p.id,p.team));
+   }else{
+    const b=this.launch(p,'frag',p.x,p.y,p.aim);
+    b.vx=Math.cos(p.aim)*g.throwSpeed+p.vx*g.inheritVx;b.vy=Math.sin(p.aim)*g.throwSpeed+g.liftVy;
+    b.kind=p.throwableId;b.life=g.fuse;
+   }
+   p.frag=g.cooldown;p.grenades--;
   }
   if(previous>=0&&previous!==p.target&&p.slot==='seeker'&&p.ammo.seeker){
    const old=this.cars[previous];
@@ -575,7 +584,21 @@ export class Battle{
   b.age+=step;
   if(b.type==='frag'){
    const f=cfg.grenade;
-   if(b.age>=f.fuse&&!throws[b.kind]?.contact){
+   if(b.kind==='fire'){
+    const terrain=x=>ground(this.map,x);
+    const surfaces=this.map.decks.map(d=>({...d,type:'oneWay'}));
+    const bodies=Object.values(this.people).filter(a=>a.hp&&!a.waiting&&a.car<0)
+     .map(a=>({id:a.id,x:a.x-13,y:a.y-(a.crouch?9:23),w:26,h:a.crouch?32:46}));
+    bodies.push(...this.walls.filter(r=>r.hp));
+    for(const v of this.cars)if(v.hp){
+     const {w,h}=V[v.type];bodies.push({x:v.x-w/2,y:v.y-h/2,w,h});
+    }
+    if(advanceFire(b,dt,surfaces,bodies,terrain)){
+     this.fields.push(groundFire(field('fire',b.x,b.y,b.owner,b.team),surfaces,terrain));return false;
+    }
+    return b.x>=0&&b.x<=this.map.width&&b.age<6;
+   }
+   if(b.age>=f.fuse){
     const kind=throwable(b.kind).id;
     if(kind==='frag')this.impact(b);
     else{
@@ -590,10 +613,6 @@ export class Battle{
    const x=b.x+b.vx*dt,y=b.y+b.vy*dt;
    if(x<0||x>this.map.width||this.blocked(x,b.y))b.vx*=f.bounceWallX;else b.x=x;
    if(y>=ground(this.map,b.x)||this.blocked(b.x,y)||this.map.decks.some(r=>point(r,b.x,y))){
-    if(throws[b.kind]?.contact&&b.vy>0){
-     const floor=Math.min(ground(this.map,b.x),...[...this.walls,...this.map.decks].filter(r=>r.hp!==0&&point(r,b.x,y)&&r.y>=b.y-2).map(r=>r.y));
-     this.fields.push(field(b.kind,b.x,floor,b.owner,b.team));return false;
-    }
     b.vy*=f.bounceY;b.vx*=f.bounceFloorX;
    }else b.y=y;
    return true;

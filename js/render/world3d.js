@@ -1,4 +1,4 @@
-import {buildFrag} from './assets/fragGrenade.js';
+// 投掷物由战斗特效层统一绘制，避免 WebGL 与 HUD 重复显示。
 import { renderIssues, reportRenderIssue } from './renderIssues.js';
 import { getEquippedCosmetics } from '../core/progression.js';
 import * as THREE from 'three';
@@ -45,7 +45,6 @@ export class World3D {
     this.barrelMeshes = new Map(); // idx -> { mesh, variant }
     this.fighterMeshes = new Map();
     this.supplyMeshes = new Map();
-    this.projectileMeshes = new Map();
 
     // 所有角色的战术激光池（fighterId -> THREE.Line）
     this.laserMeshes = new Map();
@@ -237,7 +236,7 @@ export class World3D {
     this.stage = '角色';
     this._syncFighters(state.fighters || [], state.player, dt);
     this.stage = '弹道';
-    this._syncProjectiles(state.bullets || [], state.grenades || [], dt);
+    this._syncProjectiles(state.bullets || [], dt);
 
     this.stage = 'Three.js 绘制';
     this.renderer.render(this.scene, this.camera);
@@ -436,8 +435,7 @@ export class World3D {
     }
   }
 
-  _syncProjectiles(bullets, grenades, dt) {
-    const active=new Set();
+  _syncProjectiles(bullets, dt) {
     for (const b of bullets) {
       if (!this.seenBullets.has(b)) {
         this.seenBullets.add(b);
@@ -455,19 +453,6 @@ export class World3D {
         slot.light.intensity=renderConfig.get('pointLightsEnabled')?flash.intensity*t:0;
         slot.sprite.material.opacity=t;
       } else {slot.light.intensity=0;slot.sprite.material.opacity=0;}
-    }
-    for (const g of grenades) {
-      active.add(g);
-      let mesh=this.projectileMeshes.get(g);
-      if (!mesh) {
-        mesh=buildFrag(S);
-        this.projectileMeshes.set(g,mesh);this.fxGroup.add(mesh);
-      }
-      mesh.position.set(toX(g.x),toY(g.y),0.7);
-      mesh.rotation.z=-(g.spin||0);
-    }
-    for (const [item,mesh] of this.projectileMeshes) if (!active.has(item)) {
-      this.fxGroup.remove(mesh);disposeVisualTree(mesh);this.projectileMeshes.delete(item);
     }
   }
 }

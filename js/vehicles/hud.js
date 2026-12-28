@@ -215,9 +215,11 @@ export function hud(c,s,p,cam,u,shared=false){
     box(cam.x(x),cam.y(y),4,4,gold);
    }
   }
+  const notice=s.events.findLast(e=>e.kind==='equipment'&&e.id===p.id&&s.time-e.t<1);
   const lost=s.events.findLast(e=>e.kind==='lost'&&e.id===p.id&&s.time-e.t<.86);
   const missile=s.shots.find(b=>b.owner===p.id&&b.guide);
-  if(lost)text(lost.value+' · 失去制导',720,564,red,18);
+  if(notice)text(notice.value,720,564,gold,18);
+  else if(lost)text(lost.value+' · 失去制导',720,564,red,18);
   else if(missile){
    ring(cam.x(missile.x),cam.y(missile.y),14,teal);
    text((missile.guide==='beam'?'激光引导':'追踪中')+'  /  '+missile.age.toFixed(1)+' s',720,564,teal,16);

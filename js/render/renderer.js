@@ -1,3 +1,4 @@
+import {advanceFire} from '../shared/tactical.js';
 import {drawFields,tacticalOverlay} from './tacticalFx.js';
 import {panorama} from './assets/frontlineArt.js';
 import {hint,prefs} from '../core/preferences.js';
@@ -155,7 +156,15 @@ export function render(ctx) {
     ctx.beginPath();
     ctx.moveTo(px, py);
 
-    for (let t = 0; t < gc.fuse; t += stepDt) {
+    if(player.throwableId==='fire'){
+      const probe={x:px,y:py,vx:pvx,vy:pvy,owner:player.id};
+      // 只预估静态地形，不用瞄准线暴露视野外敌人。
+      for(let t=0;t<4.5;t+=stepDt){
+        const hit=advanceFire(probe,stepDt,map.platforms,[]);
+        px=probe.x;py=probe.y;ctx.lineTo(px,py);
+        if(hit||py>map.height)break;
+      }
+    }else for (let t = 0; t < gc.fuse; t += stepDt) {
       pvy += GAMEPLAY_CONFIG.fighter.gravity * gc.gravityMult * stepDt;
       px += pvx * stepDt;
       py += pvy * stepDt;

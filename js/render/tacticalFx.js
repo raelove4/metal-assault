@@ -1,3 +1,4 @@
+import {drawKit} from './kitArt.js';
 import {flashTime,inside} from '../shared/tactical.js';
 // 缓存循环的热流纹理。噪声沿纵轴上卷，近景火舌与背景烟柱错相。
 const frames=[],noise=new Float32Array(256);
@@ -27,23 +28,33 @@ function plume(frame){
  }
  ctx.putImageData(image,0,0);return frames[frame]=canvas;
 }
-function fire(c,x,y,r,t){
- c.save();c.translate(x,y);
- const frame=Math.floor(t*24)%48;
- c.globalAlpha*=.86;
- c.drawImage(plume(frame),-r,-94,2*r,104);
- c.globalCompositeOperation='lighter';
- const halo=c.createRadialGradient(0,0,0,0,0,r*1.3);
- halo.addColorStop(0,'#ff761a88');halo.addColorStop(.65,'#ec4e132b');halo.addColorStop(1,'#ff460000');
- c.save();c.scale(1,.42);c.fillStyle=halo;c.fillRect(-r*1.3,-r*1.6,r*2.6,r*3.2);c.restore();
- c.globalAlpha*=.78;c.scale(-1,1);
- c.drawImage(plume((frame+17)%48),-r,-49,r*2,57);
- for(let i=1;i<=30;i++){
-  const f=(i*.618+t*(.7+i%7*.12))%1;
-  c.globalAlpha=(1-f)*.85;c.fillStyle=i%3?'#ff9b33':'#fff6b0';
-  c.fillRect(Math.cos(i*4)*r*.89+f*15*Math.sin(i+t*4),-f*(48+i%11*6),1.5,2+f*2);
+function fire(c,z){
+ const {x,y,r,age:t,bases}=z,frame=Math.floor(t*24);
+ const fade=c.globalAlpha;
+ // 每处火源独立起伏，前景短焰与后排主焰错开。
+ for(const i of [-4,3,-2,5,0,-5,1,-3,4,-1,2]){
+  const dy=bases?bases[i+5]:0;
+  if(dy==null)continue;
+  const size=[1,.55,.74,.97,.51,.35][Math.abs(i)];
+  const h=(54+size*50+12*Math.sin(t*5+i*7.4))*size;
+  const w=(29+size*23)*(1+.09*Math.sin(t*7+i));
+  const f=(frame+17*(i+5))%48;
+  c.save();c.translate(x+i*r/5,y+dy);
+  c.beginPath();c.rect(-w,-130,w*2,130);c.clip();
+  c.globalAlpha=fade*.86;
+  c.drawImage(plume(f),-w/2,-h,w,h/.9);
+  c.globalCompositeOperation='lighter';c.globalAlpha=fade*.73;
+  const halo=c.createRadialGradient(0,0,0,0,0,w*.82);
+  halo.addColorStop(0,'#ff871bc4');halo.addColorStop(.55,'#ec44102a');halo.addColorStop(1,'#ff460000');
+  c.fillStyle=halo;c.fillRect(-w,-w,w*2,w);
+  c.drawImage(plume((f+19)%48),-w*.39,-h*.57,w*.78,h*.64);
+  for(let k=0;k<3;k++){
+   const phase=(t*(.88+.14*k)+(i+5)*.617+k*.312)%1;
+   c.globalAlpha=fade*(1-phase)*.92;c.fillStyle=k===1?'#fff6b0':'#ff9b33';
+   c.fillRect((k-1)*7+phase*13*Math.sin(i+t*4+k),-phase*h*1.23,1.6,2+phase*1.8);
+  }
+  c.restore();
  }
- c.restore();
 }
 export function drawShield(c,z){
  if(!z.hp)return;
@@ -56,16 +67,11 @@ export function drawShield(c,z){
  c.fillStyle='#071722';c.fillRect(-6,-6,26,4);c.fillStyle='#63e7c0';c.fillRect(-5,-5,24*z.hp/z.maxHp,2);c.restore();
 }
 function device(c,z){
- c.save();c.translate(z.x,z.y);c.strokeStyle='#121e26';c.lineWidth=2;c.fillStyle='#55614c';
- if(z.kind==='trap'){
-  c.beginPath();c.moveTo(-14,-12);c.lineTo(-7,-2);c.lineTo(7,-2);c.lineTo(14,-12);
-  c.lineWidth=5;c.stroke();c.strokeStyle='#c3d2d6';c.lineWidth=2;c.stroke();c.fillStyle='#eaba59';c.fillRect(-5,-6,10,4);
- }else{
-  const wide=z.kind==='antiTank';
-  c.beginPath();c.roundRect(wide?-16:-10,wide?-8:-17,wide?32:20,wide?8:16,3);c.fill();c.stroke();
-  c.fillStyle='#e2b150';c.fillRect(-7,wide?-8:-14,14,3);
- }
- c.fillStyle=z.team==='red'?'#ff5959':'#63cbff';c.fillRect(-3,-3,6,3);c.restore();
+ const closed=z.caught!=null,size=closed?38:z.kind==='claymore'?29:36;
+ const base=closed||z.kind==='trap'?45:z.kind==='claymore'?45:39;
+ c.save();c.globalAlpha=1;
+ drawKit(c,closed?'closed':z.kind,z.x,z.y-(base-24)*size/48,size);
+ c.fillStyle=z.team==='red'?'#ff5959':'#63cbff';c.fillRect(z.x-3,z.y-4,6,3);c.restore();
 }
 import {throws} from '../shared/tactical.js';
 export function drawFields(c,zones,p){
@@ -87,7 +93,7 @@ export function drawFields(c,zones,p){
     c.fillStyle=g;c.beginPath();c.arc(px,py,a*.71,0,7);c.fill();
    }
   }else if(z.kind==='fire'){
-   fire(c,x,y,r,t);
+   fire(c,z);
   }else if(t<.36){
    c.globalAlpha=1-t/.36;c.strokeStyle=s.color;c.lineWidth=3;c.beginPath();c.arc(x,y,r*t/.36,0,7);c.stroke();
   }

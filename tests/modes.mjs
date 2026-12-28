@@ -17,7 +17,7 @@ function make(options = {}) {
   r.onCreate(options);
   r.join = sessionId => {
     const client = { sessionId };
-    r.onAuth(client, {protocol:8});
+    r.onAuth(client, {protocol:9});
     r.onJoin(client, {});
     r.clients.push(client);
     return client;
@@ -167,9 +167,11 @@ console.log('PASS overridden mode and timer settings');
  const z=r.fields[0];assert.equal(z.kind,'shield');
  r.handlers.shield_hit(foe,{id:z.uid,weapon:'m4a1'});assert(z.hp<z.maxHp);
  const g={x:253,y:146,vx:0,vy:0,launchId:1};
- r.handlers.grenade(owner,g);r.handlers.blast(owner,g);r.checkDevices();
- assert.equal(r.fields.length,1);
+ r.handlers.grenade(owner,g);r.handlers.blast(owner,g);
+ assert.equal(r.fields[1].x,p.x+13);assert(!r.sent.some(e=>e.name==='grenade'));
+ p.x=q.x=100;r.checkDevices();r.checkDevices();
+ assert.equal(r.fields.length,2);assert.equal(r.fields[1].caught,q.id);
  r.handlers.sync(foe,{x:365,y:85,stance:'crouch'});
- assert.equal(q.x,240);assert.equal(q.stance,'stand');
+ assert.equal(q.x,100);assert.equal(q.stance,'stand');
  assert.equal(r.sent.filter(x=>x.name==='device_trigger').length,1);
 }

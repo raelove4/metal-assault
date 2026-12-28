@@ -144,3 +144,15 @@ for(const isBot of [true,false]){
   assert.equal(target.vx,320);
   assert.equal(target.onGround,false);
 }
+
+state.isOnline=false;state.grenades=[];state.fields=[];
+const placer=new Fighter('placer','布设','blue',true);
+Object.assign(placer,{x:400,y:220,onGround:true,onLadder:false,grenades:4,grenadeCd:0});
+for(const kind of ['trap','claymore','antiTank']){
+ placer.throwableId=kind;placer.grenadeCd=0;placer.throwGrenade();
+ assert.equal(state.grenades.length,0);
+ const placed=state.fields.at(-1);
+ assert.deepEqual([placed.kind,placed.x,placed.y],[kind,placer.cx,placer.y+placer.h]);
+}
+placer.throwableId='flash';placer.grenadeCd=0;placer.throwGrenade();
+assert.equal(state.grenades[0].kind,'flash');

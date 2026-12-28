@@ -1,7 +1,7 @@
 import {shieldAt,canPlace} from '../shared/tactical.js';
 import {currentRoom} from '../net/network.js';
 import {SONAR_ENABLED} from '../config/perks.js';
-import {throwable} from '../shared/tactical.js';
+import {field,throwable} from '../shared/tactical.js';
 import {drawCast} from '../shared/gadgetPose.js';
 import {drawKnife} from '../render/combatFx.js';
 import {SLASH_SECONDS} from '../shared/meleePose.js';
@@ -277,12 +277,19 @@ export class Fighter {
   throwGrenade() {
     if (!this.alive || this.grenades <= 0 || this.grenadeCd > 0) return;
     const gc = GAMEPLAY_CONFIG.grenade;
+    const place=throwable(this.throwableId).contact;
+    if(place&&(!this.onGround||this.onLadder))return this.showToast('请在平台或地面放置');
     if(this===state.player)state.tutorial?.signal('grenade');
     this.grenades--; this.grenadeCd = gc.cooldown;
     const gx = this.cx, gy = this.cy;
     const gvx = Math.cos(this.aimAngle) * gc.throwSpeed + this.vx * gc.inheritVx;
     const gvy = Math.sin(this.aimAngle) * gc.throwSpeed + gc.liftVy;
     const launchId = ++launchSeq;
+    if(place){
+      if(state.isOnline&&!this.isRemote)sendGrenadeEvent({launchId,kind:this.throwableId,x:gx,y:this.y+this.h,vx:0,vy:0});
+      else if(!state.isOnline)(state.fields??=[]).push(field(this.throwableId,gx,this.y+this.h,this.id,this.team));
+      return;
+    }
     state.grenades.push({ owner: this, kind:this.throwableId, weaponId: 'grenade', launchId, x: gx, y: gy, vx: gvx, vy: gvy, fuse: gc.fuse });
 
     if (state.isOnline && !this.isRemote) {
@@ -813,7 +820,10 @@ export class Fighter {
 
     if (input.scope) this.cancelGrenadeAim();
 
-    if (input.grenadeHold) {
+    if(input.grenadeHold&&throwable(this.throwableId).contact){
+      if(!this.grenadeInterrupted&&!this.rollTimer&&!this.gadgetCastTimer)this.throwGrenade();
+      this.grenadeInterrupted=true;this.isAimingGrenade=false;
+    }else if (input.grenadeHold) {
       if (!this.isAimingGrenade && !this.grenadeInterrupted && this.grenades > 0 && this.grenadeCd <= 0 && this.rollTimer <= 0 && this.gadgetCastTimer <= 0) {
         this.isAimingGrenade = true;
         this.isScoped = false;

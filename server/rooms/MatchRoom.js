@@ -1,3 +1,4 @@
+import {groundFire,closeTrap,floorAt} from '../../js/shared/tactical.js';
 import {throws,contactTarget,shieldAt,canPlace} from '../../js/shared/tactical.js';
 import {GADGETS_DB} from '../../js/config/perks.js';
 import {throwable,field,inside,advanceFields} from '../../js/shared/tactical.js';
@@ -347,6 +348,15 @@ export class MatchRoom extends Room {
       if(!shot)return;
       meta.nextThrow=Date.now()+GAMEPLAY_CONFIG.grenade.cooldown*900;
       shot.kind=meta.throwableId||'frag';
+      if(throws[shot.kind]?.contact){
+        meta.launches.delete(data.launchId);
+        const p=this.state.players.get(client.sessionId);
+        if(p.motionFlags&6)return;
+        const bottom=p.y+(GAMEPLAY_CONFIG.fighter.height[p.stance]||46);
+        const x=p.x+13,near=floorAt(x,bottom-8,getMapData(this.state.resolvedMapId||'port_s').platforms);
+        const z=field(shot.kind,x,near<=bottom+8?near:bottom,p.id,p.team);
+        z.uid=randomUUID();this.fields.push(z);this.broadcast('tactical_field',z);return;
+      }
       data={...data,kind:shot.kind};
       this.broadcast('grenade', { ...data, senderId: client.sessionId }, { except: client });
     });
@@ -364,6 +374,12 @@ export class MatchRoom extends Room {
       if(shot.type==='grenade'&&shot.kind&&shot.kind!=='frag'){
         const z=field(shot.kind,x,y,attacker.id,attacker.team);
         z.uid=randomUUID();
+        if(z.kind==='fire'){
+          const surfaces=getMapData(this.state.resolvedMapId||'port_s').platforms;
+          z.y=floorAt(x,y-1,surfaces);
+          if(!Number.isFinite(z.y))return;
+          groundFire(z,surfaces);
+        }
         if(z.kind==='flash')this.state.players.forEach(p=>{
           if(p.alive&&(p.team!==z.team||p.id===z.owner)&&inside(z,p.x+13,p.y+(p.stance==='prone'?10:20)))z.targets.push(p.id);
         });
@@ -437,8 +453,9 @@ export class MatchRoom extends Room {
     for(const z of [...this.fields]){
       const t=contactTarget(z,people);
       if(!t||!this.state.players.get(t.id)?.alive)continue;
-      this.fields.splice(this.fields.indexOf(z),1);
       const hold=throws[z.kind].hold||0;
+      if(hold)closeTrap(z,t,hold);
+      else this.fields.splice(this.fields.indexOf(z),1);
       this.broadcast('device_trigger',{uid:z.uid,id:t.id,x:z.x,y:z.y,hold});
       if(hold){
         const m=this.getMeta(t.id);m.bound=Date.now()+hold*1000;m.rollUntil=0;

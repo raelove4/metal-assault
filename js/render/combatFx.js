@@ -1,3 +1,4 @@
+import {drawKit} from './kitArt.js';
 import {throwable} from '../shared/tactical.js';
 import {slashPose,SLASH_SECONDS} from '../shared/meleePose.js';
 const tau=2*Math.PI;
@@ -54,9 +55,9 @@ function trail(c,f){
 export function drawWorldFx(c,s,use3D){
   for(const f of s.fighters)if(f.alive&&f.meleeSlashTimer>0)trail(c,f);
   for(const g of s.grenades){
-    if(!use3D)drawFrag(c,g.x,g.y,g.spin);
+    drawKit(c,throwable(g.kind).id,g.x,g.y,23,g.spin||0);
     c.save();c.translate(g.x,g.y);
-    const hot=g.fuse<.6;
+    const hot=g.kind!=='fire'&&g.fuse<.6;
     c.strokeStyle=hot?'#ff6343':throwable(g.kind).color;c.lineWidth=hot?2:1;
     c.globalAlpha*=hot?.74+.26*Math.cos(g.fuse*33):.6;
     circle(c,hot?14+1.5*Math.cos(g.fuse*33):13);c.restore();

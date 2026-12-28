@@ -142,9 +142,9 @@ export function openArmory(exit){
       </button>`).join('')}</div></section>`).join('')+'</div>';
   }
   function equipmentPage(){
-    const ordnance=`<section style="--team:#ffc55d"><h3>投掷物 G <small>单选 · 沿用手雷补给</small></h3><div>${Object.values(throws).map(o=>
+    const ordnance=`<section style="--team:#ffc55d"><h3>投掷物 G <small>单选 · 投掷或原地布设</small></h3><div>${Object.values(throws).map(o=>
       `<button data-equipment="${o.id}" data-group="throwableId" style="--team:${o.color}" ${pressed(draft.throwableId===o.id)}>
-       ${badge(o.id)}<b>${o.name}</b><small>${o.desc}<br>${o.radius}px · ${o.contact?'接触触发':o.duration?o.duration+'s':'瞬发'}</small></button>`).join('')}</div></section>`;
+       ${badge(o.id)}<b>${o.name}</b><small>${o.desc}<br>${o.radius}px · ${o.contact?'原地布设':o.duration?o.duration+'s':'瞬发'}</small></button>`).join('')}</div></section>`;
     return `<div class="ar-perks gear">${ordnance}`+['armorId','gadgetId'].map(k=>{
       const armor=k==='armorId';
       return `<section style="--team:${armor?'#88c9ea':'#90dfa9'}"><h3>${armor?'防护方案':'战术道具 Q'}</h3>

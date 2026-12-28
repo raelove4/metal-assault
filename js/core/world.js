@@ -1,3 +1,4 @@
+import {advanceFire,groundFire,closeTrap} from '../shared/tactical.js';
 import {throws,contactTarget,immobilize,burnShields} from '../shared/tactical.js';
 import {field,inside,advanceFields,throwable} from '../shared/tactical.js';
 import {SLASH_SECONDS} from '../shared/meleePose.js';
@@ -455,8 +456,10 @@ export function initOnlineMatchState(room) {
   });
 
   listen('device_trigger',({uid,id,hold,x,y})=>{
-    state.fields=(state.fields||[]).filter(z=>z.uid!==uid);
+    if(!hold)state.fields=(state.fields||[]).filter(z=>z.uid!==uid);
     if(hold){
+      const z=state.fields?.find(r=>r.uid===uid);
+      if(z)closeTrap(z,{id,x,bottom:y},hold);
       const p=state.fighters.find(a=>a.id===id);
       if(p?.alive)immobilize(p,hold);
     }else triggerExplosion(x,y,grenadeCfg.explosionRadius,0,0,null);
@@ -738,9 +741,9 @@ export function updateWorld(dt) {
       for(const z of [...state.fields]){
         const t=contactTarget(z,people.filter(a=>a.f.alive));
         if(!t)continue;
-        state.fields.splice(state.fields.indexOf(z),1);
-        if(z.kind==='trap')immobilize(t.f,throws.trap.hold);
-        else triggerExplosion(z.x,z.y,gc.explosionRadius,gc.explosionDmg,gc.explosionKnockback,state.fighters.find(f=>f.id===z.owner),null,z.kind);
+        if(z.kind==='trap'){closeTrap(z,t);immobilize(t.f,throws.trap.hold)}
+        else state.fields.splice(state.fields.indexOf(z),1);
+        if(z.kind!=='trap')triggerExplosion(z.x,z.y,gc.explosionRadius,gc.explosionDmg,gc.explosionKnockback,state.fighters.find(f=>f.id===z.owner),null,z.kind);
       }
     }
     advanceFields(state.fields,dt,state.isOnline?null:(z,spec)=>{
@@ -846,22 +849,29 @@ export function updateWorld(dt) {
   for (let i = state.grenades.length - 1; i >= 0; i--) {
     const g = state.grenades[i];
     g.spin=(g.spin||0)+Math.max(-15,Math.min(15,g.vx/31))*dt;
-    g.fuse -= dt; g.vy += GAMEPLAY_CONFIG.fighter.gravity * gc.gravityMult * dt; g.x += g.vx * dt; g.y += g.vy * dt;
-    for (const p of solids) {
-      if (g.x > p.x && g.x < p.x + p.w && g.y > p.y && g.y < p.y + p.h) {
-        if (g.y - g.vy * dt <= p.y) { g.y = p.y;if(throws[g.kind]?.contact)g.landed=true; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX; }
-        else if (g.y - g.vy * dt >= p.y + p.h) { g.y = p.y + p.h; g.vy *= gc.bounceY; }
-        else g.vx *= gc.bounceWallX;
+    if(g.kind==='fire'){
+      const bodies=state.fighters.filter(f=>f.alive&&!f.disconnected).map(f=>({id:f.id,x:f.x,y:f.y,w:f.w,h:f.h}));
+      bodies.push(...solids.filter(r=>r.kind==='shield'||r.isDoor));
+      const fireSurfaces=map.platforms;
+      g.landed=advanceFire(g,dt,fireSurfaces,bodies);
+      if(!g.landed){
+        if(g.y>map.height+80||g.flight>4.5)state.grenades.splice(i,1);
+        continue;
       }
-    }
-    for (const p of map.platforms) {
-      if (p.type === 'oneWay' && g.vy > 0 && g.x > p.x && g.x < p.x + p.w && g.y > p.y && g.y - g.vy * dt <= p.y + 4) {
-        g.y = p.y;if(throws[g.kind]?.contact)g.landed=true; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX;
+    }else{
+      g.fuse -= dt; g.vy += GAMEPLAY_CONFIG.fighter.gravity * gc.gravityMult * dt; g.x += g.vx * dt; g.y += g.vy * dt;
+      for (const p of solids) {
+        if (g.x > p.x && g.x < p.x + p.w && g.y > p.y && g.y < p.y + p.h) {
+          if (g.y - g.vy * dt <= p.y) { g.y = p.y; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX; }
+          else if (g.y - g.vy * dt >= p.y + p.h) { g.y = p.y + p.h; g.vy *= gc.bounceY; }
+          else g.vx *= gc.bounceWallX;
+        }
       }
-    }
-    if(throws[g.kind]?.contact&&!g.landed){
-      if(g.y>map.height+80||g.fuse< -3)state.grenades.splice(i,1);
-      continue;
+      for (const p of map.platforms) {
+        if (p.type === 'oneWay' && g.vy > 0 && g.x > p.x && g.x < p.x + p.w && g.y > p.y && g.y - g.vy * dt <= p.y + 4) {
+          g.y = p.y; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX;
+        }
+      }
     }
     if (g.landed||g.fuse <= 0) {
       const kind=throwable(g.kind).id;
@@ -870,6 +880,7 @@ export function updateWorld(dt) {
         if(g.owner===state.player&&!g.isRemoteVisual)sendBlastEvent(g.launchId,g.x,g.y);
       }else{
         const z=field(kind,g.x,g.y,g.owner.id,g.owner.team);
+        if(kind==='fire')groundFire(z,map.platforms);
         if(kind==='flash')z.targets=state.fighters.filter(f=>f.alive&&(f.team!==z.team||f.id===z.owner)&&inside(z,f.cx,f.cy)).map(f=>f.id);
         (state.fields??=[]).push(z);
       }

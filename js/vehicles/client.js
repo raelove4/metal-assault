@@ -1,3 +1,4 @@
+import {throwable} from '../shared/tactical.js';
 import {drawFields,tacticalOverlay} from '../render/tacticalFx.js';
 import {modStorage,skinStorage,readPaint} from '../core/vehicleGarage.js';
 import {getCurrentAccount,isGuestSession,syncAccountProfileToCloud} from '../core/authClient.js';
@@ -233,6 +234,7 @@ async function start(i,online=false,opts={}){
   if(recovering||!s?.people[id]||document.getElementById('settings')?.open)return;
   if(ui&&ui.key(k||code,down,s,s.people[id]))return;
   if(!k||done)return;
+  const firstPress=down&&!held.has(code);
   if(down)held.add(code);else held.delete(code);
   const on=down||[...held].some(key=>actionFor(key)===k);
   if(training&&down&&k==='KeyT'){start(i);return}
@@ -241,7 +243,10 @@ async function start(i,online=false,opts={}){
   if(/^Key[WASD]$/.test(k))input[k[3].toLowerCase()]=on;
   if(k==='Mouse0')input.fire=on;
   if(k==='Mouse2')input.alt=on;
-  if(k==='KeyG'){
+  if(k==='KeyG'&&throwable(s.people[id].throwableId).contact){
+   if(firstPress)input.frag=true;
+   input.throwing=false;
+  }else if(k==='KeyG'){
    if(!on&&input.throwing)input.frag=true;
    input.throwing=on;
   }
