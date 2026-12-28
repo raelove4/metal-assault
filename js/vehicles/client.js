@@ -213,7 +213,7 @@ async function start(i,online=false,opts={}){
      const data=wire.receive(packet,performance.now());
      if(!data){if(performance.now()-requested>700){requested=performance.now();link.send('sync')}return}
      if(data.people[id]&&!Array.isArray(data.people[id].loadout)){
-      menu(false,'载具后端版本不匹配，请更新至 P03-02V-12B');return;
+      menu(false,'载具后端版本不匹配，请更新至 P03-02V-12C');return;
      }
      if(data.arena!==level){arena=level=data.arena;back=background(arenas[level])}
      if(recovering){recovering=false;prev=performance.now();held.clear();input=clean();trails.paths.clear()}
@@ -246,7 +246,7 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12B');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-02V-12C');return}
  }else{
   s=new Battle(level,i);
   if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),trainingSkins(records))}
@@ -401,8 +401,10 @@ async function start(i,online=false,opts={}){
   cam.step(focus,s.cars[focus.car],ui?.blocked||!p.hp?720:mx,dt,s.map.width);cam.aim(input,mx,my);
   s.localId=id;s.showTags=document.getElementById('btn-pause-bot-tag')?.textContent.includes('开启');
   if(ui?.paused)sound.pause();else sound.update(s,p,now);
-  const magnitude=impactShake(s,p,v),offset=clamp(cam.left+Math.sin(now*.097)*magnitude/cam.z,0,s.map.width-cam.width);
+  const magnitude=impactShake(s,p,v),shift=Math.sin(now*.097)*magnitude/cam.z;
+  const offset=clamp(cam.left+(cam.z===1?Math.round(shift):shift),0,s.map.width-cam.width);
   c.save();
+  c.clearRect(0,0,canvas.width,canvas.height);
   c.translate(0,cam.top);c.scale(cam.z,cam.z);
   const pad=cam.top/cam.z;
   if(pad){

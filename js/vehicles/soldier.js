@@ -90,9 +90,9 @@ export function credit(killer,victim,b,blast,head){
  if(blast)s.blastKills++;if(head)s.headshots++;
  if(killer.mods.quickFix)killer.recovery=0;
  if(killer.mods.ammoOnKill)killer.reserve=Math.min(killer.w.maxReserve,killer.reserve+Math.ceil(killer.w.maxReserve*killer.mods.ammoOnKill));
- const id=b.type==='rifle'?b.gun:b.type;
+ const id=b.type==='rifle'||(b.type==='wreck'&&atTypes.includes(b.gun))?b.gun:b.type;
  if(id==='knife')s.meleeKills++;
- if(Object.hasOwn(WEAPONS_DB,id)){
+ if(atTypes.includes(id)||Object.hasOwn(WEAPONS_DB,id)){
   const w=s.weaponStats[id]??={kills:0,headshots:0};w.kills++;if(head)w.headshots++;
  }
 }

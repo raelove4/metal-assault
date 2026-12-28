@@ -15,7 +15,7 @@ export function capture(game,custom){
   people[id]=row({...a,ammo:{...a.ammo},stats:game.over?game.people[id].stats:undefined});
  }
  return {time:number(game.time),arena:game.id,custom,score:{...game.score},over:game.over||'',people,
-  cars:game.cars.map(({home,...v})=>row(v)),walls:game.walls.map(row),shots:game.shots.map(row),events:game.events.map(row)};
+  smokes:game.smokes.slice(),cars:game.cars.map(({home,...v})=>row(v)),walls:game.walls.map(row),shots:game.shots.map(row),events:game.events.map(row)};
 }
 function indexed(data,k){
  if(k==='shots'||k==='events')return Object.fromEntries(data[k].map(x=>[k==='shots'?x.id:x.n,x]));
@@ -30,6 +30,7 @@ function same(a,b){
 export function encode(frame,prev,seq){
  if(!prev||seq%40===1||frame.over)return {seq,full:frame};
  const out={seq,time:frame.time};
+ if(!same(frame.smokes,prev.smokes))out.smokes=frame.smokes;
  if(!same(frame.score,prev.score))out.score=frame.score;
  for(const k of tables){
   const a=indexed(frame,k),b=indexed(prev,k),changes=[];
@@ -49,7 +50,7 @@ export function encode(frame,prev,seq){
 export function decode(packet,prev){
  if(packet.full)return {...packet.full,seq:packet.seq};
  if(!prev||prev.seq+1!==packet.seq)return null;
- const out={...prev,time:packet.time,seq:packet.seq,score:packet.score||prev.score};
+ const out={...prev,smokes:packet.smokes??prev.smokes,time:packet.time,seq:packet.seq,score:packet.score||prev.score};
  for(const k of tables)if(packet[k]){
   const table={...indexed(prev,k)};
   for(const [id,patch] of packet[k]){

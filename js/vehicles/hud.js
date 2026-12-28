@@ -187,7 +187,7 @@ export function hud(c,s,p,cam,u,shared=false){
   if(s.events.some(e=>e.kind==='seatBusy'&&e.id===p.id))text('座位已满或超出距离',720,603,gold,17);
   if(n)text(hint('KeyE')+'  '+(s.people[n.crew[0]]?.bot?'接管':n.crew[0]?'搭乘':'操作')+' '+V[n.type].name,720,688,gold,21);
   const boxId=depotAt(s.map,p),cd=depotWait(p,boxId,s.time);
-  if(boxId>=0)text(cd?'AT 补给冷却 · '+cd+'S':keys('补给箱　3 领取驾束弹　4 领取软锁弹'),720,630,cd?gold:teal,19);
+  if(boxId>=0)left(cd?'AT 补给冷却 · '+cd+'S':keys('补给箱　3 领取驾束弹　4 领取软锁弹'),104,554,cd?gold:teal,19);
   if(!shared){
   const names=p.loadout.map(k=>k==='rpg'?'RPG':WEAPONS_DB[p[k==='rifle'?'primary':k]]?.short||'—');
   p.loadout.forEach((k,i)=>{

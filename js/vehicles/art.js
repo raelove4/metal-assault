@@ -26,6 +26,7 @@ function disc(x,y,r,col,stroke){
  if(stroke){c.lineWidth=2;c.strokeStyle=stroke;c.stroke()}
 }
 export function label(ctx,s,x,y,col=white,size=15,align='center'){
+ x=Math.round(x);y=Math.round(y);
  ctx.font='bold '+size+'px "Microsoft YaHei",sans-serif';ctx.textAlign=align;
  ctx.lineWidth=3;ctx.strokeStyle='#0c1623ca';ctx.strokeText(s,x,y);ctx.fillStyle=col;ctx.fillText(s,x,y);
 }
@@ -151,7 +152,7 @@ export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
   }
   const me=s.localId===p.id;
   label(c,me?'我 ▼':(s.showTags&&p.bot&&p.job?'['+p.job+'] ':'')+p.name,p.x,p.y-39,me?gold:teams[p.team],14);
-  rect(p.x-22,p.y-35,44,4,ink);rect(p.x-22,p.y-35,p.hp*.44,4,teal);
+  rect(Math.round(p.x)-22,Math.round(p.y)-35,44,4,ink);rect(Math.round(p.x)-22,Math.round(p.y)-35,p.hp*.44,4,teal);
  }
  for(const e of s.events){
   const f=(s.time-e.t)/.9;

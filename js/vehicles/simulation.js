@@ -16,6 +16,42 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 const point=(r,x,y,w=0,h=0)=>x+w>r.x&&x-w<r.x+r.w&&y+h>r.y&&y-h<r.y+r.h;
 const dt=1/60;
+// 联机端仅在副本上短时补帧，使用相同的梯子、平台、斜坡与掩体判定。
+function moveFoot({map,walls},p,u,dt,speed,stealth,land){
+  const ladder=map.decks.find(d=>Math.abs(p.x-d.ladder)<23&&p.y>=d.y-24&&p.y<730);
+  p.crouch=!!(u.s&&!ladder&&p.grounded&&!p.rollTimer);
+  p.vx+=(speed*(p.crouch?.5*stealth:1)*(+u.d-+u.a)-p.vx)*(1-Math.pow(p.chute?.77:p.grounded?.36:.58,dt*60));
+  if(p.rollTimer)p.vx=p.rollDir*cfg.fighter.roll.speed;
+  if(u.jump&&p.grounded&&!p.landing)p.vy=-502;
+  const climb=ladder&&(u.w||u.s);
+  p.onLadder=!!climb;
+  p.vy=climb?(u.w?-174:174):Math.min(p.chute?descent.openingSpeed+(descent.glide-descent.openingSpeed)*p.canopy:660,p.vy+1070*dt);
+  const x=clamp(p.x+p.vx*dt,14,map.width-14);
+  if(!walls.some(r=>r.hp&&point(r,x,p.y,12,22)))p.x=x;
+  let y=p.y+p.vy*dt,floor=ground(map,p.x);
+  for(const d of [...map.decks,...walls]){
+   if(d.hp===0||d.ladder&&u.s)continue;
+   if(p.x>d.x-11&&p.x<d.x+d.w+11&&p.y+23<=d.y+.1)floor=Math.min(floor,d.y);
+  }
+  // 抵达梯顶时收住向上速度，避免越过落脚面后反复弹跳。
+  if(climb&&u.w&&y<=ladder.y-23){y=ladder.y-23;floor=ladder.y}
+  p.grounded=y+23>=floor;
+  if(p.grounded){
+   if(p.chute){p.landing=descent.landing;land?.(p.x,floor)}
+   y=floor-23;p.vy=0;p.chute=false;p.canopy=0;
+  }
+  p.y=clamp(y,26,705);p.aim=angle(p,u);
+}
+export function presentFoot(world,p,u,seconds){
+ if(!p?.hp||p.car>=0||p.waiting||!p.walkSpeed||seconds<=0)return p;
+ const q={...p},input={...u,jump:false};
+ for(let rest=Math.min(seconds,.05);rest>1e-6;rest-=dt){
+  const step=Math.min(dt,rest);
+  q.rollTimer=Math.max(0,q.rollTimer-step);
+  moveFoot(world,q,input,step,p.walkSpeed,p.sneak??1);
+ }
+ return q;
+}
 export function laserStop(s,a,b){
  const n=Math.ceil(dist(a,b)/6);
  for(let i=1;i<=n;i++){
@@ -55,7 +91,7 @@ export function clean(o={}){
 }
 export class Battle{
  constructor(id,lesson){
-  this.id=id;this.map=structuredClone(arenas[id]);this.people={};this.cars=[];this.shots=[];this.events=[];
+  this.id=id;this.map=structuredClone(arenas[id]);this.people={};this.cars=[];this.shots=[];this.events=[];this.smokes=[];
   this.walls=this.map.walls;this.time=0;this.score={blue:0,red:0};this.counter=0;this.inputs=new Map();
   for(const sp of this.map.spawns)this.spawn(sp);
   if(id==='drill')begin(this,this.add('me','你','blue'),lesson);
@@ -197,7 +233,7 @@ export class Battle{
   const spec=type==='rifle'?p.w:A[type],speed=spec.speed*power;
   const b={id:++this.counter,owner:p.id,team:p.team,type,x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
     speed,target,age:0,guide:spec.guide||'',life:(spec.range||spec.maxRange||3300)/speed,gun:type==='rifle'?p.key:type};
-  if(type==='rifle'){b.life=Math.min(b.life,spec.bulletLife);b.headMult=spec.headshotMult;b.dmg=spec.dmg;b.ap=spec.apDmgMult;b.pen=b.ap>1?.46:0}
+  if(type==='rifle'){b.life=Math.min(b.life,spec.bulletLife);b.vehicleDmgMult=spec.vehicleDmgMult;b.headMult=spec.headshotMult;b.dmg=spec.dmg;b.ap=spec.apDmgMult;b.pen=b.ap>1?.46:0}
   if(type==='howitzer')b.life=6;
   if(spec.guide&&type===p.launcher?.type)b.mod=p.launcher.mod;
   if(this.course&&p.id==='me'){b.practice=true;this.course.rounds++}
@@ -237,6 +273,7 @@ export class Battle{
     if(u.gadget&&!p.bot&&cfg.guns.length&&!cfg.door&&this.people[v.crew[1]]?.bot)v.assist=!v.assist;
     v.brake=u.brake;v.drive=+u.d-+u.a;v.lift=+u.s-+u.w;
     if(u.flare&&cfg.defense&&v.def<=0){
+     if(!cfg.air)this.smokes.push({x:v.x,y:v.y,r:R.smokeRadius,until:this.time+cfg.duration});
      v.shield=cfg.duration;v.def=cfg.defense;this.event(cfg.air?'flare':'smoke',v.x,v.y);
     }
    }
@@ -277,29 +314,8 @@ export class Battle{
   if(p.chute)p.canopy=Math.min(1,(p.canopy||0)+dt/descent.deploy);
   const move=this.course?1:p.armor.moveMult*p.mods.moveMult*(firearm(p.slot)?p.w.moveMult:1);
   const speed=p.chute?descent.steer:(guided?198*(equipped==='beam'?tuned:A.beam).slow:198)*move*(p.landing>0?.55:1);
-  const ladder=this.map.decks.find(d=>Math.abs(p.x-d.ladder)<23&&p.y>=d.y-24&&p.y<730);
-  p.crouch=!!(u.s&&!ladder&&p.grounded&&!p.rollTimer);
-  p.vx+=(speed*(p.crouch?.5*p.mods.stealthMoveMult:1)*(+u.d-+u.a)-p.vx)*.23;
-  if(p.rollTimer)p.vx=p.rollDir*cfg.fighter.roll.speed;
-  if(u.jump&&p.grounded&&!p.landing)p.vy=-502;
-  const climb=ladder&&(u.w||u.s);
-  p.onLadder=!!climb;
-  p.vy=climb?(u.w?-174:174):Math.min(p.chute?descent.openingSpeed+(descent.glide-descent.openingSpeed)*p.canopy:660,p.vy+1070*dt);
-  const x=clamp(p.x+p.vx*dt,14,this.map.width-14);
-  if(!this.blocked(x,p.y,12,22))p.x=x;
-  let y=p.y+p.vy*dt,floor=ground(this.map,p.x);
-  for(const d of [...this.map.decks,...this.walls]){
-   if(d.hp===0||d.ladder&&u.s)continue;
-   if(p.x>d.x-11&&p.x<d.x+d.w+11&&p.y+23<=d.y+.1)floor=Math.min(floor,d.y);
-  }
-  // 抵达梯顶时收住向上速度，避免越过落脚面后反复弹跳。
-  if(climb&&u.w&&y<=ladder.y-23){y=ladder.y-23;floor=ladder.y}
-  p.grounded=y+23>=floor;
-  if(p.grounded){
-   if(p.chute){p.landing=descent.landing;this.event('land',p.x,floor)}
-   y=floor-23;p.vy=0;p.chute=false;p.canopy=0;
-  }
-  p.y=clamp(y,26,705);p.aim=angle(p,u);
+  p.walkSpeed=speed;p.sneak=p.mods.stealthMoveMult;
+  moveFoot(this,p,u,dt,speed,p.sneak,(x,y)=>this.event('land',x,y));
   if(slash&&p.grounded&&!p.onLadder){
    const blade=WEAPONS_DB.knife;
    p.loading=p.recoilOffset=p.bloom=p.lock=0;p.target=-1;p.throwing=false;
@@ -378,7 +394,7 @@ export class Battle{
  }
  hurt(p,dmg,b,kick=0){
   if(p.waiting||!p.hp||p.immune>0||p.team===b.team)return;
-  const blast=!!(A[b.type]?.r||b.type==='wreck'||b.type==='fuel');
+  const blast=!!(atTypes.includes(b.type)||A[b.type]?.r||b.type==='wreck'||b.type==='fuel');
   if(p.rollTimer&&b.type!=='wreck')return;
   const head=b.type==='rifle'&&b.y<p.y+(p.crouch?3:-9);
   const loss=resolveDamage({hp:p.hp,ap:p.ap,baseDmg:dmg,isBlast:blast,blastResist:p.resist,isHeadshot:head,headshotMult:b.headMult,apDmgMult:b.ap});
@@ -410,7 +426,9 @@ export class Battle{
   }
  }
  damage(v,base,b){
-  if(!v.hp||v.team===b.team)return;
+  if(!v.hp||v.team===b.team||!(base>0))return;
+  // 一次伤害只判定一次。烟幕按车体中心、世界坐标和模拟时钟计算。
+  if(this.smokes.some(o=>o.until>this.time&&dist(o,v)<=o.r)&&Math.random()<R.smokeDodge)return;
   const cfg=vehicleSpec(v),g=A[b.type]||b;
   if(this.course&&v.target){
    const c=this.course;
@@ -421,7 +439,8 @@ export class Battle{
   const dx=Number.isFinite(b.x)?b.x-v.x:0,dy=Number.isFinite(b.y)?b.y-v.y:0;
   const dir=dx||dy?Math.atan2(dy,dx):Math.atan2(-(b.vy||0),-(b.vx||1));
   const zone=this.course||b.type==='wreck'||!(dx||dy)?{mult:1,name:''}:armorZone(v,dir);
-  const n=base*(g.vehicleDmgMult||1)*(1-cfg.armor*(1-(g.pen||0)))*(cfg.air?g.vsAir||1:1)*zone.mult;
+  const n=base*(1-cfg.armor*(1-(g.pen||0)))*(cfg.air?g.vsAir||1:1)*zone.mult*(g.vehicleDmgMult??1);
+  if(!(n>0))return;
   v.hp=Math.max(0,v.hp-n);
   const reach=1/Math.max(Math.abs(Math.cos(dir))*2/cfg.w,Math.abs(Math.sin(dir))*2/cfg.h);
   this.event('metal',v.x+Math.cos(dir)*reach,v.y+Math.sin(dir)*reach,Math.ceil(n),b.owner,{normal:dir,zone:zone.name});
@@ -430,15 +449,17 @@ export class Battle{
   v.tick=v.respawn;
   v.wreck={t:this.time,x:v.x,y:v.y+cfg.h/2,slope:Math.atan2(ground(this.map,v.x+35)-ground(this.map,v.x-35),70)};
   this.event('boom',v.x,v.y,'',b.owner,{wreck:true});
-  const burst={...b,cause:b.cause||A[b.type]?.name||WEAPONS_DB[b.gun]?.short,type:'wreck',x:v.x,y:v.y,pen:.52};
+  const burst={...b,vehicleDmgMult:1,cause:b.cause||A[b.type]?.name||WEAPONS_DB[b.gun]?.short,type:'wreck',x:v.x,y:v.y,pen:.52};
   for(const id of [...v.crew])if(id){const p=this.people[id];p.immune=0;this.hurt(p,999,burst)}
   for(const p of Object.values(this.people))if(p.car<0&&dist(p,v)<R.blast)this.hurt(p,R.blastDmg*(1-dist(p,v)/R.blast),burst,340);
   for(const t of this.cars)if(t.hp&&dist(t,v)<R.blast)this.damage(t,150*(1-dist(t,v)/R.blast),burst);
  }
  impact(b,direct){
   const g=A[b.type]||b,r=g.r||0,dmg=b.payload??g.dmg;
-  if(r)this.event('boom',b.x,b.y,r);
-  const factor=o=>o===direct?1:r?clamp(1-dist(o,b)/r,0,1):0;
+  // 载具和工事使用弹体参数，步兵共用普通 RPG 的爆炸配置。
+  const infantry=atTypes.includes(b.type)?A.rpg:g;
+  if(r)this.event('boom',b.x,b.y,infantry.r);
+  const factor=(o,radius=r)=>o===direct?1:radius?clamp(1-dist(o,b)/radius,0,1):0;
   for(const wall of this.walls)if(wall.hp&&(!wall.require||wall.require===b.type&&this.course.step>=3)){
    const f=wall===direct?1:factor({x:wall.x+wall.w/2,y:wall.y+wall.h/2});
    if(f>0&&wall.require)hit(this,b);
@@ -451,7 +472,10 @@ export class Battle{
    }
   }
   for(const v of this.cars)if(v.hp&&factor(v))this.damage(v,dmg*factor(v),b);
-  for(const p of Object.values(this.people))if(p.hp&&factor(p)&&(p.car<0||V[this.cars[p.car].type].exposed))this.hurt(p,dmg*factor(p),b,g.kick);
+  for(const p of Object.values(this.people))if(p.hp&&(p.car<0||V[this.cars[p.car].type].exposed)){
+   const f=factor(p,infantry.r);
+   if(f>0)this.hurt(p,(infantry===g?dmg:infantry.dmg)*f,b,infantry.kick);
+  }
  }
  projectile(b){
   const g=A[b.type]||b,p=this.people[b.owner];b.age+=dt;
@@ -521,6 +545,7 @@ export class Battle{
    return;
   }
   this.time+=dt;
+  if(this.smokes.length)this.smokes=this.smokes.filter(o=>o.until>this.time);
   for(const v of this.cars){
    v.drive=v.lift=0;v.brake=false;v.incoming=v.warning===2;v.warning=0;
    v.shield=Math.max(0,v.shield-dt);v.def=Math.max(0,v.def-dt);

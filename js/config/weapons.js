@@ -178,35 +178,35 @@ export function findWeaponAttachment(weaponId, slotKey, attId) {
 
 export const WEAPONS_DB = {
   m4a1: {
-    id: 'm4a1', slot: 'primary', name: 'M4A1 步枪', short: '步枪',
+    id: 'm4a1', slot: 'primary', vehicleDmgMult:1, name: 'M4A1 步枪', short: '步枪',
     dmg: 11, fireRate: 0.13, mag: 30, maxReserve: 60, maxRange: 600, bulletLife: 0.95, headshotMult: 1.3,
     reload: 1.5, speed: 1020,
     baseSpread: 0.015, bloomPerShot: 0.02, maxSpread: 0.15,
     pellets: 1, auto: true, knockback: 45, shake: 2.0, color: '#ffd166', recoil: 3.5, len: 30, moveMult: 1.0,
   },
   mp5: {
-    id: 'mp5', slot: 'primary', name: 'MP5 冲锋枪', short: '冲锋枪',
+    id: 'mp5', slot: 'primary', vehicleDmgMult:1, name: 'MP5 冲锋枪', short: '冲锋枪',
     dmg: 8.5, fireRate: 0.085, mag: 32, maxReserve: 90, maxRange: 420, bulletLife: 0.75, headshotMult: 1.5,
     reload: 1.25, speed: 1150,
     baseSpread: 0.028, bloomPerShot: 0.018, maxSpread: 0.18,
     pellets: 1, auto: true, knockback: 30, shake: 1.5, color: '#a3e635', recoil: 2.5, len: 24, moveMult: 1.08,
   },
   m870: {
-    id: 'm870', slot: 'primary', name: 'M870 散弹', short: '散弹',
+    id: 'm870', slot: 'primary', vehicleDmgMult:1, name: 'M870 散弹', short: '散弹',
     dmg: 10, fireRate: 0.78, mag: 6, maxReserve: 16, maxRange: 270, bulletLife: 0.38, headshotMult: 1.3,
     reload: 1.85, reloadType: 'shell', shellReload: 0.42, speed: 920,
     baseSpread: 0.14, bloomPerShot: 0.06, maxSpread: 0.28,
     pellets: 6, auto: false, knockback: 140, shake: 6.5, color: '#ff9f1c', recoil: 8, len: 28, moveMult: 0.98,
   },
   lmg: {
-    id: 'lmg', slot: 'primary', name: 'M249 轻机枪', short: '机枪',
+    id: 'lmg', slot: 'primary', vehicleDmgMult:1, name: 'M249 轻机枪', short: '机枪',
     dmg: 18, fireRate: 0.095, mag: 60, maxReserve: 120, maxRange: 550, bulletLife: 0.9, headshotMult: 1.4,
     reload: 3.1, speed: 1100,
     baseSpread: 0.045, bloomPerShot: 0.012, maxSpread: 0.16,
     pellets: 1, auto: true, knockback: 45, shake: 2.8, color: '#f59e0b', recoil: 5, len: 28, moveMult: 0.82,
   },
   awp: {
-    id: 'awp', slot: 'primary', name: 'AWP 狙击', short: '狙击',
+    id: 'awp', slot: 'primary', vehicleDmgMult:1, name: 'AWP 狙击', short: '狙击',
     dmg: 80, fireRate: 1.25, mag: 5, maxReserve: 10, maxRange: 1500, bulletLife: 1.5, headshotMult: 2.0,
     reload: 2.2, speed: 2050,
     baseSpread: 0.025, bloomPerShot: 0.08, maxSpread: 0.16,
@@ -214,7 +214,7 @@ export const WEAPONS_DB = {
     pierce: true, hasScope: true, moveMult: 0.92
   },
   rpg: {
-    id: 'rpg', slot: 'primary', name: 'RPG 火箭筒', short: '火箭筒',
+    id: 'rpg', slot: 'primary', vehicleDmgMult:2, name: 'RPG 火箭筒', short: '火箭筒',
     dmg: 100, fireRate: 1.7, mag: 2, maxReserve: 4, maxRange: 1600, bulletLife: 2, headshotMult: 1.0,
     reload: 2.5, speed: 1500,
     baseSpread: 0.01, bloomPerShot: 0.04, maxSpread: 0.08,
@@ -222,32 +222,32 @@ export const WEAPONS_DB = {
     explosive: true, splashRadius: 95, moveMult: 0.85
   },
   akm: {
-    id:'akm',slot:'primary',name:'AKM 突击步枪',short:'AKM',role:'中距重击 · 短点射',
+    id:'akm',slot:'primary',vehicleDmgMult:1,name:'AKM 突击步枪',short:'AKM',role:'中距重击 · 短点射',
     dmg:16,fireRate:.17,mag:30,maxReserve:60,maxRange:670,bulletLife:1,headshotMult:1.4,
     reload:1.85,speed:1060,baseSpread:.019,bloomPerShot:.032,maxSpread:.21,
     pellets:1,auto:true,knockback:56,shake:3,color:'#ff9949',recoil:5.6,len:32,moveMult:.97
   },
   vector: {
-    id:'vector',slot:'primary',name:'Vector 冲锋枪',short:'Vector',role:'贴身突袭 · 高射速',
+    id:'vector',slot:'primary',vehicleDmgMult:1,name:'Vector 冲锋枪',short:'Vector',role:'贴身突袭 · 高射速',
     dmg:6.5,fireRate:.06,mag:24,maxReserve:96,maxRange:340,bulletLife:.6,headshotMult:1.35,
     reload:1.4,speed:1120,baseSpread:.032,bloomPerShot:.014,maxSpread:.19,
     pellets:1,auto:true,knockback:21,shake:1.15,color:'#61ead7',recoil:1.9,len:23,moveMult:1.1
   },
   svd: {
-    id:'svd',slot:'primary',name:'SVD 精确步枪',short:'SVD',role:'远距架点 · 半自动',
+    id:'svd',slot:'primary',vehicleDmgMult:1,name:'SVD 精确步枪',short:'SVD',role:'远距架点 · 半自动',
     dmg:38,fireRate:.48,mag:10,maxReserve:30,maxRange:1100,bulletLife:1,headshotMult:1.65,
     reload:2.05,speed:1760,baseSpread:.012,bloomPerShot:.065,maxSpread:.14,
     pellets:1,auto:false,knockback:95,shake:4.8,color:'#ffe6a3',recoil:7.5,len:37,moveMult:.94,hasScope:true
   },
   deagle: {
-    id: 'deagle', slot: 'secondary', name: '沙漠之鹰', short: '沙鹰',
+    id: 'deagle', slot: 'secondary', vehicleDmgMult:1, name: '沙漠之鹰', short: '沙鹰',
     dmg: 22, fireRate: 0.36, mag: 7, maxReserve: 20, maxRange: 480, bulletLife: 0.75, headshotMult: 1.5,
     reload: 1.2, speed: 950,
     baseSpread: 0.014, bloomPerShot: 0.045, maxSpread: 0.14,
     pellets: 1, auto: false, knockback: 85, shake: 4.5, color: '#e2e8f0', recoil: 6, len: 18, moveMult: 1.05
   },
   g18: {
-    id: 'g18', slot: 'secondary', name: 'G18 连发手枪', short: 'G18',
+    id: 'g18', slot: 'secondary', vehicleDmgMult:1, name: 'G18 连发手枪', short: 'G18',
     dmg: 7.5, fireRate: 0.095, mag: 18, maxReserve: 20, maxRange: 400, bulletLife: 0.725, headshotMult: 1.3,
     reload: 1.15, speed: 1000,
     baseSpread: 0.035, bloomPerShot: 0.022, maxSpread: 0.2,

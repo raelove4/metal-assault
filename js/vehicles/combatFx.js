@@ -228,9 +228,13 @@ export function effects(c,s,cam){
  c.save();
  for(const v of s.cars)if(v.hp&&visible(v.x,cam)){
   damaged(c,v,s.time);
-  if(v.shield&&v.type==='tank')for(let i=0;i<count(12);i++){
-   const t=(s.time*1.2+rand(i+v.id))%1;
-   oval(c,v.x+(rand(i+8)-.5)*184,v.y-10-65*t,23+30*t,29+25*t,'#b1b7b6',.42*(1-t)*Math.min(1,v.shield*3));
+ }
+ for(const o of s.smokes||[])if(o.until>s.time&&visible(o.x,cam,o.r+60)){
+  for(let i=0;i<count(20);i++){
+   const phase=s.time*1.8+i;
+   const angle=rand(i+3)*6.283,span=Math.sqrt(rand(i+31))*o.r*.78;
+   const size=o.r*(.36+.045*Math.sin(phase));
+   oval(c,o.x+span*Math.cos(angle),o.y+span*Math.sin(angle)+4*Math.cos(phase),size,size*.93,'#b1b7b6',.32*Math.min(1,(o.until-s.time)*3));
   }
  }
  for(const b of s.shots)if(visible(b.x,cam,80))round(c,b,s.time);

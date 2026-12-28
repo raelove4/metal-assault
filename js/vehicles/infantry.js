@@ -29,7 +29,7 @@ export function layer(){
     const f={...p,reloadTimer:p.loading,stance:p.landing>0||p.crouch?'crouch':'stand',aimAngle:p.aim,onGround:p.grounded,isBot:p.bot,alive:true,
      weapon:firearm(p.slot)?(p.w||{...WEAPONS_DB[p.key],visualParts:p.parts,hasLaser:p.laser,silentRadar:p.quiet}):p.slot==='knife'?WEAPONS_DB.knife:{...WEAPONS_DB.rpg,variant:p.slot,launcherMod:p.launcher?.type===p.slot?p.launcher.mod:null}};
     if(!rigs.has(p.id)){const r=createRig(style,f);world.add(r.root);rigs.set(p.id,r)}
-    const r=rigs.get(p.id);r.root.visible=true;r.root.position.set(p.x*.02,-p.y*.02,.25);r.update(f,dt);
+    const r=rigs.get(p.id);r.root.visible=true;r.root.position.set(Math.round(p.x)*.02,-Math.round(p.y)*.02,.25);r.update(f,dt);
    }
    if(this.hardware){camera.position.x=cam*.02;
     if(camera.right!==width*.02){camera.right=width*.02;camera.updateProjectionMatrix()}

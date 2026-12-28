@@ -5,6 +5,7 @@
 export const GAMEPLAY_CONFIG = {
   // ==================== 1. 手雷投掷与物理 ====================
   grenade: {
+    vehicleDmgMult: 1.8,
     throwSpeed: 580,         // 基础投掷初速度 (px/s)
     liftVy: -280,            // 额外向上抬升初速度 (负值向上)
     inheritVx: 0.22,         // 继承角色水平移速比例

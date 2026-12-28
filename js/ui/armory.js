@@ -1,4 +1,4 @@
-import {launcherPanel} from './launcher.js';
+import {launcherPanel,supplyCards} from './launcher.js';
 import {courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
 import {getSavedAccount} from '../net/authAdapter.js';
 import {state,savePresets} from '../state.js';
@@ -57,10 +57,10 @@ export function openArmory(exit){
     const compare=compareKits(baseline,draft,slot);
     const order=page==='perks'||page==='gear'
       ? ['mobility','stealth','regen','roll','swap','reload','spread','bloom','ap','blast','cooldown','grenades','loot','heal','radar']
-      : ['damage','rpm','mag','reload','spread','bloom','recoil','mobility','apDamage','radar','range','reserve','laser'];
+      : ['damage','rpm','mag','reload','spread','bloom','recoil','mobility','apDamage','radar','range','reserve','laser','vehicleDmgMult'];
     const rank=r=>(r.delta?0:100)+(order.includes(r.key)?order.indexOf(r.key):50);
     const rows=compare.filter(r=>r.delta||order.includes(r.key)).sort((a,b)=>rank(a)-rank(b));
-    const stats=getWeaponStats(w.id);
+
     const bars=rows.map(r=>{
       const color=r.delta?(r.benefit?'gain':'loss'):'';
       const label=r.key==='reload'&&w.reloadType==='shell'?'逐发装填':r.key==='damage'&&w.pellets>1?'全弹命中':r.label;
@@ -75,7 +75,11 @@ export function openArmory(exit){
     return `<h3>性能对比 <button data-act="base">对比${['已装备','原厂','单槽'][mode]} ⇄</button></h3>
       <div class="ar-key">${['同配置已装备方案','原厂配件 · 无天赋 · 标准甲','仅移除'+labels[focus]+'配件作对比'][mode]}<span>提升</span><em>降低</em></div>
       <div id="gunsmith-stats">${bars}</div>
-      <details class="ar-record"><summary>枪械战绩　${stats.kills} 击杀</summary>
+      ${weaponRecord(w.id)}`;
+  }
+  function weaponRecord(id){
+    const stats=getWeaponStats(id);
+    return `<details class="ar-record"><summary>枪械战绩　${stats.kills} 击杀</summary>
       <div>${stat('爆头',stats.headshots)}${stat('爆头率',stats.headshotRate)}${stat('场次',stats.matches)}${stat('胜场',stats.wins)}${stat('胜率',stats.winRate)}</div></details>`;
   }
   function equipment(){
@@ -95,7 +99,7 @@ export function openArmory(exit){
       const used=slot<2&&draft[slots[1-slot][0]]===w.id;
       return `<button data-weapon="${w.id}" ${pressed(w.id===draft[id])} ${used?'disabled':''}>
         ${thumb(computeWeaponStats(w.id))}<b>${w.name}</b><small>${used?'另一主武器已装备':isWeaponUnlocked(w.id)?'已解锁':WEAPON_COSTS[w.id]+' 金币'}</small></button>`;
-    }).join('')+'</div>';
+    }).join('')+(slot<2?supplyCards():'')+'</div>';
   }
   function workshop(w,available){
     const a=draft[slots[slot][1]];
@@ -156,7 +160,7 @@ export function openArmory(exit){
       if(item)list.scrollTop=Math.max(0,item.getBoundingClientRect().bottom-list.getBoundingClientRect().bottom);
     }
     if(page!=='attachments'&&comparison===2)comparison=0;
-    $('ar-right').innerHTML=anti?anti.right:details();
+    $('ar-right').innerHTML=anti?anti.right+weaponRecord(draft.launcher.type):details();
     $('ar-right').scrollTop=0;
     $('ar-message').textContent=notice||lock||(preview?'试装中 · 确认应用后生效':'已装备 · 选择配件或天赋可试装');
     $('ar-message').className=lock?'warn':'';
@@ -177,7 +181,7 @@ export function openArmory(exit){
     else if(d.page)page=d.page;
     else if(d.gear){page='gear';gear=d.gear}
     else if(d.socket)focus=d.socket;
-    else if(d.launcher)draft.launcher=d.launcher===base.launcher.type?clone(base.launcher):normalizeLauncher({type:d.launcher});
+    else if(d.launcher){page='launcher';if(d.launcher!==draft.launcher.type)draft.launcher=d.launcher===base.launcher.type?clone(base.launcher):normalizeLauncher({type:d.launcher});}
     else if(d.module)draft.launcher=normalizeLauncher({type:draft.launcher.type,mod:d.module});
     else if(d.part)draft[key][focus]=d.part;
     else if(d.weapon){

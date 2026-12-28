@@ -18,7 +18,7 @@ export function evaluateKit(p,i){
   const mob=w.moveMult*a.moveMult*m.moveMult;
   const shell=w.reloadType==='shell';
   return {
-    damage:w.dmg*w.pellets,rpm:60/w.fireRate,
+    vehicleDmgMult:w.vehicleDmgMult??1,damage:w.dmg*w.pellets,rpm:60/w.fireRate,
     spread:Math.min(w.maxSpread*1.4,w.baseSpread*m.spreadMult)*180/Math.PI,
     bloom:Math.min(w.maxSpread,w.bloomPerShot*m.bloomMult)*180/Math.PI,
     recoil:w.recoil,mag:w.mag,reserve:w.maxReserve,
@@ -33,7 +33,7 @@ export function evaluateKit(p,i){
 }
 // 条形图是物理量在显示范围中的占比，正负效果由数值方向单独判断。
 export const metrics={
-  damage:['单次伤害',100,''],rpm:['理论射速',850,'/分'],mag:['弹匣容量',85,'发'],
+  vehicleDmgMult:['载具伤害系数',12,'×'],damage:['单次伤害',100,''],rpm:['理论射速',850,'/分'],mag:['弹匣容量',85,'发'],
   reload:['换弹用时',4,'s',true],spread:['站立散布',9,'°',true],bloom:['连射扩散',4,'°',true],
   recoil:['后坐偏移',16,'px',true],mobility:['移动倍率',130,'%'],apDamage:['破甲倍率',3,'×'],
   radar:['开火暴露',2.2,'s',true],range:['有效距离',1600,'px'],reserve:['备弹',150,'发'],
@@ -42,6 +42,12 @@ export const metrics={
   stealth:['蹲卧移速倍率',160,'%'],grenades:['初始手雷',3,'枚'],loot:['击杀补弹',30,'%'],
   heal:['脱战回血',6,'/s'],laser:['激光指示',1,'']
 };
+// 投掷物面板可直接复用枪械性能条的数据格式。
+export function throwableVehicleRow(item=cfg.grenade,baseline=item){
+  const key='vehicleDmgMult',[label,max,unit]=metrics[key];
+  const value=item[key]??1,before=baseline[key]??1,delta=+(value-before).toFixed(4);
+  return {key,label,unit,max,before,value,delta,benefit:delta>0};
+}
 export function compareKits(base,draft,i){
   const before=evaluateKit(base,i),after=evaluateKit(draft,i);
   return Object.entries(metrics).map(([key,[label,max,unit,lower]])=>{

@@ -1,6 +1,6 @@
 import {gunnerOf} from './tactics.js';
 import {advance,slew} from './physics.js';
-import {pitch} from './simulation.js';
+import {pitch,presentFoot} from './simulation.js';
 import {vehicles} from '../config/vehicles.js';
 import {decode} from './snapshot.js';
 
@@ -16,7 +16,7 @@ function interpolate(old,v,f){
  return r;
 }
 export function networkView(id,maps){
- let frames=[],pending=[],last=null,rendered,clock=0,serial=0;
+ let received=0,frames=[],pending=[],last=null,rendered,clock=0,serial=0;
  return {
   send(u,now){
    const cmd={...u,seq:++serial};
@@ -26,7 +26,7 @@ export function networkView(id,maps){
   receive(packet,now){
    const data=decode(packet,last);
    if(!data)return null;
-   last=data;
+   received=now;last=data;
    const ack=data.people[id]?.ack||0;
    pending=pending.filter(a=>a.cmd.seq>ack&&now-a.now<180);
    frames.push(data);if(frames.length>6)frames.shift();
@@ -76,6 +76,7 @@ export function networkView(id,maps){
    for(const [key,p] of Object.entries(s.people)){
     const car=s.cars[p.car],prev=a.people[key],next=b.people[key];
     if(car)s.people[key]={...p,x:car.x,y:car.y,aim:car.aim};
+    else if(key===id)s.people[key]=presentFoot(s,p,u,(now-received)/1000);
     else if(key!==id&&prev?.car<0&&next?.car<0&&near(prev,next)&&near(next,p))
      s.people[key]={...p,x:mix(prev.x,next.x,f),y:mix(prev.y,next.y,f),aim:angle(prev.aim,next.aim,f)};
    }
