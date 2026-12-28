@@ -1,3 +1,5 @@
+import {throws,contactTarget,immobilize,shieldAt,canPlace,burnShields} from '../shared/tactical.js';
+import {GADGETS_DB} from '../config/perks.js';
 import {field,inside,obscured,advanceFields,throwable} from '../shared/tactical.js';
 import {duty} from '../shared/vehicleCareer.js';
 import {spec as vehicleSpec,loadouts} from '../config/vehicleMods.js';
@@ -20,6 +22,7 @@ const point=(r,x,y,w=0,h=0)=>x+w>r.x&&x-w<r.x+r.w&&y+h>r.y&&y-h<r.y+r.h;
 const dt=1/60;
 // 联机端仅在副本上短时补帧，使用相同的梯子、平台、斜坡与掩体判定。
 function moveFoot({map,walls},p,u,dt,speed,stealth,land){
+  if(p.trapped>0){p.vx=p.vy=0;p.crouch=p.onLadder=false;p.aim=angle(p,u);return}
   const ladder=map.decks.find(d=>Math.abs(p.x-d.ladder)<23&&p.y>=d.y-24&&p.y<730);
   p.crouch=!!(u.s&&!ladder&&p.grounded&&!p.rollTimer);
   p.vx+=(speed*(p.crouch?.5*stealth:1)*(+u.d-+u.a)-p.vx)*(1-Math.pow(p.chute?.77:p.grounded?.36:.58,dt*60));
@@ -191,7 +194,7 @@ export class Battle{
  }
  board(p,v){
   // 每次只认服务端当前空位，同一帧的后续请求不能覆盖先到者。
-  if(p.car>=0||v.team!==p.team||!v.hp||!p.hp)return;
+  if(p.trapped>0||p.car>=0||v.team!==p.team||!v.hp||!p.hp)return;
   let i=v.crew.indexOf('');
   const driver=this.people[v.crew[0]];
   if(!p.bot){
@@ -263,9 +266,52 @@ export class Battle{
   const vehicle=this.cars[p.car];
   this.event('fire',x,y,b.gun,p.id,vehicle?{model:vehicle.type,a}:undefined);return b;
  }
+ gadgetAction(p,u,phase){
+  const g=GADGETS_DB[p.gadget];
+  if(g.id==='repair'){
+   const eligible=v=>{
+    if(!v||!v.hp)return false;
+    const d=vehicleSpec(v);
+    return v.hp<d.hp&&Math.hypot(Math.max(0,Math.abs(p.x-v.x)-d.w/2),Math.max(0,Math.abs(p.y-v.y)-d.h/2))<=g.reach;
+   };
+   if(phase==='start')p.repairTarget=this.cars.filter(eligible).sort((a,b)=>dist(p,a)-dist(p,b)||a.hp-b.hp)[0]?.id??-1;
+   const target=this.cars[p.repairTarget];
+   if(!eligible(target)){
+    this.event('lost',p.x,p.y,phase==='start'?'需靠近受损载具':'维修中断',p.id);return false;
+   }
+   if(phase==='finish'){
+    const max=vehicleSpec(target).hp,heal=Math.min(max-target.hp,max*g.fraction);
+    target.hp+=heal;this.event('heal',target.x,target.y,'+'+Math.round(heal),p.id);
+   }
+  }
+  if(g.id==='shield'){
+   if(p.onLadder||((u.w||u.s)&&this.map.decks.some(d=>Math.abs(p.x-d.ladder)<23&&p.y>=d.y-24)))return false;
+   if(phase==='finish'){
+    const z=shieldAt(p.x,p.y+23,u.x-p.x,g.hp,p.id);
+    if(!canPlace(z,this.walls)||z.x<0||z.x+z.w>this.map.width)return false;
+    this.walls.push(z);
+   }
+  }
+  return true;
+ }
+ checkDevices(){
+  if(!this.fields.some(z=>throws[z.kind]?.contact))return;
+  const cars=this.cars.map(v=>({id:v.id,x:v.x,y:v.y,get hp(){return v.hp},w:V[v.type].w,h:V[v.type].h}));
+  const people=Object.values(this.people).map(p=>({id:p.id,x:p.x,top:p.y-23,bottom:p.y+23,get alive(){return p.hp&&!p.waiting&&p.car<0},team:p.team}));
+  for(const z of [...this.fields]){
+   const t=contactTarget(z,people,cars);
+   if(!t)continue;
+   this.fields.splice(this.fields.indexOf(z),1);
+   if(z.kind==='trap')immobilize(this.people[t.id],throws.trap.hold);
+   else this.impact({...A.frag,...z,type:z.kind,gun:z.kind,r:A.frag.r,vehicleDmgMult:throws[z.kind].vehicleDmgMult},z.kind==='antiTank'?this.cars[t.id]:this.people[t.id]);
+  }
+ }
  input(p,u){
   if(p.hp<=0)return;
-  tickSoldier(p,u);
+  if(p.trapped>0){
+   p.trapped=Math.max(0,p.trapped-dt);u={...u,a:false,d:false,w:false,s:false,use:false,roll:false,jump:false};
+  }
+  tickSoldier(p,u,phase=>this.gadgetAction(p,u,phase));
   let v=this.cars[p.car];
   if(u.use&&!this.map.only){
    if(u.seated!==undefined&&u.seated!==p.car)return;
@@ -343,7 +389,9 @@ export class Battle{
    p.cd=Math.max(p.cd,blade.fireRate);p.meleeCooldown=blade.fireRate;p.meleeSlashTimer=.29;
    u.fire=false;p.held=false;
    const victim=Object.values(this.people).filter(a=>a.hp&&!a.waiting&&a.team!==p.team&&a.car<0&&dist(p,a)<blade.meleeRange+12&&Math.cos(angle(p,a)-p.aim)>.2&&!laserStop(this,p,a)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
-   if(victim)this.hurt(victim,blade.dmg,{type:'knife',owner:p.id,team:p.team,x:p.x},blade.knockback);
+   const shield=this.walls.find(r=>r.kind==='shield'&&r.hp&&dist(p,{x:r.x+7,y:r.y+28})<blade.meleeRange+12&&Math.cos(angle(p,{x:r.x+7,y:r.y+28})-p.aim)>.2);
+   if(shield)shield.hp=Math.max(0,shield.hp-blade.dmg);
+   else if(victim)this.hurt(victim,blade.dmg,{type:'knife',owner:p.id,team:p.team,x:p.x},blade.knockback);
    return;
   }
   if(p.meleeCooldown>0)return;
@@ -420,16 +468,17 @@ export class Battle{
   for(const id of v.crew)if(id){const p=this.people[id];p.x=v.x;p.y=v.y;p.aim=v.aim}
  }
  hurt(p,dmg,b,kick=0){
-  if(p.waiting||!p.hp||p.immune>0||p.team===b.team)return;
-  const blast=!!(atTypes.includes(b.type)||A[b.type]?.r||b.type==='wreck'||b.type==='fuel'||b.type==='fire');
+  const self=p.id===b.owner&&['fire','claymore','antiTank'].includes(b.type);
+  if(p.waiting||!p.hp||p.immune>0||p.team===b.team&&!self)return;
+  const blast=!!(throws[b.type]?.contact||atTypes.includes(b.type)||A[b.type]?.r||b.type==='wreck'||b.type==='fuel'||b.type==='fire');
   if(p.rollTimer&&b.type!=='wreck')return;
   const head=b.type==='rifle'&&b.y<p.y+(p.crouch?3:-9);
-  const loss=resolveDamage({hp:p.hp,ap:p.ap,baseDmg:dmg,isBlast:blast,blastResist:p.resist,isHeadshot:head,headshotMult:b.headMult,apDmgMult:b.ap});
+  const loss=resolveDamage({self,hp:p.hp,ap:p.ap,baseDmg:dmg,isBlast:blast,blastResist:p.resist,isHeadshot:head,headshotMult:b.headMult,apDmgMult:b.ap});
   if(!loss)return;
   p.hp=loss.hp;p.ap=loss.ap;p.recovery=4;
-  const sourceRow=duty(this.people[b.owner],b.model);
+  const sourceRow=self?null:duty(this.people[b.owner],b.model);
   if(sourceRow)sourceRow.damage+=loss.hpLoss+loss.apLoss;
-  if(this.people[b.owner]){
+  if(!self&&this.people[b.owner]){
    p.hits[b.owner]=this.time;
    (p.hitModels??={})[b.owner]=b.model;
   }
@@ -439,10 +488,10 @@ export class Battle{
    if(sourceRow)sourceRow.kills++;
    const victimRow=duty(p,this.cars[p.car]?.type);
    if(victimRow)victimRow.deaths++;
-   const killer=this.people[b.owner],vehicle=this.cars[killer?.car];
-   const source=b.type==='fire'?'燃烧弹':b.type==='wreck'?'载具殉爆':b.type==='fuel'?'油桶爆炸':!b.type?'载具撞击':A[b.type]?.name||WEAPONS_DB[b.gun||b.type]?.name||'环境伤害';
+   const killer=self?null:this.people[b.owner],vehicle=this.cars[killer?.car];
+   const source=throws[b.type]?.contact?throws[b.type].name:b.type==='fire'?'燃烧弹':b.type==='wreck'?'载具殉爆':b.type==='fuel'?'油桶爆炸':!b.type?'载具撞击':A[b.type]?.name||WEAPONS_DB[b.gun||b.type]?.name||'环境伤害';
    const weapon=(V[b.model]?.name?V[b.model].name+' · ':'')+source+(b.cause?'（'+b.cause+'）':'');
-   p.report={killerName:killer?.name||'环境',killerTeam:killer?.team||'neutral',weaponName:weapon,
+   p.report={killerName:self?'自己':killer?.name||'环境',killerTeam:killer?.team||'neutral',weaponName:weapon,
     isHeadshot:head,damage:(loss.hpLoss+loss.apLoss).toFixed(1),dist:killer?Math.max(1,Math.round(dist(p,killer)/14)):null,
     killerHp:Math.ceil(killer?.hp||0),killerAp:Math.ceil(killer?.ap||0),vehicle:vehicle?V[vehicle.type].name+' '+Math.ceil(vehicle.hp):''};
    p.nemesis=killer?.id||'';
@@ -455,7 +504,8 @@ export class Battle{
    this.inputs.delete(p.id);p.atOwned={};p.ammo.beam=p.ammo.seeker=0;
    p.held=p.throwing=false;p.vx=p.vy=p.loading=p.meleeSlashTimer=0;
    this.leave(p,true);p.respawn=cfg.fighter.respawnTime;p.deaths++;
-   this.score[b.team]++;if(killer){killer.score++;credit(killer,p,b,blast,head)}
+   if(!self)this.score[b.team]++;
+   if(killer){killer.score++;credit(killer,p,b,blast,head)}
    for(const [id,t] of Object.entries(p.hits))if(id!==b.owner&&this.time-t<=8&&this.people[id]){
     this.people[id].assists++;
     const row=duty(this.people[id],p.hitModels?.[id]);
@@ -465,7 +515,7 @@ export class Battle{
   }
  }
  damage(v,base,b){
-  if(!v.hp||v.team===b.team||!(base>0))return;
+  if(!v.hp||(v.team===b.team&&b.type!=='antiTank')||!(base>0))return;
   // 一次伤害只判定一次。烟幕按车体中心、世界坐标和模拟时钟计算。
   if(this.smokes.some(o=>o.until>this.time&&dist(o,v)<=o.r)&&Math.random()<R.smokeDodge)return;
   const cfg=vehicleSpec(v),g=A[b.type]||b;
@@ -507,7 +557,7 @@ export class Battle{
    wall.hp=Math.max(0,wall.hp-f*dmg);
    if(!wall.hp&&wall.kind){
     const x=wall.x+wall.w/2,y=wall.y+wall.h/2;
-    this.event('break',x,y,wall.kind,b.owner);
+    if(wall.kind!=='shield')this.event('break',x,y,wall.kind,b.owner);
     // 先置零再传播，连锁引爆不会重复触发原油桶。
     if(wall.kind==='fuel')this.impact({type:'fuel',model:b.model,owner:b.owner,team:b.team,x,y,r:154,dmg:130,pen:.55,kick:165});
    }
@@ -525,12 +575,12 @@ export class Battle{
   b.age+=step;
   if(b.type==='frag'){
    const f=cfg.grenade;
-   if(b.age>=f.fuse){
+   if(b.age>=f.fuse&&!throws[b.kind]?.contact){
     const kind=throwable(b.kind).id;
     if(kind==='frag')this.impact(b);
     else{
      const z=field(kind,b.x,b.y,b.owner,b.team);
-     if(kind==='flash')z.targets=Object.values(this.people).filter(p=>p.hp&&p.team!==z.team&&
+     if(kind==='flash')z.targets=Object.values(this.people).filter(p=>p.hp&&(p.team!==z.team||p.id===z.owner)&&
        (p.car<0||V[this.cars[p.car].type].exposed)&&inside(z,p.x,p.y)).map(p=>p.id);
      this.fields.push(z);
     }
@@ -540,6 +590,10 @@ export class Battle{
    const x=b.x+b.vx*dt,y=b.y+b.vy*dt;
    if(x<0||x>this.map.width||this.blocked(x,b.y))b.vx*=f.bounceWallX;else b.x=x;
    if(y>=ground(this.map,b.x)||this.blocked(b.x,y)||this.map.decks.some(r=>point(r,b.x,y))){
+    if(throws[b.kind]?.contact&&b.vy>0){
+     const floor=Math.min(ground(this.map,b.x),...[...this.walls,...this.map.decks].filter(r=>r.hp!==0&&point(r,b.x,y)&&r.y>=b.y-2).map(r=>r.y));
+     this.fields.push(field(b.kind,b.x,floor,b.owner,b.team));return false;
+    }
     b.vy*=f.bounceY;b.vx*=f.bounceFloorX;
    }else b.y=y;
    return true;
@@ -601,11 +655,14 @@ export class Battle{
    return;
   }
   this.time+=dt;
+  this.checkDevices();
   advanceFields(this.fields,dt,(z,spec)=>{
+   burnShields(this.walls,z,spec.damage);
    const source={type:'fire',gun:'fire',owner:z.owner,team:z.team,x:z.x,y:z.y,pen:spec.pen,vehicleDmgMult:spec.vehicleDmgMult};
    for(const p of Object.values(this.people))if((p.car<0||V[this.cars[p.car].type].exposed)&&inside(z,p.x,p.y))this.hurt(p,spec.damage,source);
    for(const v of this.cars)if(v.hp&&inside(z,v.x,v.y))this.damage(v,spec.damage,source);
   });
+  if(this.walls.some(r=>r.kind==='shield'&&!r.hp))this.walls=this.walls.filter(r=>r.kind!=='shield'||r.hp>0);
   if(this.smokes.length)this.smokes=this.smokes.filter(o=>o.until>this.time);
   for(const v of this.cars){
    v.drive=v.lift=0;v.brake=false;v.incoming=v.warning===2;v.warning=0;

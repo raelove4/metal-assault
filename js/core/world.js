@@ -1,3 +1,4 @@
+import {throws,contactTarget,immobilize,burnShields} from '../shared/tactical.js';
 import {field,inside,advanceFields,throwable} from '../shared/tactical.js';
 import {SLASH_SECONDS} from '../shared/meleePose.js';
 import {newHighlights,tickHighlights} from './highlights.js';
@@ -158,7 +159,7 @@ export function initOnlineMatchState(room) {
   const sendLoadoutMeta = (f) => {
     if (!f) return;
     const blastResist = blastResistance(f.armor, f.perkMods);
-    room.send('set_loadout', { throwableId:f.throwableId,maxAp: f.maxAp, blastResist,
+    room.send('set_loadout', { gadgetId:f.gadget.id,throwableId:f.throwableId,maxAp: f.maxAp, blastResist,
       suppressedWeapons:f.weapons.filter(w=>w?.silentRadar).map(w=>w.id),
       ghost:f.perkMods.radarRevealMult<1
     });
@@ -453,7 +454,19 @@ export function initOnlineMatchState(room) {
     for (const item of list) handleRemoteShoot(item);
   });
 
+  listen('device_trigger',({uid,id,hold,x,y})=>{
+    state.fields=(state.fields||[]).filter(z=>z.uid!==uid);
+    if(hold){
+      const p=state.fighters.find(a=>a.id===id);
+      if(p?.alive)immobilize(p,hold);
+    }else triggerExplosion(x,y,grenadeCfg.explosionRadius,0,0,null);
+  });
+  listen('shield_hp',({uid,hp})=>{
+    const z=state.fields?.find(r=>r.uid===uid);
+    if(z)z.hp=hp;
+  });
   listen('active_fields',zones=>{state.fields=zones});
+  listen('restore_trap',seconds=>{if(state.player?.alive)immobilize(state.player,seconds)});
   listen('tactical_field',z=>{
     if(state.matchState==='playing')(state.fields??=[]).push(z);
   });
@@ -657,6 +670,8 @@ export function triggerExplosion(x, y, radius, maxDmg, knockback, owner, launchI
   if (state.isOnline && owner === state.player && launchId != null) {
     sendBlastEvent(launchId, x, y);
   }
+  if(!state.isOnline&&maxDmg>0)for(const z of state.fields||[])if(z.kind==='shield'&&z.hp)
+    z.hp=Math.max(0,z.hp-maxDmg*Math.max(0,1-Math.hypot(z.x+7-x,z.y+28-y)/radius));
   if (maxDmg > 0 && (!state.isOnline || owner === state.player)) {
     for (const f of state.fighters) {
       if (!f.alive || f.disconnected || (owner && f !== owner && f.team === owner.team)) continue;
@@ -718,10 +733,21 @@ export function updateWorld(dt) {
   }
 
   if (state.matchState === 'playing') {
+    if(!state.isOnline&&state.fields?.some(z=>throws[z.kind]?.contact)){
+      const people=state.fighters.map(f=>({id:f.id,x:f.cx,top:f.y,bottom:f.y+f.h,team:f.team,alive:f.alive,f}));
+      for(const z of [...state.fields]){
+        const t=contactTarget(z,people.filter(a=>a.f.alive));
+        if(!t)continue;
+        state.fields.splice(state.fields.indexOf(z),1);
+        if(z.kind==='trap')immobilize(t.f,throws.trap.hold);
+        else triggerExplosion(z.x,z.y,gc.explosionRadius,gc.explosionDmg,gc.explosionKnockback,state.fighters.find(f=>f.id===z.owner),null,z.kind);
+      }
+    }
     advanceFields(state.fields,dt,state.isOnline?null:(z,spec)=>{
+      burnShields(state.fields,z,spec.damage);
       const owner=state.fighters.find(f=>f.id===z.owner);
       if(!owner)return;
-      for(const f of state.fighters)if(f.alive&&f.team!==z.team&&inside(z,f.cx,f.cy))
+      for(const f of state.fighters)if(f.alive&&(f.team!==z.team||f.id===z.owner)&&inside(z,f.cx,f.cy))
         f.takeDamage(spec.damage,0,0,owner,false,1,true,null,'fire');
     });
     state.matchTimeLeft = Math.max(0, state.matchTimeLeft - dt);
@@ -823,24 +849,28 @@ export function updateWorld(dt) {
     g.fuse -= dt; g.vy += GAMEPLAY_CONFIG.fighter.gravity * gc.gravityMult * dt; g.x += g.vx * dt; g.y += g.vy * dt;
     for (const p of solids) {
       if (g.x > p.x && g.x < p.x + p.w && g.y > p.y && g.y < p.y + p.h) {
-        if (g.y - g.vy * dt <= p.y) { g.y = p.y; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX; }
+        if (g.y - g.vy * dt <= p.y) { g.y = p.y;if(throws[g.kind]?.contact)g.landed=true; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX; }
         else if (g.y - g.vy * dt >= p.y + p.h) { g.y = p.y + p.h; g.vy *= gc.bounceY; }
         else g.vx *= gc.bounceWallX;
       }
     }
     for (const p of map.platforms) {
       if (p.type === 'oneWay' && g.vy > 0 && g.x > p.x && g.x < p.x + p.w && g.y > p.y && g.y - g.vy * dt <= p.y + 4) {
-        g.y = p.y; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX;
+        g.y = p.y;if(throws[g.kind]?.contact)g.landed=true; g.vy *= gc.bounceY; g.vx *= gc.bounceFloorX;
       }
     }
-    if (g.fuse <= 0) {
+    if(throws[g.kind]?.contact&&!g.landed){
+      if(g.y>map.height+80||g.fuse< -3)state.grenades.splice(i,1);
+      continue;
+    }
+    if (g.landed||g.fuse <= 0) {
       const kind=throwable(g.kind).id;
       if(kind==='frag')triggerExplosion(g.x, g.y, gc.explosionRadius, gc.explosionDmg, gc.explosionKnockback, g.owner, g.launchId, g.weaponId);
       else if(state.isOnline){
         if(g.owner===state.player&&!g.isRemoteVisual)sendBlastEvent(g.launchId,g.x,g.y);
       }else{
         const z=field(kind,g.x,g.y,g.owner.id,g.owner.team);
-        if(kind==='flash')z.targets=state.fighters.filter(f=>f.alive&&f.team!==z.team&&inside(z,f.cx,f.cy)).map(f=>f.id);
+        if(kind==='flash')z.targets=state.fighters.filter(f=>f.alive&&(f.team!==z.team||f.id===z.owner)&&inside(z,f.cx,f.cy)).map(f=>f.id);
         (state.fields??=[]).push(z);
       }
       state.grenades.splice(i, 1);
@@ -875,6 +905,10 @@ export function updateWorld(dt) {
       } else if (b.explosive) {
         triggerExplosion(b.x, b.y, b.splashRadius, b.dmg, b.knockback, b.owner, b.launchId, b.weaponId);
       } else if (hit.kind === 'wall') {
+        if(hit.shield){
+          if(!state.isOnline)hit.shield.hp=Math.max(0,hit.shield.hp-b.dmg);
+          else if(b.owner===state.player)currentRoom?.send('shield_hit',{id:hit.shield.uid,weapon:b.weaponId});
+        }
         for (let k = 0; k < 3; k++) {
           state.particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 140, vy: (Math.random() - 0.5) * 140, life: 0.14, maxLife: 0.14, size: 2.5, color: '#cbd5e1' });
         }

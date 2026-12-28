@@ -55,8 +55,8 @@ try {
   }
 
   const health=await request('/health');
-  assert.equal(health.protocol,7);
-  assert.equal(health.build,'P03-04');
+  assert.equal(health.protocol,8);
+  assert.equal(health.build,'P03-04A');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);

@@ -56,8 +56,9 @@ export function muzzlePoint(f, length, solids) {
 export function traceShot(x, y, dx, dy, owner, fighters, solids, barrels = [], hitIds) {
   let stop = null;
   for (const r of solids) {
+    if(r.kind==='shield'&&!r.hp)continue;
     const t = entry(x, y, dx, dy, r);
-    if (t < (stop?.t ?? Infinity)) stop = { kind: 'wall', t };
+    if (t < (stop?.t ?? Infinity)) stop = r.kind==='shield'?{kind:'wall',t,shield:r}:{ kind: 'wall', t };
   }
   for (let index = 0; index < barrels.length; index++) {
     const br = barrels[index];

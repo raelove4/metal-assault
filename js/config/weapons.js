@@ -291,7 +291,7 @@ export const DEFAULT_PRESETS = [
     perks: { slot1: 'marathon', slot2: 'sleight_of_hand', slot3: 'quick_fix' }
   },
   {
-    name: '配置 2 (潜行)', primaryId: 'mp5', primary2Id: 'm870', secondaryId: 'g18', armorId: 'light', gadgetId: 'sonar_pulse',
+    name: '配置 2 (潜行)', primaryId: 'mp5', primary2Id: 'm870', secondaryId: 'g18', armorId: 'light', gadgetId: 'stim',
     attachments: { muzzle: 'suppressor', underbarrel: 'laser', magazine: 'fast_mag', ammo: 'none' },
     perks: { slot1: 'ghost', slot2: 'steady_aim', slot3: 'hardline' }
   },

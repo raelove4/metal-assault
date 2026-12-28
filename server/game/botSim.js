@@ -132,7 +132,7 @@ export class BotSimulation {
     playersMap.forEach((p, id) => {
       if (!p.isBot) return;
       const bot = new ServerBot(id, p.team, p.difficulty);
-      bot.reset(this.map);
+      bot.trapped=0;bot.reset(this.map);
       this.bots.set(id, bot);
       this.syncToSchema(bot, p);
     });
@@ -142,7 +142,7 @@ export class BotSimulation {
     const p = playersMap.get(botId);
     const bot = this.bots.get(botId);
     if (!p || !bot || !this.map) return;
-    bot.reset(this.map);
+    bot.trapped=0;bot.reset(this.map);
     this.syncToSchema(bot, p);
   }
 
@@ -184,6 +184,7 @@ export class BotSimulation {
       allPlayers.push(p);
       fighters.push(new BotView(p, this.bots.get(p.id)));
     });
+    this.solids=this.solids.filter(r=>r.kind!=='shield').concat((this.fields||[]).filter(z=>z.kind==='shield'&&z.hp));
     const context = { fields:this.fields,fighters, currentModeId: modeId, matchState };
     const cast = (x, y, angle, range) => raycastSolid(x, y, angle, range, this.solids);
 
@@ -204,7 +205,10 @@ export class BotSimulation {
       bot.alive = p.alive;
       bot.hp = p.hp;
       const input = decideBot(bot, dt, context, this.map, cast);
-      this.stepPhysics(bot, dt, input);
+      if(bot.trapped>0){
+        bot.trapped=Math.max(0,bot.trapped-dt);bot.vx=bot.vy=0;
+        bot.setStance('stand',this.solids);bot.aimAngle=input.aimAngle;
+      }else this.stepPhysics(bot, dt, input);
 
       if (input.shoot && bot.fireTimer <= 0 && bot.reloadTimer <= 0) {
         this.fireBotWeapon(bot, p, allPlayers, callbacks);
@@ -260,6 +264,7 @@ export class BotSimulation {
         callbacks.onBlast(pSchema, impactX, impactY, w.splashRadius, w.dmg, w.short, w.id);
       } else {
         for (const hit of hits) {
+          if(hit.shield)this.hitShield?.(hit.shield,w.dmg);
           if (hit.kind !== 'fighter') break;
           callbacks.onHit(pSchema, hit.target, w.dmg, w.short, hit.head, w.apDmgMult || 1.0, false, w.headshotMult || 1, w.id);
           if (!w.pierce) break;

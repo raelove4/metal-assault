@@ -3,12 +3,13 @@ const ids=['stim','armor_plate','ammo_pack','sonar_pulse'];
 // 每种动作 63 帧，0 表示收起。按实际读条同步，打断后立即复位。
 export function castCode(f){
  const id=typeof f.gadget==='string'?f.gadget:f.gadget?.id;
- const left=f.cast??f.gadgetCastTimer,i=ids.indexOf(id==="adrenaline"?"stim":id);
+ const left=f.cast??f.gadgetCastTimer,i=ids.indexOf(id==="adrenaline"?"stim":id==="shield"?"armor_plate":id==="repair"?"ammo_pack":id);
  if(i<0||!(left>0))return 0;
  return i*63+1+Math.round(62*Math.max(0,1-left/(f.gadgetCastTotal||GADGETS_DB[id].castTime)));
 }
 export function gadgetPose(f){
  const code=f.isRemote?f.castPose:castCode(f);
+ if(code>189&&!GADGETS_DB.sonar_pulse)return null;
  if(!code||code>252||f.car>=0||f.rollTimer>0||f.meleeSlashTimer>0)return null;
  const i=Math.floor((code-1)/63),t=(code-1)%63/62;
  const w=Math.min(1,t*6,(1-t)*6),k=Math.min(1,Math.max(0,(t-.2)*2));

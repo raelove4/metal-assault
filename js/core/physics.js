@@ -13,6 +13,7 @@ export function getActiveSolidRects() {
     const closedH = d.h * (1 - d.openAmount);
     if (closedH > 8) rects.push({ x: d.x, y: d.y, w: d.w, h: closedH, isDoor: true });
   }
+  for(const z of state.fields||[])if(z.kind==='shield'&&z.hp>0)rects.push(z);
   return rects;
 }
 

@@ -240,7 +240,7 @@ export function render(ctx) {
     ctx.fillText(ft.text, ft.x, ft.y);
   }
   ctx.globalAlpha = 1;
-  drawFields(ctx,state.fields);
+  drawFields(ctx,state.fields,state.spectateTarget||player);
   ctx.restore();
   tacticalOverlay(ctx,state.fields,player,VIEW_W,VIEW_H);
 

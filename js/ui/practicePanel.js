@@ -1,3 +1,6 @@
+import {GADGETS_DB,PERKS_DB,PERK_SLOTS} from '../config/perks.js';
+import {throws} from '../shared/tactical.js';
+import {badge} from './armoryIcons.js';
 import {hint} from '../core/preferences.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { state } from '../state.js';
@@ -5,6 +8,7 @@ import * as WeaponsMod from '../config/weapons.js';
 import { playReload } from '../core/audio.js';
 
 const SLOT_TABS = [
+  { idx: 3, label:'战术 / 天赋' },
   { idx: 0, label: '主武器 1', isPrimary: true },
   { idx: 1, label: '主武器 2', isPrimary: true },
   { idx: 2, label: '副武器',   isPrimary: false }
@@ -49,6 +53,18 @@ function applyWeaponToPlayer(slotIdx, weaponId, attachments) {
   p.showToast(`已装备: ${p.weapon.name}`, '#38bdf8', 0.9);
 }
 
+// 只改靶场角色，保留本局已换上的三把枪及各自配件。
+export function applyPracticeSelection(p,d){
+  const kit=p.practiceKit;
+  const next={...kit,perks:{...kit.perks}};
+  if(d.group.startsWith('slot'))next.perks[d.group]=d.id;else next[d.group]=d.id;
+  const index=p.weaponIdx;
+  ['primaryId','primary2Id','secondaryId'].forEach((key,i)=>{
+    next[key]=p.weapons[i]?.id;next[['attachments','attachments2','sideAttachments'][i]]=p.weaponAttachments[i];
+  });
+  p.cancelGrenadeAim();p.applyLoadout(next);p.weaponIdx=index;
+}
+
 export function initPracticePanel() {
   if (document.getElementById('practice-hud-bar')) return;
 
@@ -65,7 +81,7 @@ export function initPracticePanel() {
   bar.innerHTML = `
     <span style="color:#facc15;font-weight:bold;font-size:12px;">靶场</span>
     <button id="pr-btn-armory" style="background:#2563eb;color:#fff;border:none;padding:5px 12px;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">
-      B　枪械改装
+      B　靶场配装
     </button>
     <button id="pr-btn-refill" style="background:#16a34a;color:#fff;border:none;padding:5px 12px;border-radius:4px;cursor:pointer;font-weight:bold;font-size:12px;">
       T　补给
@@ -143,6 +159,32 @@ export function initPracticePanel() {
       tabsEl.appendChild(btn);
     });
 
+    const body=modal.querySelector('#pr-weapon-grid').parentElement.parentElement;
+    let tactics=modal.querySelector('#pr-tactics');
+    if(!tactics){
+      tactics=document.createElement('div');tactics.id='pr-tactics';modal.appendChild(tactics);
+      tactics.style.cssText='overflow:auto;padding:12px 16px';
+    }
+    body.style.display=activeSlot===3?'none':'grid';
+    tactics.style.display=activeSlot===3?'block':'none';
+    if(activeSlot===3){
+      const kit=p.practiceKit;
+      const groups=[['throwableId','投掷物 G',Object.values(throws)],['gadgetId','战术道具 Q',Object.values(GADGETS_DB)],
+        ...PERK_SLOTS.filter(s=>s.active).map(s=>[s.key,s.label,PERKS_DB[s.key]])];
+      tactics.innerHTML=groups.map(([key,title,items])=>{
+        const current=key==='throwableId'?p.throwableId:key==='gadgetId'?p.gadget.id:kit.perks[key];
+        return '<div style="color:#ffcd6a;margin:8px 0">'+title+'</div>'+items.map(o=>
+          '<button data-group="'+key+'" data-id="'+o.id+'" title="'+o.desc+'" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;padding:6px;margin:2px;color:white;border:1px solid '+(current===o.id?'#ffc55d;background:#624621':'#455970;background:#182c3e')+'">'+
+          badge(o.id).replace('<svg ','<svg width="18" height="18" ')+o.name+'</button>').join('');
+      }).join('');
+      tactics.onclick=e=>{
+        const d=e.target.closest('button')?.dataset;
+        if(!d||!p.alive)return;
+        applyPracticeSelection(p,d);
+        renderModalContent();
+      };
+      return;
+    }
     // 2. 渲染枪械列表
     const gridEl = modal.querySelector('#pr-weapon-grid');
     gridEl.innerHTML = '';
@@ -237,7 +279,7 @@ export function initPracticePanel() {
   modal.querySelector('#pr-close').onclick = () => { modal.style.display = 'none'; };
 
   window.addEventListener('bindings-changed',()=>{
-    bar.querySelector('#pr-btn-armory').textContent=hint('KeyB')+'　枪械改装';
+    bar.querySelector('#pr-btn-armory').textContent=hint('KeyB')+'　靶场配装';
     bar.querySelector('#pr-btn-refill').textContent=hint('KeyT')+'　补给';
     modal.querySelector('#pr-close').textContent='关闭 ('+hint('KeyB')+')';
   });

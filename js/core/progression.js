@@ -1,3 +1,4 @@
+import {GADGETS_DB} from '../config/perks.js';
 import {throwable} from '../shared/tactical.js';
 import {vehicleReport,applyVehicleRecord} from '../shared/vehicleCareer.js';
 import { WEAPONS_DB, ATTACHMENT_SLOTS, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
@@ -223,6 +224,7 @@ export function buyWeapon(weaponId) {
 export function sanitizePreset(preset) {
   const safe = {
     ...preset,
+    gadgetId:Object.hasOwn(GADGETS_DB,preset.gadgetId)?preset.gadgetId:"stim",
     throwableId:throwable(preset.throwableId).id,
     attachments: { ...(preset.attachments || {}) },
     attachments2: { ...(preset.attachments2 || {}) },

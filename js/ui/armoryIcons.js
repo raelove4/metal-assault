@@ -18,7 +18,12 @@ export function partIcon(key,id,weapon){
   if(weapon==='rpg')body='<path fill="#80945a" d="M8 21h38l10-9 16 6 12 8-12 8-16 6-10-9H8z"/><path stroke="#ffd072" stroke-width="5" d="M56 15v22"/>'+(id==='none'?'':'<rect x="31" y="12" width="11" height="28" fill="#e2a344"/>');
   return '<svg viewBox="0 0 90 52" stroke="#14202c" stroke-width="2" stroke-linejoin="round" aria-hidden="true">'+body+'</svg>';
 }
-const badges={
+export const badges={
+ trap:'M2 6l3 4 2-3 3 5 2-3 2 3 3-5 2 3 3-4c0 15-20 15-20 0M5 20h14M12 17v3',
+ claymore:'M3 6q9-4 18 0v10q-9-4-18 0zM7 15l-3 6m13-6 3 6M9 9h6m-3-2 3 2-3 2',
+ antiTank:'M2 13q10-6 20 0v5q-10 4-20 0zM2 13q10 5 20 0M7 10V6q5-3 10 0v4M9 8h6',
+ repair:'M3 8h18v13H3zM8 7V4h8v3M7 18l6-6 1 2 3-2v4l-3 1-2-1-3 3z',
+ shield:'M4 5l8-3 8 3v10l-8 7-8-7zM7 8h10v3H7zM12 14v4',
  smoke:'M2 16q0-4 4-4a6 6 0 0 1 12-2q6 1 3 8H5zM7 21h10',
  flash:'M12 1l2 8 8-2-6 6 5 7-9-4-8 5 3-8-6-4 9 1z',
  fire:'M13 2q0 6-5 9l-2-3q-8 13 6 14Q27 19 13 2zM11 21q-3-4 2-7l2 6',

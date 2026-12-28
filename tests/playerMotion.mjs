@@ -32,10 +32,11 @@ for(const preset of ['field','ridge']){
     rig.root.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite)));
     return rig.head.getWorldPosition(new THREE.Vector3()).y-floors[f.stance];
   };
-  for(const id of ['stim','armor_plate','ammo_pack','sonar_pulse']){
+  for(const id of ['stim','armor_plate','ammo_pack','repair','shield','adrenaline']){
+    const prop=({repair:'ammo_pack',shield:'armor_plate',adrenaline:'stim'})[id]||id;
     f.gadget={id};f.gadgetCastTotal=1;f.gadgetCastTimer=.5;step();
-    assert(rig.root.getObjectByName(id).visible&&rig.gun.rotation.z<-.4);
-    f.gadgetCastTimer=0;step();assert(!rig.root.getObjectByName(id).visible);
+    assert(rig.root.getObjectByName(prop).visible&&rig.gun.rotation.z<-.4);
+    f.gadgetCastTimer=0;step();assert(!rig.root.getObjectByName(prop).visible);
   }
   let y=step(0);
   for(const stance of ['crouch','prone','stand','prone','crouch','stand']){

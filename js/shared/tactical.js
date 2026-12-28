@@ -1,14 +1,17 @@
 import {GAMEPLAY_CONFIG as cfg} from '../config/gameplay.js';
 export const throws={
+ trap:{id:'trap',name:'陷阱夹',short:'陷阱夹',color:'#f6c469',get desc(){return '首名敌人定身 '+this.hold+' 秒'},contact:true,hold:3,radius:15,vehicleDmgMult:0},
+ claymore:{id:'claymore',name:'阔剑手雷',short:'阔剑手雷',color:'#ebad69',desc:'敌方步兵触发爆炸',contact:true,radius:17,get vehicleDmgMult(){return cfg.grenade.vehicleDmgMult}},
+ antiTank:{id:'antiTank',name:'反坦克手雷',short:'反坦克手雷',color:'#ed8872',desc:'任意载具触发爆炸',contact:true,radius:19,vehicleDmgMult:3},
  frag:{id:'frag',name:'破片手雷',short:'破片雷',color:'#c1d58a',desc:'范围爆炸与击退',get radius(){return cfg.grenade.explosionRadius},get vehicleDmgMult(){return cfg.grenade.vehicleDmgMult}},
  smoke:{id:'smoke',name:'烟雾弹',short:'烟雾弹',color:'#a3dce6',desc:'遮挡视线与制导',radius:116,duration:6,vehicleDmgMult:0},
- flash:{id:'flash',name:'闪光弹',short:'闪光弹',color:'#ffe7a1',desc:'干扰敌方步兵视野',radius:175,duration:2.3,vehicleDmgMult:0},
- fire:{id:'fire',name:'燃烧弹',short:'燃烧弹',color:'#ff9461',desc:'持续灼烧敌方',radius:96,duration:4,interval:.5,damage:13,vehicleDmgMult:.65,pen:.35}
+ flash:{id:'flash',name:'闪光弹',short:'闪光弹',color:'#ffe7a1',desc:'致盲步兵，自效减短',radius:175,duration:2.3,selfScale:.75,vehicleDmgMult:0},
+ fire:{id:'fire',name:'燃烧弹',short:'燃烧弹',color:'#ff9461',desc:'持续灼烧，可自伤',radius:96,duration:4,interval:.5,damage:13,vehicleDmgMult:.65,pen:.35}
 };
 export const throwable=id=>typeof id==='string'&&Object.hasOwn(throws,id)?throws[id]:throws.frag;
 export function field(kind,x,y,owner,team){
  const spec=throwable(kind);
- return {kind:spec.id,x,y,owner,team,r:spec.radius,left:spec.duration,age:0,ticks:0,targets:[]};
+ return {kind:spec.id,x,y,owner,team,r:spec.radius,left:spec.duration??0,age:0,ticks:0,targets:[]};
 }
 export function inside(z,x,y){
  return ((x-z.x)/z.r)**2+((y-z.y)/(z.kind==='fire'?45:z.r))**2<=1;
@@ -21,11 +24,12 @@ export function obscured(zones,x,y,tx,ty){
   return inside(z,x+t*dx,y+t*dy);
  })||false;
 }
-export const blinded=(zones,id)=>zones?.some(z=>z.kind==='flash'&&z.targets.includes(id));
+export const blinded=(zones,id)=>zones?.some(z=>z.kind==='flash'&&z.targets.includes(id)&&flashTime(z,id)>0);
 export function advanceFields(zones,dt,pulse){
  if(!zones)return;
  for(let i=zones.length-1;i>=0;i--){
   const z=zones[i],spec=throws[z.kind];
+  if(z.kind==='shield'||spec?.contact){if(z.hp===0)zones.splice(i,1);continue}
   z.age=Math.min(spec.duration,z.age+dt);
   z.left=spec.duration-z.age;
   if(z.kind==='fire'&&pulse){
@@ -33,4 +37,26 @@ export function advanceFields(zones,dt,pulse){
   }
   if(z.left<1e-8)zones.splice(i,1);
  }
+}
+
+export function flashTime(z,id){
+ return Math.max(0,throws.flash.duration*(id===z.owner?throws.flash.selfScale:1)-z.age);
+}
+export function contactTarget(z,people,cars=[]){
+ if(!throws[z.kind]?.contact)return;
+ if(z.kind==='antiTank')return cars.find(v=>v.hp>0&&Math.abs(v.x-z.x)<=v.w/2+z.r&&Math.abs(v.y-z.y)<=v.h/2+6);
+ return people.find(p=>p.alive&&p.team!==z.team&&Math.abs(p.x-z.x)<=z.r+12&&p.bottom>=z.y-7&&p.top<z.y+5);
+}
+export function immobilize(p,seconds){
+ p.trapped=seconds;p.vx=p.vy=p.rollTimer=0;p.onLadder=false;
+ p.setStance?.('stand');
+}
+export function shieldAt(cx,bottom,facing,hp,owner){
+ return {kind:'shield',owner,x:cx+(facing<0?-36:22),y:bottom-57,w:14,h:56,hp,maxHp:hp};
+}
+export function canPlace(z,solids){
+ return !solids.some(r=>r.hp!==0&&z.x<r.x+r.w&&z.x+z.w>r.x&&z.y<r.y+r.h&&z.y+z.h>r.y);
+}
+export function burnShields(zones,z,damage){
+ for(const r of zones)if(r.kind==='shield'&&r.hp>0&&inside(z,r.x+r.w/2,r.y+r.h/2))r.hp=Math.max(0,r.hp-damage);
 }

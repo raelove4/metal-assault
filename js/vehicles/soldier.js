@@ -1,3 +1,4 @@
+import {SONAR_ENABLED} from '../config/perks.js';
 import {throwable} from '../shared/tactical.js';
 import {WEAPONS_DB,ARMORS_DB,computeWeaponStats,findWeaponAttachment} from '../config/weapons.js';
 import {computePerksModifiers,GADGETS_DB,staminaRate,reloadFactor} from '../config/perks.js';
@@ -48,7 +49,7 @@ function select(p,slot){
 export function resetSoldier(p){
  Object.assign(p,{stock:{},ap:p.maxAp,grenades:cfg.grenade.startCount+p.mods.bonusGrenade,
   meleeCooldown:0,stamina:100,recoilOffset:0,rollTimer:0,meleeSlashTimer:0,cast:0,gcd:0,loadingTotal:0,boost:0,charges:GADGETS_DB[p.gadget].maxCharges+p.mods.extraCharges,
-  recovery:0,sonar:0,reveal:0,bloom:0,crouch:false,onLadder:false,throwing:false});
+  trapped:0,repairTarget:-1,recovery:0,sonar:0,reveal:0,bloom:0,crouch:false,onLadder:false,throwing:false});
  p.w=p.guns.rifle;resupply(p);select(p,'rifle');p.slot=p.loadout[0];
 }
 export function switchSlot(p,k){
@@ -58,7 +59,7 @@ export function switchSlot(p,k){
  if(k==='backup'||k==='side'||k==='knife'||k==='rifle')p.cd=Math.max(p.cd,(k==='side'?.12:.18)*p.mods.swapMult);
  p.slot=k;p.loading=p.cast=p.bloom=0;
 }
-export function tickSoldier(p,u){
+export function tickSoldier(p,u,action){
  p.recoilOffset=Math.max(0,p.recoilOffset-55*dt);
  const m=p.mods,g=GADGETS_DB[p.gadget];
  for(const k of ['rollTimer','meleeCooldown','meleeSlashTimer','gcd','boost','recovery','sonar','reveal'])p[k]=Math.max(0,p[k]-dt);
@@ -69,15 +70,18 @@ export function tickSoldier(p,u){
  }
  if(!p.rollTimer)p.stamina=Math.min(100,p.stamina+dt*cfg.fighter.stamina.regenPerSec*staminaRate(m,p.hp)*(p.boost?GADGETS_DB.adrenaline.regen:1));
  if(u.gadget&&p.charges&&!p.gcd&&!p.cast&&!p.rollTimer&&!p.meleeSlashTimer){
+  if(action&&!action('start'))return;
   p.loading=0;p.throwing=false;p.cast=g.castTime;
  }
+ if(p.cast&&action&&!action('check')){p.cast=0;return}
  if(p.cast&&(p.cast=Math.max(0,p.cast-dt))===0){
+  if(action&&!action('finish'))return;
   p.charges--;p.gcd=g.cooldown*m.gadgetCdMult;
   if(g.id==='adrenaline'){p.boost=g.duration;p.stamina=100}
   if(g.id==='stim'){p.hp=Math.min(100,p.hp+40);p.stamina=100}
   if(g.id==='armor_plate')p.ap=Math.min(p.maxAp,p.ap+35);
   if(g.id==='ammo_pack'){resupply(p);p.grenades=Math.min(cfg.grenade.maxCount+m.bonusGrenade,p.grenades+1)}
-  if(g.id==='sonar_pulse')p.sonar=4.5;
+  if(SONAR_ENABLED&&g.id==='sonar_pulse')p.sonar=4.5;
  }
 }
 export function reload(p,u){

@@ -1,3 +1,6 @@
+import {shieldAt,canPlace} from '../shared/tactical.js';
+import {currentRoom} from '../net/network.js';
+import {SONAR_ENABLED} from '../config/perks.js';
 import {throwable} from '../shared/tactical.js';
 import {drawCast} from '../shared/gadgetPose.js';
 import {drawKnife} from '../render/combatFx.js';
@@ -67,6 +70,7 @@ export class Fighter {
     }
     
     if (!this.isBot) preset = sanitizePreset(preset);
+    this.practiceKit={...preset,perks:{...preset.perks}};
     this.perkMods = computePerksModifiers(preset.perks || {});
 
     this.weaponAttachments = [];
@@ -162,7 +166,7 @@ export class Fighter {
     this.rollTimer = 0; this.rollDir = 1; this.dropThroughTimer = 0;
     this.afterimages = []; this.meleeSlashTimer = 0; this.meleeCooldown=0;
 
-    this.grenadeCd = 0;
+    this.trapped=0;this.grenadeCd = 0;
     this.isAimingGrenade = false;
     this.grenadeInterrupted = false;
     this.fireTimer = 0; this.reloadTimer = 0; this.reloadTotal = 0; this.recoilOffset = 0; this.bloom = 0;
@@ -188,6 +192,7 @@ export class Fighter {
   }
 
   setStance(newStance) {
+    if(this.trapped>0&&newStance!=='stand')return;
     if (this.stance === newStance) return;
     const map = getMapData(state.currentMapId);
     const hMap = GAMEPLAY_CONFIG.fighter.height;
@@ -251,7 +256,7 @@ export class Fighter {
   triggerRoll(dir) {
     const cost = this.perkMods.rollCost;
     const rollCfg = GAMEPLAY_CONFIG.fighter.roll;
-    if (!this.alive || this.rollTimer > 0 || this.stamina < cost || this.onLadder) return;
+    if (this.trapped>0 || !this.alive || this.rollTimer > 0 || this.stamina < cost || this.onLadder) return;
     this.cancelGrenadeAim();
     this.stamina -= cost; this.isScoped = false; this.gadgetCastTimer = 0; this.setStance('stand');
     if(this===state.player)state.tutorial?.signal('roll');
@@ -292,6 +297,8 @@ export class Fighter {
   useGadget() {
     if (!this.alive || this.gadgetCharges <= 0 || this.gadgetCd > 0 || this.gadgetCastTimer > 0 || this.rollTimer > 0) return;
     const g = this.gadget;
+    if(g.id==='repair')return this.showToast('需靠近受损载具');
+    if(g.id==='shield'&&this.onLadder)return this.showToast('梯上无法放置盾牌');
     if (g.id === 'stim' && this.hp >= this.maxHp && this.stamina >= GAMEPLAY_CONFIG.fighter.stamina.max - 1) return;
     if (g.id === 'armor_plate' && this.ap >= this.maxAp) return;
 
@@ -307,7 +314,12 @@ export class Fighter {
   finishGadgetCast() {
     const g = this.gadget;
     const gdCfg = GAMEPLAY_CONFIG.gadgets;
-    if(g.id==='adrenaline'){
+    if(g.id==='shield'){
+      const z=shieldAt(this.cx,this.y+this.h,this.facing,g.hp,this.id);
+      if(this.onLadder||!canPlace(z,getActiveSolidRects()))return this.showToast('无法放置，请留出空间');
+      if(state.isOnline)currentRoom?.send('place_shield',{facing:this.facing});
+      else (state.fields??=[]).push(z);
+    }else if(g.id==='adrenaline'){
       this.stamina=GAMEPLAY_CONFIG.fighter.stamina.max;this.boost=g.duration;
     } else if (g.id === 'stim') {
       if (state.isOnline) {
@@ -331,7 +343,7 @@ export class Fighter {
       this.reloadTimer = 0;
       this.reloadTotal = 0;
       state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: '弹药与手雷已补充', color: '#fbbf24', life: 1.0 });
-    } else if (g.id === 'sonar_pulse') {
+    } else if (SONAR_ENABLED&&g.id === 'sonar_pulse') {
       let spotted = 0;
       for (const f of state.fighters) {
         if (f.team !== this.team && f.alive && Math.hypot(f.cx - this.cx, f.cy - this.cy) <= gdCfg.sonarRadius) {
@@ -370,6 +382,12 @@ export class Fighter {
       playWeaponSound(this, w);
       const rx = this.cx + Math.cos(this.aimAngle) * 32;
       const ry = this.cy + Math.sin(this.aimAngle) * 32;
+      const cover=state.fields?.find(r=>r.kind==='shield'&&r.hp&&Math.abs(r.x+7-rx)<w.meleeRange&&Math.abs(r.y+28-ry)<w.meleeRange&&this.facing*(r.x+7-this.cx)>0);
+      if(cover){
+        if(state.isOnline)currentRoom?.send('shield_hit',{id:cover.uid,weapon:'knife'});
+        else cover.hp=Math.max(0,cover.hp-w.dmg);
+        return;
+      }
       for (const f of state.fighters) {
         if (f === this || !f.alive || f.team === this.team) continue;
         if (Math.hypot(f.cx - rx, f.cy - ry) <= w.meleeRange) {
@@ -762,7 +780,11 @@ export class Fighter {
     this.aimAngle = input.aimAngle;
     this.facing = Math.cos(this.aimAngle) >= 0 ? 1 : -1;
 
-    if (stepLadder(this, input, map, solids)) {
+    if(this.trapped>0){
+      this.trapped=Math.max(0,this.trapped-dt);
+      this.vx=this.vy=this.rollTimer=0;this.onLadder=false;
+    }else if (stepLadder(this, input, map, solids)) {
+      if(this.gadget.id==='shield')this.gadgetCastTimer=0;
       this.rollTimer = 0;
     } else {
       if (this.rollTimer <= 0) {

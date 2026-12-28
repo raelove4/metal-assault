@@ -1,3 +1,4 @@
+import {drawShield} from '../render/tacticalFx.js';
 import {depots,depotWait} from './simulation.js';
 import {hint} from '../core/preferences.js';
 import {sky,finishTerrain} from './terrain.js';
@@ -108,7 +109,7 @@ export function paintCar(ctx,v,time){
 }
 export function scene(ctx,s,cam,back,players,useArmor=false,trails=null){
  c=ctx;c.drawImage(back,-cam,0);c.save();c.translate(-cam,0);
- for(const r of s.walls)if(r.kind)obstacle(c,r);else if(r.hp){
+ for(const r of s.walls)if(r.kind==='shield')drawShield(c,r);else if(r.kind)obstacle(c,r);else if(r.hp){
   rect(r.x,r.y,r.w,r.h,ink);
   for(let y=r.y;y<r.y+r.h;y+=16)rect(r.x+2,y+1,r.w-4,14,y%32<16?'#a58d62':'#7e704e');
  }

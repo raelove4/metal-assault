@@ -1,3 +1,5 @@
+import {throwable} from '../shared/tactical.js';
+import {SONAR_ENABLED} from '../config/perks.js';
 import {spec as vehicleSpec} from '../config/vehicleMods.js';
 import {cue,metrics} from './coach.js';
 import {gunnerOf} from './tactics.js';
@@ -64,7 +66,7 @@ export function hud(c,s,p,cam,u,shared=false){
   for(const a of s.map.caches||[])box(23+a.x*scale,19+a.y*.09,5,5,teal);
   for(const a of s.walls)if(a.hp)box(25+a.x*scale,24+a.y*.09,Math.max(2,a.w*scale),a.h*.09,'#c5a071');
   for(const a of Object.values(s.people))if(a.hp&&!a.waiting&&a.car<0){
-   if(a.team!==p.team&&!a.reveal&&!(p.sonar&&Math.hypot(a.x-p.x,a.y-p.y)<=650))continue;
+   if(a.team!==p.team&&!a.reveal&&!(SONAR_ENABLED&&p.sonar&&Math.hypot(a.x-p.x,a.y-p.y)<=650))continue;
    const x=25+a.x*scale,y=24+a.y*.09;
    box(x-2,y-2,4,4,a.id===p.id?gold:a.team==='blue'?'#4baaff':red);
    if(a.id===p.id)ring(x,y,5,gold);
@@ -192,7 +194,7 @@ export function hud(c,s,p,cam,u,shared=false){
   const boxId=depotAt(s.map,p),cd=depotWait(p,boxId,s.time);
   if(boxId>=0)left(cd?'AT 补给冷却 · '+cd+'S':keys('补给箱　3 领取驾束弹　4 领取软锁弹'),104,554,cd?gold:teal,19);
   if(!shared){
-  const names=p.loadout.map(k=>k==='rpg'?'RPG':WEAPONS_DB[p[k==='rifle'?'primary':k]]?.short||'—');
+  const names=p.loadout.map(k=>k==='rpg'?'RPG':WEAPONS_DB[p[k==='rifle'?'primary':k]]?.name||'—');
   p.loadout.forEach((k,i)=>{
    const x=298+i*131;
    if(k===p.slot)box(x-6,752,126,22,'#614725');
@@ -201,7 +203,7 @@ export function hud(c,s,p,cam,u,shared=false){
   const wait=p.loading||p.cd,g=GADGETS_DB[p.gadget];
   const status=p.cast?'使用中 '+p.cast.toFixed(1)+'s':p.gcd?p.gcd.toFixed(1)+'s':'×'+p.charges;
   left(q?keys('A D 移动　空格跳跃　E 登乘　驾束须按住右键　软锁等待锁定'):
-   hint('ShiftLeft')+' 翻滚 · 耐力 '+Math.floor(p.stamina)+'　'+hint('KeyG')+' 手雷 ×'+p.grenades+'　'+hint('KeyQ')+' '+g.short+' '+status+'　'+hint('KeyR')+' 换弹　'+(p.sonar?'声呐 '+p.sonar.toFixed(1)+'s':''),298,792,white,14);
+   hint('ShiftLeft')+' 翻滚 · 耐力 '+Math.floor(p.stamina)+'　'+hint('KeyG')+' '+throwable(p.throwableId).name+' ×'+p.grenades+'　'+hint('KeyQ')+' '+g.short+' '+status+'　'+hint('KeyR')+' 换弹　'+(SONAR_ENABLED&&p.sonar?'声呐 '+p.sonar.toFixed(1)+'s':''),298,792,white,14);
   left(firearm(p.slot)?p.mag+' / '+p.reserve:A[p.slot]?.name+' ×'+p.ammo[p.slot],1230,767,gold,17);
   left(wait>0?'就绪倒计时 '+wait.toFixed(1)+'s':'武器就绪',1230,791,teal,14);
   }

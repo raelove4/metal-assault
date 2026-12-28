@@ -103,3 +103,16 @@ player.stamina=1;player.finishGadgetCast();
 assert.equal(player.stamina,100);assert.equal(player.boost,6);
 player.applyLoadout({...preset,throwableId:'invalid'});
 assert.equal(player.throwableId,'frag');assert.equal(player.boost,0);
+
+assert.equal(sanitizePreset({...preset,gadgetId:'sonar_pulse'}).gadgetId,'stim');
+const {traceShot}=await import('../js/shared/hitbox.js');
+const shield={kind:'shield',hp:10,x:48,y:0,w:14,h:56};
+assert.equal(traceShot(12,30,120,0,player,[],[shield])[0].shield,shield);
+shield.hp=0;assert.equal(traceShot(12,30,120,0,player,[],[shield]).length,0);
+
+const {applyPracticeSelection}=await import('../js/ui/practicePanel.js');
+const oldIds=player.weapons.map(w=>w?.id);
+player.weaponIdx=2;
+for(const [group,id] of [['gadgetId','shield'],['throwableId','trap'],['slot1','marathon']])applyPracticeSelection(player,{group,id});
+assert.equal(player.gadget.id,'shield');assert.equal(player.throwableId,'trap');
+assert(player.perkMods.moveMult>1);assert.equal(player.weaponIdx,2);assert.deepEqual(player.weapons.map(w=>w?.id),oldIds);

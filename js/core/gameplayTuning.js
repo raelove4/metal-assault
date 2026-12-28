@@ -1,3 +1,4 @@
+import {SONAR_ENABLED} from '../config/perks.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { WEAPONS_DB } from '../config/weapons.js';
 import { state } from '../state.js';
@@ -85,8 +86,10 @@ const FIELD_META = {
   // 道具
   'gadgets.stimHeal':           { label: '急救针回血',     min: 10,   max: 150,  step: 5 },
   'gadgets.armorPlateAp':       { label: '插板回护甲',     min: 10,   max: 150,  step: 5 },
+  ...(SONAR_ENABLED?{
   'gadgets.sonarRadius':        { label: '声呐半径(px)',   min: 150,  max: 1500, step: 25 },
   'gadgets.sonarDuration':      { label: '声呐显形(s)',    min: 1,    max: 15,   step: 0.5 },
+  }:{}),
 
   // 雷达信息规则保留 F8 现有本地可调/联机恢复机制
   'radar.nearbyEnemyDistance': { label: '雷达近距显示(px)', min: 0, max: 1000, step: 25 },

@@ -1,3 +1,4 @@
+import {badges} from '../ui/armoryIcons.js';
 import {throwable} from '../shared/tactical.js';
 import {hint,presetHint} from '../core/preferences.js';
 import {drawFrag} from './combatFx.js';
@@ -88,16 +89,21 @@ export function drawRadar(c,s,map){
   c.restore();
   return y+h+20;
 }
-function slot(c,x,y,key,caption,active,color,icon,status,w=cfg.bottom.slotSize){
+const stamps=new Map();
+function slot(c,x,y,key,caption,active,color,icon,status,w=cfg.bottom.slotSize,id){
   rect(c,x,y,w,56,active?'#393125':'#132333',active?gold:edge);
   label(c,hint(typeof key==='number'?'Digit'+key:'Key'+key),x+5,y+9,11,active?gold:muted,'left',w-10);
   if(icon){
     c.drawImage(weaponCanvas(icon),x+4,y+14,w-8,22);
     label(c,caption,x+w/2,y+46,11,active?gold:white,'center',w-4);
   }else{
-    if(key==='G'&&caption==='破片雷')drawFrag(c,x+w/2,y+24,.35,1.22);
-    else label(c,caption,x+w/2,y+25,12,color,'center',w-5);
-    label(c,status,x+w/2,y+45,13,color,'center',w-5);
+    if(id==='frag')drawFrag(c,x+w/2-5,y+20,.30,1.22);
+    else if(badges[id]&&typeof Path2D!=='undefined'){
+      if(!stamps.has(id))stamps.set(id,new Path2D(badges[id]));
+      c.save();c.translate(x+w/2-17,y+6);c.strokeStyle=color;c.lineWidth=2;c.lineJoin='round';c.lineCap='round';c.stroke(stamps.get(id));c.restore();
+    }
+    label(c,status,x+w-4,y+24,11,color,'right',w*.32);
+    label(c,caption,x+w/2,y+46,11,active?gold:white,'center',w-4);
   }
 }
 export function drawLoadout(c,p){
@@ -109,14 +115,14 @@ export function drawLoadout(c,p){
   let left=x+8;
   for(let i=0;i<count;i++,left+=step){
     const weapon=p.weapons[i]?.isMelee?null:p.weapons[i];
-    slot(c,left,y+3,i+1,weapon?.short||'空',i===p.weaponIdx,muted,weapon,'',step-slotGap);
+    slot(c,left,y+3,i+1,weapon?.name||weapon?.short||'空',i===p.weaponIdx,muted,weapon,'',step-slotGap);
   }
   for(const [key,name,qty,cd,color] of [
-    ['G',throwable(p.throwableId).short,p.grenades,p.grenadeCd,throwable(p.throwableId).color],
-    ['Q',p.gadget.short,p.gadgetCharges,p.gadgetCd,green]
+    ['G',throwable(p.throwableId).name,p.grenades,p.grenadeCd,throwable(p.throwableId).color],
+    ['Q',p.gadget.name||p.gadget.short,p.gadgetCharges,p.gadgetCd,p.gadget.color||green]
   ]){
     slot(c,left,y+3,key,name,key==='G'?p.isAimingGrenade:p.gadgetCastTimer>0,qty&&cd<=0?color:muted,null,
-      qty&&cd>0?cd.toFixed(1)+'s':'× '+qty,step-slotGap);
+      qty&&cd>0?cd.toFixed(1)+'s':'×'+qty,step-slotGap,key==='G'?throwable(p.throwableId).id:p.gadget.id);
     left+=step;
   }
   left+=10;

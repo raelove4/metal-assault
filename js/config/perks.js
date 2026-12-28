@@ -1,3 +1,4 @@
+export const SONAR_ENABLED=false;
 // COD 式分组天赋系统 + 战术道具配置（含读条时长 castTime）
 export const PERK_SLOTS = [
   { key: 'slot1', label: '天赋组 1 · 机动与隐蔽', color: '#38bdf8', active: true },
@@ -94,11 +95,13 @@ export const GADGETS_DB = {
     desc: '读条 1.2s 装满弹药并补 1 颗手雷',
     cooldown: 18, castTime: 1.2, maxCharges: 2, color: '#fbbf24'
   },
-  sonar_pulse: {
+  repair:{id:'repair',name:'载具维修包',short:'维修包',get desc(){return '持续靠近受损载具，维修 '+Math.round(this.fraction*100)+'% 最大耐久'},cooldown:15,castTime:1.5,maxCharges:2,color:'#71e4c9',fraction:.30,reach:54},
+  shield:{id:'shield',name:'放置式盾牌',short:'盾牌',get desc(){return '在身前放置 '+this.hp+' 耐久防爆盾，梯上禁用'},cooldown:20,castTime:1,maxCharges:2,color:'#87cbff',hp:260},
+  ...(SONAR_ENABLED?{sonar_pulse: {
     id: 'sonar_pulse', name: '声呐探测仪', short: '声呐',
     desc: '读条 0.4s 探测 650px 内敌方位置 4.5s',
     cooldown: 16, castTime: 0.4, maxCharges: 2, color: '#38bdf8'
-  }
+  }}:{})
 };
 
 export function computePerksModifiers(perkSelection = {}) {

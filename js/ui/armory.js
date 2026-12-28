@@ -95,7 +95,7 @@ export function openArmory(exit){
       return `<button class="ar-kit" data-slot="${i}" ${pressed(slot===i&&['attachments','weapons'].includes(page))}>
         <small>${label} <span>更换 ⇄</span></small>${w?thumb(w):''}<b>${w?.name||'未装备'}</b></button>`;
     }).join('')+['armorId','gadgetId'].map(k=>{
-      const armor=k==='armorId',item=armor?ARMORS_DB[draft[k]]:GADGETS_DB[draft[k]];
+      const armor=k==='armorId',item=armor?ARMORS_DB[draft[k]]:GADGETS_DB[draft[k]]||GADGETS_DB.stim;
       return `<button class="ar-gear-link" data-gear="${k}" ${pressed(page==='gear'&&gear===k)}>
         ${badge(armor?'armor':item.id)}<span><small>${armor?'护甲':'Q 道具 · G '+throwable(draft.throwableId).short}</small>${item.name}</span></button>`;
     }).join('');
@@ -144,7 +144,7 @@ export function openArmory(exit){
   function equipmentPage(){
     const ordnance=`<section style="--team:#ffc55d"><h3>投掷物 G <small>单选 · 沿用手雷补给</small></h3><div>${Object.values(throws).map(o=>
       `<button data-equipment="${o.id}" data-group="throwableId" style="--team:${o.color}" ${pressed(draft.throwableId===o.id)}>
-       ${badge(o.id)}<b>${o.name}</b><small>${o.desc}<br>${o.radius}px · ${o.duration?o.duration+'s':'瞬发'}</small></button>`).join('')}</div></section>`;
+       ${badge(o.id)}<b>${o.name}</b><small>${o.desc}<br>${o.radius}px · ${o.contact?'接触触发':o.duration?o.duration+'s':'瞬发'}</small></button>`).join('')}</div></section>`;
     return `<div class="ar-perks gear">${ordnance}`+['armorId','gadgetId'].map(k=>{
       const armor=k==='armorId';
       return `<section style="--team:${armor?'#88c9ea':'#90dfa9'}"><h3>${armor?'防护方案':'战术道具 Q'}</h3>

@@ -1,3 +1,4 @@
+import {SONAR_ENABLED} from '../config/perks.js';
 import {VIEW_W as W,VIEW_H as H} from '../state.js';
 import {getProfile} from '../core/progression.js';
 import {hint} from '../core/preferences.js';
@@ -83,7 +84,7 @@ function cockpit(c,s,p,v){
 export function battleState(s,p,cam,online,ping){
  const fighters=Object.values(s.people).map(f=>({...f,w:0,h:0,cx:f.x,cy:f.y,aimAngle:f.aim,kills:f.score,isBot:f.bot,disconnected:f.offline,
   alive:!!f.hp&&!f.waiting,respawnTimer:f.respawn,ping:f.id===p.id?ping:f.ping,
-  radarRevealTimer:f.reveal||(p.sonar&&Math.hypot(p.x-f.x,p.y-f.y)<650?1:0)}));
+  radarRevealTimer:f.reveal||(SONAR_ENABLED&&p.sonar&&Math.hypot(p.x-f.x,p.y-f.y)<650?1:0)}));
  const player=fighters.find(f=>f.id===p.id),m=s.map,short=m.only?'纯载具':'联合战场';
  const profile=getProfile();
  player.avatarId=profile.avatarId;player.avatarUrl=profile.avatarUrl;
@@ -99,7 +100,7 @@ export function battleState(s,p,cam,online,ping){
    if(large)label(c,'AT',x+a.x*sx,y+a.y*sy-14,10,green,'center');
   }
   for(const v of s.cars){
-   if(!v.hp||v.team!==p.team&&!onRadar(player,{alive:true,cx:v.x,cy:v.y,team:v.team,radarRevealTimer:v.crew.some(id=>s.people[id]?.reveal)||p.sonar&&Math.hypot(v.x-p.x,v.y-p.y)<650}))continue;
+   if(!v.hp||v.team!==p.team&&!onRadar(player,{alive:true,cx:v.x,cy:v.y,team:v.team,radarRevealTimer:v.crew.some(id=>s.people[id]?.reveal)||SONAR_ENABLED&&p.sonar&&Math.hypot(v.x-p.x,v.y-p.y)<650}))continue;
    const bx=x+v.x*sx,by=y+v.y*sy,col=v.id===p.car?gold:v.team===p.team?blue:red;
    const w=large?18:7;
    rect(c,bx-w/2,by-w/3,w,w*.66,'#101c29',col);
@@ -186,7 +187,7 @@ export function battleUI(stage,c,online,kits,map,card,actions){
    else if(p.hp){
     const v=s.cars[p.car];
     if(v)cockpit(c,s,p,v);else{drawLoadout(c,infantry(p));drawAT(c,p)}
-    if(p.sonar)label(c,'声呐 '+p.sonar.toFixed(1)+' s',20,v?210:176,15,green);
+    if(SONAR_ENABLED&&p.sonar)label(c,'声呐 '+p.sonar.toFixed(1)+' s',20,v?210:176,15,green);
     if(s.time>=0&&s.time<VISUAL_CONFIG.hud.messages.goSec)label(c,'开始作战',W/2,178,26,gold,'center');
     if(!hidden&&!ui.paused&&s.events.some(e=>e.id===p.id&&['hit','metal'].includes(e.kind)&&s.time-e.t<.16)){
      const x=cam.x(u.x)*W/1440,y=cam.y(u.y)*H/810;

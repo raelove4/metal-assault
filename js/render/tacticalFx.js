@@ -1,11 +1,83 @@
+import {flashTime,inside} from '../shared/tactical.js';
+// 缓存循环的热流纹理。噪声沿纵轴上卷，近景火舌与背景烟柱错相。
+const frames=[],noise=new Float32Array(256);
+let seed=171;
+for(let i=0;i<256;i++){seed=seed*16807%2147483647;noise[i]=seed/2147483647}
+function turbulence(x,y){
+ const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;
+ const s=u*u*(3-2*u),t=v*v*(3-2*v),i=(a&15),j=(a+1)&15,k=(b&15)*16,l=((b+1)&15)*16;
+ return (noise[k+i]*(1-s)+noise[k+j]*s)*(1-t)+(noise[l+i]*(1-s)+noise[l+j]*s)*t;
+}
+const sat=n=>Math.min(1,Math.max(0,n));
+function plume(frame){
+ if(frames[frame])return frames[frame];
+ const canvas=document.createElement('canvas');canvas.width=128;canvas.height=80;
+ const ctx=canvas.getContext('2d'),image=ctx.createImageData(128,80),data=image.data;
+ const time=frame/48*16;
+ for(let j=0,i=0;j<80;j++)for(let k=0;k<128;k++,i+=4){
+  const x=k/64-1,h=(72-j)/72,drift=turbulence(x*4+4,h*4-time)-.5;
+  const a=x*8+8+drift*(1+h*2),b=h*4-time;
+  const n=turbulence(a,b)*.55+turbulence(a*2,b*2)*.3+turbulence(a*4,b*4)*.15;
+  const edge=sat((1-x*x)*5)*sat((h+.08+drift*.12)*14);
+  const heat=sat((n-.16-h*.72-x*x*.24)*2.1);
+  const smoke=sat((n-.3)*2)*sat(1-h)*sat(h*4);
+  const flame=sat(heat*5);
+  data[i]=44+flame*211;data[i+1]=37+heat*210;data[i+2]=35+heat**3*145;
+  data[i+3]=edge*Math.max(100*smoke,250*flame)*sat((1-h)*6);
+ }
+ ctx.putImageData(image,0,0);return frames[frame]=canvas;
+}
+function fire(c,x,y,r,t){
+ c.save();c.translate(x,y);
+ const frame=Math.floor(t*24)%48;
+ c.globalAlpha*=.86;
+ c.drawImage(plume(frame),-r,-94,2*r,104);
+ c.globalCompositeOperation='lighter';
+ const halo=c.createRadialGradient(0,0,0,0,0,r*1.3);
+ halo.addColorStop(0,'#ff761a88');halo.addColorStop(.65,'#ec4e132b');halo.addColorStop(1,'#ff460000');
+ c.save();c.scale(1,.42);c.fillStyle=halo;c.fillRect(-r*1.3,-r*1.6,r*2.6,r*3.2);c.restore();
+ c.globalAlpha*=.78;c.scale(-1,1);
+ c.drawImage(plume((frame+17)%48),-r,-49,r*2,57);
+ for(let i=1;i<=30;i++){
+  const f=(i*.618+t*(.7+i%7*.12))%1;
+  c.globalAlpha=(1-f)*.85;c.fillStyle=i%3?'#ff9b33':'#fff6b0';
+  c.fillRect(Math.cos(i*4)*r*.89+f*15*Math.sin(i+t*4),-f*(48+i%11*6),1.5,2+f*2);
+ }
+ c.restore();
+}
+export function drawShield(c,z){
+ if(!z.hp)return;
+ c.save();c.translate(z.x,z.y);c.fillStyle='#101d29';c.fillRect(-1,0,16,56);
+ const steel=c.createLinearGradient(0,0,14,0);
+ ['#a8bfca','#495e69','#213643','#72858c'].forEach((color,i)=>steel.addColorStop(i/3,color));
+ c.fillStyle=steel;c.fillRect(1,2,12,52);c.fillStyle='#101e2a';c.fillRect(1,8,12,10);
+ c.fillStyle='#7bdcef';c.fillRect(2,10,10,5);
+ c.fillStyle='#ffc44a';for(let i=0;i<3;i++)c.fillRect(2,38+4*i,10,2);
+ c.fillStyle='#071722';c.fillRect(-6,-6,26,4);c.fillStyle='#63e7c0';c.fillRect(-5,-5,24*z.hp/z.maxHp,2);c.restore();
+}
+function device(c,z){
+ c.save();c.translate(z.x,z.y);c.strokeStyle='#121e26';c.lineWidth=2;c.fillStyle='#55614c';
+ if(z.kind==='trap'){
+  c.beginPath();c.moveTo(-14,-12);c.lineTo(-7,-2);c.lineTo(7,-2);c.lineTo(14,-12);
+  c.lineWidth=5;c.stroke();c.strokeStyle='#c3d2d6';c.lineWidth=2;c.stroke();c.fillStyle='#eaba59';c.fillRect(-5,-6,10,4);
+ }else{
+  const wide=z.kind==='antiTank';
+  c.beginPath();c.roundRect(wide?-16:-10,wide?-8:-17,wide?32:20,wide?8:16,3);c.fill();c.stroke();
+  c.fillStyle='#e2b150';c.fillRect(-7,wide?-8:-14,14,3);
+ }
+ c.fillStyle=z.team==='red'?'#ff5959':'#63cbff';c.fillRect(-3,-3,6,3);c.restore();
+}
 import {throws} from '../shared/tactical.js';
-export function drawFields(c,zones){
+export function drawFields(c,zones,p){
  if(!zones?.length)return;
  c.save();
  for(const z of zones){
+  if(z.kind==='shield'){c.globalAlpha=1;drawShield(c,z);continue}
+  if(throws[z.kind]?.contact){c.globalAlpha=1;device(c,z);continue}
   const {x,y,r,age:t}=z,s=throws[z.kind];
   c.globalAlpha=Math.min(1,z.left*3);
   if(z.kind==='smoke'){
+   if(p&&inside(z,p.cx??p.x,p.cy??p.y))c.globalAlpha*=.06;
    const a=r*Math.min(1,.22+t*3);
    for(let i=0;i<12;i++){
     const phase=i*2.4+t*.24,d=i===0?0:a*.58;
@@ -15,11 +87,7 @@ export function drawFields(c,zones){
     c.fillStyle=g;c.beginPath();c.arc(px,py,a*.71,0,7);c.fill();
    }
   }else if(z.kind==='fire'){
-   c.fillStyle='#ff602442';c.strokeStyle='#ffa853';c.beginPath();c.ellipse(x,y,r,45,0,0,7);c.fill();c.stroke();
-   for(let i=0;i<24;i++){
-    const dx=(i/23*2-1)*r,base=y+17*Math.sin(i*13),h=(18+12*Math.sin(t*9+i))*Math.sqrt(1-(dx/r)**2);
-    c.fillStyle=i%2?'#ff7229da':'#ffd56bc9';c.beginPath();c.moveTo(x+dx-6,base);c.quadraticCurveTo(x+dx-12,base-h*.5,x+dx+7*Math.sin(i+t*5),base-h);c.lineTo(x+dx+6,base);c.fill();
-   }
+   fire(c,x,y,r,t);
   }else if(t<.36){
    c.globalAlpha=1-t/.36;c.strokeStyle=s.color;c.lineWidth=3;c.beginPath();c.arc(x,y,r*t/.36,0,7);c.stroke();
   }
@@ -29,12 +97,16 @@ export function drawFields(c,zones){
 export function tacticalOverlay(c,zones,p,w,h){
  if(!p||p.hp<=0||p.alive===false)return;
  let fade=0;
- for(const z of zones||[])if(z.kind==='flash'&&z.targets.includes(p.id))fade=Math.max(fade,z.left/throws.flash.duration);
- if(!fade&&!p.boost)return;
+ for(const z of zones||[])if(z.kind==='flash'&&z.targets.includes(p.id))fade=Math.max(fade,flashTime(z,p.id)/(throws.flash.duration*(p.id===z.owner?throws.flash.selfScale:1)));
+ if(!fade&&!p.boost&&!p.trapped)return;
  c.save();
  if(fade){
   c.globalAlpha=.92*Math.sqrt(fade);c.fillStyle='#e1e5dd';c.fillRect(0,0,w,h);
   c.globalAlpha=1;c.fillStyle='#263649';c.textAlign='center';c.font='bold 18px sans-serif';c.fillText('视野受扰',w/2,h*.38);
+ }
+ if(p.trapped>0){
+  c.fillStyle='#311c14ed';c.fillRect(w/2-82,h-151,164,26);c.textAlign='center';
+  c.fillStyle='#ffcd81';c.font='bold 14px sans-serif';c.fillText('陷阱夹 · 定身 '+p.trapped.toFixed(1)+' s',w/2,h-133);
  }
  if(p.boost>0&&!(p.car>=0)){
   c.fillStyle='#08202ded';c.fillRect(w/2-69,h-116,138,26);

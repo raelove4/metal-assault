@@ -38,7 +38,7 @@ function make(team){
 const a=make('blue'),v=make('red'),mate=make('blue')
 const client={sessionId:a.id,send(...e){out.push(e)}};room.clients.push(client)
 function msg(name,data){events[name](client,data)}
-msg('grenade',{launchId:1})
+msg('grenade',{launchId:1,x:110,y:110,vx:0,vy:0})
 msg('blast',{launchId:1,x:110,y:110})
 msg('blast',{launchId:1,x:110,y:110})
 assert.equal(a.hp,65);assert.equal(v.hp,0);assert.equal(mate.hp,100)

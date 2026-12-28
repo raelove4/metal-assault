@@ -350,7 +350,7 @@ async function start(i,online=false,opts={}){
    c.drawImage(back,offset,809,cam.width,1,0,809,cam.width,pad+1);
   }
   scene(c,s,offset,back,()=>models.draw(c,s,offset,dt,cam.width),models.hardware,trails);
-  c.translate(-offset,0);drawFields(c,s.fields);
+  c.translate(-offset,0);drawFields(c,s.fields,focus);
   c.restore();tacticalOverlay(c,s.fields,p,1440,810);if(ui)ui.draw(s,p,cam,input,dt,ping);else{hud(c,s,p,cam,input);if(p.hp&&p.car<0)drawAT(c,p,108)}
   if(s.over||s.course?.done)end();
  }
