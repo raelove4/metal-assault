@@ -12,6 +12,10 @@ const {state}=await import('../js/state.js');
 let uid,drop=0,hold,started;
 const orders=[];
 globalThis.fetch=async(url,opts)=>{
+ if(url.includes('/api/matches/')){
+  const profile=await loadProfile(uid);
+  return {ok:true,json:async()=>({profile,entry:profile.matchHistory.find(r=>url.endsWith(r.id))})};
+ }
  const body=JSON.parse(opts.body);
  let data;
  if(url.endsWith('/register')){
@@ -52,26 +56,26 @@ assert((await buy('weapon:mp5',250)).ok);
 assert.deepEqual(orders[0],orders[2]);
 assert.equal(p.credits,950);
 assert.equal(p.purchases.length,1);
-let sync;
-window.reportMatchSettlement=record=>sync=client.syncAccountProfileToCloud({record,immediate:true});
-state.currentModeId='tdm';state.isOnline=false;
-function win(id){
- game.resetMatchStats();
- game.settleMatch({winner:'blue',matchId:id},{team:'blue',kills:0,deaths:0,assists:0});
+const {startGame,finalGame,settleGame}=await import('../server/services/matchResults.js');
+async function win(){
+ const room={botMatch:true,clients:[{sessionId:'a',auth:{identity:{uid}}}],getMeta:()=>({}),
+  state:{modeId:'tdm',resolvedMapId:'port_s',blueScore:25,redScore:0,players:new Map([['a',{team:'blue',kills:0}]])}};
+ startGame(room);
+ await settleGame(finalGame(room,'blue'));
+ return new Promise(resolve=>client.readSettlement(room.matchId,result=>resolve(!result.pending)));
 }
 hold=Promise.withResolvers();started=Promise.withResolvers();
 const request=buy('weapon:akm',350);
 await started.promise;
-win('income_while_buying');
+const sync=win();
 hold.resolve();hold=null;
 assert((await request).ok);
 assert(await sync);
 assert.equal(p.credits,950-350+120);
 assert.equal((await loadProfile(uid)).credits,p.credits);
-win('income_before_purchase');
+assert(await win());
 const after=await buy('weapon:awp',500);
 assert(after.ok);
-assert(await sync);
 assert.equal(p.credits,720+120+100-500);
 assert.equal(p.credits,(await loadProfile(uid)).credits);
 drop=2;

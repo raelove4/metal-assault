@@ -8,8 +8,11 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {Client} from '../server/node_modules/colyseus.js/build/esm/index.mjs';
 import {PROTOCOL} from '../js/shared/version.js';
-const child=spawn(process.execPath,[fileURLToPath(new URL('../server/index.js',import.meta.url))],
- {env:{...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit']});
+function seed(uid,data){
+ return new Promise(resolve=>{child.once('message',resolve);child.send({uid,data})});
+}
+const child=spawn(process.execPath,[fileURLToPath(new URL('./fixtures/seedServer.mjs',import.meta.url))],
+ {env:{...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit','ipc']});
 const rooms=[],frames=[];
 try{
  let url;
@@ -40,7 +43,7 @@ try{
   return list.map(r=>({...r,id:'bot_seed'+r.id,queueType:'bot',mapId:'port_s',seconds:60,
     headshots:r.gunStats.m4a1.headshots,humanKills:0,botKills:r.kills,scoreBlue:1,scoreRed:0}));
  }
- const initial=await request('/api/matches/bot/sync',{revision:0,records:bots(records),equipGunSkin:{id:'m4a1',key:'m4a1_anime'}},token);
+ const initial=await seed(uid,{revision:0,records:bots(records),equipGunSkin:{id:'m4a1',key:'m4a1_anime'}});
  for(const vehicle of [false,true]){
   const outfit=normalizeLook({preset:vehicle?'polar':'tide',mask:'filter',mark:'paint',hat:'helmet'});
   const opts={protocol:PROTOCOL,isPrivate:true,modeId:'tdm',mapId:'port_s',arena:'bridge',vehicleSync:1,fillBots:false};
@@ -74,7 +77,7 @@ try{
  await request('/api/account/appearance',{uid,appearance:outfit},token,400);
  const earned=Array.from({length:23},(_,i)=>({...records[0],id:'collection_'+i,kills:12,
    gunStats:{m4a1:{kills:12,headshots:0}},xpGained:420,creditsGained:360}));
- let {profile}=await request('/api/matches/bot/sync',{revision:initial.profile.revision,records:bots(earned)},token);
+ let {profile}=await seed(uid,{revision:initial.profile.revision,records:bots(earned)});
  for(const sku of ['outfit:shade','part:hat:scoutcap','weaponSkin:m4a1:depot','visors:phantom','tracers:aurora','vehicleSkin:scarlet']){
   const clock=await request('/api/world-time');
   const {price,key}=offerFor(sku,profile,clock);

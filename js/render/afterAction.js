@@ -58,8 +58,8 @@ export function drawReport(c,s,mode,map){
   box(570,151,300,307,'#122330');box(570,151,3,25,gold);
   text('作战奖励',591,165,18);
   if(r?.unranked){
-    text('访客连接',591,249,21,gold);
-    text('本局未连接正式账号，不计入云端',591,295,15,muted);
+    text(r.practice?'本机练习':'访客连接',591,249,21,gold);
+    text(r.practice?'本局不计战绩和奖励':'本局未连接正式账号，不计入云端',591,295,15,muted);
   }else if(r?.pending){
     text(r.delayed?'结算待确认':'服务器结算中…',591,249,21,gold);
     text(r.delayed?'请稍后重新登录核对战报':'可返回大厅，结算由服务器完成',591,295,15,muted);

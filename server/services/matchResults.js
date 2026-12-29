@@ -1,35 +1,18 @@
 import {randomUUID} from 'node:crypto';
 import {PROGRESSION_CONFIG as rules} from '../../js/config/progressionConfig.js';
-import {GAME_MODES,isMatchMode} from '../../js/config/modes.js';
+
 import {WEAPONS_DB} from '../../js/config/weapons.js';
 import {vehicleReport} from '../../js/shared/vehicleCareer.js';
-import {excludedMatch} from '../../js/shared/dailyMissions.js';
+
 import {wasPaid} from '../../js/shared/rewards.js';
 import {loadProfile,rememberGame,markSettled,pendingGames} from './db.js';
 import {syncAccountProfile} from './auth.js';
 import {matchPeriod} from './worldTime.js';
 
-function requireValid(ok){
-  if(!ok)throw Object.assign(Error('战报来源或内容无效'),{status:400});
-}
 function price(r){
   const {xp,credits}=rules.settlement;
   return {...r,xpGained:xp[r.result]+r.kills*xp.kill+r.assists*xp.assist+r.headshots*xp.headshot,
     creditsGained:credits[r.result]+r.kills*credits.kill+r.assists*credits.assist};
-}
-// 过渡期本机人机只能进入 bot 分桶，不能指定正式比赛编号、周期、累计值或收益。
-export function botRecord(r){
-  requireValid(r&&typeof r.mode==='string'&&!excludedMatch(r)&&r.queueType==='bot'&&r.humanKills===0&&r.botKills===r.kills&&
-    typeof r.id==='string'&&/^bot_[a-zA-Z0-9_-]{8,80}$/.test(r.id)&&['win','loss','draw'].includes(r.result));
-  const vehicle=['纯载具','联合战场'].includes(r.mode);
-  requireValid(vehicle?(r.mode==='纯载具'?r.mapId==='armor':['bridge','runway'].includes(r.mapId)):
-    Object.hasOwn(GAME_MODES,r.mode)&&isMatchMode(GAME_MODES[r.mode])&&GAME_MODES[r.mode].mapPool.includes(r.mapId));
-  const {id,mode,mapId,result,kills,deaths,assists,headshots,throwKills,blastKills,meleeKills,
-    scoreBlue,scoreRed,seconds,gunStats}=r;
-  requireValid([kills,deaths,assists,headshots,seconds,scoreBlue,scoreRed].every(n=>Number.isSafeInteger(n)&&n>=0));
-  return price({id,mode,mapId,result,kills,deaths,assists,headshots,throwKills,blastKills,meleeKills,
-    scoreBlue,scoreRed,seconds,gunStats,humanKills:0,botKills:kills,queueType:'bot',
-    ...(vehicle?{vehicles:r.vehicles,enemyVehicles:r.enemyVehicles}:{})});
 }
 export function startGame(room){
   const id='srv_'+randomUUID();
@@ -63,7 +46,7 @@ export function finalGame(room,winner){
     const meta=game?null:room.getMeta(sid);
     const stats=game?p.stats:meta.summary??{};
     const kills=game?p.score:p.kills,botKills=(game?stats.botKills:meta.botKills)||0;
-    const record=price({id:room.matchId,period:room.period,playedAt:endedAt,queueType:'match',
+    const record=price({id:room.matchId,period:room.period,playedAt:endedAt,queueType:room.botMatch?'bot':'match',
       mode:game?(game.map.only?'纯载具':'联合战场'):s.modeId,mapId:game?game.id:s.resolvedMapId,
       result:winner==='draw'?'draw':winner===p.team?'win':'loss',team:p.team,
       scoreBlue:score.blue,scoreRed:score.red,kills,botKills,humanKills:kills-botKills,

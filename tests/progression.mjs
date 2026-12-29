@@ -87,7 +87,7 @@ globalThis.fetch=async(raw,opts={})=>{
   } else {
     assert.equal(opts.headers.Authorization,'Bearer '+token);
     if(path==='/api/auth/me')data={ok:true,...await server.getSessionByToken(token)};
-    else if(path==='/api/profile/sync'||path==='/api/matches/bot/sync')data={ok:true,profile:await server.syncAccountProfile(uid,body)};
+    else if(path==='/api/profile/sync')data={ok:true,profile:await server.syncAccountProfile(uid,body)};
     else if(path.startsWith('/api/matches/')){
       const {profile}=await server.getSessionByToken(token);
       data={ok:true,profile,entry:profile.matchHistory[0]};
@@ -102,10 +102,6 @@ await server.syncAccountProfile(uid,structuredClone(fixture));
 assert((await bootstrapAuthSession()).authenticated);
 assert.deepEqual(balances(),[2,300,0]); assert.deepEqual(p.missions,fixture.missions);
 assert(game.isWeaponUnlocked('mp5')&&game.isCosmeticUnlocked('tracers','cyber'));
-let settled;
-window.reportMatchSettlement = payload => settled=(async()=>{
-  assert(await syncAccountProfileToCloud({immediate:true,record:payload}));
-})();
 const {startGame,finalGame,settleGame}=await import('../server/services/matchResults.js');
 const room={clients:[{sessionId:'a',auth:{identity:{uid}}}],getMeta:()=>({summary:{headshots:1,weaponStats:{mp5:{kills:2,headshots:1}}}}),
  state:{modeId:'tdm',resolvedMapId:'port_s',blueScore:25,redScore:5,players:new Map([['a',player]])}};
@@ -127,7 +123,12 @@ for(const k of ['missions','weaponStats','unlockedWeapons','statsByMode','equipp
   assert.deepEqual(p[k],expected[k],k);
 assert.equal(p.matchHistory[0].xpGained,195);
 assert.deepEqual(tally(game.getModeStats('match')),[3,2,10,4,3]);
-state.isOnline=false; play('draw'); await settled;
+room.botMatch=true;room.getMeta=()=>({botKills:player.kills,summary:{headshots:1,weaponStats:{mp5:{kills:2,headshots:1}}}});
+room.state.redScore=25;
+startGame(room);
+await settleGame(finalGame(room,'draw'));
+assert(!(await new Promise(resolve=>readSettlement(room.matchId,resolve))).pending);
+state.isOnline=false;
 assert.deepEqual(tally(game.getModeStats('bot')),[1,0,2,1,1]);
 assert.deepEqual(tally(game.getModeStats('match')),[3,2,10,4,3]);
 assert.equal(p.totalMatches,4);

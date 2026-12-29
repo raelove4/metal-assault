@@ -21,9 +21,12 @@ const routes = [...source.matchAll(/app\.(get|post|put|patch|delete)\(\s*['"]([^
 assert.equal(new Set(routes).size, routes.length, '重复 HTTP 路由');
 console.log('PASS 新旧配置同源，HTTP 路由无重复');
 
-const child = spawn(process.execPath, [fileURLToPath(entry)], {
+function seed(uid,data){
+ return new Promise(resolve=>{child.once('message',resolve);child.send({uid,data})});
+}
+const child = spawn(process.execPath, [fileURLToPath(new URL('./fixtures/seedServer.mjs',import.meta.url))], {
   env: {...process.env, PORT:'0', BIND_HOST:'127.0.0.1', DB_PROVIDER:'memory', MONGODB_URI:''},
-  stdio:['ignore','pipe','inherit']
+  stdio:['ignore','pipe','inherit','ipc']
 });
 const exited = once(child, 'exit');
 try {
@@ -57,10 +60,12 @@ try {
   const clock=await request('/api/world-time');
   assert.ok(clock.nextDailyReset>clock.serverTime&&clock.nextWeeklyReset>=clock.nextDailyReset);
   const health=await request('/health');
-  assert.equal(health.protocol,14);
+  assert.equal(health.protocol,15);
+  assert.equal(health.vehicleAuthority,1);
+  assert.equal(health.botAuthority,1);
   assert.equal(health.footSimulation,1);
   assert.equal(health.infantryActions,1);
-  assert.equal(health.build,'P03-13D');
+  assert.equal(health.build,'P03-13E');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
@@ -92,10 +97,12 @@ try {
     {id:'gun2',mode:'tdm',queueType:'bot',result:'loss',kills:1,assists:0,deaths:1,xpGained:100,creditsGained:70,gunStats:{m4a1:{kills:1,headshots:1}}}
   ];
   await request(sync,{revision:1,records},token,400);
-  await request('/api/matches/bot/sync',{revision:1,records},token,400);
+  await request('/api/matches/bot/sync',{revision:1,records},token,410);
   for(const r of records)Object.assign(r,{queueType:'bot',id:'bot_0000'+r.id,mapId:'port_s',seconds:30,scoreBlue:0,scoreRed:0,
     headshots:r.gunStats.m4a1.headshots,humanKills:0,botKills:r.kills,creditsGained:999999,xpGained:999999});
-  const saved=await request('/api/matches/bot/sync',{revision:1,records,equipGunSkin:{id:'m4a1',key:'tide'}},token);
+  await request('/api/matches/bot/sync',{revision:1,records},token,410);
+  records.forEach((r,i)=>Object.assign(r,{creditsGained:i?70:160,xpGained:i?100:170}));
+  const saved=await seed(uid,{revision:1,records,equipGunSkin:{id:'m4a1',key:'tide'}});
   assert.equal(saved.profile.revision,2);
   await request(sync,{revision:0},token,409);
   await request(sync,{revision:2,credits:999999},token,400);

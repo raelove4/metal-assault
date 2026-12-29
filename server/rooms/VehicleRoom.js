@@ -12,19 +12,21 @@ import {capture,encode} from '../../js/vehicles/snapshot.js';
 import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
 
 export class VehicleRoom extends colyseus.Room{
- onCreate({arena,password,fillBots}){
+ onCreate({arena,password,fillBots,difficulty}){
   if(!['bridge','runway','armor'].includes(arena))throw Error('战场无效');
-  this.maxClients=10;
+  this.botMatch=this.roomName==='combined_bot';
+  this.maxClients=this.botMatch?1:10;
   this.custom=this.roomName==='combined_private';
-  if(this.custom)this.setPrivate(true);
+  if(this.custom||this.botMatch)this.setPrivate(true);
   this.password=this.custom?String(password||'').slice(0,32):'';
-  this.fillBots=fillBots!==false;
+  this.fillBots=this.botMatch||fillBots!==false;
   const game=this.game=new Battle(arena);
+  if(this.botMatch)game.veteran=difficulty==='veteran';
   this.seq=0;guardMessages(this);
   this.onMessage('sync',client=>{
    const p=game.people[client.sessionId];
-   if(!p||!this.started||p.nextSync>game.time)return;
-   Object.defineProperty(p,'nextSync',{value:game.time+1,configurable:true});
+   if(!p||!this.started||p.nextSync>performance.now())return;
+   Object.defineProperty(p,'nextSync',{value:performance.now()+600,configurable:true});
    this.sendFull(client);
   });
   this.last=new Map();this.started=false;this.countdown=8;
@@ -59,7 +61,7 @@ export class VehicleRoom extends colyseus.Room{
    if(Number.isFinite(stamp))client.send('latency',stamp);
   });
   this.onMessage('drive',(client,packet)=>{
-   if(game.time<0||!this.started||!packet||typeof packet!=='object')return;
+   if(game.over||game.time<0||!this.started||!packet||typeof packet!=='object')return;
    const id=client.sessionId,u=clean(packet),prev=game.inputs.get(id);
    const p=game.people[id];
    if(!p||p.offline||!Number.isSafeInteger(packet.seq)||packet.seq<1||packet.seq<=(p.ack||0))return;
@@ -105,7 +107,8 @@ export class VehicleRoom extends colyseus.Room{
   },1000/40);
  }
  sendFull(client){
-  client.send('frame',{seq:this.seq,full:capture(this.game,this.custom)});
+  // 单播与后续差分须共用同一个基准帧。重连/离线改变全局状态时统一刷新。
+  client.send('frame',{seq:this.seq,full:this.previous??capture(this.game,this.custom)});
  }
  begin(){
   if(this.started)return;
@@ -118,13 +121,15 @@ export class VehicleRoom extends colyseus.Room{
   }
  }
  async onAuth(client,o){
+  if(this.botMatch&&!o.accountToken)return false;
   if(this.started||o.protocol!==PROTOCOL||o.vehicleSync!==1||this.password&&this.password!==o.password)return false;
   const session=typeof o.accountToken==='string'&&o.accountToken?await getSessionByToken(o.accountToken):null;
   if((o.accountToken||o.provider==='account')&&!session||session&&o.uid&&o.uid!==session.account.uid)return false;
   const uid=session?.account.uid;
   if(this.started)return false;
   const kits=Array.from({length:5},(_,i)=>checkedKit(o.kits?.[i]||o.kit,session));
-  return {identity:identity(session),kits,uid,effects:equippedEffects(session?.profile),look:allowedLook(o.look,session?.profile),gunSkins:equippedPaints(session?.profile),avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?session.account.avatarUrl:o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level,session?.profile?.rewardBook),name:session?.account.nickname,...checkedKit(o.kit,session)};
+  const preset=Number.isInteger(o.preset)&&o.preset>=0&&o.preset<5?o.preset:0;
+  return {preset,identity:identity(session),kits,uid,effects:equippedEffects(session?.profile),look:allowedLook(o.look,session?.profile),gunSkins:equippedPaints(session?.profile),avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?session.account.avatarUrl:o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level,session?.profile?.rewardBook),name:session?.account.nickname,...kits[preset]};
  }
  fill(team,i){
   while(this.game.people[team+i])i++;
@@ -147,18 +152,20 @@ export class VehicleRoom extends colyseus.Room{
   Object.assign(p,auth.effects);
   p.notice=auth.notice;
   const types=[...new Set(g.map.spawns.map(a=>a.type))];
-  g.configure(p,auth.kits,g.map.only?types.indexOf(o.choice):o.preset);
-  if(g.map.only){g.leave(p,true);p.choice=String(o.choice||'').slice(0,10);g.assign(p)}
+  g.configure(p,auth.kits,g.map.only?types.indexOf(o.choice):auth.preset);
+  if(g.map.only){g.leave(p,true);p.choice=types[p.preset];g.assign(p)}
   this.host||=p.id;this.countdown=8;this.last.set(p.id,g.time);
+  if(this.botMatch)this.begin();
  }
  async onLeave(client,consented){
   const g=this.game,p=g.people[client.sessionId];if(!p){release(this,client);return}
   g.inputs.delete(p.id);
   if(!consented&&this.started&&!g.over){
-   p.offline=true;g.transfer(p);
+   p.offline=true;p.held=p.throwing=false;p.cast=0;p.lock=0;p.target=-1;g.transfer(p);this.previous=null;
    try{
     const next=await resume(this,client,REJOIN_SECONDS);
-    p.offline=false;this.last.set(p.id,g.time);
+    p.offline=false;this.last.set(p.id,g.time);delete p.nextSync;
+    this.previous=null;
     this.sendFull(next);return;
    }catch{}
   }

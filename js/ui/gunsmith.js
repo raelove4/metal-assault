@@ -28,7 +28,7 @@ import { ATTACHMENT_SLOTS, WEAPONS_DB, ARMORS_DB, findWeaponAttachment } from '.
 import { GADGETS_DB, computePerksModifiers } from '../config/perks.js';
 import { GAME_MODES, PVE_MODES_STUB, resolveMapFromPool, getMapPool, isMatchMode, MATCHMAKING, bothTeamsPresent, modeGoal } from '../config/modes.js';
 import {
-  currentRoom, quickMatch, createPrivateRoom, joinRoomById, leaveRoom, getRoomInviteLink,
+  currentRoom, botMatch, quickMatch, createPrivateRoom, joinRoomById, leaveRoom, getRoomInviteLink,
   inviteFriendStub, sendUpdatePassword, sendAddBot, sendRemoveBot,
   sendSetBotDiff, sendStartPrivate, sendSwitchTeam, getSavedNickname
 } from '../net/network.js';
@@ -484,8 +484,9 @@ function renderModeSelection() {
   };
   function deploy(options={}){
     const level=selection==='random'?pool[Math.floor(Math.random()*pool.length)]:selection;
-    const online=playTab!=='bot_practice';
-    const opts={wait:vehicleWaiting,difficulty:state.botDifficulty,fillBots:matchFillBots,...options};
+    const formalBot=playTab==='bot_practice'&&!isGuestSession()&&!options.practice;
+    const online=formalBot||playTab!=='bot_practice';
+    const opts={formalBot,wait:vehicleWaiting,difficulty:state.botDifficulty,fillBots:matchFillBots,...options};
     return vehicleLayer(hub=>hub.deploy(level,preference,online,opts,setScreen));
   }
   const actionSec=document.getElementById('op-action');
@@ -518,7 +519,8 @@ function renderModeSelection() {
     actionSec.innerHTML = `
       <h3>人机难度</h3>
       <div id="bot-diff-row"></div>
-      <button class="btn-primary" id="btn-start-bot-match">开始人机对战　›</button>
+      <button class="btn-primary" id="btn-start-bot-match">${isGuestSession()?'开始人机对战':'正式人机 · 联机结算'}　›</button>
+      ${isGuestSession()?'':'<button id="btn-local-bot">本机练习 · 无收益</button>'}
     `;
     const diffRow = document.getElementById('bot-diff-row');
     [
@@ -531,8 +533,16 @@ function renderModeSelection() {
       b.onclick = () => { state.botDifficulty = d.id; renderModeSelection(); };
       diffRow.appendChild(b);
     });
-    document.getElementById('btn-start-bot-match').onclick = () => {
+    document.getElementById('btn-start-bot-match').onclick = async () => {
+      if(isGuestSession())return practice();
       if(combined)return deploy();
+      try{enterWaitRoom(await botMatch(state.currentModeId,selectedMapChoice,state.botDifficulty))}
+      catch(e){alert('正式人机连接失败，请检查登录和版本，或选择本机练习。')}
+    };
+    const local=document.getElementById('btn-local-bot');
+    if(local)local.onclick=practice;
+    function practice(){
+      if(combined)return deploy({practice:true});
       state.currentMapId = resolveMapFromPool(state.currentModeId, selectedMapChoice);
       launchMatch();
     };
@@ -1119,9 +1129,8 @@ export function initUI() {
     if (!r?.ok) errEl.textContent = r?.error || '操作失败';
   });
 
-  window.reportMatchSettlement = async (payload) => {
-    if (isGuestSession()){recoverGuestMissions();return}
-    await syncAccountProfileToCloud({immediate:true,record:payload});
+  window.reportMatchSettlement = async () => {
+    if(isGuestSession())recoverGuestMissions();
   };
 
   window.addEventListener('world-time-ready',()=>{

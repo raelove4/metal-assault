@@ -1008,7 +1008,7 @@ export function updateWorld(dt) {
   if (result) {
     state.matchState = 'ended';
     state.matchResult = result;
-    state.matchSettlement = settleMatch({...result,period:state.localPeriod}, player);
+    state.matchSettlement = isGuestSession()?settleMatch({...result,period:state.localPeriod}, player):{unranked:true,practice:true};
   } else if (round) {
     state.matchState = 'round_end';
     state.roundEndTimer = GAMEPLAY_CONFIG.match.roundEndDelaySec;

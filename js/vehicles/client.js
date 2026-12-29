@@ -133,7 +133,7 @@ async function start(i,online=false,opts={}){
    const identity=getSavedAccount()||getProfile();
    const login={avatarId:identity?.avatarId,avatarUrl:identity?.avatarUrl,arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,provider:accountToken?'account':'guest',accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
    matching(true);
-   try{room=opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login)}finally{matching(false)}
+   try{room=opts.formalBot?await client.create('combined_bot',{...login,difficulty:opts.difficulty}):opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login)}finally{matching(false)}
    if(opts.code&&room.name!=='combined_private'){room.leave();throw Error('房间类型错误')}
    if(token!==session){room.leave();return}
    id=room.sessionId;
@@ -153,7 +153,7 @@ async function start(i,online=false,opts={}){
      const data=wire.receive(packet,performance.now());
      if(!data){if(performance.now()-requested>700){requested=performance.now();link.send('sync')}return}
      if(data.people[id]&&!Array.isArray(data.people[id].loadout)){
-      menu(false,'载具后端版本不匹配，请更新至 P03-04');return;
+      menu(false,'载具后端版本不匹配，请刷新并更新服务器');return;
      }
      if(waiting){
       waiting.dispose();waiting=null;query('.vh-stage').hidden=false;
@@ -189,7 +189,7 @@ async function start(i,online=false,opts={}){
     });
    }
    attach(room);
-  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请确认服务器已更新到 P03-04');return}
+  }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请检查登录状态和服务器版本');return}
  }else{
   s=new Battle(level,i);
   s.veteran=!training&&opts.difficulty==='veteran';
@@ -298,6 +298,7 @@ async function start(i,online=false,opts={}){
   }else{
    const p=s.people[id],stats=p.stats,custom=!!(s.custom||opts.code||opts.create);
    const winner=s.winner??(s.score.blue===s.score.red?'draw':s.score.blue>s.score.red?'blue':'red');
+   if(!online&&!isGuestSession()){ui.finish(winner,{unranked:true,practice:true},custom);return}
    if(online&&!custom&&!isGuestSession()){
     if(!accountBound){ui.finish(winner,{unranked:true},false);return}
     const pending=readSettlement(s.matchId,reward=>{

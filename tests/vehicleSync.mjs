@@ -38,3 +38,23 @@ for(let seq=1;seq<=100;seq++){
 }
 assert.ok(deltaBytes<fullBytes);
 console.log('PASS 座位、接管、预测纠偏、配装和 100 帧还原',fullBytes,deltaBytes);
+
+// 补给和拾取原地修改字典，不能污染上一帧；恢复后从服务端已处理序号继续。
+const restored=networkView(q.id,arenas);
+q.ack=37;
+const before=capture(s,false);
+q.depots[0]=20;q.atOwned.seeker=true;
+const after=capture(s,false);
+assert.equal(before.people[q.id].depots[0],undefined);
+assert.equal(before.people[q.id].atOwned.seeker,undefined);
+restored.receive({seq:8,full:before},0);
+const updated=restored.receive(encode(after,before,9),10);
+assert.equal(updated.people[q.id].depots[0],20);
+assert.equal(updated.people[q.id].atOwned.seeker,true);
+assert.equal(restored.receive({seq:8,full:before},20),null);
+assert.equal(restored.send(u,21).seq,38);
+assert.equal(restored.receive({seq:11},22),null);
+restored.reset();
+assert.equal(restored.receive({seq:12,full:after},23).people[q.id].car,0);
+assert.equal(restored.send(u,24).seq,39);
+console.log('PASS 补给差分、陈旧帧拒绝、缺帧全量恢复、输入序号连续');

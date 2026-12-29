@@ -109,6 +109,16 @@ async function withConnectLock(task) {
   }
 }
 
+export async function botMatch(modeId,mapId,difficulty){
+  return withConnectLock(async()=>{
+    await leaveRoom();
+    const user=await getUserIdentity('战士');
+    const visuals=getJoinVisuals(user);
+    if(!visuals.accountToken)throw Error('正式人机需要登录并连接账号服务器');
+    return adoptRoom(await getClient().create('match_bot',{modeId,mapId,difficulty,name:user.name,...visuals}));
+  });
+}
+
 export async function quickMatch(modeId, mapId, fillBots = MATCHMAKING.defaultFillBots, fallbackName = '战术兵') {
   return withConnectLock(async () => {
     await leaveRoom();

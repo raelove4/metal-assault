@@ -48,9 +48,6 @@ globalThis.fetch=async(url,opts)=>{
  let data;
  if(path==='/api/auth/register'){
   data=await server.registerAccount(body);uid=data.account.uid;token=data.token;
- }else if(path==='/api/matches/bot/sync'){
-  const {botRecord}=await import('../server/services/matchResults.js');
-  data={ok:true,profile:await server.syncAccountProfile(uid,{...body,records:body.records.map(botRecord)})};
  }else if(path.startsWith('/api/matches/')){
   const {profile}=await server.getSessionByToken(token);
   data={ok:true,profile,entry:profile.matchHistory[0]};
@@ -65,8 +62,6 @@ store.set(mk,JSON.stringify({tank:'11111'}));
 store.set(sk,JSON.stringify({tank:'tundra'}));
 await auth.bootstrapAuthSession();
 assert.equal(readMods(mk).tank,'11111');
-let pending;
-window.reportMatchSettlement=record=>pending=auth.syncAccountProfileToCloud({immediate:true,record});
 const ctx={online:true,seconds:60,stats:p.stats,mode:'联合战场',mapId:'runway',score:s.score};
 const play=(context,id)=>settleMatch({winner:'blue',matchId:id,split:{a:{humanKills:1,botKills:0}}},{...p,kills:p.score},context);
 play({...ctx,custom:true},'private');
@@ -106,7 +101,10 @@ assert.equal((await saved()).vehicleGarage.mods.tank,'22222');
 assert.equal((await saved()).vehicleGarage.skins.tank,'stock');
 await auth.bootstrapAuthSession();
 assert.equal(readPaint(sk,[]).tank,'stock');
-play({...ctx,online:false,reward:null},'bot_local_two');assert(await pending);
+room.botMatch=true;p.stats.botKills=p.score;p.stats.humanKills=0;
+startGame(room);
+await settleGame(finalGame(room,'blue'));
+assert(!(await new Promise(resolve=>auth.readSettlement(room.matchId,resolve))).pending);
 assert.equal((await saved()).vehicleStats.bot.tank.matches,1);
 assert.equal((await saved()).vehicleStats.match.tank.matches,1);
 console.log('PASS 分车型计时、归属、支援、终局快照、档案、旧配装迁移、去重、跨端恢复与涂装权限');

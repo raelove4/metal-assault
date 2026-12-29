@@ -1,4 +1,4 @@
-import {botRecord,startRecovery} from './services/matchResults.js';
+import {startRecovery} from './services/matchResults.js';
 import {heartbeat,presence} from './services/sessions.js';
 import {purchaseHistory} from '../js/shared/purchases.js';
 import {worldTime} from './services/worldTime.js';
@@ -52,13 +52,15 @@ app.get('/api/world-time', (_req,res)=>{
 
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
-  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,footSimulation:1,infantryActions:1,matchSettlement:1,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,vehicleAuthority:1,botAuthority:1,footSimulation:1,infantryActions:1,matchSettlement:1,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
 });
 
 const httpServer = http.createServer(app);
 const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer,
   pingInterval: net.heartbeatIntervalMs, pingMaxRetries: net.heartbeatMaxRetries }) });
 
+gameServer.define('combined_bot', VehicleRoom);
+gameServer.define('match_bot', class BotMatchRoom extends MatchRoom {get botMatch(){return true}});
 gameServer.define('combined', VehicleRoom).filterBy(['arena','fillBots']);
 gameServer.define('combined_private', VehicleRoom);
 gameServer.define('match', MatchRoom).filterBy(['isPrivate', 'modeId', 'mapId', 'fillBots']);
@@ -158,22 +160,18 @@ app.post('/api/purchases',requireAuth,route(async(req,res)=>{
 // 明确列出客户端可写操作，累计战绩、永久授权和余额不属于普通同步。
 const writable=new Set(['revision','requestId','presets','vehicleGarage','equippedTracer','equippedVisor',
   'claimId','rerollId','claimAll','claimActivity','equipTitle','equipGunSkin']);
-function writeProfile(bot){
+function writeProfile(){
  return route(async(req,res)=>{
   const data=req.body;
   if(data?.revision===undefined)return res.status(409).json({ok:false,error:'请刷新客户端'});
-  if(!Number.isSafeInteger(data.revision)||Object.keys(data).some(k=>!writable.has(k)&&!(bot&&k==='records')))
+  if(!Number.isSafeInteger(data.revision)||Object.keys(data).some(k=>!writable.has(k)))
     return res.status(400).json({ok:false,error:'请使用新版存档接口'});
-  if(bot){
-    if(!Array.isArray(data.records)||!data.records.length||data.records.length>25)return res.status(400).json({ok:false});
-    data.records=data.records.map(botRecord);
-  }
   const profile=await syncAccountProfile(req.session.account.uid,data,req.session.account.vehicleCourses);
   res.json({ok:true,profile});
  });
 }
-app.post('/api/profile/sync',requireAuth,writeProfile(false));
-app.post('/api/matches/bot/sync',requireAuth,writeProfile(true));
+app.post('/api/profile/sync',requireAuth,writeProfile());
+app.post('/api/matches/bot/sync',requireAuth,(_req,res)=>res.status(410).json({ok:false,error:'正式人机请进入服务器房间'}));
 app.post('/api/matches/record',requireAuth,(_req,res)=>res.status(410).json({ok:false,error:'旧战报写入已停用'}));
 app.get('/api/matches/:id',requireAuth,(req,res)=>{
   res.set('Cache-Control','no-store');

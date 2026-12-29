@@ -24,10 +24,12 @@ export function networkView(id,maps){
    return cmd;
   },
   receive(packet,now){
+   if(last&&packet.seq<last.seq)return null;
    const data=decode(packet,last);
    if(!data)return null;
    received=now;last=data;
    const ack=data.people[id]?.ack||0;
+   serial=Math.max(serial,ack);
    pending=pending.filter(a=>a.cmd.seq>ack&&now-a.now<180);
    frames.push(data);if(frames.length>6)frames.shift();
    if(frames.length===1)clock=data.time;

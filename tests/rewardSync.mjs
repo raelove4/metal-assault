@@ -12,6 +12,10 @@ const {state}=await import('../js/state.js');
 const {initialMissions}=await import('../server/services/rewards.js');
 let uid,attempts=0,requestId;
 globalThis.fetch=async(url,opts)=>{
+ if(url.includes('/api/matches/')){
+  const profile=await loadProfile(uid);
+  return {ok:true,json:async()=>({profile,entry:profile.matchHistory.find(r=>url.endsWith(r.id))})};
+ }
  const body=JSON.parse(opts.body);
  let data;
  if(url.endsWith('/register')){
@@ -32,11 +36,16 @@ globalThis.fetch=async(url,opts)=>{
 await client.registerAccountClient('reward-sync','test-local','玩家');
 const profile=game.getProfile();
 state.currentModeId='tdm';state.isOnline=false;
-let pending;
-window.reportMatchSettlement=record=>pending=client.syncAccountProfileToCloud({immediate:true,record});
-game.resetMatchStats();
-game.settleMatch({winner:'blue',matchId:'round1'},{team:'blue',kills:0,deaths:0,assists:0});
-assert(await pending);
+const {startGame,finalGame,settleGame}=await import('../server/services/matchResults.js');
+async function win(){
+ const room={botMatch:true,clients:[{sessionId:'a',auth:{identity:{uid}}}],getMeta:()=>({}),
+  state:{modeId:'tdm',resolvedMapId:'port_s',blueScore:25,redScore:0,players:new Map([['a',{team:'blue',kills:0}]])}};
+ startGame(room);
+ await settleGame(finalGame(room,'blue'));
+ return new Promise(resolve=>client.readSettlement(room.matchId,result=>resolve(!result.pending)));
+}
+assert.equal(await client.syncAccountProfileToCloud({immediate:true,record:{queueType:'bot'}}),false);
+assert(await win());
 const m=profile.missions.find(m=>m.type==='wins');
 assert.equal(m.progress,1);
 assert(await client.syncAccountProfileToCloud({immediate:true,claimId:'mission:'+m.id}));
@@ -65,9 +74,9 @@ globalThis.fetch=async(url,opts)=>{
 assert.equal(await client.syncAccountProfileToCloud({immediate:true,claimAll:true}),false);
 const savedAfterClaim=await loadProfile(uid);
 assert.equal(savedAfterClaim.credits,690);
-game.resetMatchStats();
-game.settleMatch({winner:'blue',matchId:'round2'},{team:'blue',kills:0,deaths:0,assists:0});
-assert(await pending);
+assert(await client.syncAccountProfileToCloud({immediate:true}));
+globalThis.fetch=normalFetch;
+assert(await win());
 assert.equal(lost.length,4);
 assert.equal(lost[0],lost[1]);
 assert.equal(lost[1],lost[2]);
@@ -76,7 +85,7 @@ assert.equal(profile.credits,910); // 690 + 120 对局金币 + 100 升级奖励
 assert.equal(profile.level,3);
 assert.deepEqual(profile.rewardBook,(await loadProfile(uid)).rewardBook);
 assert.equal((await loadProfile(uid)).matchHistory.length,2);
-console.log('PASS 连续两次响应丢失后确认原请求，再上传新战报');
+console.log('PASS 连续两次响应丢失后确认原请求，再读取服务端战报');
 assert.equal(profile.achievements.stats.matches,2);
 assert(await client.syncAccountProfileToCloud({immediate:true,equipTitle:'deploy'}));
 assert.equal(profile.achievements.title,'deploy');

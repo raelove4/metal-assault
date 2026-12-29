@@ -1,13 +1,10 @@
 import {offerFor} from '../shared/offers.js';
 import {owns} from '../shared/items.js';
-import {countMatches} from '../shared/matchCareer.js';
-import {applyVehicleRecord} from '../shared/vehicleCareer.js';
-import {addGunRecord} from '../shared/weaponCareer.js';
-import {achievementBook,advanceAchievements} from '../shared/achievements.js';
-import {syncActivity} from '../shared/activity.js';
+
+
+import {achievementBook} from '../shared/achievements.js';
 import {currentWorldTime as activityClock} from './worldClock.js';
-import {advanceDaily} from '../shared/dailyMissions.js';
-import {grant,wasPaid} from '../shared/rewards.js';
+import {wasPaid} from '../shared/rewards.js';
 import {rewardsBetween,canUseAvatar} from '../config/ranks.js';
 import {restoreGarage,garagePayload} from './vehicleGarage.js';
 import {courseRecords,courseKey} from '../config/antiArmor.js';
@@ -25,7 +22,6 @@ import {
 } from '../net/authAdapter.js';
 import { getProfile, purchaseGuest, saveProfile, restoreGuest, resetProfileToDefault, updateProfileAvatar } from './progression.js';
 import { DEFAULT_PRESETS } from '../config/weapons.js';
-
 
 
 import {ownerKey, saveLook, pendingLook} from './localLook.js';
@@ -115,7 +111,7 @@ export async function saveAccountLook(appearance) {
 }
 
 let syncTimer=null,waiters=[],queue=Promise.resolve();
-let session={revision:0,records:[]};
+let session={revision:0};
 function notice(message=''){
   const box=globalThis.document?.getElementById?.('cloud-status');
   if(box){box.textContent=message;box.hidden=!message}
@@ -123,7 +119,7 @@ function notice(message=''){
 function resetSync(profile){
   clearTimeout(syncTimer);
   for(const resolve of waiters.splice(0))resolve(false);
-  session={revision:profile?.revision??0,token:getAuthToken(),records:[],outdated:!!profile&&!Number.isSafeInteger(profile.revision)};
+  session={revision:profile?.revision??0,token:getAuthToken(),outdated:!!profile&&!Number.isSafeInteger(profile.revision)};
   notice();
 }
 let currentAccount = getSavedAccount();
@@ -394,17 +390,6 @@ function applyConfirmed(saved,active){
   for(const key of ['totalMatches','totalWins','totalKills','totalDeaths','totalAssists','statsByMode','matchHistory','vehicleStats']){
     if(saved[key]!==undefined)fresh[key]=structuredClone(saved[key]);
   }
-  for(const r of active.records){
-    if(grant(fresh,'match:'+r.id,{credits:r.creditsGained,xp:r.xpGained})){
-      advanceDaily(fresh,r,r.period?.dailyKey);
-      addGunRecord(fresh,r);
-      countMatches(fresh,[r]);
-      applyVehicleRecord(fresh,r);
-      fresh.matchHistory=[r,...(fresh.matchHistory||[])].slice(0,25);
-      if(fresh.achievements)advanceAchievements(fresh,r);
-    }
-  }
-  if(active.records.length)syncActivity(fresh,activityClock());
   for(const key of ['unlockedWeapons','unlockedVisors','unlockedTracers','purchases']){
     if(Array.isArray(saved[key]))fresh[key]=structuredClone(saved[key]);
   }
@@ -459,7 +444,7 @@ export async function purchaseItem(sku,expectedPrice,offerKey=null){
   if(!offer||offer.remaining===0||expectedPrice!==offer.price||offerKey!==offer.key)return {ok:false,error:'物品或价格已变化，请刷新'};
   if(isGuestSession()&&!state.account)return purchaseGuest(sku,expectedPrice,offerKey);
   if(!currentSession(active)||active.outdated)return changed();
-  const flush=!active.pendingPurchase&&(active.records.length||active.unconfirmed)
+  const flush=!active.pendingPurchase&&active.unconfirmed
     ?syncAccountProfileToCloud({immediate:true}):null;
   const run=async()=>{
     if(flush&&!await flush)return {ok:false,error:'请先确认云存档同步'};
@@ -487,10 +472,9 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
   if(active.token!==undefined&&active.token!==token){
     notice('登录已变更，已停止同步。请重新登录。');return false;
   }
-  if(record&&record.queueType!=='bot')return false;
-  if(record&&!active.records.some(r=>r.id===record.id))active.records.push(record);
+  if(record)return false;
   const valid=()=>active===session&&token===getAuthToken()&&!isGuestMode;
-  // 两次响应都丢失时保留原始请求，在同一账号会话下先确认旧写入，再发送新战报。
+  // 两次响应都丢失时保留原始请求，在同一账号会话下先确认旧写入，再提交新修改。
   const run=async()=>{
     if(!valid())return false;
     if(active.pendingPurchase){
@@ -502,7 +486,6 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
       if(!await send(active.unconfirmed)||!valid())return false;
       if(rerollId&&prior.rerollId===rerollId)return true;
     }
-    const records=active.records.slice(0,25);
     const prof = getProfile();
     const payload = {
       requestId:globalThis.crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_'),claimId,rerollId,claimAll,claimActivity,equipTitle,equipGunSkin,
@@ -510,18 +493,18 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
       equippedTracer: effect?.type==='tracers'?effect.key:prof.equippedTracer,
       equippedVisor: effect?.type==='visors'?effect.key:prof.equippedVisor,
       presets: state.presets,
-      revision:active.revision,...(records.length?{records}:{}),
+      revision:active.revision,
     };
     return send(JSON.stringify(payload));
   };
   async function send(body){
-    const payload=JSON.parse(body),{records=[],claimId}=payload;
+    const payload=JSON.parse(body),{claimId}=payload;
     active.unconfirmed=body;
     try{
       let res,data;
       for(let attempt=0;attempt<2;attempt++){
        try{
-        res=await fetch(API_BASE+(records.length?'/api/matches/bot/sync':'/api/profile/sync'),{
+        res=await fetch(API_BASE+'/api/profile/sync',{
          method:'POST',signal:AbortSignal.timeout(8000),
          headers:{'Content-Type':'application/json',...getAuthHeaders()},body
         });
@@ -540,10 +523,6 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
       }
       delete active.unconfirmed;
       active.revision=data.profile.revision;
-      if(records.length){
-        const sent=new Set(records.map(r=>r.id));
-        active.records=active.records.filter(r=>!sent.has(r.id));
-      }
       const saved=data.profile;
       if(saved.missionDay||saved.rewardBook)applyConfirmed(saved,active);
       if(effect&&saved[effect.type==='tracers'?'equippedTracer':'equippedVisor']!==effect.key)return false;

@@ -1,4 +1,4 @@
-// 仅在隔离测试进程缩短计时。服务器入口和客户端 SDK 使用真实 HTTP、WS。
+// 隔离进程缩短计时和队列，回合制人机注入红方淘汰。服务器入口和客户端 SDK 使用真实 HTTP、WS。
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -13,8 +13,21 @@ const child=spawn(process.execPath,['--input-type=module','-e',`
  import {rules} from './js/config/vehicles.js';
  import {GAME_MODES,MATCHMAKING} from './js/config/modes.js';
  import {GAMEPLAY_CONFIG} from './js/config/gameplay.js';
+ for(const mode of [GAME_MODES.elimination,GAME_MODES.solo]){mode.timeLimitSec=3;mode.targetWins=1}
  GAME_MODES.elimination.teamSize=1;rules.seconds=1; GAME_MODES.tdm.timeLimitSec=1;
  MATCHMAKING.fillDelaySec=1;GAMEPLAY_CONFIG.match.countdownSec=0.2;
+ // 双方存活时超时只会平局加赛。在测试子进程给定红队淘汰状态，再经过正式胜负和结算逻辑。
+ const {MatchRoom}=await import('./server/rooms/MatchRoom.js');
+ const begin=MatchRoom.prototype.beginPlay;
+ MatchRoom.prototype.beginPlay=function(){
+  begin.call(this);
+  if(this.botMatch&&GAME_MODES[this.state.modeId].isRoundBased){
+   this.clock.setTimeout(()=>{
+    this.state.players.forEach(p=>{if(p.team==='red')p.alive=false});
+    this.checkRoundElimination();
+   },300);
+  }
+ };
  await import('./server/index.js');
 `],{cwd:new URL('../',import.meta.url),env,stdio:['ignore','pipe','inherit']});
 let url;
@@ -75,6 +88,45 @@ try{
  assert.equal(latest.profile.totalMatches,count);
  assert.equal(latest.profile.matchHistory.length,count);
  assert.equal(latest.profile.credits,150+80*3+120*2+100);
+ for(const mode of ['tdm','runway','armor','solo','elimination']){
+  const car=['runway','armor'].includes(mode),name=car?'combined_bot':'match_bot';
+  const opts={protocol:PROTOCOL,modeId:mode,mapId:'port_s',arena:mode,vehicleSync:1,difficulty:'veteran',isPrivate:true,fillBots:false};
+  await assert.rejects(new Client(url).create(name,opts));
+  const r=await new Client(url).create(name,{...opts,accountToken:latest.token});
+  let end,first;
+  r.onMessage('*',(type,data)=>{
+   if(type==='match_ended')end=data;
+   if(type==='frame'&&data.full){first??=data.full;if(data.full.over)end=data.full}
+  });
+  await assert.rejects(new Client(url).joinById(r.roomId,{...opts,accountToken:b.token}));
+  if(mode==='armor'||mode==='tdm'){
+   await wait(()=>car?first:r.state?.matchState==='playing','断线前');
+   const reconnect=r.reconnectionToken;
+   r.connection.close(4101);
+   await sleep(1600);
+   const back=await new Client(url).reconnect(reconnect);
+   assert.equal(back.sessionId,r.sessionId);
+   back.onMessage('*',(type,data)=>{
+    if(type==='match_ended')end=data;
+    if(type==='frame'&&data.full?.over)end=data.full;
+   });
+   back.send(car?'sync':'resume_result');
+   await wait(()=>end,'断线跨终局恢复 '+mode);
+   if(car)assert.equal(end.people[r.sessionId].offline,false);
+   await back.leave();
+  }
+  await wait(()=>end,'正式人机 '+mode);
+  if(car)assert.equal(Object.keys(first.people).length,10);
+  else assert.equal([...r.state.players.values()].filter(p=>p.isBot&&p.difficulty==='veteran').length,mode==='tdm'?9:1);
+  if(mode!=='armor'&&mode!=='tdm')await r.leave();
+  const res=await wait(async()=>{const x=await api('matches/'+end.matchId,latest.token);return x.ok&&x},mode);
+  assert.equal(res.entry.queueType,'bot');
+  assert.equal(res.entry.humanKills,0);
+  assert.equal(res.profile.statsByMode.match.matches,5);
+  assert.equal(res.profile.statsByMode.bot.matches,++count-5);
+  assert.equal((await api('matches/bot/sync',latest.token,{revision:res.profile.revision,records:[res.entry]})).status,410);
+  console.log('PASS 正式人机',mode,'单人隔离、服务端结算、人机分桶、旧接口拒绝');
+ }
  console.log('PASS',env.DB_PROVIDER,'重登、跨级奖励与战报恢复');
 }finally{
  child.kill();

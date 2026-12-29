@@ -8,7 +8,7 @@ process.env.MONGODB_URI=port?'mongodb://127.0.0.1:'+port:'';
 process.env.MONGODB_DB='authority_'+crypto.randomUUID().replaceAll('-','');
 const {registerAccount,loginAccount,purchaseForAccount,syncAccountProfile}=await import('../server/services/auth.js');
 const {loadProfile,saveProfile,rememberGame,pendingGames}=await import('../server/services/db.js');
-const {settleGame,startGame,finalGame,creditSource,recoverGames,botRecord}=await import('../server/services/matchResults.js');
+const {settleGame,startGame,finalGame,creditSource,recoverGames}=await import('../server/services/matchResults.js');
 const {matchPeriod,worldTime}=await import('../server/services/worldTime.js');
 const creds={username:'auth_a',password:'test_only'};
 const a=await registerAccount(creds),b=await registerAccount({...creds,username:'auth_b'});
@@ -58,11 +58,6 @@ const matches=p.missions.find(m=>m.type==='matches').progress;
 await settleGame(oldDay);
 assert.equal((await loadProfile(uid)).missions.find(m=>m.type==='matches').progress,matches);
 assert.notEqual((await loadProfile(uid)).matchHistory[0].period.dailyKey,worldTime().dailyKey);
-const bot={...one.players[0].record,id:'bot_00000001',queueType:'bot',humanKills:0,botKills:2,xpGained:1,creditsGained:1};
-assert.equal(botRecord(bot).creditsGained,168);
-for(const change of [{id:one._id},{queueType:'match'},{custom:true},{training:true},{mode:'practice'},{mapId:'drill'},{humanKills:1}]){
- assert.throws(()=>botRecord({...bot,...change}));
-}
 const pending=game();
 let mongo;
 if(port){

@@ -115,11 +115,15 @@ export class MatchRoom extends Room {
     if (!Number.isInteger(mode.teamSize) || mode.teamSize < 1) throw new Error('INVALID_TEAM_SIZE');
     this.state.modeId = mode.id;
     this.state.mapId = mapId;
-    this.state.isPrivate = !!options.isPrivate;
-    this.state.fillBots = options.fillBots ?? MATCHMAKING.defaultFillBots;
+    if(this.botMatch){
+      this.setPrivate(true);
+      this.botLevel=options.difficulty==='veteran'?'veteran':'normal';
+    }
+    this.state.isPrivate = !this.botMatch&&!!options.isPrivate;
+    this.state.fillBots = this.botMatch || (options.fillBots ?? MATCHMAKING.defaultFillBots);
     this.state.teamSize = mode.teamSize;
     this.state.matchTimeLeft = mode.timeLimitSec;
-    this.maxClients = this.state.teamSize * 2;
+    this.maxClients = this.botMatch?1:this.state.teamSize * 2;
 
     this.roomPassword = (options.password || '').trim();
     this.state.hasPassword = this.roomPassword.length > 0;
@@ -504,6 +508,7 @@ export class MatchRoom extends Room {
       if (!options.password) throw new Error('PASSWORD_REQUIRED');
       if (options.password !== this.roomPassword) throw new Error('WRONG_PASSWORD');
     }
+    if(this.botMatch&&!options.accountToken)return false;
     if(options.provider==='account'&&!options.accountToken)return false;
     if(options.accountToken&&typeof options.accountToken!=='string')return false;
     if(typeof options.accountToken==='string'&&options.accountToken){
@@ -549,7 +554,10 @@ export class MatchRoom extends Room {
     this.state.players.set(client.sessionId, p);
 
     if (!this.state.isPrivate && this.state.matchState === 'waiting') {
-      this.checkQuickMatchStart(true);
+      if(this.botMatch){
+        this.spawnBot('red',this.botLevel);
+        this.startMatch(true);
+      }else this.checkQuickMatchStart(true);
     }
   }
 
@@ -632,8 +640,8 @@ export class MatchRoom extends Room {
     this.supplies = new Map();this.barrelHp = new Map();
 
     if (autoFillRemainingBots) {
-      while (this.getTeamCount('blue') < this.state.teamSize) this.spawnBot('blue', MATCHMAKING.botDifficulty);
-      while (this.getTeamCount('red') < this.state.teamSize) this.spawnBot('red', MATCHMAKING.botDifficulty);
+      while (this.getTeamCount('blue') < this.state.teamSize) this.spawnBot('blue', this.botLevel??MATCHMAKING.botDifficulty);
+      while (this.getTeamCount('red') < this.state.teamSize) this.spawnBot('red', this.botLevel??MATCHMAKING.botDifficulty);
     }
 
     startGame(this);
