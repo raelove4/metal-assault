@@ -124,6 +124,12 @@ function open(event,first=false){
   showGroup();
   (first?document.querySelector('[data-kit='+draft.preset+']'):$('kit-cancel')).focus();
 }
+export function fitOutfit(key,keep=false){
+  open({currentTarget:$('btn-open-closet')});
+  $('kit-preserve').checked=keep;
+  draft=tryKit(key,applied,keep);
+  refresh();
+}
 export function leaveCloset(){
   creating=false;
   editing=false;

@@ -24,7 +24,7 @@ const pressed=b=>'aria-pressed="'+Boolean(b)+'"';
 const clone=p=>structuredClone(p);
 const stat=(title,v)=>`<div><small>${title}</small><strong>${v}</strong></div>`;
 
-export function openArmory(exit){
+export function openArmory(exit,weaponId=null){
   const root=$('loadout-screen');
   let career=false,paint='',paintBusy=false;
   let buying=false;
@@ -254,4 +254,15 @@ export function openArmory(exit){
   };
   const handler=root.onclick;
   select(state.activePresetIdx);
+  // 商店只定位到待应用的草稿，不改已保存的五套配装。
+  if(typeof weaponId==='string'&&Object.hasOwn(WEAPONS_DB,weaponId)&&isWeaponUnlocked(weaponId)){
+    slot=WEAPONS_DB[weaponId].slot==='secondary'?2:draft.primary2Id===weaponId?1:0;
+    const [field,parts]=slots[slot];
+    if(draft[field]!==weaponId){
+      draft[field]=weaponId;
+      draft[parts]=Object.fromEntries(Object.keys(getWeaponAttachments(weaponId)).map(k=>[k,'none']));
+      notice='试装中 · 点击应用配置后生效';
+    }else notice='当前配置已装备';
+    render();
+  }
 }

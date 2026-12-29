@@ -3,7 +3,7 @@ import {StylePipeline} from './stylePipeline.js';
 import {createRig} from './assets/fighterFactory.js';
 
 // 大厅与衣柜复用同一个画布。仅外观、视角和尺寸变化时绘制。
-export function makeLobbyModel(canvas){
+export function makeLobbyModel(canvas,thumb=document.getElementById('kit-weapon')){
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
   const scene=new T.Scene(),style=new StylePipeline();
@@ -12,7 +12,6 @@ export function makeLobbyModel(canvas){
   scene.add(key,new T.HemisphereLight(0xffffff,0xe4e9ff,1.7));
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,12);
   // 复用角色渲染器与枪体网格，静态缩略图不额外创建 WebGL 上下文。
-  const thumb=document.getElementById('kit-weapon');
   const display=new T.Scene();
   display.add(new T.HemisphereLight(0xffffff,0xdce7ff,2.7),key.clone());
   let rig,last,previousMesh;

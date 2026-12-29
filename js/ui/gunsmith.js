@@ -1,3 +1,4 @@
+import {openShop,closeShop} from './shop.js';
 import {kitNames} from '../render/assets/wardrobeLabels.js';
 import {paintGun} from '../config/weaponLevels.js';
 import {catalog,titleBadge} from './achievements.js';
@@ -19,7 +20,7 @@ import {weaponFor} from '../core/armoryStats.js';
 import {openArmory} from './armory.js';
 import {selectLobbySlot,leaveRange} from './lobbyActions.js';
 import {roomVisual} from '../shared/roomLook.js';
-import { initCloset, refreshCloset, leaveCloset } from './closet.js';
+import { initCloset, refreshCloset, leaveCloset, fitOutfit } from './closet.js';
 import { initAudioControls } from './audioControls.js';
 import { NETWORK_CLOSE_CODE } from '../config/networkConfig.js';
 import { refreshTuningScope } from '../core/gameplayTuning.js';
@@ -107,7 +108,8 @@ export function togglePause() {
   setPaused(!state.isPaused);
 }
 
-export function setScreen(scr) {
+export function setScreen(scr,shopSelection=null) {
+  if(state.currentScreen==='shop')closeShop();
   window.dispatchEvent(new Event('clear-game-input'));
   if(scr!=='lobby') leaveCloset();
   if(scr!=='game'&&state.tutorial)stopCourse();
@@ -143,7 +145,13 @@ export function setScreen(scr) {
     if(training)trainingPage(document.getElementById('play-tab-content'),i=>vehicleLayer(hub=>hub.train(i,setScreen)));
     else renderModeSelection();
   }
-  if(scr==='loadout')openArmory(dest=>dest==='garage'?vehicleLayer(hub=>hub.workshop(setScreen)):setScreen(dest));
+  if(scr==='shop')openShop((row,keep)=>{
+    if(row?.type==='weapon')return setScreen('loadout',row.key);
+    setScreen('lobby');
+    if(row?.type==='outfit')fitOutfit(row.key,keep);
+    else document.getElementById('btn-open-shop').focus();
+  });
+  if(scr==='loadout')openArmory(dest=>dest==='garage'?vehicleLayer(hub=>hub.workshop(setScreen)):setScreen(dest),shopSelection);
 }
 
 export function syncInGameUI() {
@@ -730,6 +738,7 @@ export function vehicleWaiting(root,room,leave){
 export function initUI() {
   document.getElementById('btn-course').onclick=()=>setScreen('training');
   initCloset();
+  document.getElementById('btn-open-shop').onclick=()=>setScreen('shop');
   window.addEventListener('keydown',e=>{
     if(state.currentScreen!=='lobby'||document.getElementById('map-editor-overlay')?.offsetHeight||e.repeat||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||
        lobbyEl.classList.contains('fitting')||document.querySelector('.modal-backdrop.active')||
