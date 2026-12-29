@@ -2,7 +2,7 @@ import {localMatchPeriod} from '../core/worldClock.js';
 import {throwable} from '../shared/tactical.js';
 import {drawFields,tacticalOverlay} from '../render/tacticalFx.js';
 import {modStorage,skinStorage,readPaint} from '../core/vehicleGarage.js';
-import {getCurrentAccount,isGuestSession,syncAccountProfileToCloud} from '../core/authClient.js';
+import {getCurrentAccount,isGuestSession,syncAccountProfileToCloud,roomToken,matching} from '../core/authClient.js';
 import {courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
 import {equippedEffects} from '../shared/items.js';
 import {garage,readMods} from './garage.js';
@@ -127,10 +127,11 @@ async function start(i,online=false,opts={}){
  if(online){
   try{
    const endpoint=resolveMatchEndpoint(location),client=new Client(endpoint);
-   const accountToken=endpoint===API_BASE&&!new URLSearchParams(location.search).has('server')?getAuthToken():'';
+   const accountToken=endpoint===API_BASE&&!new URLSearchParams(location.search).has('server')?roomToken():'';
    const identity=getSavedAccount()||getProfile();
-   const login={avatarId:identity?.avatarId,avatarUrl:identity?.avatarUrl,arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
-   room=opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login);
+   const login={avatarId:identity?.avatarId,avatarUrl:identity?.avatarUrl,arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,provider:accountToken?'account':'guest',accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
+   matching(true);
+   try{room=opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login)}finally{matching(false)}
    if(opts.code&&room.name!=='combined_private'){room.leave();throw Error('房间类型错误')}
    if(token!==session){room.leave();return}
    id=room.sessionId;

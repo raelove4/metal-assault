@@ -1,3 +1,4 @@
+import {advanceSession,current} from './sessions.js';
 import {wishable} from '../../js/shared/offers.js';
 import {settlePurchase} from '../../js/shared/purchases.js';
 import {DEFAULT_PRESETS} from '../../js/config/weapons.js';
@@ -164,7 +165,7 @@ export async function registerAccount({ username, password, nickname }) {
       avatarId: 'vanguard',
       avatarUrl: '',
       token,
-      externalProviders: { bilibili: { openId: null, boundAt: null } },
+      sessionVersion: 1, externalProviders: { bilibili: { openId: null, boundAt: null } },
       createdAt: now,
       lastLoginAt: now
     };
@@ -182,7 +183,7 @@ export async function registerAccount({ username, password, nickname }) {
     avatarId: 'vanguard',
     avatarUrl: '',
     token,
-    externalProviders: { bilibili: { openId: null, boundAt: null } },
+    sessionVersion: 1, externalProviders: { bilibili: { openId: null, boundAt: null } },
     createdAt: now,
     lastLoginAt: now
   };
@@ -202,7 +203,10 @@ export async function loginAccount({ username, password }) {
     if (!acc || !verifyPassword(password, acc.passwordHash)) {
       return { ok: false, error: '账号或密码错误' };
     }
-    await col.updateOne({ uid: acc.uid }, { $set: { token, lastLoginAt: Date.now() } });
+    const updated=await col.findOneAndUpdate({uid:acc.uid},
+      {$set:{token,lastLoginAt:Date.now()},$inc:{sessionVersion:1}},
+      {returnDocument:'after',projection:{sessionVersion:1}});
+    advanceSession(acc.uid,updated.sessionVersion);
     acc.token = token;
     const profile = await recoverRewards(acc.uid);
     return { ok: true, token, account: sanitizeAccount(acc), profile };
@@ -213,27 +217,45 @@ export async function loginAccount({ username, password }) {
     return { ok: false, error: '账号或密码错误' };
   }
   if (acc.token) memoryTokens.delete(acc.token);
+  advanceSession(acc.uid,acc.sessionVersion=(acc.sessionVersion??0)+1);
   acc.token = token;
   memoryTokens.set(token, acc.uid);
   const profile = await recoverRewards(acc.uid);
   return { ok: true, token, account: sanitizeAccount(acc), profile };
 }
 
-export async function getSessionByToken(token) {
-  if (!token) return null;
+export async function revokeSession(uid,token){
+  if(DB_PROVIDER==='mongodb'){
+    const col=await getAccountsCollection();
+    const row=await col.findOneAndUpdate({uid,token},{$unset:{token:1},$inc:{sessionVersion:1}},
+      {returnDocument:'after',projection:{sessionVersion:1}});
+    if(row)advanceSession(uid,row.sessionVersion);
+    return;
+  }
+  const acc=[...memoryAccounts.values()].find(a=>a.uid===uid&&a.token===token);
+  if(!acc)return;
+  memoryTokens.delete(token);
+  delete acc.token;
+  advanceSession(uid,acc.sessionVersion=(acc.sessionVersion??0)+1);
+}
+
+export async function getSessionByToken(token,light=false) {
+  if (typeof token!=='string'||!token) return null;
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     const col = await getAccountsCollection();
-    const acc = await col.findOne({ token }, { projection: { passwordHash: 0 } });
+    const acc = await col.findOne({token},{projection:light?{uid:1,sessionVersion:1}:{passwordHash:0}});
     if (!acc) return null;
-    const profile = await accountProfile(acc.uid);
-    return { account: sanitizeAccount(acc), profile };
+    const version=acc.sessionVersion??0;
+    const profile=light?null:await accountProfile(acc.uid);
+    return current(acc.uid,version)?{account:sanitizeAccount(acc),profile,version}:null;
   }
   const uid = memoryTokens.get(token);
   if (!uid) return null;
   const acc = [...memoryAccounts.values()].find(a => a.uid === uid);
   if (!acc) return null;
-  const profile = await accountProfile(uid);
-  return { account: sanitizeAccount(acc), profile };
+  const version=acc.sessionVersion??0;
+  const profile=light?null:await accountProfile(uid);
+  return current(uid,version)?{account:sanitizeAccount(acc),profile,version}:null;
 }
 
 // 独立于战绩同步，避免旧客户端及结算请求覆盖衣柜。

@@ -57,8 +57,8 @@ try {
   const clock=await request('/api/world-time');
   assert.ok(clock.nextDailyReset>clock.serverTime&&clock.nextWeeklyReset>=clock.nextDailyReset);
   const health=await request('/health');
-  assert.equal(health.protocol,10);
-  assert.equal(health.build,'P03-12E');
+  assert.equal(health.protocol,11);
+  assert.equal(health.build,'P03-13A');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);

@@ -275,20 +275,20 @@ if (process.argv[2] === '--client') {
     await check(A,B,false); await check(B,A,false);
     await check(A,B,true); await check(B,A,true);
 
-    // 旧房间在等待时同 UID 再加入：服务器替换旧 session，不能留下第二个可见角色。
+    // 游客本机 UID 相同也不能顶掉另一连接。
     await A.call('uid',{uid:'duplicate-test'});
     await B.call('uid',{uid:'duplicate-test'});
     const old=await A.call('enter',{kind:'create'});
     const replacement=await B.call('enter',{kind:'join',room:old.room});
     assert.notEqual(old.sid,replacement.sid);
-    await until(async()=>!(await A.call('snapshot')).connected,'同 UID 旧连接强制离开');
-    await until(async()=>{const p=(await B.call('snapshot')).players;return p.length===1&&p[0].sid===replacement.sid;},'只保留新 session');
-    assert.deepEqual((await A.call('snapshot')).lost,[4000]);
+    await until(async()=> (await B.call('snapshot')).players.length===2,'两个独立游客');
+    assert.deepEqual((await A.call('snapshot')).lost,[]);
+    await A.call('leave');
     const fresh=await B.call('rapidRejoin');
     assert.notEqual(fresh.room,replacement.room);
     await until(async()=>{const s=await B.call('snapshot');return s.connected&&s.players.length===1&&s.players[0].sid===fresh.sid;},'快速重新入房仍绑定新连接');
     await B.call('leave');
-    console.log('PASS 同 UID 等待房旧连接被替换，新连接唯一；连续离房/入房安全');
+    console.log('PASS 同本机 UID 的游客连接互不影响；连续离房/入房安全');
     await Promise.all([A.call('exit'),B.call('exit')]);
   } finally {
     for(const child of children)if(child.exitCode===null)child.kill('SIGKILL');

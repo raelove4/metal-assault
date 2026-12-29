@@ -61,6 +61,7 @@ try{
    host.send('sync',{activeWeaponId:'deagle'});
    await wait(()=>remote()?.gunSkin==='stock');
   }
+  await Promise.all([host.leave(),guest.leave()]);
   console.log('PASS',vehicle?'载具房间枪械涂装':'步战房间枪械涂装与切枪');
  }
  // 使用隔离内存服务的正式购买接口，测试两个房间的付费装扮与未授权回退。
@@ -100,9 +101,10 @@ try{
    assert.equal(JSON.parse(guest.state.players.get(guest.sessionId).appearance).preset,'field');
    host.send('sync',{activeWeaponId:'m4a1'});await wait(()=>remote()?.gunSkin==='depot');
   }
+  await Promise.all([host.leave(),guest.leave()]);
   console.log('PASS 商店混搭、枪皮、曳光、镜片及游客未授权过滤',vehicle?'载具':'步战');
  }
 }finally{
- for(const r of rooms)r.leave();
+ for(const r of rooms)if(r.connection?.isOpen)r.leave();
  child.kill();
 }

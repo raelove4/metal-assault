@@ -5,6 +5,7 @@ function allowedGun(meta,id){
  return typeof id==='string'&&Object.hasOwn(WEAPONS_DB,id)&&(!meta.allowedGuns||meta.allowedGuns.has(id));
 }
 import {equippedPaints} from '../../js/config/weaponLevels.js';
+import {identity,guardMessages,bind,release,resume} from '../services/sessions.js';
 import {getSessionByToken} from '../services/auth.js';
 import {matchPeriod} from '../services/worldTime.js';
 import {groundFire,closeTrap,floorAt} from '../../js/shared/tactical.js';
@@ -13,7 +14,7 @@ import {GADGETS_DB} from '../../js/config/perks.js';
 import {throwable,field,inside,advanceFields} from '../../js/shared/tactical.js';
 import {randomUUID} from 'node:crypto';
 import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
-import { NETWORK_CONFIG, NETWORK_CLOSE_CODE } from '../../js/config/networkConfig.js';
+import { NETWORK_CONFIG } from '../../js/config/networkConfig.js';
 import { encodeRoomLook, unpackAvatar } from '../../js/shared/roomLook.js';
 import { killSource } from '../../js/shared/killSource.js';
 import { GAME_MODES, MATCHMAKING, getMapPool, resolveMapFromPool, isMatchMode,
@@ -98,7 +99,7 @@ export class MatchRoom extends Room {
     const sync = NETWORK_CONFIG.sync;
     this.setPatchRate(sync.patchIntervalMs);
     this.setSeatReservationTime(Number(process.env.COLYSEUS_SEAT_RESERVATION_TIME || NETWORK_CONFIG.server.seatReservationSec));
-    this.uidToSession = new Map();
+    guardMessages(this);
     this.fields=[];
     this.playerMeta = new Map();
     this.barrelCooldowns = new Map();
@@ -641,31 +642,21 @@ export class MatchRoom extends Room {
       if (!options.password) throw new Error('PASSWORD_REQUIRED');
       if (options.password !== this.roomPassword) throw new Error('WRONG_PASSWORD');
     }
+    if(options.provider==='account'&&!options.accountToken)return false;
+    if(options.accountToken&&typeof options.accountToken!=='string')return false;
     if(typeof options.accountToken==='string'&&options.accountToken){
-      return getSessionByToken(options.accountToken).then(session=>session&&session.account.uid===options.uid?
-        {tracer:canEquip(session.profile,itemId('tracers',session.profile.equippedTracer))?session.profile.equippedTracer:undefined,
+      return getSessionByToken(options.accountToken).then(session=>session&&(!options.uid||session.account.uid===options.uid)?
+        {identity:identity(session),avatarId:session.account.avatarId,avatarUrl:session.account.avatarUrl,tracer:canEquip(session.profile,itemId('tracers',session.profile.equippedTracer))?session.profile.equippedTracer:undefined,
          look:allowedLook(options.appearance??unpackAvatar(options.avatarId)?.look,session.profile),paints:equippedPaints(session.profile),
          allowedGuns:new Set(Object.keys(WEAPONS_DB).filter(id=>canEquip(session.profile,itemId('weapon',id)))),
          visors:new Set(Object.values(catalog).filter(row=>row.type==='visors'&&canEquip(session.profile,row.id)).map(row=>row.key))}:false);
     }
-    return true;
+    return {identity:identity(null)};
   }
 
   onJoin(client, options,auth) {
     if (this.state.matchState !== 'waiting' || this.state.players.size >= this.maxClients) throw new Error('ROOM_FULL');
-    const uid = typeof options.uid === 'string' ? options.uid.trim() : '';
-    if (uid && this.uidToSession.has(uid)) {
-      const oldSid = this.uidToSession.get(uid);
-      if (oldSid && oldSid !== client.sessionId) {
-        this.state.players.delete(oldSid);
-        const oldClient = this.clients.find(c => c.sessionId === oldSid);
-        if (oldClient) {
-          try { oldClient.leave(NETWORK_CLOSE_CODE.duplicateUid, 'DUPLICATE_UID'); } catch {}
-        }
-      }
-    }
-    if (uid) this.uidToSession.set(uid, client.sessionId);
-
+    bind(this,client,auth);
     if (!this.state.hostId || !this.state.players.has(this.state.hostId)) {
       this.state.hostId = client.sessionId;
     }
@@ -675,7 +666,7 @@ export class MatchRoom extends Room {
 
     const p = new PlayerState();
     p.id = client.sessionId;
-    p.name = (options.name || '').trim() || `玩家_${client.sessionId.slice(0, 4)}`;
+    p.name = auth.identity.name || String(options.name || '').trim().slice(0,14) || `玩家_${client.sessionId.slice(0, 4)}`;
     p.avatarId = typeof options.avatarId === 'string' && options.avatarId.trim()
       ? options.avatarId.trim().slice(0, 32)
       : 'vanguard';
@@ -688,6 +679,7 @@ export class MatchRoom extends Room {
     this.getMeta(p.id).allowedGuns=auth?.allowedGuns;
     const packed=unpackAvatar(p.avatarId);
     if(packed)p.avatarId=packed.avatar;
+    if(!auth.identity.guest){p.avatarId=auth.avatarId;p.avatarUrl=auth.avatarUrl}
     p.appearance = encodeRoomLook(auth?.look??allowedLook(options.appearance??packed?.look,null),auth?.visors?auth.visors.has(packed?.visor)?packed.visor:undefined:['cyan','crimson','violet','gold'].includes(packed?.visor)?packed.visor:undefined,auth?.tracer);
     p.x = team === 'blue' ? 120 : 2200;
     p.y = 520;
@@ -896,20 +888,15 @@ export class MatchRoom extends Room {
     if(consented===false&&this.state.players.has(client.sessionId)&&
         ['countdown','playing','round_end'].includes(this.state.matchState)){
       try{
-        await this.allowReconnection(client,REJOIN_SECONDS);
+        await resume(this,client,REJOIN_SECONDS);
         return;
       }catch{ /* 预留超时，继续执行原离场规则 */ }
     }
-    for (const [uid, sid] of this.uidToSession.entries()) {
-      if (sid === client.sessionId) {
-        this.uidToSession.delete(uid);
-        break;
-      }
-    }
+    release(this,client);
     this.playerMeta.delete(client.sessionId);
 
     const leavingPlayer = this.state.players.get(client.sessionId);
-    this.state.players.delete(client.sessionId);
+    if(leavingPlayer)this.state.players.delete(client.sessionId);
 
     if (this.state.hostId === client.sessionId) {
       this.state.hostId = this.clients[0]?.sessionId || '';

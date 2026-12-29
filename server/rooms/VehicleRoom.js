@@ -5,6 +5,7 @@ import {ownedSkins} from '../../js/config/vehicleSkins.js';
 import colyseus from 'colyseus';
 import {Battle,clean} from '../../js/vehicles/simulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
+import {identity,guardMessages,bind,release,resume} from '../services/sessions.js';
 import {getSessionByToken} from '../services/auth.js';
 import {checkedKit} from '../services/vehicleRules.js';
 import {capture,encode} from '../../js/vehicles/snapshot.js';
@@ -19,7 +20,7 @@ export class VehicleRoom extends colyseus.Room{
   this.password=this.custom?String(password||'').slice(0,32):'';
   this.fillBots=fillBots!==false;
   const game=this.game=new Battle(arena);
-  this.seq=0;this.accounts=new Map();
+  this.seq=0;guardMessages(this);
   this.onMessage('sync',client=>{
    const p=game.people[client.sessionId];
    if(!p||!this.started||p.nextSync>game.time)return;
@@ -113,20 +114,20 @@ export class VehicleRoom extends colyseus.Room{
  async onAuth(client,o){
   if(this.started||o.protocol!==PROTOCOL||o.vehicleSync!==1||this.password&&this.password!==o.password)return false;
   const session=typeof o.accountToken==='string'&&o.accountToken?await getSessionByToken(o.accountToken):null;
-  if(o.accountToken&&!session)return false;
+  if((o.accountToken||o.provider==='account')&&!session||session&&o.uid&&o.uid!==session.account.uid)return false;
   const uid=session?.account.uid;
-  if(this.started||uid&&this.accounts.has(uid))return false;
+  if(this.started)return false;
   const kits=Array.from({length:5},(_,i)=>checkedKit(o.kits?.[i]||o.kit,session));
-  return {kits,uid,effects:equippedEffects(session?.profile),look:allowedLook(o.look,session?.profile),gunSkins:equippedPaints(session?.profile),avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?.account.avatarUrl||o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level,session?.profile?.rewardBook),name:session?.account.nickname,...checkedKit(o.kit,session)};
+  return {identity:identity(session),kits,uid,effects:equippedEffects(session?.profile),look:allowedLook(o.look,session?.profile),gunSkins:equippedPaints(session?.profile),avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?session.account.avatarUrl:o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level,session?.profile?.rewardBook),name:session?.account.nickname,...checkedKit(o.kit,session)};
  }
  fill(team,i){
   while(this.game.people[team+i])i++;
   this.game.add(team+i,'支援 '+(i+1),team,{},true);
  }
  onJoin(client,o,auth){
-  if(this.started||auth.uid&&this.accounts.has(auth.uid))throw Error('无法重复加入');
+  if(this.started)throw Error('无法重复加入');
   if(Object.keys(this.game.people).length>=10)throw Error('房间已满');
-  if(auth.uid)this.accounts.set(auth.uid,client.sessionId);
+  bind(this,client,auth);
   const portrait={id:client.sessionId,avatarId:auth.avatarId||'vanguard'};
   if(typeof auth.avatarUrl==='string'&&/^(https:\/\/|data:image\/(png|webp|jpeg);base64,)/i.test(auth.avatarUrl)&&auth.avatarUrl.length<=350000)portrait.url=auth.avatarUrl;
   for(const entry of this.portraits.values())if(entry.url)client.send('portrait',entry);
@@ -145,17 +146,17 @@ export class VehicleRoom extends colyseus.Room{
   this.host||=p.id;this.countdown=8;this.last.set(p.id,g.time);
  }
  async onLeave(client,consented){
-  const g=this.game,p=g.people[client.sessionId];if(!p)return;
+  const g=this.game,p=g.people[client.sessionId];if(!p){release(this,client);return}
   g.inputs.delete(p.id);
   if(!consented&&this.started&&!g.over){
    p.offline=true;g.transfer(p);
    try{
-    const next=await this.allowReconnection(client,REJOIN_SECONDS);
+    const next=await resume(this,client,REJOIN_SECONDS);
     p.offline=false;this.last.set(p.id,g.time);
     this.sendFull(next);return;
    }catch{}
   }
-  if(client.auth?.uid)this.accounts.delete(client.auth.uid);
+  release(this,client);
   this.portraits.delete(p.id);g.remove(p.id);this.last.delete(p.id);
   if(this.host===p.id)this.host=this.last.keys().next().value;
   if(!this.started){

@@ -37,6 +37,8 @@ function make(team){
 }
 const a=make('blue'),v=make('red'),mate=make('blue')
 const client={sessionId:a.id,send(...e){out.push(e)}};room.clients.push(client)
+const {bind,identity}=await import('../server/services/sessions.js');
+bind(room,client,{identity:identity(null)});
 function msg(name,data){events[name](client,data)}
 msg('grenade',{launchId:1,x:110,y:110,vx:0,vy:0})
 msg('blast',{launchId:1,x:110,y:110})

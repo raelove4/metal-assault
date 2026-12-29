@@ -28,7 +28,56 @@ import { DEFAULT_PRESETS } from '../config/weapons.js';
 
 import {ownerKey, saveLook, pendingLook} from './localLook.js';
 
+// 每个页面独立续租。正式对局状态由房间覆盖，客户端只能报告大厅或匹配中。
+let pulseTimer,connection,phase='LOBBY';
+function stopPresence(){
+  clearInterval(pulseTimer);
+  connection=null;
+  phase='LOBBY';
+}
+async function pulse(status=phase){
+  const active=connection;
+  if(!active||active.token!==getAuthToken())return;
+  try{
+    const res=await fetch(API_BASE+'/api/presence',{
+      signal:globalThis.AbortSignal?.timeout?.(8000),
+      method:'POST',headers:{...getAuthHeaders(),'Content-Type':'application/json'},
+      body:JSON.stringify({connection:active.id,phase:status}),keepalive:status==='OFFLINE'
+    });
+    if(res.status===401&&connection===active&&getAuthToken()===active.token){
+      logoutAccountClient(false);
+      notice('登录已失效，请重新登录');
+    }
+  }catch{} // 短时网络中断由下一次心跳恢复
+}
+export function matching(value){
+  phase=value?'MATCHMAKING':'LOBBY';
+  void pulse();
+}
+export function roomToken(){
+  if(!currentAccount||isGuestMode)return '';
+  if(!session.token||session.token!==getAuthToken())throw Error('登录已变更，请重新登录');
+  return session.token;
+}
+if(globalThis.window?.addEventListener){
+  window.addEventListener('pagehide',()=>{clearInterval(pulseTimer);void pulse('OFFLINE')});
+  window.addEventListener('pageshow',e=>{if(e.persisted&&connection)startPresence()});
+  window.addEventListener('storage',e=>{
+    if((e.key===null||e.key==='ma_auth_token_v1')&&getAuthToken()!==(session.token||'')){
+      stopPresence();
+      window.location.reload();
+    }
+  });
+}
+function startPresence(){
+  stopPresence();
+  if(!window.addEventListener||isGuestSession())return;
+  connection={id:globalThis.crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_'),token:session.token};
+  void pulse();
+  pulseTimer=setInterval(()=>void pulse(),15000);
+}
 function characterReady() {
+  startPresence();
   if (!isGuestSession() && currentAccount?.appearance && !pendingLook(ownerKey(currentAccount))) {
     saveLook(ownerKey(currentAccount), currentAccount.appearance);
   }
@@ -250,7 +299,11 @@ export async function registerAccountClient(username, password, nickname) {
   return data;
 }
 
-export function logoutAccountClient() {
+export function logoutAccountClient(revoke=true) {
+  stopPresence();
+  if(revoke&&getAuthToken()&&getAuthToken()===session.token){
+    void fetch(API_BASE+'/api/auth/logout',{method:'POST',headers:getAuthHeaders(),keepalive:true}).catch(()=>{});
+  }
   apiLogout();
   resetSync();
   currentAccount = null;
@@ -263,7 +316,8 @@ export function logoutAccountClient() {
 }
 
 export function continueAsGuest() {
-  if(getAuthToken())apiLogout();
+  if(getAuthToken())logoutAccountClient();
+  stopPresence();
   if(state.account){
     state.account=null;
     state.profile=restoreGuest();

@@ -5,18 +5,23 @@ import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
 import { NETWORK_CONFIG, resolveMatchEndpoint } from '../config/networkConfig.js';
 import {packAvatar} from '../shared/roomLook.js';
 import { equippedLook, ownerKey } from '../core/localLook.js';
-import { API_BASE,getAuthToken,getUserIdentity } from './authAdapter.js';
-import { getCurrentAccount } from '../core/authClient.js';
+import { API_BASE,getUserIdentity } from './authAdapter.js';
+import { getCurrentAccount,roomToken,matching } from '../core/authClient.js';
 import { getProfile } from '../core/progression.js';
 
 
+function roomCredentials(user){
+  const trusted=resolveMatchEndpoint(window.location)===API_BASE&&!new URLSearchParams(window.location.search).has('server');
+  const accountToken=trusted?roomToken():'';
+  return accountToken?{provider:'account',uid:user.uid,accountToken}:{provider:'guest'};
+}
 function getJoinVisuals(user) {
   const acc = getCurrentAccount();
   const prof = getProfile();
   const appearance=equippedLook(ownerKey(user.provider==='account'?user:null),getProfile());
   return {
     protocol:PROTOCOL,appearance,
-    accountToken:acc&&resolveMatchEndpoint(window.location)===API_BASE&&!new URLSearchParams(window.location.search).has('server')?getAuthToken():'',
+    ...roomCredentials(user),
     avatarId: packAvatar(acc?.avatarId || prof?.avatarId || 'vanguard',appearance,prof?.equippedVisor),
     avatarUrl: acc ? (acc.avatarUrl || '') : (prof?.avatarUrl || '')
   };
@@ -95,10 +100,12 @@ function adoptRoom(room){
 async function withConnectLock(task) {
   if (isConnecting) throw new Error('正在连接房间，请稍候...');
   isConnecting = true;
+  matching(true);
   try {
     return await task();
   } finally {
     isConnecting = false;
+    matching(false);
   }
 }
 
@@ -109,7 +116,7 @@ export async function quickMatch(modeId, mapId, fillBots = MATCHMAKING.defaultFi
     const visuals = getJoinVisuals(user);
     return adoptRoom(await getClient().joinOrCreate('match', {
       modeId, mapId, isPrivate: false, fillBots: GAME_MODES[modeId]?.teamSize === 1 ? false : !!fillBots,
-      uid: user.uid, provider: user.provider, name: user.name,
+      name: user.name,
       ...visuals
     }));
   });
@@ -122,7 +129,7 @@ export async function createPrivateRoom(modeId, mapId, password = '', fallbackNa
     const visuals = getJoinVisuals(user);
     return adoptRoom(await getClient().create('match', {
       modeId, mapId, isPrivate: true, password: password.trim(),
-      uid: user.uid, provider: user.provider, name: user.name,
+      name: user.name,
       ...visuals
     }));
   });
@@ -135,7 +142,7 @@ export async function joinRoomById(roomId, fallbackName = '挑战者', password 
     const visuals = getJoinVisuals(user);
     try {
       return adoptRoom(await getClient().joinById(roomId.trim(), {
-        uid: user.uid, provider: user.provider, name: user.name, password,
+        name: user.name, password,
         ...visuals
       }));
     } catch (err) {

@@ -1,3 +1,4 @@
+import {heartbeat,presence} from './services/sessions.js';
 import {purchaseHistory} from '../js/shared/purchases.js';
 import {worldTime} from './services/worldTime.js';
 import {verifyCourse} from './services/vehicleRules.js';
@@ -19,7 +20,7 @@ import {
   updateAccountNickname,
   updateAccountAvatar,
   syncAccountProfile,purchaseForAccount,accountWishes,
-  appendMatchRecord, recoverRewards
+  appendMatchRecord, recoverRewards, revokeSession
 } from './services/auth.js';
 
 const { Server } = colyseus;
@@ -50,7 +51,7 @@ app.get('/api/world-time', (_req,res)=>{
 
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
-  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
 });
 
 const httpServer = http.createServer(app);
@@ -69,7 +70,7 @@ function route(handler) {
 const requireAuth = route(async (req, res, next) => {
   const auth = req.headers.authorization || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  const session = token && await getSessionByToken(token);
+  const session = token && await getSessionByToken(token,req.path==='/api/presence'||req.path==='/api/auth/logout');
   if (!session) return res.status(401).json({ ok: false, error: '未登录或登录已过期' });
   req.session = session;
   next();
@@ -84,6 +85,16 @@ app.post('/api/auth/login', route(async (req, res) => {
   const out = await loginAccount(req.body || {});
   res.status(out.ok ? 200 : 401).json(out);
 }));
+
+app.post('/api/auth/logout',requireAuth,route(async(req,res)=>{
+  await revokeSession(req.session.account.uid,req.headers.authorization.slice(7).trim());
+  res.json({ok:true});
+}));
+app.post('/api/presence',requireAuth,(req,res)=>{
+  const uid=req.session.account.uid;
+  if(!heartbeat(uid,req.body?.connection,req.body?.phase))return res.status(400).json({ok:false});
+  res.json({ok:true,state:presence(uid)});
+});
 
 app.get('/api/auth/me', requireAuth, route(async (req, res) => {
   res.json({ ok: true, account: req.session.account, profile: await recoverRewards(req.session.account.uid) });

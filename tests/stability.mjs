@@ -35,6 +35,8 @@ const [a,b]=room.state.players.values();
 a.isBot=false;
 b.hp=100;b.ap=0;
 const client={sessionId:a.id};
+const {bind,identity}=await import('../server/services/sessions.js');
+bind(room,client,{identity:identity(null)});
 for(const dmg of [NaN,Infinity,-10])handlers.hit(client,{weaponId:'m4a1',targetId:b.id,dmg});
 assert.equal(b.hp,100);
 handlers.hit(client,{weaponId:'m4a1',targetId:b.id,dmg:150});

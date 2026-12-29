@@ -108,6 +108,8 @@ const [a,b]=room.state.players.values();
 Object.assign(a,{isBot:false,x:30,y:100,activeWeaponId:'deagle'});
 Object.assign(b,{x:500,y:100});
 const client={sessionId:a.id};
+const {bind,identity}=await import('../server/services/sessions.js');
+bind(room,client,{identity:identity(null)});
 function send(type,data) {
   Object.assign(b,{hp:1,ap:0,alive:true});
   handlers[type](client,data);
