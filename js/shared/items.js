@@ -13,7 +13,10 @@ export function unlockSources(p,id,{records}={}){
  const {source,type,field,key,level,weapon,challenge}=row;
  const result=[];
  if(source==='free')return ['free'];
- if(field&&includes(p?.[field],key))result.push('legacy');
+ if(field&&includes(p?.[field],key)){
+  const bought=Array.isArray(p.purchases)&&p.purchases.some(entry=>entry?.sku===id);
+  result.push(bought?'purchase':'legacy');
+ }
  if(source==='rank'&&Number.isSafeInteger(p?.level)&&p.level>=level)result.push('rank');
  if(source==='training'&&trainingSkins(records??p?.vehicleCourses).includes(key))result.push('training');
  if(source==='achievement'&&p?.achievements?.unlocked?.[key]===true)result.push('achievement');
@@ -37,7 +40,7 @@ export function canEquip(p,id,context={}){
    (row.types&&!row.types.includes(vehicle))))return false;
  return (practice===true&&row.type==='weapon')||owns(p,id,context);
 }
-// 兼容原军械库的本地发放。调用者负责校验旧扣款，不接收客户端指定的存档字段。
+// 复用永久授权字段。由结算逻辑在副本上调用，不接受外部指定的存档字段。
 export function grantLegacy(p,id){
  const row=item(id);
  if(!row?.field||row.source!=='legacy'||owns(p,id))return false;

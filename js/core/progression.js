@@ -1,5 +1,6 @@
 import {storageKey} from './profileStorage.js';
-import {itemId,canEquip,grantLegacy} from '../shared/items.js';
+import {quoteItem,settlePurchase} from '../shared/purchases.js';
+import {itemId,canEquip} from '../shared/items.js';
 import {launchers} from '../config/antiArmor.js';
 import {gunProgress,skinCatalog,skinOwned} from '../config/weaponLevels.js';
 import {achievementBook,advanceAchievements} from '../shared/achievements.js';
@@ -187,14 +188,26 @@ export function getAttachmentUnlockText(weaponId,slotKey,attId){
   return req?'枪械 Lv.'+req.level+' 解锁':'';
 }
 
+// 本机购买仅供游客使用。先保存完整副本，存储失败时不改变内存余额。
+export function purchaseGuest(sku,expectedPrice){
+  if(state.account)return {ok:false,error:'账号购买需要服务器确认'};
+  try{
+    const revision=profile.purchases?.length??0;
+    const next=settlePurchase({...profile,revision},{sku,expectedPrice,revision,
+      requestId:'guest_'+Date.now()+'_'+(profile.purchases?.length??0)});
+    // 游客流水序号与账号 revision 分开。
+    delete next.profile.revision;
+    localStorage.setItem(storageKey(STORAGE_KEY),JSON.stringify(next.profile));
+    Object.assign(profile,next.profile);
+    return {ok:true,receipt:next.receipt};
+  }catch(error){
+    return {ok:false,error:error.purchaseError?error.message:'游客存档写入失败'};
+  }
+}
 export function buyWeapon(weaponId) {
-  if (typeof weaponId!=='string'||!Object.hasOwn(WEAPONS_DB,weaponId)) return false;
-  if (isWeaponUnlocked(weaponId)) return true;
-  const cost = WEAPON_COSTS[weaponId] || 0;
-  if (!cost || profile.credits < cost || !grantLegacy(profile,itemId('weapon',weaponId))) return false;
-  profile.credits -= cost;
-  saveProfile();
-  return true;
+  if(typeof weaponId!=='string'||!Object.hasOwn(WEAPONS_DB,weaponId))return false;
+  const sku=itemId('weapon',weaponId);
+  return isWeaponUnlocked(weaponId)||purchaseGuest(sku,quoteItem(sku)).ok;
 }
 
 export function sanitizePreset(preset) {
@@ -495,14 +508,8 @@ export function buyOrEquipCosmetic(category, id) {
   if (!['tracers','visors'].includes(category)) return false;
   const item = (COSMETICS_DB[category] || []).find(x => x.id === id);
   if (!item) return false;
-  const listKey = category === 'tracers' ? 'unlockedTracers' : 'unlockedVisors';
   const eqKey = category === 'tracers' ? 'equippedTracer' : 'equippedVisor';
-  if (!profile[listKey]) profile[listKey] = ['default'];
-
-  if (!isCosmeticUnlocked(category, id)) {
-    if (profile.credits < item.cost || !grantLegacy(profile,itemId(category,id))) return false;
-    profile.credits -= item.cost;
-  }
+  if(!isCosmeticUnlocked(category,id)&&!purchaseGuest(itemId(category,id),item.cost).ok)return false;
   profile[eqKey] = id;
   saveProfile();
   return true;

@@ -1,3 +1,4 @@
+import {purchaseHistory} from '../js/shared/purchases.js';
 import {worldTime} from './services/worldTime.js';
 import {verifyCourse} from './services/vehicleRules.js';
 import { VehicleRoom } from './rooms/VehicleRoom.js';
@@ -17,7 +18,7 @@ import {
   updateAccountAppearance,
   updateAccountNickname,
   updateAccountAvatar,
-  syncAccountProfile,
+  syncAccountProfile,purchaseForAccount,
   appendMatchRecord, recoverRewards
 } from './services/auth.js';
 
@@ -49,7 +50,7 @@ app.get('/api/world-time', (_req,res)=>{
 
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
-  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,profileRevision:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
 });
 
 const httpServer = http.createServer(app);
@@ -127,6 +128,14 @@ app.get('/api/profile/:uid', requireAuth, (req, res) => {
   res.json({ ok: true, data: req.session.profile });
 });
 
+app.get('/api/purchases',requireAuth,(req,res)=>{
+  res.set('Cache-Control','no-store').json({ok:true,purchases:purchaseHistory(req.session.profile)});
+});
+app.post('/api/purchases',requireAuth,route(async(req,res)=>{
+  const {profile,receipt,replayed}=await purchaseForAccount(req.session.account.uid,req.body);
+  res.json({ok:true,profile,receipt,replayed});
+}));
+
 app.post('/api/profile/sync', requireAuth, route(async (req, res) => {
   if(req.body?.revision===undefined)
     return res.status(409).json({ok:false,error:'客户端版本过旧，请刷新页面'});
@@ -141,6 +150,7 @@ app.post('/api/matches/record', requireAuth, route(async (req, res) => {
 
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
+  if(err.purchaseError)return res.status(err.status).json({ok:false,code:err.code,error:err.message});
   if(err.status===409)return res.status(409).json({ok:false,error:err.message});
   const status = err.status === 400 || err.status === 413 ? err.status : 500;
   if (status === 500) console.error('[API]', req.path, err.message);

@@ -1,3 +1,4 @@
+import {settlePurchase} from '../../js/shared/purchases.js';
 import {DEFAULT_PRESETS} from '../../js/config/weapons.js';
 import {canEquip,itemId,item} from '../../js/shared/items.js';
 import {addGunRecord,setGunSkin} from '../../js/shared/weaponCareer.js';
@@ -357,8 +358,28 @@ async function commit(uid,old,next){
   if(!await saveProfile(uid,next,rev))reject(409,'云存档已更新，请重新登录读取最新进度');
   return next;
 }
+// 同一个 uid 的余额、授权及消费流水共用一份带版本的存档。
+export async function purchaseForAccount(uid,request){
+  const old=await loadProfile(uid);
+  if(!old)reject(409,'账号存档不存在');
+  const result=settlePurchase(old,request);
+  if(result.replayed)return result;
+  result.profile.lastRewardSync=null;
+  try{
+    await commit(uid,old,result.profile);
+    return result;
+  }catch(error){
+    if(error.status!==409)throw error;
+    // 两个同号请求同时读到旧版时，后到者恢复胜出请求的凭证。
+    const latest=await loadProfile(uid);
+    if(latest?.purchases?.some(x=>x.requestId===request.requestId))return settlePurchase(latest,request);
+    throw error;
+  }
+}
 export async function syncAccountProfile(uid, payload = {}, courses={}) {
   const existing = (await loadProfile(uid)) || {};
+  if(payload.revision===undefined&&existing.purchases?.length)reject(409,'消费后必须携带存档版本');
+  if(payload.purchases!==undefined)reject(400,'消费流水只读');
   if(payload.requestId!==undefined){
     if(typeof payload.requestId!=='string'||!/^[a-zA-Z0-9_-]{8,96}$/.test(payload.requestId))reject(400,'同步编号无效');
     if(existing.lastRewardSync===payload.requestId&&payload.revision===existing.revision-1)return existing;

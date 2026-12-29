@@ -62,7 +62,7 @@ assert.deepEqual(equippedPaints({...p,gunSkins:{awp:'crown',mp5:'crown',unknown:
 console.log('PASS 目录、旧档只读、免费内容、来源、装备约束、异常编号及重复发放');
 
 process.env.DB_PROVIDER='memory';process.env.MONGODB_URI='';
-const {registerAccount,loginAccount,syncAccountProfile:sync}=await import('../server/services/auth.js');
+const {registerAccount,loginAccount,purchaseForAccount,syncAccountProfile:sync}=await import('../server/services/auth.js');
 const {saveProfile,loadProfile}=await import('../server/services/db.js');
 const credentials={username:'sku_account',password:'test-local'};
 const {account:{uid},profile}=await registerAccount(credentials);
@@ -78,7 +78,9 @@ for(const change of [{unlockedWeapons:['akm']},{unlockedWeapons:['bad']},{credit
 assert.equal((await loadProfile(uid)).credits,1000);
 const kits=structuredClone(old.presets);
 kits[1].primaryId='rpg';
-const req={revision:rev,requestId:'legacy_buy_one',credits:650,unlockedWeapons:['akm','akm'],unlockedVisors:[],
+await assert.rejects(sync(uid,{revision:rev,credits:650,unlockedWeapons:['akm']}),{status:400});
+const bought=await purchaseForAccount(uid,{sku:'weapon:akm',expectedPrice:350,revision:rev,requestId:'buy_akm_1'});
+const req={revision:bought.profile.revision,requestId:'sync_after_buy',credits:650,unlockedWeapons:['akm','akm'],unlockedVisors:[],
  rewardBook:{inventory:{weapon:['rpg']}},presets:kits,equipGunSkin:{id:'awp',key:'crown'}};
 const saved=await sync(uid,req);
 assert.equal((await sync(uid,req)).revision,saved.revision);
@@ -112,4 +114,4 @@ for(const id of ['awp','rpg','unknown']){
 assert.deepEqual(shots,['awp']);
 assert.equal(player.activeWeaponId,'awp');
 assert.equal(player.gunSkin,'crown');
-console.log('PASS 内存库、旧消费差额、伪造授权拒绝、重试重登、步战房间同步和开火校验');
+console.log('PASS 内存库、拒绝旧差额消费、伪造授权拒绝、重试重登、步战房间同步和开火校验');

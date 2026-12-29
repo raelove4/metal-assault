@@ -14,9 +14,10 @@ globalThis.fetch=async(url,opts)=>{
  if(url.endsWith('/register'))data=await server.registerAccount(body);
  else if(url.endsWith('/login'))data=await server.loginAccount(body);
  else{
-  assert(url.endsWith('/sync'));
+  assert(url.endsWith('/sync')||url.endsWith('/purchases'));
   const {account}=await server.getSessionByToken(opts.headers.Authorization.slice(7));
-  data={ok:true,profile:await server.syncAccountProfile(account.uid,body)};
+  data=url.endsWith('/purchases')?{ok:true,...await server.purchaseForAccount(account.uid,body)}:
+    {ok:true,profile:await server.syncAccountProfile(account.uid,body)};
  }
  return {ok:true,json:async()=>structuredClone(data)};
 };
@@ -36,6 +37,9 @@ savePresets();
 await client.registerAccountClient('first_sku','test-local','甲方');
 assert(!game.isWeaponUnlocked('mp5')&&!game.isWeaponUnlocked('akm'));
 assert.equal(p.credits,150);
+assert(!game.buyOrEquipCosmetic('visors','cyan'));
+assert.equal(p.credits,150);
+assert((await client.purchaseItem('visors:cyan',150)).ok);
 assert(game.buyOrEquipCosmetic('visors','cyan'));
 assert(await client.syncAccountProfileToCloud({immediate:true}));
 client.continueAsGuest();
@@ -49,7 +53,9 @@ await client.loginAccountClient('first_sku','test-local');
 assert.equal(p.credits,0);
 assert(game.isCosmeticUnlocked('visors','cyan'));
 assert.equal(p.equippedVisor,'cyan');
+assert.deepEqual(p.purchases.map(x=>x.sku),['visors:cyan']);
 client.logoutAccountClient();
+assert.deepEqual(p.purchases.map(x=>x.sku),['weapon:akm']);
 assert.equal(p.credits,250);
 assert.equal(state.presets[0].primaryId,'akm');
 console.log('PASS 游客旧档、两账号、直接切回、重登和退出后余额、装备与授权隔离');

@@ -9,8 +9,9 @@ import {required,normalizeLauncher} from '../config/antiArmor.js';
 import {state,savePresets} from '../state.js';
 import {WEAPONS_DB,ARMORS_DB,ATTACHMENT_SLOTS,getWeaponAttachments,computeWeaponStats} from '../config/weapons.js';
 import {PERK_SLOTS,PERKS_DB,GADGETS_DB} from '../config/perks.js';
-import {saveProfile,getProfile,getWeaponStats,sanitizePreset,isWeaponUnlocked,isAttachmentUnlocked,getAttachmentUnlockText,buyWeapon,WEAPON_COSTS} from '../core/progression.js';
-import {isGuestSession,syncAccountProfileToCloud} from '../core/authClient.js';
+import {saveProfile,getProfile,getWeaponStats,sanitizePreset,isWeaponUnlocked,isAttachmentUnlocked,getAttachmentUnlockText,WEAPON_COSTS} from '../core/progression.js';
+import {itemId} from '../shared/items.js';
+import {isGuestSession,syncAccountProfileToCloud,purchaseItem} from '../core/authClient.js';
 import {slots,weaponFor,compareKits} from '../core/armoryStats.js';
 import {mountView,thumb} from '../render/armoryView.js';
 import {badge,partIcon} from './armoryIcons.js';
@@ -26,6 +27,7 @@ const stat=(title,v)=>`<div><small>${title}</small><strong>${v}</strong></div>`;
 export function openArmory(exit){
   const root=$('loadout-screen');
   let career=false,paint='',paintBusy=false;
+  let buying=false;
   let base,draft,slot,focus,page,comparison=0,notice='',gear='armorId';
   function select(i){
     state.activePresetIdx=state.pendingPresetIdx=state.editingPresetIdx=i;
@@ -192,7 +194,7 @@ export function openArmory(exit){
   }
   root.onclick=async e=>{
     const b=e.target.closest('button');
-    if(!b||b.disabled)return;
+    if(buying||!b||b.disabled)return;
     const d=b.dataset;
     const [id,key]=slots[slot];
     notice='';
@@ -231,7 +233,14 @@ export function openArmory(exit){
     else if(d.act==='picker')page=page==='weapons'?'attachments':'weapons';
     else if(d.act==='buy'){
       if(!confirm('花费 '+WEAPON_COSTS[draft[id]]+' 金币解锁 '+WEAPONS_DB[draft[id]].name+'？解锁后仍需应用配装。'))return;
-      if(buyWeapon(draft[id])){syncAccountProfileToCloud();notice='武器已解锁';page='attachments'}
+      const weapon=draft[id];
+      buying=true;b.disabled=true;b.textContent='确认交易中…';
+      let result;
+      try{result=await purchaseItem(itemId('weapon',weapon),WEAPON_COSTS[weapon])}
+      finally{buying=false}
+      if(root.onclick!==handler)return;
+      notice=result.ok?'武器已解锁':result.error;
+      if(result.ok)page='attachments';
     }else if(d.act==='base')comparison=(comparison+1)%(page==='attachments'?3:2);
     else if(d.act==='revert'){draft=clone(base);page=page==='weapons'?'attachments':page}
     else if(d.act==='apply'){

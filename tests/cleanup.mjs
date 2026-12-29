@@ -58,7 +58,7 @@ try {
   assert.ok(clock.nextDailyReset>clock.serverTime&&clock.nextWeeklyReset>=clock.nextDailyReset);
   const health=await request('/health');
   assert.equal(health.protocol,10);
-  assert.equal(health.build,'P03-12A');
+  assert.equal(health.build,'P03-12B');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
@@ -81,7 +81,8 @@ try {
   assert(!('passwordHash' in updated.account));
   const stats = {m4a1:{kills:3,headshots:1,wins:1,matches:2}};
   await request(sync,{revision:0,credits:234,weaponStats:stats},token,400);
-  const raw = await request(sync,{revision:0,credits:120,weaponStats:stats},token);
+  await request(sync,{revision:0,credits:120,weaponStats:stats},token,400);
+  const raw = await request(sync,{revision:0,credits:150,weaponStats:stats},token);
   assert.deepEqual(raw.profile.weaponStats,{});
   const records=[
     {id:'gun1',mode:'tdm',queueType:'match',result:'win',kills:2,assists:0,deaths:0,xpGained:170,creditsGained:160,gunStats:{m4a1:{kills:2,headshots:0}}},
@@ -100,7 +101,7 @@ try {
   const me = await request('/api/auth/me',undefined,login.token);
   assert.equal(me.account.vehicleCourses[3],true);
   assert.equal(me.account.avatarId,'reaper');
-  assert.equal(me.profile.credits,450);
+  assert.equal(me.profile.credits,480);
   assert.equal(me.profile.matchHistory.length,3);
   assert.deepEqual(me.profile.weaponStats,stats);
   assert.equal(me.profile.gunSkins.m4a1,'tide');
@@ -109,6 +110,19 @@ try {
   await request('/api/profile/other',undefined,login.token,403);
   const legacy = await request(legacyPath,undefined,login.token);
   assert.deepEqual(legacy.data,me.profile);
+  const path='/api/purchases';
+  const order={sku:'weapon:mp5',expectedPrice:250,revision:me.profile.revision,requestId:'http_test_order'};
+  await request(path,order,null,401);
+  await request(path,undefined,null,401);
+  const other=await request('/api/auth/register',{...account,username:'another_account'});
+  await request(path,{...order,revision:0,uid},other.token,400);
+  assert.equal((await request(path,{...order,expectedPrice:1},login.token,409)).code,'PRICE_CHANGED');
+  const bought=await request(path,order,login.token);
+  assert.equal(bought.profile.credits,230);
+  assert.deepEqual((await request(path,order,login.token)).receipt,bought.receipt);
+  assert.deepEqual((await request(path,undefined,login.token)).purchases,[bought.receipt]);
+  assert.deepEqual((await request(path,undefined,other.token)).purchases,[]);
+  console.log('PASS 本机 HTTP 订单身份、核价、重复提交及流水隔离');
   console.log('PASS 本机 HTTP 注册、登录、头像、档案同步、战绩、旧版读取和登录校验');
 } finally {
   if (child.exitCode === null) child.kill('SIGKILL');

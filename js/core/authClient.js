@@ -1,3 +1,5 @@
+import {quoteItem} from '../shared/purchases.js';
+import {owns} from '../shared/items.js';
 import {addGunRecord} from '../shared/weaponCareer.js';
 import {achievementBook,advanceAchievements} from '../shared/achievements.js';
 import {syncActivity} from '../shared/activity.js';
@@ -19,7 +21,7 @@ import {
   loginWithAccount as apiLogin,
   logoutAccount as apiLogout
 } from '../net/authAdapter.js';
-import { getProfile, saveProfile, restoreGuest, resetProfileToDefault, updateProfileAvatar } from './progression.js';
+import { getProfile, purchaseGuest, saveProfile, restoreGuest, resetProfileToDefault, updateProfileAvatar } from './progression.js';
 import { DEFAULT_PRESETS } from '../config/weapons.js';
 
 
@@ -140,6 +142,7 @@ function applyCloudProfileToState(profile) {
       level: profile.level ?? localProf.level,
       xp: profile.xp ?? localProf.xp,
       credits: profile.credits ?? localProf.credits,
+      purchases: structuredClone(profile.purchases||[]),
       totalKills: profile.totalKills ?? 0,
       totalDeaths: profile.totalDeaths ?? 0,
       totalAssists: profile.totalAssists ?? 0,
@@ -324,6 +327,94 @@ export async function updateAvatarClient({ avatarId, avatarUrl } = {}) {
   return data;
 }
 
+// 以服务端快照为基准，只重放请求发出后尚未确认的战报。购买不再推算本地余额差。
+function applyConfirmed(saved,active){
+  const prof=getProfile();
+  const fresh={level:saved.level,xp:saved.xp,credits:saved.credits,
+    activity:structuredClone(saved.activity),missionDay:structuredClone(saved.missionDay),missions:structuredClone(saved.missions),rewardBook:structuredClone(saved.rewardBook)};
+  Object.assign(fresh,{gunSkins:saved.gunSkins??prof.gunSkins??{},weaponStats:structuredClone(saved.weaponStats||{}),
+    weaponKills:structuredClone(saved.weaponKills||{})});
+  if(saved.achievements)fresh.achievements=structuredClone(saved.achievements);
+  for(const r of active.records){
+    if(grant(fresh,'match:'+r.id,{credits:r.creditsGained,xp:r.xpGained})){
+      advanceDaily(fresh,r,r.period?.dailyKey);
+      addGunRecord(fresh,r);
+      if(fresh.achievements)advanceAchievements(fresh,r);
+    }
+  }
+  if(active.records.length)syncActivity(fresh,activityClock());
+  for(const key of ['unlockedWeapons','unlockedVisors','unlockedTracers','purchases']){
+    if(Array.isArray(saved[key]))fresh[key]=structuredClone(saved[key]);
+  }
+  Object.assign(prof,fresh);
+  saveProfile();
+  window.dispatchEvent(new CustomEvent('ma:rewards-synced'));
+}
+
+function currentSession(active){
+  return active===session&&active.token&&active.token===getAuthToken()&&!isGuestMode;
+}
+const changed=()=>({ok:false,error:'登录已变化，请重新登录核对交易'});
+async function sendPurchase(active){
+  const pending=active.pendingPurchase;
+  for(let attempt=0;attempt<2;attempt++){
+    if(!currentSession(active))return changed();
+    try{
+      const res=await fetch(API_BASE+'/api/purchases',{
+        method:'POST',signal:AbortSignal.timeout(8000),
+        headers:{'Content-Type':'application/json',...getAuthHeaders()},body:JSON.stringify(pending)
+      });
+      const data=await res.json();
+      if(!currentSession(active))return changed();
+      if([400,401,409].includes(res.status)){
+        delete active.pendingPurchase;
+        return {ok:false,code:data.code,error:data.error||'购买未完成，请重新登录核对'};
+      }
+      const {profile,receipt}=data;
+      if(!res.ok||!data.ok||receipt?.requestId!==pending.requestId||receipt.sku!==pending.sku||
+        receipt.price!==pending.expectedPrice||!owns(profile,pending.sku))throw Error('UNCONFIRMED');
+      if(profile.revision!==active.revision+1||receipt.revision!==profile.revision){
+        delete active.pendingPurchase;
+        return {ok:false,error:'交易已入账，云端另有更新，请重新登录'};
+      }
+      applyConfirmed(profile,active);
+      active.revision=profile.revision;
+      delete active.pendingPurchase;
+      notice();
+      return {ok:true,receipt};
+    }catch{
+      if(!currentSession(active))return changed();
+    }
+  }
+  return {ok:false,error:'交易结果待确认，请重试或重新登录核对'};
+}
+
+// 所有账号写入共用同一队列。先结算已有战报，未确认的购买沿用原编号。
+export async function purchaseItem(sku,expectedPrice){
+  const active=session;
+  if(quoteItem(sku)===null||expectedPrice!==quoteItem(sku))return {ok:false,error:'物品或价格已变化，请刷新'};
+  if(isGuestSession()&&!state.account)return purchaseGuest(sku,expectedPrice);
+  if(!currentSession(active)||active.outdated)return changed();
+  const flush=!active.pendingPurchase&&(active.records.length||active.unconfirmed)
+    ?syncAccountProfileToCloud({immediate:true}):null;
+  const run=async()=>{
+    if(flush&&!await flush)return {ok:false,error:'请先确认云存档同步'};
+    if(!currentSession(active))return changed();
+    if(active.pendingPurchase){
+      const prior=active.pendingPurchase;
+      const outcome=await sendPurchase(active);
+      if(!outcome.ok||prior.sku===sku)return outcome;
+      return {ok:false,error:'上笔交易已确认，请重新核对余额后购买'};
+    }
+    if(owns(getProfile(),sku))return {ok:false,error:'已持有该物品'};
+    active.pendingPurchase={sku,expectedPrice,revision:active.revision,
+      requestId:crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_')};
+    return sendPurchase(active);
+  };
+  queue=queue.then(run).catch(()=>({ok:false,error:'购买未确认，请重试'}));
+  return queue;
+}
+
 // 同一会话串行写入，延迟合并的调用者共享结果。切换账号时撤销尚未发送的旧请求。
 export async function syncAccountProfileToCloud({ immediate=false, record, claimId, rerollId, claimAll, claimActivity, equipTitle, equipGunSkin }={}) {
   const token=getAuthToken(),active=session;
@@ -337,6 +428,10 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
   // 两次响应都丢失时保留原始请求，在同一账号会话下先确认旧写入，再发送新战报。
   const run=async()=>{
     if(!valid())return false;
+    if(active.pendingPurchase){
+      const outcome=await sendPurchase(active);
+      if(!outcome.ok||!valid()){notice(outcome.error);return false}
+    }
     if(active.unconfirmed){
       const prior=JSON.parse(active.unconfirmed);
       if(!await send(active.unconfirmed)||!valid())return false;
@@ -354,12 +449,9 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
       totalAssists: prof.totalAssists || 0,
       totalWins: prof.totalWins,
       totalMatches: prof.totalMatches || 0,
-      unlockedWeapons: prof.unlockedWeapons,
       weaponKills: prof.weaponKills,
       weaponStats: prof.weaponStats,
       vehicleGarage: garagePayload(currentAccount?.uid,courseRecords(currentAccount?.uid),prof.level,prof.rewardBook),
-      unlockedTracers: prof.unlockedTracers,
-      unlockedVisors: prof.unlockedVisors,
       equippedTracer: prof.equippedTracer,
       equippedVisor: prof.equippedVisor,
       avatarId: prof.avatarId || 'vanguard',
@@ -373,7 +465,6 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
   };
   async function send(body){
     const payload=JSON.parse(body),{records,claimId}=payload;
-    const prof=getProfile();
     active.unconfirmed=body;
     try{
       let res,data;
@@ -403,26 +494,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
         active.records=active.records.filter(r=>!sent.has(r.id));
       }
       const saved=data.profile;
-      if(saved.missionDay||saved.rewardBook){
-        const spent=payload.credits+active.records.reduce((sum,r)=>sum+r.creditsGained+
-          (prof.rewardBook?.recent.find(x=>x.id==='match:'+r.id)?.levelCredits||0),0)-prof.credits;
-        const fresh={level:saved.level,xp:saved.xp,credits:saved.credits,
-          activity:structuredClone(saved.activity),missionDay:structuredClone(saved.missionDay),missions:structuredClone(saved.missions),rewardBook:structuredClone(saved.rewardBook)};
-        if(saved.gunSkins)Object.assign(fresh,{gunSkins:saved.gunSkins,weaponStats:structuredClone(saved.weaponStats||{}),weaponKills:structuredClone(saved.weaponKills||{})});
-        if(saved.achievements)fresh.achievements=structuredClone(saved.achievements);
-        for(const r of active.records){
-          if(grant(fresh,'match:'+r.id,{credits:r.creditsGained,xp:r.xpGained})){
-            advanceDaily(fresh,r,r.period?.dailyKey);
-            if(fresh.gunSkins)addGunRecord(fresh,r);
-            if(fresh.achievements)advanceAchievements(fresh,r);
-          }
-        }
-        if(active.records.length)syncActivity(fresh,activityClock());
-        fresh.credits-=Math.max(0,spent);
-        Object.assign(prof,fresh);
-        saveProfile();
-        window.dispatchEvent(new CustomEvent('ma:rewards-synced'));
-      }
+      if(saved.missionDay||saved.rewardBook)applyConfirmed(saved,active);
       if(payload.equipGunSkin&&saved.gunSkins?.[payload.equipGunSkin.id]!==payload.equipGunSkin.key)return false;
       if(payload.equipTitle!==undefined&&saved.achievements?.title!==payload.equipTitle){
         notice('服务器未确认称号，请检查前后端版本。');return false;
@@ -460,16 +532,23 @@ export async function recordMatchToCloud(summary) {
   if(summary?.mode==='practice'||summary?.mapId==='range_practice')return null;
   if (!getAuthToken()) return null;
   const active=session;
-  const payload = { ...summary };
-  delete payload._skipLocalDoubleCount;
-  const res = await fetch(`${API_BASE}/api/matches/record`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    body: JSON.stringify(payload)
-  });
-  const data = await res.json().catch(() => null);
-  if(active===session&&data?.profile?.revision===active.revision+1)active.revision++;
-  return data?.entry || null;
+  const run=async()=>{
+    if(!currentSession(active))return null;
+    if(active.pendingPurchase&&!(await sendPurchase(active)).ok)return null;
+    if(!currentSession(active))return null;
+    const payload = { ...summary };
+    delete payload._skipLocalDoubleCount;
+    const res = await fetch(`${API_BASE}/api/matches/record`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => null);
+    if(active===session&&data?.profile?.revision===active.revision+1)active.revision++;
+    return data?.entry || null;
+  };
+  queue=queue.then(run).catch(()=>null);
+  return queue;
 }
 
 export function openAuthModal(mode = 'login') {
