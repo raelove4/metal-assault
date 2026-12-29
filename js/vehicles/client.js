@@ -1,3 +1,4 @@
+import {setVehicleOnline} from '../core/gameplayTuning.js';
 import {localMatchPeriod} from '../core/worldClock.js';
 import {throwable} from '../shared/tactical.js';
 import {drawFields,tacticalOverlay} from '../render/tacticalFx.js';
@@ -55,7 +56,7 @@ function save(){
  try{localStorage.setItem(storage(),JSON.stringify(records));return true}catch{return false}
 }
 function stop(){
- session++;closeGame?.();closeGame=null;
+ session++;closeGame?.();closeGame=null;setVehicleOnline(false);
 }
 // 部署、训练选科均由主界面持有。只在实际开局或改装时打开载具层。
 function enter(onExit){
@@ -101,7 +102,7 @@ export function workshop(onExit,initialPaint){
  show('tank');
 }
 async function start(i,online=false,opts={}){
- stop();const token=session;unlockAudio();
+ stop();setVehicleOnline(online);const token=session;unlockAudio();
  const training=i!=null,look=equippedLook(ownerKey(getSavedAccount()),getProfile()),preset=sanitizePreset(state.presets[state.activePresetIdx]);
  const kits=state.presets.map(raw=>{
   const k=sanitizePreset(raw);

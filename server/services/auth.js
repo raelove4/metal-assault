@@ -1,3 +1,4 @@
+import {migrateCareer,CAREER_SCHEMA} from './careerMigration.js';
 import {countMatches,unlockSummary} from '../../js/shared/matchCareer.js';
 import {advanceSession,current} from './sessions.js';
 import {wishable} from '../../js/shared/offers.js';
@@ -99,11 +100,12 @@ function sanitizeAccount(acc) {
 export async function recoverRewards(uid){
   for(let attempt=0;attempt<3;attempt++){
     const old=await loadProfile(uid);
-    const next=structuredClone(old);
+    const career=migrateCareer(old);
+    const next=structuredClone(career);
     const now=Date.now();
     achievementBook(next);
     const refreshed=prepare(next,worldTime(now));
-    if(!deliver(next,undefined,now).length&&!refreshed&&old.achievements&&old.missions?.length&&
+    if(!deliver(next,undefined,now).length&&career===old&&!refreshed&&old.achievements&&old.missions?.length&&
       next.rewardBook?.pending.length===old.rewardBook?.pending.length)
       return {revision:0,...old,achievements:next.achievements,periods:advancePeriods(old.periods)};
     try{return await commit(uid,old,next)}catch(e){if(e.status!==409)throw e}
@@ -113,6 +115,7 @@ export async function recoverRewards(uid){
 async function accountProfile(uid){
   const doc=await loadProfile(uid);
   if(!doc)throw new Error('PROFILE_NOT_FOUND');
+  if(doc.careerSchema!==CAREER_SCHEMA||doc.revision===undefined)return recoverRewards(uid);
   return {revision:0,...doc,periods:advancePeriods(doc.periods)};
 }
 
@@ -130,7 +133,7 @@ export async function registerAccount({ username, password, nickname }) {
   const day=worldTime(now);
   const defaultProfile = {
     uid,
-    revision:0,
+    revision:0,careerSchema:CAREER_SCHEMA,
     periods:advancePeriods(),
     ...RULES.starting,
     totalKills: 0,
@@ -380,7 +383,9 @@ function addRecords(existing,records){
   return history.slice(0,RULES.matchHistoryLimit);
 }
 async function commit(uid,old,next){
+  if(old.uid)migrateCareer(old); // 拒绝未来格式或非法版本，避免回写覆盖
   const rev=old.revision??0;
+  if(!Number.isSafeInteger(rev+1))reject(422,'存档版本超出范围');
   next.periods=advancePeriods(old.periods);
   next.revision=rev+1;
   if(!await saveProfile(uid,next,rev))reject(409,'云存档已更新，请重新登录读取最新进度');
@@ -424,7 +429,8 @@ export async function purchaseForAccount(uid,request){
   }
 }
 export async function syncAccountProfile(uid, payload = {}, courses={}) {
-  const existing = (await loadProfile(uid)) || {};
+  const stored=await loadProfile(uid);
+  const existing=stored?migrateCareer(stored):{};
   if(payload.revision===undefined&&existing.purchases?.length)reject(409,'消费后必须携带存档版本');
   if(payload.purchases!==undefined)reject(400,'消费流水只读');
   if(payload.requestId!==undefined){

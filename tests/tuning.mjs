@@ -1,3 +1,4 @@
+import {SONAR_ENABLED} from '../js/config/perks.js';
 // Node 24+，项目根目录执行 node tests/tuning.mjs。无需联网。
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -12,7 +13,7 @@ globalThis.window = {location};
 globalThis.localStorage = {getItem(){return null;}, setItem(){}};
 const {state} = await import('../js/state.js');
 const {initMatchState,initOnlineMatchState} = await import('../js/core/world.js');
-const {setTuning:set,resetTuning:reset,tuningFields,canTune,refreshTuningScope} =
+const {setVehicleOnline,setTuning:set,resetTuning:reset,tuningFields,canTune,refreshTuningScope} =
   await import('../js/core/gameplayTuning.js');
 const original = structuredClone({cfg,db});
 assert(!canTune());
@@ -23,11 +24,22 @@ const all=tuningFields();
 function checkCoverage(obj, prefix='') {
   for(const [k,v] of Object.entries(obj)) {
     const path=prefix ? prefix+'.'+k : k;
+    if(!SONAR_ENABLED&&['gadgets.sonarRadius','gadgets.sonarDuration'].includes(path)){
+      assert(!all.some(f=>f.path===path)&&!set(path,v),'停用的声呐不得开放调参');
+      continue;
+    }
     if (typeof v==='number') assert(all.some(f=>f.path===path),path);
     else if(v && typeof v==='object') checkCoverage(v,path);
   }
 }
 checkCoverage(cfg);
+assert(set('grenade.vehicleDmgMult',3));
+assert(set('weapons.akm.recoil',2));
+setVehicleOnline(true);
+assert.deepEqual({cfg,db},original);
+assert(!canTune()&&!set('grenade.vehicleDmgMult',4));
+setVehicleOnline(false);
+assert(canTune());
 assert.deepEqual(tuningFields('weapons.knife').map(f=>f.path.split('.').pop()).sort(),
   ['dmg','fireRate','knockback','meleeRange','moveMult']);
 for (const f of all) {

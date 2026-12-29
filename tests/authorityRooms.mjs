@@ -80,7 +80,7 @@ try{
   if(round)assert.equal((await api(path,b.token)).status,404);
   else await wait(async()=> (await api(path,b.token)).ok,'second');
   assert.equal((await api(path,a.token)).profile.revision,result.profile.revision);
-  for(const data of [{records:[result.entry]},{credits:1},{totalKills:1},{statsByMode:{}},{rewardBook:{}},{weaponStats:{}},{vehicleStats:{}}])
+  for(const data of [{careerSchema:1},{records:[result.entry]},{credits:1},{totalKills:1},{statsByMode:{}},{rewardBook:{}},{weaponStats:{}},{vehicleStats:{}}])
     assert.equal((await api('profile/sync',a.token,{revision:result.profile.revision,...data})).status,400);
   console.log('PASS',mode,'终局立即离房、只读本人回执、禁止累计覆盖');
  }
@@ -92,6 +92,7 @@ try{
   const car=['runway','armor'].includes(mode),name=car?'combined_bot':'match_bot';
   const opts={protocol:PROTOCOL,modeId:mode,mapId:'port_s',arena:mode,vehicleSync:1,difficulty:'veteran',isPrivate:true,fillBots:false};
   await assert.rejects(new Client(url).create(name,opts));
+  await assert.rejects(new Client(url).create(name,{...opts,accountToken:latest.token,protocol:PROTOCOL-1}));
   const r=await new Client(url).create(name,{...opts,accountToken:latest.token});
   let end,first;
   r.onMessage('*',(type,data)=>{

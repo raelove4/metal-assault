@@ -15,6 +15,7 @@ const FIELD_META = {
   'grenade.bounceFloorX':       { label: '落地水平保留',   min: 0.1,  max: 1,    step: 0.02 },
   'grenade.bounceWallX':        { label: '撞墙水平反弹',   min: -1,   max: 0,    step: 0.05 },
   'grenade.explosionRadius':    { label: '爆炸半径(px)',   min: 40,   max: 300,  step: 5 },
+  'grenade.vehicleDmgMult':    { label: '载具伤害倍率', min: 0, max: 5, step: 0.1 },
   'grenade.explosionDmg':       { label: '中心最大伤害',   min: 10,   max: 200,  step: 5 },
   'grenade.explosionKnockback': { label: '爆炸击退力度',   min: 0,    max: 600,  step: 10 },
   'grenade.startCount':         { label: '初始携带数',     min: 0,    max: 10,   step: 1 },
@@ -121,9 +122,9 @@ const WEAPON_FIELD_META = {
   baseSpread:   { label: '基础散布',     min: 0,    max: 0.3,  step: 0.001 },
   maxSpread:    { label: '最大散布',     min: 0,    max: 0.5,  step: 0.005 },
   bloomPerShot: { label: '单发扩散',     min: 0,    max: 0.1,  step: 0.001 },
-  recoil:       { label: '视觉后坐力',   min: 0,    max: 20,   step: 0.5 },
-  shake:        { label: '屏幕震动',     min: 0,    max: 15,   step: 0.1 },
-  knockback:    { label: '命中击退',     min: 0,    max: 500,  step: 5 },
+  recoil:       { label: '视觉后坐力',   min: 0,    max: 20,   step: 0.1 },
+  shake:        { label: '屏幕震动',     min: 0,    max: 15,   step: 0.05 },
+  knockback:    { label: '命中击退',     min: 0,    max: 500,  step: 1 },
   moveMult:     { label: '持枪移速倍率', min: 0.4,  max: 1.4,  step: 0.01 },
   apDmgMult:    { label: '破甲倍率',     min: 0.5,  max: 3.0,  step: 0.1 },
   pellets:      { label: '单发弹丸数',   min: 1,    max: 16,   step: 1 },
@@ -161,8 +162,14 @@ export function tuningFields(prefix = '') {
 export function tuningValue(path) { return fields.get(path)?.value; }
 export function tuningChanges() { return [...edited]; }
 
+let vehicleOnline=false;
+export function setVehicleOnline(active){
+  if(active===vehicleOnline)return;
+  vehicleOnline=active;
+  refreshTuningScope();
+}
 export function tuningScope() {
-  if (state.isOnline || state.currentScreen === 'wait') return 'online';
+  if (vehicleOnline || state.isOnline || state.currentScreen === 'wait') return 'online';
   if (state.currentScreen === 'game' && state.currentModeId === 'practice') return 'practice';
   if (['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname)) return 'dev';
   return 'locked';

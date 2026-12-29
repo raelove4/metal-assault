@@ -65,7 +65,8 @@ try {
   assert.equal(health.botAuthority,1);
   assert.equal(health.footSimulation,1);
   assert.equal(health.infantryActions,1);
-  assert.equal(health.build,'P03-13E');
+  assert.equal(health.build,'P03-13F');
+  assert.equal(health.careerSchema,1);
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
