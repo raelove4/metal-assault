@@ -89,3 +89,12 @@ setInterval(()=>{
     if(!pages.size)lobby.delete(uid);
   }
 },45000).unref();
+
+// 私房邀请只传当前可加入的房号，不包含密码、重连凭据或玩家会话。
+export function privateLobby(uid){
+ const slot=rooms.get(uid);
+ if(!slot||slot.pending)return;
+ const r=slot.room;
+ if(r.game?r.custom&&!r.started:r.state.isPrivate&&r.state.matchState==='waiting')
+  return {id:r.roomId,vehicle:!!r.game,locked:!!(r.game?r.password:r.roomPassword)};
+}

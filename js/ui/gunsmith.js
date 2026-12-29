@@ -1,3 +1,4 @@
+import {initFriends,inviteFriends,closeFriends} from './friends.js';
 import {openShop,closeShop} from './shop.js';
 import {kitNames} from '../render/assets/wardrobeLabels.js';
 import {paintGun} from '../config/weaponLevels.js';
@@ -29,7 +30,7 @@ import { GADGETS_DB, computePerksModifiers } from '../config/perks.js';
 import { GAME_MODES, PVE_MODES_STUB, resolveMapFromPool, getMapPool, isMatchMode, MATCHMAKING, bothTeamsPresent, modeGoal } from '../config/modes.js';
 import {
   currentRoom, botMatch, quickMatch, createPrivateRoom, joinRoomById, leaveRoom, getRoomInviteLink,
-  inviteFriendStub, sendUpdatePassword, sendAddBot, sendRemoveBot,
+  sendUpdatePassword, sendAddBot, sendRemoveBot,
   sendSetBotDiff, sendStartPrivate, sendSwitchTeam, getSavedNickname
 } from '../net/network.js';
 import {
@@ -109,6 +110,7 @@ export function togglePause() {
 }
 
 export function setScreen(scr,shopSelection=null) {
+  closeFriends();
   if(state.currentScreen==='shop')closeShop();
   window.dispatchEvent(new Event('clear-game-input'));
   if(scr!=='lobby') leaveCloset();
@@ -564,7 +566,7 @@ function renderModeSelection() {
       const rid = document.getElementById('input-join-id').value;
       if (!rid.trim()) return alert('请输入房号');
       if(combined)return deploy({code:rid.trim(),password:document.getElementById('input-create-pwd').value});
-      try { enterWaitRoom(await joinRoomById(rid, '挑战者')); }
+      try { enterWaitRoom(await joinRoomById(rid, '挑战者',document.getElementById('input-create-pwd').value)); }
       catch (e) { console.error(e); alert('加入失败：' + (e.message || e)); }
     };
   }
@@ -730,7 +732,7 @@ export function vehicleWaiting(root,room,leave){
   }
   bind('copy-id',()=>copy(room.roomId));
   bind('copy',()=>copy(location.origin+location.pathname+'?vehicleRoom='+encodeURIComponent(room.roomId)));
-  bind('invite',()=>inviteFriendStub(room.roomId));
+  bind('invite',()=>inviteFriends());
   let last='',active=true;
   return {
     update(l,portraits){
@@ -743,7 +745,7 @@ export function vehicleWaiting(root,room,leave){
     },
     dispose(){
       if(!active)return;
-      active=false;
+      active=false;closeFriends();
       buttons.forEach((b,i)=>b.onclick=previous[i]);
       waitEl.classList.remove('active');mark.replaceWith(waitEl);frame.remove();
     }
@@ -751,6 +753,11 @@ export function vehicleWaiting(root,room,leave){
 }
 
 export function initUI() {
+  initFriends(invite=>{
+    combined=invite.vehicle;playTab='custom_room';setScreen('mode');
+    document.getElementById('input-join-id').value=invite.id;
+    document.getElementById(invite.locked?'input-create-pwd':'btn-join-custom').focus();
+  },avatarMark);
   document.getElementById('btn-course').onclick=()=>setScreen('training');
   initCloset();
   document.getElementById('btn-open-shop').onclick=()=>setScreen('shop');
@@ -856,7 +863,7 @@ export function initUI() {
       navigator.clipboard?.writeText(link).catch(() => {});
       alert(`已复制房间链接：\n${link}`);
     };
-    document.getElementById('btn-wait-invite').onclick = () => inviteFriendStub(room.roomId);
+    document.getElementById('btn-wait-invite').onclick = () => inviteFriends();
     document.getElementById('btn-wait-pwd').onclick = () => {
       const newPwd = window.prompt('输入新密码（留空并确定 = 取消密码限制）：', '');
       if (newPwd !== null) sendUpdatePassword(newPwd);

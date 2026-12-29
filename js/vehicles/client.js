@@ -326,6 +326,7 @@ async function start(i,online=false,opts={}){
  }
  for(const type of ['keydown','keyup'])listen(window,type,e=>{
   if(document.getElementById('settings')?.open)return;
+  if(document.getElementById('friends')?.open)return;
   if(waiting&&e.code!=='Escape')return;
   e.stopImmediatePropagation();e.preventDefault();
   const down=type==='keydown',k=e.code;

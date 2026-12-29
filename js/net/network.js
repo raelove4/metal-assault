@@ -187,10 +187,6 @@ export function getRoomInviteLink(roomId) {
   return `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(roomId)}`;
 }
 
-export function inviteFriendStub(roomId) {
-  alert(`好友系统接口已预留。\n当前房号：${roomId}\n请先使用「复制房间链接」发送给好友加入。`);
-}
-
 // 房间管理指令
 export function sendUpdatePassword(password) { if (currentRoom) currentRoom.send('update_password', { password }); }
 export function sendAddBot(team, difficulty = 'normal') { if (currentRoom) currentRoom.send('add_bot', { team, difficulty }); }

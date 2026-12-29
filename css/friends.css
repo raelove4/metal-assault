@@ -1,0 +1,47 @@
+#lobby-screen #lobby-settings{margin-left:0}
+#lobby-friends{position:relative;display:flex;align-items:center;gap:7px;white-space:nowrap;margin-left:auto;color:#deebf3;background:#182735;border:1px solid #465869;border-radius:3px;padding:10px 14px;font-weight:700;cursor:pointer}
+#lobby-friends svg{width:19px;fill:none;stroke:currentColor;stroke-width:1.8}
+#lobby-friends:hover{border-color:currentColor;color:#ffca65}
+#lobby-friends b{position:absolute;right:-7px;top:-8px;color:#171c22;background:#ffca65;min-width:18px;padding:2px 5px;border-radius:10px;font:800 12px/15px monospace}
+#friends{box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:0;width:min(600px,94vw);height:min(570px,92dvh);max-height:94dvh;color:#eaf4fc;background:linear-gradient(145deg,#172d40,#0c1926 62%);border:1px solid #446075;border-top:3px solid #ffc45c;border-radius:4px;box-shadow:0 20px 75px #000a;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+#friends[open]{display:flex;flex-direction:column}
+#friends::backdrop{background:#030a13c9}
+#friends [hidden]{display:none}
+#friends :is(header,nav,form,article,.fr-id):not([hidden]){display:flex;align-items:center;gap:10px;padding:12px 20px;flex:none}
+#friends header>div,#friends .fr-main,#friends input{flex:1;min-width:0}
+#friends small{color:#ffc45c;letter-spacing:1px}
+#friends h2{font-size:22px;line-height:1.4;font-weight:700;margin:0;color:white}
+#friends button,#friends input{font:inherit;min-height:36px;color:inherit;border-radius:3px;border:1px solid #415c72;background:#192f42;padding:6px 12px}
+#friends button{cursor:pointer;white-space:nowrap;font-weight:650}
+#friends button.primary,#friends nav button[aria-pressed=true]{background:#ffc45c;color:#0a1926;border-color:#ffc45c}
+#friends button:hover,#friends input:focus{border-color:#ffcb6d;filter:brightness(1.12)}
+#friends button:disabled{opacity:.55}
+#friends [data-close]{font-size:21px;line-height:1}
+#friends .fr-id{background:#07152280;color:#a9bfce;font-size:13px}
+#friends .fr-id code{flex:1;color:white;user-select:all}
+#friends nav button{flex:1}
+#friends form{padding-top:0}
+#friends section{overflow:auto;overscroll-behavior:contain;flex:1;min-height:0}
+#friends article{border-bottom:1px solid #314657;background:#20394d55}
+#friends article:hover{background:#28465b66}
+#friends .fr-icon{display:grid;place-items:center;width:38px;height:42px;background:#0a1724;border:1px solid #34526b}
+#friends strong,#friends article code,#friends article small{display:block;overflow-wrap:anywhere}
+#friends article code{color:#9ab0c4;font-size:12px}
+#friends article span{color:#99afbd;font-size:13px}
+#friends article .fr-online{color:#79e3b8}
+#friends .fr-empty{text-align:center;color:#afc6d8;margin:50px 12px}
+#friends footer{border-top:1px solid #324c63;padding:10px 20px;min-height:20px;font-size:13px;color:#ffd888}
+@media(max-width:760px),(max-height:430px){
+ #lobby-friends span{display:none}
+ #lobby-friends{padding:6px}
+ #lobby-screen .lobby-top-bar{gap:6px}
+ #lobby-screen #lobby-settings{margin-right:0}
+}
+@media(max-width:490px),(max-height:460px){
+ #friends :is(header,nav,form,article,.fr-id):not([hidden]){gap:6px;padding:6px 9px}
+ #friends button{padding:4px 7px;font-size:13px}
+ #friends .fr-icon,#friends header small{display:none}
+ #friends h2{font-size:17px}
+ #friends footer{padding:5px 9px}
+ #friends article code{font-size:11px}
+}

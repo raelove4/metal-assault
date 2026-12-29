@@ -45,9 +45,36 @@ async function getAccountsCollection() {
   const db = client.db(MONGODB_DB);
   accountsCol = db.collection('accounts');
   await accountsCol.createIndex({ username: 1 }, { unique: true });
+  await accountsCol.createIndex({ nickname: 1 });
   await accountsCol.createIndex({ uid: 1 }, { unique: true });
   await accountsCol.createIndex({ token: 1 }, { sparse: true });
   return accountsCol;
+}
+
+let relations;
+export async function friendCollection(){
+  if(DB_PROVIDER!=='mongodb')return null;
+  if(!relations){
+    await getAccountsCollection();
+    const col=(await clientPromise).db(MONGODB_DB).collection('friendships');
+    await col.createIndex({members:1});
+    relations=col;
+  }
+  return relations;
+}
+
+// 对外仅提供显示名、公开编号和内置头像标识。昵称允许重名，精确查询最多返回 20 项。
+export async function friendCards(query){
+  const ids=Array.isArray(query);
+  if(ids&&!query.length)return [];
+  if(DB_PROVIDER==='mongodb'){
+    const col=await getAccountsCollection();
+    return col.find(ids?{uid:{$in:query}}:{nickname:query},
+      {projection:{_id:0,uid:1,nickname:1,avatarId:1}}).limit(ids?query.length:20).toArray();
+  }
+  const wanted=ids?new Set(query):null;
+  return [...memoryAccounts.values()].filter(a=>ids?wanted.has(a.uid):a.nickname===query)
+    .slice(0,ids?query.length:20).map(({uid,nickname,avatarId})=>({uid,nickname,avatarId}));
 }
 
 export function hashPassword(password) {
@@ -72,6 +99,7 @@ export function createToken() {
 export async function ensureAuthIndexes() {
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     await getAccountsCollection();
+    await friendCollection();
   }
 }
 
