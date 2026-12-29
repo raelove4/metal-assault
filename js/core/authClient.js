@@ -8,7 +8,7 @@ import {canUseAvatar} from '../config/ranks.js';
 import {restoreGarage,garagePayload} from './vehicleGarage.js';
 import {courseRecords,courseKey} from '../config/antiArmor.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
-import { state, savePresets } from '../state.js';
+import { state, savePresets, loadPresets } from '../state.js';
 import {
   API_BASE,
   getAuthToken,
@@ -19,7 +19,7 @@ import {
   loginWithAccount as apiLogin,
   logoutAccount as apiLogout
 } from '../net/authAdapter.js';
-import { getProfile, saveProfile, resetProfileToDefault, updateProfileAvatar } from './progression.js';
+import { getProfile, saveProfile, restoreGuest, resetProfileToDefault, updateProfileAvatar } from './progression.js';
 import { DEFAULT_PRESETS } from '../config/weapons.js';
 
 
@@ -132,6 +132,7 @@ function applyCloudProfileToState(profile) {
   const uid=currentAccount?.uid;
   const migrate=restoreGarage(uid,profile?.vehicleGarage,courseRecords(uid),profile?.level,profile?.rewardBook);
   // 先彻底重置为全新初始状态，禁止用 localStorage 旧数据兜底
+  state.account=currentAccount;
   const localProf = resetProfileToDefault({ clearStorage: true });
 
   if (profile && typeof profile === 'object') {
@@ -174,7 +175,6 @@ function applyCloudProfileToState(profile) {
   }
   savePresets();
 
-  state.account = currentAccount;
   state.profile = localProf;
   if(migrate)void syncAccountProfileToCloud();
   window.dispatchEvent(new CustomEvent('ma:profile-synced', { detail: { account: currentAccount, profile: localProf } }));
@@ -253,16 +253,20 @@ export function logoutAccountClient() {
   currentAccount = null;
   isGuestMode = true;
   state.account = null;
-  resetProfileToDefault({ clearStorage: true });
-  state.presets = structuredClone(DEFAULT_PRESETS);
-  savePresets();
+  state.profile=restoreGuest();
+  state.presets=loadPresets();
   window.dispatchEvent(new CustomEvent('ma:profile-synced'));
   openAuthModal('login');
 }
 
 export function continueAsGuest() {
   if(getAuthToken())apiLogout();
-  currentAccount=state.account=null;
+  if(state.account){
+    state.account=null;
+    state.profile=restoreGuest();
+    state.presets=loadPresets();
+  }
+  currentAccount=null;
   resetSync();
   isGuestMode = true;
   closeAuthModal();

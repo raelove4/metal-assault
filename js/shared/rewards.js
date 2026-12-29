@@ -1,3 +1,4 @@
+import {item,ledgerTypes,owns} from './items.js';
 import {PROGRESSION_CONFIG as rules} from '../config/progressionConfig.js';
 import {rewardTypes,rewardsBetween} from '../config/ranks.js';
 
@@ -11,7 +12,10 @@ export function validateReward(id,items){
  requireValid(validId(id)&&id.includes(':')&&items&&typeof items==='object'&&!Array.isArray(items));
  for(const [type,value] of Object.entries(items)){
   requireValid(allowed.has(type));
-  if(cosmetics.includes(type))requireValid(Array.isArray(value)&&value.every(validId));
+  if(cosmetics.includes(type)){
+   requireValid(Array.isArray(value)&&value.every(key=>validId(key)&&
+    (!ledgerTypes.includes(type)||item(type+':'+key))));
+  }
   else requireValid(Number.isSafeInteger(value)&&value>=0&&value<=100000000);
  }
 }
@@ -35,12 +39,18 @@ export function grant(profile,id,items,method='direct',at=Date.now()){
  const bonus=rewardsBetween(from,level);
  const credits=(items.credits??0)+bonus.credits,total=(profile.credits??0)+credits;
  requireValid(Number.isSafeInteger(total)&&total>=0&&total<=2147483647);
+ validateReward(id,bonus);
+ for(const type of cosmetics){
+  const list=profile.rewardBook?.inventory?.[type];
+  requireValid(list==null||Array.isArray(list));
+ }
  const book=profile.rewardBook??={paid:{},recent:[],inventory:{},pending:[]};
+ book.inventory??={};book.paid??={};book.recent??=[];book.pending??=[];
  const unlocked={};
  for(const type of cosmetics){
   const owned=book.inventory[type]??=[];
   for(const key of [...(items[type]||[]),...bonus[type]]){
-   if(!owned.includes(key)){
+   if(!owned.includes(key)&&!owns(profile,type+':'+key)){
     owned.push(key);
     (unlocked[type]??=[]).push(key);
    }
@@ -54,3 +64,15 @@ export function grant(profile,id,items,method='direct',at=Date.now()){
  return receipt;
 }
 
+
+// 内部业务入口。来源编号沿用 paid 去重，不提供客户端自由发奖接口。
+export function grantItems(profile,id,ids,method,at){
+ requireValid(Array.isArray(ids)&&ids.length>0);
+ const items={};
+ for(const sku of ids){
+  const row=item(sku);
+  requireValid(row&&ledgerTypes.includes(row.type));
+  (items[row.type]??=[]).push(row.key);
+ }
+ return grant(profile,id,items,method,at);
+}

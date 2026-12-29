@@ -1,3 +1,5 @@
+import {storageKey} from './profileStorage.js';
+import {itemId,canEquip,grantLegacy} from '../shared/items.js';
 import {launchers} from '../config/antiArmor.js';
 import {gunProgress,skinCatalog,skinOwned} from '../config/weaponLevels.js';
 import {achievementBook,advanceAchievements} from '../shared/achievements.js';
@@ -6,7 +8,7 @@ import {syncActivity,activityView} from '../shared/activity.js';
 import {currentWorldTime} from './worldClock.js';
 import {excludedMatch,initialMissions,refreshDay,advanceDaily,reroll} from '../shared/dailyMissions.js';
 import {grant,wasPaid} from '../shared/rewards.js';
-import {rankAvatars,rewardsBetween,canUseAvatar} from '../config/ranks.js';
+import {rewardsBetween,canUseAvatar} from '../config/ranks.js';
 import {GADGETS_DB} from '../config/perks.js';
 import {throwable} from '../shared/tactical.js';
 import {vehicleReport,applyVehicleRecord} from '../shared/vehicleCareer.js';
@@ -24,17 +26,7 @@ export function isPracticeMode() {
   return !!(state.isPractice || state.currentModeId === 'practice' || state.currentMapId === 'range_practice');
 }
 
-export const AVATARS_DB = [
-  { id: 'vanguard', name: '先锋', tag: '蓝方突击', color: '#38bdf8' },
-  { id: 'reaper',   name: '收割', tag: '狙击代号', color: '#f87171' },
-  { id: 'ghost',    name: '幽灵', tag: '潜行侦察', color: '#a78bfa' },
-  { id: 'ironclad', name: '铁壁', tag: '重装防线', color: '#fbbf24' },
-  { id: 'medic',    name: '医护', tag: '战地支援', color: '#4ade80' },
-  { id: 'viper',    name: '蝰蛇', tag: '爆破专家', color: '#fb923c' },
-  ...rankAvatars
-];
-
-
+export {AVATARS_DB} from '../config/rankData.js';
 function createDefaultProfile() {
   const missions=initialMissions();
   return {
@@ -66,16 +58,22 @@ function createDefaultProfile() {
   };
 }
 
-let profile = (() => {
+function loadGuest() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey(STORAGE_KEY));
     if (raw) {
       const parsed = JSON.parse(raw);
       return { ...createDefaultProfile(), ...parsed };
     }
   } catch (e) {}
   return createDefaultProfile();
-})();
+}
+const profile=loadGuest();
+export function restoreGuest(){
+  const saved=loadGuest();
+  for(const k of Object.keys(profile))delete profile[k];
+  return Object.assign(profile,saved);
+}
 
 export function getProfile() {
   return profile;
@@ -113,7 +111,7 @@ export function getModeStats(bucket = 'match') {
 
 export function saveProfile() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    localStorage.setItem(storageKey(STORAGE_KEY,state.account), JSON.stringify(profile));
   } catch (e) {}
 }
 
@@ -122,7 +120,7 @@ export function resetProfileToDefault({ clearStorage = true } = {}) {
   for (const k of Object.keys(profile)) delete profile[k];
   Object.assign(profile, fresh);
   if (clearStorage) {
-    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    try { localStorage.removeItem(storageKey(STORAGE_KEY,state.account)); } catch (e) {}
   } else {
     saveProfile();
   }
@@ -139,12 +137,7 @@ export function getXpForNextLevel(lvl = profile.level) {
 }
 
 export function isWeaponUnlocked(weaponId) {
-  if (isPracticeMode()) return true;
-  return (
-    DEFAULT_UNLOCKED_WEAPONS.includes(weaponId) ||
-    (WEAPON_COSTS[weaponId] || 0) === 0 ||
-    profile.unlockedWeapons.includes(weaponId)
-  );
+  return canEquip(profile,itemId('weapon',weaponId),{practice:isPracticeMode(),slot:'infantry'});
 }
 
 export function getWeaponKills(weaponId) {
@@ -195,11 +188,11 @@ export function getAttachmentUnlockText(weaponId,slotKey,attId){
 }
 
 export function buyWeapon(weaponId) {
+  if (typeof weaponId!=='string'||!Object.hasOwn(WEAPONS_DB,weaponId)) return false;
   if (isWeaponUnlocked(weaponId)) return true;
   const cost = WEAPON_COSTS[weaponId] || 0;
-  if (profile.credits < cost) return false;
+  if (!cost || profile.credits < cost || !grantLegacy(profile,itemId('weapon',weaponId))) return false;
   profile.credits -= cost;
-  profile.unlockedWeapons.push(weaponId);
   saveProfile();
   return true;
 }
@@ -215,17 +208,15 @@ export function sanitizePreset(preset) {
     perks: { ...(preset.perks || {}) }
   };
   if(safe.perks.slot1==='dead_silence')safe.perks.slot1='ghost';
-  if (isPracticeMode()) return safe; // 👈 靶场不拦截任何武器和配件
-  if (WEAPONS_DB[safe.primaryId]?.slot!=='primary'||!isWeaponUnlocked(safe.primaryId)) safe.primaryId = 'm4a1';
-  if (WEAPONS_DB[safe.secondaryId]?.slot!=='secondary'||!isWeaponUnlocked(safe.secondaryId)) safe.secondaryId = 'deagle';
-
-  // 校验主武器 2：必须已解锁，且不能与主武器 1 相同
-  if (WEAPONS_DB[safe.primary2Id]?.slot!=='primary' || !isWeaponUnlocked(safe.primary2Id) || safe.primary2Id === safe.primaryId) {
-    const alt = Object.values(WEAPONS_DB).find(
-      w => w.slot === 'primary' && w.id !== safe.primaryId && isWeaponUnlocked(w.id)
-    );
-    safe.primary2Id = alt ? alt.id : null;
+  const practice=isPracticeMode();
+  const allowed=(key,slot)=>canEquip(profile,itemId('weapon',key),{slot,practice});
+  if (!allowed(safe.primaryId,'primary')) safe.primaryId='m4a1';
+  if (!allowed(safe.secondaryId,'secondary')) safe.secondaryId='deagle';
+  if (!allowed(safe.primary2Id,'primary')||safe.primary2Id===safe.primaryId) {
+    const alt=Object.values(WEAPONS_DB).find(w=>w.id!==safe.primaryId&&allowed(w.id,'primary'));
+    safe.primary2Id=alt?.id??null;
   }
+  if(practice)return safe;
 
   for (const slot of ATTACHMENT_SLOTS) {
     if (!slot.active) continue;
@@ -497,12 +488,11 @@ export function claimMission(missionId,method='manual') {
 }
 
 export function isCosmeticUnlocked(category, id) {
-  const key = category === 'tracers' ? 'unlockedTracers' : 'unlockedVisors';
-  const list = profile[key] || ['default'];
-  return id === 'default' || list.includes(id);
+  return ['visors','tracers'].includes(category)&&canEquip(profile,itemId(category,id));
 }
 
 export function buyOrEquipCosmetic(category, id) {
+  if (!['tracers','visors'].includes(category)) return false;
   const item = (COSMETICS_DB[category] || []).find(x => x.id === id);
   if (!item) return false;
   const listKey = category === 'tracers' ? 'unlockedTracers' : 'unlockedVisors';
@@ -510,9 +500,8 @@ export function buyOrEquipCosmetic(category, id) {
   if (!profile[listKey]) profile[listKey] = ['default'];
 
   if (!isCosmeticUnlocked(category, id)) {
-    if (profile.credits < item.cost) return false;
+    if (profile.credits < item.cost || !grantLegacy(profile,itemId(category,id))) return false;
     profile.credits -= item.cost;
-    profile[listKey].push(id);
   }
   profile[eqKey] = id;
   saveProfile();
@@ -520,8 +509,8 @@ export function buyOrEquipCosmetic(category, id) {
 }
 
 export function getEquippedCosmetics() {
-  const t = COSMETICS_DB.tracers.find(x => x.id === profile.equippedTracer) || COSMETICS_DB.tracers[0];
-  const v = COSMETICS_DB.visors.find(x => x.id === profile.equippedVisor) || COSMETICS_DB.visors[0];
+  const t = COSMETICS_DB.tracers.find(x => x.id === profile.equippedTracer && isCosmeticUnlocked('tracers',x.id)) || COSMETICS_DB.tracers[0];
+  const v = COSMETICS_DB.visors.find(x => x.id === profile.equippedVisor && isCosmeticUnlocked('visors',x.id)) || COSMETICS_DB.visors[0];
   return { tracerColor: t.color, visorColor: v.color };
 }
 

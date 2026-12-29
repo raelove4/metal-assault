@@ -1,3 +1,5 @@
+import {DEFAULT_PRESETS} from '../../js/config/weapons.js';
+import {canEquip,itemId,item} from '../../js/shared/items.js';
 import {addGunRecord,setGunSkin} from '../../js/shared/weaponCareer.js';
 import {achievementBook,advanceAchievements,wearTitle} from '../../js/shared/achievements.js';
 import {excludedMatch} from '../../js/shared/dailyMissions.js';
@@ -8,7 +10,7 @@ import {canUseAvatar} from '../../js/config/ranks.js';
 import {applyVehicleRecord,validateReport} from '../../js/shared/vehicleCareer.js';
 import {loadouts} from '../../js/config/vehicleMods.js';
 import {skinLoadout,ownedSkins} from '../../js/config/vehicleSkins.js';
-import { normalizeLook, presets, options } from '../../js/render/assets/wardrobe.js';
+import { normalizeLook, options } from '../../js/render/assets/wardrobe.js';
 import crypto from 'crypto';
 import {checkProgress} from './profileGuard.js';
 import { MongoClient } from 'mongodb';
@@ -246,8 +248,8 @@ export async function markVehicleCourse(uid,i){
 }
 
 export async function updateAccountAppearance(uid, input) {
-  if (!input || typeof input.preset !== 'string' || !Object.hasOwn(presets, input.preset) ||
-      Object.entries(options).some(([slot, [, ...ids]]) => !(slot==='mask'&&input.mask===undefined)&&!ids.includes(input[slot]))) {
+  if (!input || !canEquip(null,itemId('outfit',input.preset)) ||
+      Object.keys(options).some(slot => !(slot==='mask'&&input.mask===undefined)&&!canEquip(null,itemId('part',slot,input[slot])))) {
     return { ok: false, error: '外观数据不完整或部件无效' };
   }
   const appearance = normalizeLook(input);
@@ -383,9 +385,6 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
     totalAssists: payload.totalAssists ?? existing.totalAssists ?? 0,
     totalWins: payload.totalWins ?? existing.totalWins ?? 0,
     totalMatches: payload.totalMatches ?? existing.totalMatches ?? 0,
-    unlockedWeapons: Array.isArray(payload.unlockedWeapons)
-      ? payload.unlockedWeapons
-      : (existing.unlockedWeapons || [...DEFAULT_UNLOCKED_WEAPONS]),
     ...(payload.statsByMode && typeof payload.statsByMode === 'object' && !Array.isArray(payload.statsByMode)
       ? { statsByMode: mergeModeStats(existing.statsByMode, payload.statsByMode) } : {}),
     weaponStats: payload.weaponStats && typeof payload.weaponStats === 'object' && !Array.isArray(payload.weaponStats)
@@ -394,14 +393,6 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
     weaponKills: payload.weaponKills && typeof payload.weaponKills === 'object'
       ? payload.weaponKills
       : (existing.weaponKills || {}),
-    unlockedTracers: Array.isArray(payload.unlockedTracers)
-      ? payload.unlockedTracers
-      : (existing.unlockedTracers || ['default']),
-    unlockedVisors: Array.isArray(payload.unlockedVisors)
-      ? payload.unlockedVisors
-      : (existing.unlockedVisors || ['default']),
-    equippedTracer: payload.equippedTracer ?? existing.equippedTracer ?? 'default',
-    equippedVisor: payload.equippedVisor ?? existing.equippedVisor ?? 'default',
     missions: Array.isArray(payload.missions) ? payload.missions : (existing.missions || []),
     presets: Array.isArray(payload.presets) ? payload.presets : (existing.presets || null),
     matchHistory:addRecords(existing,payload.records||[])
@@ -420,6 +411,30 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
     for(const r of payload.records||[])addGunRecord(merged,r);
     if(payload.equipGunSkin!==undefined)setGunSkin(merged,payload.equipGunSkin?.id,payload.equipGunSkin?.key);
     merged.lastRewardSync=payload.requestId??null;
+  }
+  // 仅内部旧档导入可无 revision。HTTP 同步在入口即拒绝无版本请求。
+  if(payload.revision===undefined){
+    for(const [field,type] of [['unlockedWeapons','weapon'],['unlockedTracers','tracers'],['unlockedVisors','visors']]){
+      if(Array.isArray(payload[field]))merged[field]=[...new Set([...(existing[field]||[]),
+        ...payload[field].filter(key=>item(itemId(type,key)))])];
+    }
+  }
+  for(const [field,type] of [['equippedTracer','tracers'],['equippedVisor','visors']]){
+    if(payload[field]!==undefined)merged[field]=canEquip(merged,itemId(type,payload[field]))?payload[field]:'default';
+  }
+  if(Array.isArray(payload.presets)){
+    merged.presets=payload.presets.map((raw,i)=>{
+      const kit={...raw};
+      for(const [key,slot,fallback] of [['primaryId','primary','m4a1'],['secondaryId','secondary','deagle'],
+          ['primary2Id','primary',kit.primaryId==='lmg'?'m4a1':'lmg']]){
+        // 旧配装和初始模板可引用未解锁武器。保存原意，出击另行校验。
+        const id=itemId('weapon',kit[key]);
+        const unchanged=kit[key]===(existing.presets?.[i]??DEFAULT_PRESETS[i])?.[key];
+        if(unchanged&&item(id)?.slot===slot)continue;
+        if(kit[key]!=null&&!canEquip(merged,id,{slot}))kit[key]=fallback;
+      }
+      return kit;
+    });
   }
   if(payload.vehicleGarage!==undefined){
     const g=payload.vehicleGarage;

@@ -1,3 +1,5 @@
+import {item,itemId,owns,grantLegacy} from '../../js/shared/items.js';
+import {DEFAULT_UNLOCKED_WEAPONS} from '../../js/config/progressionConfig.js';
 import {migrateMissions} from '../../js/shared/missionMigration.js';
 import {syncActivity} from '../../js/shared/activity.js';
 import {advanceDaily,initialMissions,refreshDay,reroll} from '../../js/shared/dailyMissions.js';
@@ -61,6 +63,24 @@ export function deliver(p,claim,now=Date.now()){
  if(book)book.pending=book.pending.filter(x=>!wasPaid(p,x.id));
  return receipts;
 }
+// P03-11 先本地消费再同步。只校验新增授权的依据，不再次扣款，不用上传列表覆盖旧档。
+function legacyGrants(old,data,p){
+ let remaining=p.credits-(data.credits??p.credits);
+ for(const [type,field,defaults] of [['weapon','unlockedWeapons',DEFAULT_UNLOCKED_WEAPONS],
+  ['visors','unlockedVisors',['default']],['tracers','unlockedTracers',['default']]]){
+  if(data[field]===undefined)continue;
+  if(!Array.isArray(data[field]))invalid('物品列表无效');
+  const list=p[field]=[...(Array.isArray(old[field])?old[field]:defaults)];
+  for(const key of new Set(data[field])){
+   if(typeof key==='string'&&list.includes(key))continue;
+   const id=itemId(type,key),row=item(id);
+   if(!row)invalid('未知物品');
+   if(owns(p,id))continue;
+   if(row.cost>remaining||!grantLegacy(p,id))invalid('物品授权与原有消费不一致');
+   remaining-=row.cost;
+  }
+ }
+}
 // 在独立副本上核算，再与战报、配装一起按 revision 原子提交。
 export function settleRewards(old,data,now=Date.now()){
  const p={level:old.level??1,xp:old.xp??0,credits:old.credits??rules.starting.credits,
@@ -86,6 +106,7 @@ export function settleRewards(old,data,now=Date.now()){
  if((data.level??p.level)!==p.level||(data.xp??p.xp)!==p.xp||(data.credits??p.credits)>p.credits)
   invalid('成长或余额与奖励记录不一致');
  // 对局收入已核算。保留原有的金币消费。
+ legacyGrants(old,data,p);
  p.credits=data.credits??p.credits;
  if(data.rerollId!==undefined&&!reroll(p,data.rerollId))invalid('该任务无法替换或今日次数已用完');
  if(data.records?.length)queueStages(p,clock);

@@ -1,0 +1,51 @@
+// 永久键只取模块 ID，禁止按展示名、下标或价格生成。目录不表示上架。
+import {kitNames,names} from '../render/assets/wardrobeLabels.js';
+import {arms} from './vehicles.js';
+import {WEAPONS_DB} from './weapons.js';
+import {DEFAULT_UNLOCKED_WEAPONS,WEAPON_COSTS,COSMETICS_DB} from './progressionConfig.js';
+import {skinCatalog} from './gunData.js';
+import {signatureSkins} from './signatureSkins.js';
+import {vehicleSkins} from './paintData.js';
+import {AVATARS_DB,unlockLevel} from './rankData.js';
+import {options,presets} from './outfits.js';
+import {ACHIEVEMENTS} from './achievements.js';
+
+export function itemId(...parts){
+ return parts.length>=2&&parts.every(x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x))?parts.join(':'):null;
+}
+const rows=Object.create(null);
+function add(type,key,source,extra={}){
+ const id=itemId(type,...key.split(':'));
+ if(!id||rows[id])throw Error('目录编号无效或重复 '+key);
+ rows[id]=Object.freeze({id,type,key,source,...extra});
+}
+for(const [key,w] of Object.entries(WEAPONS_DB)){
+ const cost=WEAPON_COSTS[key];
+ if(!Number.isSafeInteger(cost)||cost<0)throw Error('缺少武器价格 '+key);
+ add('weapon',key,DEFAULT_UNLOCKED_WEAPONS.includes(key)||!cost?'free':'legacy',
+  {field:'unlockedWeapons',cost,slot:w.slot,name:w.name});
+}
+for(const weapon of Object.keys(signatureSkins)){
+ if(!Object.hasOwn(WEAPONS_DB,weapon))add('weapon',weapon,'free',{slot:'launcher',name:arms[weapon].name});
+ for(const [key,s] of Object.entries(skinCatalog(weapon))){
+  add('weaponSkin',weapon+':'+key,key==='stock'?'free':s.level?'gunLevel':'mastery',
+   {weapon,name:s.name,level:s.level,challenge:s.challenge&&Object.freeze({...s.challenge})});
+ }
+}
+for(const [key,s] of Object.entries(vehicleSkins)){
+ const level=unlockLevel('vehicleSkin',key);
+ add('vehicleSkin',key,s.free?'free':level?'rank':key==='laureate'?'training':'reward',
+  {level,name:s.name,types:s.types&&Object.freeze([...s.types])});
+}
+for(const key of Object.keys(presets))add('outfit',key,'free',{name:kitNames[key]});
+for(const [slot,[,...keys]] of Object.entries(options))for(const key of keys)add('part',slot+':'+key,'free',{slot,name:names[key]});
+for(const {id,name} of AVATARS_DB){
+ const level=unlockLevel('avatar',id);
+ add('avatar',id,level?'rank':'free',{level,name});
+}
+for(const {id,title,stat,target} of ACHIEVEMENTS)add('title',id,'achievement',{name:title,stat,target});
+for(const [type,field] of [['tracers','unlockedTracers'],['visors','unlockedVisors']]){
+ for(const {id,cost,name} of COSMETICS_DB[type])add(type,id,cost?'legacy':'free',{field,cost,name});
+}
+export const catalog=Object.freeze(rows);
+export const item=id=>typeof id==='string'?catalog[id]??null:null;

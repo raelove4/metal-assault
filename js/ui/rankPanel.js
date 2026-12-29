@@ -13,7 +13,7 @@ export function rewardSummary(rewards){
  const labels=['+'+rewards.credits+' 金币'];
  for(const type of Object.keys(rewardTypes)){
   if(type==='credits')continue;
-  for(const id of rewards[type])labels.push(describe({type,id}));
+  for(const id of rewards[type]||[])labels.push(describe({type,id}));
  }
  return labels.join('　');
 }

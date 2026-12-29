@@ -9,7 +9,7 @@ process.env.DB_PROVIDER='memory';process.env.MONGODB_URI='';
 const {registerAccount,syncAccountProfile:sync,recoverRewards}=await import('../server/services/auth.js');
 const {loadProfile,saveProfile}=await import('../server/services/db.js');
 const p={credits:0,xp:0,level:1};
-const items={xp:520,credits:5,avatar:['bolt'],vehicleSkin:['reef'],weaponSkin:['skin'],nameplate:['plate'],badge:['badge']};
+const items={xp:520,credits:5,avatar:['bolt'],vehicleSkin:['reef'],weaponSkin:['m4a1:tide'],nameplate:['plate'],badge:['badge']};
 assert(enqueue(p,'daily:20261228:100',items,100));
 assert(!enqueue(p,'daily:20261228:100',items,100));
 assert.deepEqual(deliver(p,undefined,99),[]);

@@ -98,6 +98,7 @@ assert.deepEqual(balances(),[1,0,150]);
 await server.syncAccountProfile(uid,structuredClone(fixture));
 assert((await bootstrapAuthSession()).authenticated);
 assert.deepEqual(balances(),[2,300,0]); assert.deepEqual(p.missions,fixture.missions);
+assert(game.isWeaponUnlocked('mp5')&&game.isCosmeticUnlocked('tracers','cyber'));
 let settled;
 window.reportMatchSettlement = payload => settled=(async()=>{
   assert(await syncAccountProfileToCloud({immediate:true,record:payload}));

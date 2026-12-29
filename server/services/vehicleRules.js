@@ -1,5 +1,5 @@
 import {gunProgress} from '../../js/config/weaponLevels.js';
-import {WEAPON_COSTS,DEFAULT_UNLOCKED_WEAPONS} from '../../js/config/progressionConfig.js';
+import {canEquip,itemId} from '../../js/shared/items.js';
 import {WEAPONS_DB,findWeaponAttachment} from '../../js/config/weapons.js';
 import {normalizeLauncher,required} from '../../js/config/antiArmor.js';
 import {Battle,clean} from '../../js/vehicles/simulation.js';
@@ -7,7 +7,7 @@ import {maxTicks,unpack} from '../../js/vehicles/drillLog.js';
 
 export function checkedKit(raw,session){
  const profile=session?.profile||{},kit={},denied=[];
- const own=id=>DEFAULT_UNLOCKED_WEAPONS.includes(id)||WEAPON_COSTS[id]===0||profile.unlockedWeapons?.includes(id);
+ const own=id=>canEquip(profile,itemId('weapon',id));
  const fields=[['primaryId','attachments','primary','m4a1'],['primary2Id','attachments2','primary',null],['secondaryId','sideAttachments','secondary','deagle']];
  for(const [field,parts,slot,fallback] of fields){
   let id=raw?.[field];

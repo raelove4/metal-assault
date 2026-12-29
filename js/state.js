@@ -1,3 +1,4 @@
+import {storageKey} from './core/profileStorage.js';
 import { AUDIO_CONFIG } from './config/audioConfig.js';
 import { VIEW_CONFIG } from './config/visualConfig.js';
 import { GAME_MODES } from './config/modes.js';
@@ -10,9 +11,9 @@ export const ZOOM = VIEW_CONFIG.zoom;
 export const WORLD_VIEW_W = VIEW_W / ZOOM;
 export const WORLD_VIEW_H = VIEW_H / ZOOM;
 
-function loadPresets() {
+export function loadPresets() {
   try {
-    const saved = localStorage.getItem('ma_h5_presets_v2');
+    const saved = localStorage.getItem(storageKey('ma_h5_presets_v2'));
     if (saved) {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed) && parsed.length === 5) {
@@ -88,6 +89,6 @@ export const state = {
 
 export function savePresets() {
   try {
-    localStorage.setItem('ma_h5_presets_v2', JSON.stringify(state.presets));
+    localStorage.setItem(storageKey('ma_h5_presets_v2',state.account), JSON.stringify(state.presets));
   } catch (e) {}
 }

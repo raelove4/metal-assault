@@ -1,3 +1,4 @@
+import {itemId,canEquip} from './items.js';
 import {ACHIEVEMENTS} from '../config/achievements.js';
 import {excludedMatch} from './dailyMissions.js';
 import {PROGRESSION_CONFIG} from '../config/progressionConfig.js';
@@ -55,11 +56,11 @@ export function advanceAchievements(p,r){
 }
 export function wearTitle(p,id){
  const b=achievementBook(p);
- if(id!==''&&!ACHIEVEMENTS.some(a=>a.id===id&&b.unlocked[id]===true))return false;
+ if(id!==''&&!canEquip(p,itemId('title',id)))return false;
  b.title=id;
  return true;
 }
 export function currentTitle(p){
  const b=achievementBook(p);
- return ACHIEVEMENTS.find(a=>a.id===b.title&&b.unlocked[a.id]===true);
+ return ACHIEVEMENTS.find(a=>a.id===b.title&&canEquip(p,itemId('title',a.id)));
 }

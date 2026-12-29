@@ -1,3 +1,8 @@
+import {catalog,itemId,canEquip} from '../../js/shared/items.js';
+// 游客无云端授权快照，保留原有本机武器，账号只接受入房时已授权的武器。
+function allowedGun(meta,id){
+ return typeof id==='string'&&Object.hasOwn(WEAPONS_DB,id)&&(!meta.allowedGuns||meta.allowedGuns.has(id));
+}
 import {equippedPaints} from '../../js/config/weaponLevels.js';
 import {getSessionByToken} from '../services/auth.js';
 import {matchPeriod} from '../services/worldTime.js';
@@ -221,7 +226,7 @@ export class MatchRoom extends Room {
       meta.gadgetId=data.gadgetId;
       meta.throwableId=throwable(data.throwableId).id;
       const ids=Array.isArray(data.suppressedWeapons)?data.suppressedWeapons.slice(0,3):[];
-      meta.suppressedWeapons=new Set(ids.filter(id=>typeof id==='string'&&Object.hasOwn(WEAPONS_DB,id)
+      meta.suppressedWeapons=new Set(ids.filter(id=>allowedGun(meta,id)
         &&findWeaponAttachment(id,'muzzle','suppressor')?.mods.silentRadar));
       meta.revealSec=GAMEPLAY_CONFIG.radar.firingRevealSec*computePerksModifiers(data.ghost===true?{slot1:'ghost'}:{}).radarRevealMult;
       if (this.state.matchState === 'countdown' || Date.now() < meta.invulnUntil) {
@@ -278,7 +283,7 @@ export class MatchRoom extends Room {
       p.castPose=Number.isInteger(data.castPose)&&data.castPose>0&&data.castPose<=252?data.castPose:0;
       if(Number.isInteger(data.weaponIdx)&&data.weaponIdx>=0&&data.weaponIdx<=3)p.weaponIdx=data.weaponIdx;
       for(const k of ['primaryId','activeWeaponId'])
-        if(typeof data[k]==='string'&&Object.hasOwn(WEAPONS_DB,data[k]))p[k]=data[k];
+        if(allowedGun(this.getMeta(p.id),data[k])&&(k!=='primaryId'||WEAPONS_DB[data[k]].slot==='primary'))p[k]=data[k];
       p.gunSkin=this.getMeta(p.id).gunPaints?.[p.activeWeaponId]||'stock';
       p.visualParts = Number.isInteger(data.visualParts) ? data.visualParts & 255 : 0;
       if (typeof data.hasLaser === 'boolean') p.hasLaser = data.hasLaser;
@@ -314,7 +319,7 @@ export class MatchRoom extends Room {
     });
 
     this.onMessage('shoot', (client, data) => {
-      if(!data||typeof data.weaponId!=='string'||!Object.hasOwn(WEAPONS_DB,data.weaponId))return;
+      if(!data||!allowedGun(this.getMeta(client.sessionId),data.weaponId))return;
       if (data?.weaponId === 'rpg') this.rememberLaunch(client.sessionId, data.launchId, 'rpg');
       const meta=this.getMeta(client.sessionId);
       const revealSec=meta.suppressedWeapons?.has(data?.weaponId)?0:(meta.revealSec??GAMEPLAY_CONFIG.radar.firingRevealSec);
@@ -333,7 +338,7 @@ export class MatchRoom extends Room {
     });
     this.onMessage('shield_hit',(client,data)=>{
       const p=this.state.players.get(client.sessionId),w=WEAPONS_DB[data?.weapon];
-      if(!p||!w?.dmg||w.explosive||this.state.matchState!=='playing')return;
+      if(!p||!allowedGun(this.getMeta(p.id),data.weapon)||!w?.dmg||w.explosive||this.state.matchState!=='playing')return;
       const z=this.fields.find(r=>r.kind==='shield'&&r.uid===data.id);
       if(!z||Math.hypot(p.x+13-z.x,p.y+20-z.y)>(w.isMelee?100:(w.maxRange||1200)+160))return;
       this.hitShield(z,w.dmg);
@@ -410,7 +415,7 @@ export class MatchRoom extends Room {
       // 在途子弹可能来自已切走的武器。按发射来源限定伤害，不按当前手持武器计算。
       const source=killSource(data.weaponId,false,data.weapon||data.weaponName);
       const w=WEAPONS_DB[source.id];
-      if(!w||w.explosive)return;
+      if(!w||w.explosive||!allowedGun(this.getMeta(attacker.id),source.id))return;
       const ap=w.isMelee?GAMEPLAY_CONFIG.combat.meleeApDmgMult:
         (findWeaponAttachment(w.id,'ammo','ap_rounds')?.mods.apDmgMult||1);
       const scale=Number.isFinite(data.apDmgMult)?Math.max(.5,Math.min(ap,data.apDmgMult)):1;
@@ -637,7 +642,9 @@ export class MatchRoom extends Room {
     }
     if(typeof options.accountToken==='string'&&options.accountToken){
       return getSessionByToken(options.accountToken).then(session=>session&&session.account.uid===options.uid?
-        {paints:equippedPaints(session.profile)}:false);
+        {paints:equippedPaints(session.profile),
+         allowedGuns:new Set(Object.keys(WEAPONS_DB).filter(id=>canEquip(session.profile,itemId('weapon',id)))),
+         visors:new Set(Object.values(catalog).filter(row=>row.type==='visors'&&canEquip(session.profile,row.id)).map(row=>row.key))}:false);
     }
     return true;
   }
@@ -676,9 +683,10 @@ export class MatchRoom extends Room {
     p.team = team;
     p.isBot = false;
     this.getMeta(p.id).gunPaints=auth?.paints||{};
+    this.getMeta(p.id).allowedGuns=auth?.allowedGuns;
     const packed=unpackAvatar(p.avatarId);
     if(packed)p.avatarId=packed.avatar;
-    p.appearance = encodeRoomLook(options.appearance??packed?.look,packed?.visor);
+    p.appearance = encodeRoomLook(options.appearance??packed?.look,auth?.visors&&!auth.visors.has(packed?.visor)?undefined:packed?.visor);
     p.x = team === 'blue' ? 120 : 2200;
     p.y = 520;
     this.state.players.set(client.sessionId, p);
