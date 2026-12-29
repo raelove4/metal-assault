@@ -25,7 +25,7 @@ export const NETWORK_CONFIG = {
     heartbeatMaxRetries: 2            // 连续未应答达到上限后关闭连接
   },
   sync: {
-    clientIntervalMs: 66,             // 真人位置上报；约 15Hz
+    clientIntervalMs: 66,             // 步战输入保活；约 15Hz
     patchIntervalMs: 66,              // 服务端 Schema 补丁；约 15Hz
     simulationIntervalMs: 33,         // 服务端房间模拟；约 30Hz
     maxSimulationStepSec: 0.1,

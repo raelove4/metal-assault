@@ -1,4 +1,3 @@
-import {castCode} from '../shared/gadgetPose.js';
 import {PROTOCOL,REJOIN_SECONDS} from '../shared/version.js';
 import { GAME_MODES, MATCHMAKING } from '../config/modes.js';
 import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
@@ -191,26 +190,12 @@ export function sendSwitchTeam() { if (currentRoom) currentRoom.send('switch_tea
 export function sendStartPrivate() { if (currentRoom) currentRoom.send('start_private'); }
 
 // 战斗与高频互动同步指令
-export function sendPlayerSync(p) {
-  if (!currentRoom || !p) return;
-  currentRoom.send('sync', {
-    x: Math.round(p.x),
-    y: Math.round(p.y),
-    vx: Math.round(p.vx),
-    vy: Math.round(p.vy),
-    aimAngle: Number(p.aimAngle.toFixed(NETWORK_CONFIG.sync.anglePrecision)),
-    stance: p.stance,
-    // 仅供远端动画。最低位用于区分旧协议，不参与实际无敌和射击判断。
-    castPose:castCode(p),
-    motionFlags: 1 | (p.onLadder?2:0) | (p.onGround===false?4:0) |
-      (p.rollTimer>0?(p.rollDir<0?24:8):0) | (p.reloadTimer>0?32:0) |
-      (p.weapon?.silentRadar?64:0) | (p.meleeSlashTimer>0?128:0),
-    weaponIdx: p.weaponIdx,
-    primaryId: p.weapons[0]?.id || 'm4a1',
-    activeWeaponId: p.weapon?.id || p.weapons[0]?.id || 'm4a1',
-    visualParts: p.weapon?.visualParts || 0,
-    hasLaser: !!(p.weapon && !p.weapon.isMelee && p.weapon.hasLaser)
-  });
+export function sendPlayerSync(p,input={}){
+  if(!currentRoom||!p)return;
+  p.inputSeq=(p.inputSeq||0)+1;
+  currentRoom.send('sync',{seq:p.inputSeq,moveX:input.moveX||0,up:!!input.up,down:!!input.down,
+    jump:!!input.jump,scope:!!input.scope,prone:p.stance==='prone',
+    angle:Number((input.aimAngle??p.aimAngle).toFixed(NETWORK_CONFIG.sync.anglePrecision))});
 }
 
 export function sendPing(t, lastPing = 0) {
@@ -224,15 +209,7 @@ export function combatAction(type,data={}){
   currentRoom.send(type,{...data,seq:currentRoom.combatSeq});
 }
 
-export function sendHitEvent(targetId,weaponId,launchId,isHeadshot=false) {
-  currentRoom?.send('hit',{targetId,weaponId,launchId,isHeadshot});
-}
-
-export function sendShootEvent(payload){combatAction('shoot',payload)}
+export function sendShootEvent({launchId,weaponId,angle}){combatAction('shoot',{launchId,weaponId,angle})}
 export function sendGrenadeEvent(payload){combatAction('grenade',payload)}
-export function sendRollEvent(){combatAction('roll')}
+export function sendRollEvent(dir){combatAction('roll',{dir})}
 export function sendSupplyTakenEvent(idx){combatAction('supply_taken',{idx})}
-
-export function sendBlastEvent(launchId, x, y) {
-  if (currentRoom) currentRoom.send('blast', { launchId, x, y });
-}

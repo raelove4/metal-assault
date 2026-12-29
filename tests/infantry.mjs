@@ -56,13 +56,19 @@ try{
   }
   {
     const {c,send,fire,tick,r,p}=scene({primaryId:'m870'});
-    const id=fire();tick(850);fire();send('reload');tick(c.reload-now);
-    assert.equal(c.ammo[0],5);assert(c.reload>now);tick(c.fire-now);fire();assert.equal(c.reload,0);
+    fire();tick(850);fire();send('reload');tick(c.reload-now);
+    assert.equal(c.ammo[0],5);assert(c.reload>now);tick(c.fire-now);
+    // 让前两发自然飞出，再用真实弹丸命中近距离靶。
+    for(let j=0;j<30;j++)tick(20);
+    assert.equal(r.floor.bullets.length,0);
+    c.ammo[0]=4;send('reload');tick(c.reload-now);
+    assert(c.reload>now);
     r.spawnBot('red');const victim=[...r.state.players.values()].at(-1);
-    Object.assign(victim,{hp:100,ap:0,team:p.team==='red'?'blue':'red'});
-    const hit=launchId=>send('hit',{weaponId:'m870',launchId,targetId:victim.id,dmg:1});
-    hit(id);hit(999);assert.equal(victim.hp,100);
-    for(let i=0;i<30;i++)hit(3);
+    Object.assign(victim,{hp:100,ap:0,team:p.team==='red'?'blue':'red',x:p.x+80,y:p.y});
+    const rng=Math.random;Math.random=()=>.5;
+    fire();Math.random=rng;assert.equal(c.reload,0);
+    assert.equal(r.floor.bullets.length,c.guns[0].pellets);
+    tick(100);tick(100);
     assert.equal(victim.hp,100-c.guns[0].pellets*c.guns[0].dmg);
   }
   {
@@ -76,13 +82,13 @@ try{
     const hp=p.hp;tick(4500);tick(200);assert.equal(p.hp,hp+2);
   }
   {
-    const {c,send,tick,p,out,fire}=scene({gadgetId:'armor_plate'});
-    const g=launchId=>send('grenade',{launchId,x:50,y:60,vx:200,vy:0});
+    const {r,c,send,tick,p,out,fire}=scene({gadgetId:'armor_plate'});
+    const g=launchId=>send('grenade',{launchId,angle:0});
     g(1);g(2);assert.equal(c.grenades,1);tick(850);g(3);tick(850);g(4);
     assert.equal(c.grenades,0);assert.equal(out.filter(x=>x[0]==='grenade').length,2);
     p.ap=0;send('use_gadget');tick(c.cast-now);assert.equal(p.ap,Math.min(p.maxAp,cfg.gadgets.armorPlateAp));
     fire();p.hp=10;send('supply_taken',{idx:0});assert.equal(p.hp,10);
-    Object.assign(p,getMapData('port_s').supplyPoint);send('supply_taken',{idx:1});assert.equal(p.hp,10);
+    Object.assign(p,getMapData('port_s').supplyPoint);Object.assign(r.getMeta(p.id).body,{x:p.x,y:544});send('supply_taken',{idx:1});assert.equal(p.hp,10);
     send('supply_taken',{idx:0});assert.equal(p.hp,65);assert.equal(c.grenades,1);assert.equal(p.ap,p.maxAp);
     send('supply_taken',{idx:0});assert.equal(p.hp,65);
     tick(14000);send('supply_taken',{idx:0});assert.equal(p.hp,100);
@@ -97,11 +103,11 @@ try{
     const launchId=fire();
     r.spawnBot('red');const v=[...r.state.players.values()].at(-1);
     Object.assign(v,{hp:100,ap:0,team:p.team==='red'?'blue':'red'});
-    const hit=()=>send('hit',{weaponId:'awp',launchId,targetId:v.id});
-    hit();hit();assert.equal(v.hp,20);
+    Object.assign(v,{x:p.x+100,y:p.y});
+    tick(100);tick(100);assert.equal(v.hp,20);
     tick(1500);p.motionFlags=1;
     const knife=fire('knife');fire('knife');
-    assert(m.combat.shots.has(knife));assert(!m.combat.shots.has(knife+1));
+    assert.equal(m.lastLaunchId,knife);
   }
   for(const gadgetId of ['adrenaline','ammo_pack']){
     const {c,send,tick,fire}=scene({gadgetId});

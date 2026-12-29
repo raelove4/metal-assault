@@ -1,6 +1,5 @@
 import {gunSkin} from '../config/weaponLevels.js';
 import {shieldAt,canPlace} from '../shared/tactical.js';
-import {currentRoom} from '../net/network.js';
 import {SONAR_ENABLED} from '../config/perks.js';
 import {field,throwable} from '../shared/tactical.js';
 import {drawCast} from '../shared/gadgetPose.js';
@@ -25,7 +24,7 @@ import { rectOverlap, raycastSolid, getActiveSolidRects } from './physics.js';
 import { getProfile, sanitizePreset, isPracticeMode, recordPlayerKill, getEquippedCosmetics } from './progression.js';
 import { notifyPlayerKill } from './killFeedback.js';
 import { playWeaponSound, playHit, playReload, playGadget } from './audio.js';
-import { sendShootEvent, sendGrenadeEvent, combatAction, sendHitEvent, sendRollEvent, sendSupplyTakenEvent } from '../net/network.js';
+import { sendShootEvent, sendGrenadeEvent, combatAction, sendRollEvent, sendSupplyTakenEvent } from '../net/network.js';
 
 import { BOT_DEBUG_CONFIG, BOT_STYLES } from '../config/botConfig.js';
 export { BOT_DEBUG_CONFIG };
@@ -142,6 +141,7 @@ export class Fighter {
   }
 
   respawn() {
+    this.history=[];this.lastInput=null;
     const map = getMapData(state.currentMapId);
     const fc = GAMEPLAY_CONFIG.fighter;
     const pool = map.spawns[this.team];
@@ -270,7 +270,7 @@ export class Fighter {
     this.rollTimer = rollCfg.duration; this.rollDir = dir || this.facing;
     this.vx = this.rollDir * rollCfg.speed; this.vy = Math.min(this.vy, 0);
     if (state.isOnline && !this.isRemote) {
-      sendRollEvent();
+      sendRollEvent(this.rollDir);
     }
   }
 
@@ -293,18 +293,14 @@ export class Fighter {
     const gvy = Math.sin(this.aimAngle) * gc.throwSpeed + gc.liftVy;
     const launchId = ++launchSeq;
     if(place){
-      if(state.isOnline&&!this.isRemote)sendGrenadeEvent({launchId,kind:this.throwableId,x:gx,y:this.y+this.h,vx:0,vy:0});
+      if(state.isOnline&&!this.isRemote)sendGrenadeEvent({launchId,angle:this.aimAngle});
       else if(!state.isOnline)(state.fields??=[]).push(field(this.throwableId,gx,this.y+this.h,this.id,this.team));
       return;
     }
     state.grenades.push({ owner: this, kind:this.throwableId, weaponId: 'grenade', launchId, x: gx, y: gy, vx: gvx, vy: gvy, fuse: gc.fuse });
 
     if (state.isOnline && !this.isRemote) {
-      sendGrenadeEvent({ launchId, kind:this.throwableId,
-        x: Math.round(gx), y: Math.round(gy),
-        vx: Math.round(gvx), vy: Math.round(gvy),
-        botId: this.isBot ? this.id : null
-      });
+      sendGrenadeEvent({launchId,angle:this.aimAngle});
     }
   }
 
@@ -392,37 +388,18 @@ export class Fighter {
       const combatCfg = GAMEPLAY_CONFIG.combat;
       this.fireTimer = Math.max(this.fireTimer,w.fireRate); this.meleeSlashTimer = SLASH_SECONDS;
       playWeaponSound(this, w);
+      if(state.isOnline)return;
       const rx = this.cx + Math.cos(this.aimAngle) * 32;
       const ry = this.cy + Math.sin(this.aimAngle) * 32;
       const cover=state.fields?.find(r=>r.kind==='shield'&&r.hp&&Math.abs(r.x+7-rx)<w.meleeRange&&Math.abs(r.y+28-ry)<w.meleeRange&&this.facing*(r.x+7-this.cx)>0);
       if(cover){
-        if(state.isOnline)currentRoom?.send('shield_hit',{id:cover.uid,weaponId:'knife',launchId});
-        else cover.hp=Math.max(0,cover.hp-w.dmg);
+        cover.hp=Math.max(0,cover.hp-w.dmg);
         return;
       }
       for (const f of state.fighters) {
         if (f === this || !f.alive || f.team === this.team) continue;
         if (Math.hypot(f.cx - rx, f.cy - ry) <= w.meleeRange) {
-          if (state.isOnline) {
-            if (!this.isRemote) {
-              sendHitEvent(f.id,w.id,launchId);
-              if (this === state.player) {
-                state.hitmarker.timer = visual.fx.hitMarkerSec;
-                state.hitmarker.isHeadshot = false;
-                playHit(false);
-                f.hitFlash = 0.12;
-                for (let i = 0; i < 5; i++) {
-                  state.particles.push({
-                    x: f.cx, y: f.cy,
-                    vx: (Math.random() - 0.5) * 260, vy: (Math.random() - 0.5) * 260,
-                    life: 0.25, maxLife: 0.25, size: 3, color: '#ff6b6b'
-                  });
-                }
-              }
-            }
-          } else {
             f.takeDamage(w.dmg, Math.cos(this.aimAngle) * w.knockback, -80, this, false, combatCfg.meleeApDmgMult, false, null, w.id);
-          }
         }
       }
   }
@@ -479,7 +456,7 @@ export class Fighter {
     for (let i = 0; i < w.pellets; i++) {
       const angle = this.aimAngle + (Math.random() - 0.5) * spread * 2;
       state.bullets.push({
-        owner: this, weaponId: w.id, launchId, x: muzzleX, y: muzzleY,
+        owner: this, weaponId: w.id, launchId, pellet:i, x: muzzleX, y: muzzleY,
         vx: Math.cos(angle) * w.speed, vy: Math.sin(angle) * w.speed,
         dmg: w.dmg, apDmgMult: w.apDmgMult || 1.0, knockback: w.knockback,
         headshotMult: w.headshotMult,

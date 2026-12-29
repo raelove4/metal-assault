@@ -1,3 +1,4 @@
+import {shoot} from './footSimulation.js';
 import {randomUUID} from 'node:crypto';
 import {ARMORS_DB,WEAPONS_DB,ATTACHMENT_SLOTS,computeWeaponStats,findWeaponAttachment} from '../../js/config/weapons.js';
 import {gunProgress} from '../../js/config/gunData.js';
@@ -7,7 +8,7 @@ import {blastResistance} from '../../js/shared/damage.js';
 import {throwable,shieldAt,canPlace} from '../../js/shared/tactical.js';
 import {getMapData} from '../../js/config/maps.js';
 
-const fc=cfg.fighter, gc=cfg.grenade, {supply,barrel}=cfg.interactables;
+const fc=cfg.fighter, gc=cfg.grenade, {supply}=cfg.interactables;
 const own=(db,key)=>typeof key==='string'&&Object.hasOwn(db,key);
 
 // 入房时冻结账号授权。游客沿用本机解锁策略，但仍校验槽位、配件兼容和行为消耗。
@@ -48,7 +49,7 @@ export function equip(p,m,input={},now=Date.now()){
   const c=m.combat={kit,guns,mods,g,slot:0,ammo:guns.map(w=>w?.mag||0),
     reserve:guns.map(w=>w&&!w.isMelee?Math.max(0,Math.round(w.maxReserve*(mods.reserveMult??1)+(mods.reserveAdd??0))):0),
     charges:g.maxCharges+mods.extraCharges,grenades:gc.startCount+mods.bonusGrenade,
-    shots:new Map(),last:now,stamina:fc.stamina.max,regen:0,fire:0,reload:0,cast:0,ready:0,boost:0,throwAt:0,ack:0};
+    last:now,stamina:fc.stamina.max,regen:0,fire:0,reload:0,cast:0,ready:0,boost:0,throwAt:0,ack:0};
   c.maxReserve=c.reserve.slice();
   p.primaryId=first;
   select(p,m,0);
@@ -127,15 +128,6 @@ export function advance(room,client,p,m,now){
   }
   if(changed)snapshot(client,c);
 }
-// 每次发射限定弹丸数。穿透弹对每个目标只结算一次，切枪不改变在途弹的属性。
-export function impact(m,data,target){
-  const shot=m.combat?.shots.get(data?.launchId);
-  if(!shot||shot.until<Date.now()||shot.w.id!==data.weaponId)return;
-  if(shot.w.pierce&&shot.seen.has(target))return;
-  shot.seen.add(target);
-  if(!shot.w.pierce&&!--shot.left)m.combat.shots.delete(data.launchId);
-  return shot.w;
-}
 export function install(room){
   room.onMessage('set_loadout',(client,data)=>{
     const p=room.state.players.get(client.sessionId);
@@ -165,7 +157,7 @@ export function install(room){
     c.fireTimes??=[];
     c.fireTimes[c.slot]=c.fire;c.fire=c.fireTimes[slot]||0;
     c.reload=c.cast=0;c.swap=now+(slot===2?120:180)*c.mods.swapMult;
-    select(p,m,slot);
+    c.bloom=0;select(p,m,slot);
   });
   action('reload',(p,m,c,d,now)=>{
     const i=c.slot,w=c.guns[i];
@@ -175,6 +167,8 @@ export function install(room){
   });
   action('roll',(p,m,c,d,now)=>{
     if(m.bound>now||m.rollUntil>now||p.motionFlags&2||c.stamina<c.mods.rollCost)return;
+    m.rollDir=d.dir===-1?-1:d.dir===1?1:Math.cos(p.aimAngle)>=0?1:-1;
+    p.vy=Math.min(p.vy,0);if(m.body)m.body.vy=p.vy;
     c.cast=0;c.stamina-=c.mods.rollCost;m.rollUntil=now+fc.roll.duration*1000;
   });
   action('use_gadget',(p,m,c,d,now)=>{
@@ -187,22 +181,18 @@ export function install(room){
   action('shoot',(p,m,c,d,now,client)=>{
     const melee=d.weaponId==='knife',w=c.guns[melee?3:c.slot];
     if(!Number.isSafeInteger(d.launchId)||d.launchId<=m.lastLaunchId||w.id!==d.weaponId||
-      c.cast||m.rollUntil>now||c.melee>now||![d.x,d.y,d.angle].every(Number.isFinite))return;
+      c.cast||m.rollUntil>now||c.melee>now||!Number.isFinite(d.angle))return;
     if(melee){
       if(p.motionFlags&6)return;
       c.melee=now+w.fireRate*1000;
     }else{
       if(c.swap>now||c.fire>now+35||!c.ammo[c.slot]||c.reload&&w.reloadType!=='shell')return;
-      if(w.explosive&&!room.rememberLaunch(p.id,d.launchId,'rpg'))return;
       c.ammo[c.slot]--;
     }
     c.reload=0;
     if(!melee)c.fire=Math.max(now,c.fire)+w.fireRate*1000;
     m.lastLaunchId=d.launchId;
-    for(const [key,s] of c.shots)if(s.until<now)c.shots.delete(key);
-    c.shots.set(d.launchId,{w,left:w.pellets||1,seen:new Set(),until:now+(melee?400:(w.bulletLife||1.1)*1000+450)});
-    if(!melee)room.broadcast('shoot',{x:d.x,y:d.y,angle:d.angle,weaponId:w.id,suppressed:!!w.silentRadar,
-      revealSec:w.silentRadar?0:cfg.radar.firingRevealSec*c.mods.radarRevealMult,senderId:p.id},{except:client});
+    shoot(room,p,m,c,w,d,now,client);
   });
   action('supply_taken',(p,m,c,{idx},now)=>{
     const map=getMapData(room.state.resolvedMapId),s=(map.supplyPoints?.length?map.supplyPoints:[map.supplyPoint])[idx];
@@ -212,20 +202,5 @@ export function install(room){
     refill(c);c.charges=Math.min(c.g.maxCharges+c.mods.extraCharges,c.charges+1);
     p.hp=Math.min(fc.maxHp,p.hp+supply.healHp);p.ap=p.maxAp;
     room.broadcast('supply_taken',{idx,player:p.id});
-  });
-  room.onMessage('barrel_hit',(client,d)=>{
-    const p=room.state.players.get(client.sessionId),idx=d?.idx,now=Date.now();
-    if(!p||room.state.matchState!=='playing'||!Number.isInteger(idx)||room.barrelCooldowns.get(idx)>now)return;
-    const br=getMapData(room.state.resolvedMapId).barrels?.[idx];
-    if(!br||d.weaponId==='knife')return;
-    const w=impact(room.getMeta(p.id),d,'barrel:'+idx);
-    if(!w)return;
-    if(w.explosive)room.getMeta(p.id).launches.delete(d.launchId);
-    const hp=(room.barrelHp.get(idx)??barrel.hp)-w.dmg;
-    if(hp>0){room.barrelHp.set(idx,hp);return}
-    room.barrelHp.delete(idx);room.barrelCooldowns.set(idx,now+barrel.respawnTime*1000);
-    const x=br.x+br.w/2,y=br.y+br.h/2;
-    room.broadcast('barrel_boom',{idx,x,y});
-    room.applyBlast(p,x,y,barrel.explosionRadius,barrel.explosionDmg,'油桶','barrel');
   });
 }

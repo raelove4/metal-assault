@@ -42,15 +42,14 @@ bind(room,client,{identity:identity(null)});
 function msg(name,data){events[name](client,data)}
 msg('set_loadout',{primaryId:'rpg',armorId:'light'});a.ap=0
 const cm=room.getMeta(a.id).combat
-msg('grenade',{launchId:1,x:110,y:110,vx:0,vy:0})
-msg('blast',{launchId:1,x:110,y:110})
-msg('blast',{launchId:1,x:110,y:110})
+const {simulate}=await import('../server/game/footSimulation.js')
+assert(!events.blast&&!events.hit&&!events.barrel_hit)
+room.detonate({owner:a,kind:'frag',x:110,y:110})
 assert.equal(a.hp,65);assert.equal(v.hp,0);assert.equal(mate.hp,100)
 assert.equal(a.kills,1);assert.equal(room.state.blueScore,1)
 assert.equal(out.filter(x=>x[0]==='damage_result').length,2)
 a.hp=10
-msg('shoot',{weaponId:'rpg',launchId:2,x:100,y:100,angle:0})
-msg('blast',{launchId:2,x:110,y:110})
+room.applyBlast(a,110,110,120,100,'RPG','rpg')
 assert.equal(a.deaths,1);assert.equal(a.kills,1);assert.equal(room.state.blueScore,1)
 assert.equal(timers.length,2)
 Object.assign(a,{hp:100,alive:true});Object.assign(v,{hp:100,alive:true,ap:50})
@@ -62,9 +61,11 @@ function fire(weaponId,launchId){
  cm.fire=cm.swap=0
  msg('shoot',{weaponId,launchId,x:a.x,y:a.y,angle:0})
 }
+const oldRandom=Math.random;Math.random=()=>.5
+Object.assign(a,{x:60,y:544});Object.assign(v,{x:155,y:544});
 fire('deagle',3)
-meta.rollUntil=Date.now()+2000;msg('hit',{weaponId:'deagle',launchId:3,targetId:v.id,dmg:20});assert.equal(v.hp,57.5);meta.rollUntil=0
-fire('deagle',4);msg('hit',{weaponId:'deagle',launchId:4,targetId:v.id,dmg:20,apDmgMult:2});assert.equal(v.hp,38.8);assert.equal(v.ap,39.2)
+meta.rollUntil=Date.now()+2000;simulate(room,.1,Date.now());assert.equal(v.hp,57.5);meta.rollUntil=0
+fire('deagle',4);simulate(room,.1,Date.now());assert.equal(v.hp,38.8);assert.equal(v.ap,39.2)
 const f=new Fighter('local','test','red',true)
 Object.assign(f,{hp:100,ap:50,invulnTimer:0,rollTimer:0,x:100,y:100,armor:{blastResist:.25},perkMods:{blastResistAdd:.3}})
 state.player={cx:110,cy:110,team:'blue'};state.fighters=[f];state.isOnline=false
@@ -72,22 +73,22 @@ triggerExplosion(110,110,120,100,0,state.player)
 assert.equal(f.hp,57.5);assert.equal(f.ap,42.5)
 f.takeDamage(22,0,0,state.player,false,1)
 assert.equal(f.hp,v.hp);assert.equal(f.ap,v.ap)
-room.state.modeId='solo';mate.alive=false; a.hp=v.hp=5
+a.x=v.x=a.y=v.y=100;room.state.modeId='solo';mate.alive=false; a.hp=v.hp=5
 let outcome;room.finishRound=w=>outcome=w
 room.applyBlast(a,110,110,120,100,'手雷')
 assert.equal(outcome,'draw')
 console.log('PASS')
 room.state.modeId='tdm'
-Object.assign(a,{alive:true,hp:100,ap:0,x:0,y:0})
+Object.assign(a,{alive:true,hp:100,ap:0,x:890,y:544});room.getMeta(a.id).body=null
 Object.assign(v,{alive:true,hp:100,ap:0,x:960,y:546})
 meta.blastResist=0
-for(const launchId of [5,6,7]){
+for(const launchId of [5,6]){
  fire('deagle',launchId)
- msg('barrel_hit',{idx:0,weaponId:'deagle',launchId})
+ simulate(room,.09,Date.now())
 }
-assert.equal(v.hp,20)
+Math.random=oldRandom;assert.equal(v.hp,20);assert.equal(out.filter(x=>x[0]==="barrel_boom").length,1)
 Object.assign(v,{hp:100,ap:0,x:100,y:100})
-Object.assign(a,{x:30,y:100,isBot:true})
+Object.assign(a,{x:30,y:100,hp:100,alive:true,isBot:true})
 const rnd=Math.random
 Math.random=()=>.99
 room.botSim.initForMatch('port_s',room.state.players)

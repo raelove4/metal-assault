@@ -1,3 +1,4 @@
+import * as foot from '../game/footSimulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {catalog,itemId,canEquip} from '../../js/shared/items.js';
 import * as infantry from '../game/infantry.js';
@@ -39,6 +40,7 @@ class PlayerState extends Schema {
     this.difficulty = 'normal';
     this.ping = 0;
     this.x = 100; this.y = 500; this.vx = 0; this.vy = 0;
+    this.inputAck=this.inputTime=this.dropLeft=0;
     this.aimAngle = 0; this.stance = 'stand';
     this.weaponIdx = 0; this.primaryId = 'm4a1'; this.activeWeaponId = 'm4a1';
     this.hasLaser = false; this.visualParts = 0; this.gunSkin='stock';
@@ -50,6 +52,7 @@ defineTypes(PlayerState, {
   id: 'string', name: 'string', avatarId: 'string', avatarUrl: 'string',
   team: 'string', isBot: 'boolean', difficulty: 'string',
   x: 'number', y: 'number', vx: 'number', vy: 'number',
+  inputAck:'number', inputTime:'number', dropLeft:'number',
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
   hasLaser: 'boolean',
   hp: 'number', ap: 'number', maxAp: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number',
@@ -95,7 +98,7 @@ export class MatchRoom extends Room {
     this.setPatchRate(sync.patchIntervalMs);
     this.setSeatReservationTime(Number(process.env.COLYSEUS_SEAT_RESERVATION_TIME || NETWORK_CONFIG.server.seatReservationSec));
     guardMessages(this);
-    this.fields=[];
+    this.fields=[];this.floor=null;
     this.playerMeta = new Map();
     this.barrelCooldowns = new Map();
     this.supplies = new Map();this.barrelHp = new Map();
@@ -135,6 +138,8 @@ export class MatchRoom extends Room {
         if(!m.combat&&m.equipUntil&&now>=m.equipUntil)infantry.snapshot(client,infantry.equip(p,m,m.previousKit),true);
         infantry.advance(this,client,p,m,now);
       }
+      foot.simulate(this,dt,now);
+      if(this.state.matchState!=='playing')return;
       this.checkDevices();
       if(this.state.matchState!=='playing')return;
       advanceFields(this.fields,dt,(z,spec)=>{
@@ -162,7 +167,10 @@ export class MatchRoom extends Room {
           });
         },
         onHit: (...args) => this.applyDamage(...args),
-        onBlast: (...args) => this.applyBlast(...args)
+        onBlast: (owner,x,y,radius,...args) => {
+          this.broadcast('detonate',{x,y,radius});
+          this.applyBlast(owner,x,y,radius,...args);
+        }
       });
 
       if (this.pendingShoots.length > 0) {
@@ -221,21 +229,7 @@ export class MatchRoom extends Room {
     });
 
     infantry.install(this);
-    this.onMessage('sync', (client, data) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p || !p.alive || !data) return;
-      const map=getMapData(this.state.resolvedMapId||'port_s');
-      if(this.getMeta(p.id).bound>Date.now()){
-        p.vx=p.vy=0;data={...data,x:p.x,y:p.y,vx:0,vy:0,stance:'stand',motionFlags:0};
-      }
-      if(Number.isFinite(data.x))p.x=Math.max(-50,Math.min(map.width+50,data.x));
-      if(Number.isFinite(data.y))p.y=Math.max(-200,Math.min(map.height+100,data.y));
-      for(const k of ['vx','vy'])if(Number.isFinite(data[k]))p[k]=Math.min(2500,Math.max(-2500,data[k]));
-      if(Number.isFinite(data.aimAngle))p.aimAngle=data.aimAngle;
-      if(['stand','crouch','prone'].includes(data.stance))p.stance=data.stance;
-      if(Number.isInteger(data.motionFlags))p.motionFlags=data.motionFlags&255;
-      p.castPose=Number.isInteger(data.castPose)&&data.castPose>0&&data.castPose<=252?data.castPose:0;
-    });
+    this.onMessage('sync',(client,data)=>foot.input(this,client,data));
 
     this.onMessage('ping', (client, data) => {
       const p = this.state.players.get(client.sessionId);
@@ -245,16 +239,6 @@ export class MatchRoom extends Room {
       client.send('pong', { t: data?.t || 0 });
     });
 
-    this.onMessage('shield_hit',(client,data)=>{
-      const p=this.state.players.get(client.sessionId);
-      if(!p||this.state.matchState!=='playing')return;
-      if(typeof data?.id!=='string')return;
-      const w=infantry.impact(this.getMeta(p.id),data,'shield:'+data.id);
-      if(!w||w.explosive)return;
-      const z=this.fields.find(r=>r.kind==='shield'&&r.uid===data.id);
-      if(!z||Math.hypot(p.x+13-z.x,p.y+20-z.y)>(w.isMelee?100:(w.maxRange||1200)+160))return;
-      this.hitShield(z,w.dmg);
-    });
     this.onMessage('resume_fields',client=>{
       if(!this.state.players.has(client.sessionId)||!['playing','countdown'].includes(this.state.matchState))return;
       client.send('active_fields',this.fields);
@@ -267,7 +251,7 @@ export class MatchRoom extends Room {
     });
     this.onMessage('grenade', (client, data) => {
       if(this.state.matchState!=='playing'||!this.state.players.get(client.sessionId)?.alive||
-         !data||![data.x,data.y,data.vx,data.vy].every(Number.isFinite))return;
+         !Number.isFinite(data?.angle))return;
       const meta=this.getMeta(client.sessionId);
       const c=meta.combat,now=Date.now();
       if(!c)return;
@@ -277,36 +261,26 @@ export class MatchRoom extends Room {
       }
       if(!c.grenades||c.throwAt>now||c.cast||meta.rollUntil>now||
         (throws[meta.throwableId]?.contact&&this.state.players.get(client.sessionId)?.motionFlags&6))return infantry.snapshot(client,c);
-      const shot=this.rememberLaunch(client.sessionId, data.launchId, 'grenade');
-      if(!shot)return infantry.snapshot(client,c);
+      if(!Number.isSafeInteger(data.launchId)||data.launchId<=meta.lastLaunchId)return infantry.snapshot(client,c);
+      meta.lastLaunchId=data.launchId;
       c.grenades--;c.throwAt=now+GAMEPLAY_CONFIG.grenade.cooldown*1000;
       infantry.snapshot(client,c);
-      shot.kind=meta.throwableId||'frag';
-      if(throws[shot.kind]?.contact){
-        meta.launches.delete(data.launchId);
+      const kind=meta.throwableId||'frag';
+      if(throws[kind]?.contact){
         const p=this.state.players.get(client.sessionId);
         if(p.motionFlags&6)return;
         const bottom=p.y+(GAMEPLAY_CONFIG.fighter.height[p.stance]||46);
         const x=p.x+13,near=floorAt(x,bottom-8,getMapData(this.state.resolvedMapId||'port_s').platforms);
-        const z=field(shot.kind,x,near<=bottom+8?near:bottom,p.id,p.team);
+        const z=field(kind,x,near<=bottom+8?near:bottom,p.id,p.team);
         z.uid=randomUUID();this.fields.push(z);this.broadcast('tactical_field',z);return;
       }
-      data={x:data.x,y:data.y,vx:data.vx,vy:data.vy,kind:shot.kind};
-      this.broadcast('grenade', { ...data, senderId: client.sessionId }, { except: client });
+      foot.toss(this,this.state.players.get(client.sessionId),kind,data,client);
     });
+  }
 
-    this.onMessage('blast', (client, data) => {
-      if (this.state.matchState !== 'playing' || !data) return;
-      const attacker = this.state.players.get(client.sessionId);
-      const { launchId, x, y } = data;
-      if (!attacker || !Number.isFinite(x) || !Number.isFinite(y)) return;
-      const pending = this.getMeta(attacker.id).launches;
-      const shot = pending.get(launchId);
-      if (!shot) return;
-      pending.delete(launchId);
-      this.getMeta(attacker.id).combat?.shots.delete(launchId);
-      if (shot.expires < Date.now()) return;
-      if(shot.type==='grenade'&&shot.kind&&shot.kind!=='frag'){
+  detonate(shot){
+      const {x,y,owner:attacker}=shot;
+      if(shot.kind!=='frag'){
         const z=field(shot.kind,x,y,attacker.id,attacker.team);
         z.uid=randomUUID();
         if(z.kind==='fire'){
@@ -320,40 +294,9 @@ export class MatchRoom extends Room {
         });
         this.fields.push(z);this.broadcast('tactical_field',z);return;
       }
-      if (shot.type === 'grenade') {
-        const g = GAMEPLAY_CONFIG.grenade;
-        this.applyBlast(attacker, x, y, g.explosionRadius, g.explosionDmg, '手雷', shot.type);
-      } else {
-        const w = WEAPONS_DB.rpg;
-        this.applyBlast(attacker, x, y, w.splashRadius, w.dmg, w.short, shot.type);
-      }
-    });
-
-    this.onMessage('hit', (client, data) => {
-      if (this.state.matchState !== 'playing' || !data || data.isBlast) return;
-      const attacker = this.state.players.get(client.sessionId);
-      const victim = this.state.players.get(data.targetId);
-      if(!attacker||!victim||(data.dmg!==undefined&&(!Number.isFinite(data.dmg)||data.dmg<=0)))return;
-      const w=infantry.impact(this.getMeta(attacker.id),data,victim.id);
-      if(!w||w.explosive)return;
-      const scale=w.isMelee?GAMEPLAY_CONFIG.combat.meleeApDmgMult:(w.apDmgMult||1);
-      this.applyDamage(attacker,victim,w.dmg,w.short,
-        data.isHeadshot===true,scale,false,w.headshotMult,w.id);
-    });
-  }
-
-  rememberLaunch(id, launchId, type) {
-    if (this.state.matchState !== 'playing' || !this.state.players.get(id)?.alive ||
-        !Number.isSafeInteger(launchId)) return;
-    const meta = this.getMeta(id);
-    if (launchId <= meta.lastLaunchId) return;
-    meta.lastLaunchId = launchId;
-    const now = Date.now();
-    for (const [key, shot] of meta.launches) if (shot.expires < now) meta.launches.delete(key);
-    if (meta.launches.size >= 32) return;
-    const lifetime = type === 'grenade' ? GAMEPLAY_CONFIG.grenade.fuse : WEAPONS_DB.rpg.bulletLife;
-    meta.launches.set(launchId, { type, expires: now + lifetime * 1000 + 3000 });
-    return meta.launches.get(launchId);
+      const g=GAMEPLAY_CONFIG.grenade;
+      this.broadcast('detonate',{x,y,radius:g.explosionRadius});
+      this.applyBlast(attacker,x,y,g.explosionRadius,g.explosionDmg,'手雷','grenade');
   }
 
   resetBotArmor(p) {
@@ -388,7 +331,7 @@ export class MatchRoom extends Room {
         const m=this.getMeta(t.id);m.bound=Date.now()+hold*1000;m.rollUntil=0;
         const victim=this.state.players.get(t.id);
         victim.y=t.bottom-GAMEPLAY_CONFIG.fighter.height.stand;
-        victim.stance='stand';victim.vx=victim.vy=0;
+        victim.stance='stand';victim.vx=victim.vy=0;m.body=null;
         const bot=this.botSim.bots.get(t.id);
         if(bot)bot.trapped=hold;
       }else{
@@ -422,7 +365,7 @@ export class MatchRoom extends Room {
   getMeta(id) {
     let meta = this.playerMeta.get(id);
     if (!meta) {
-      meta = { launches: new Map(), lastLaunchId: 0, invulnUntil: 0, lastDamageAt: 0, maxAp: 50, blastResist: 0, rollUntil: 0, assistTimers: new Map() };
+      meta = { lastLaunchId: 0, invulnUntil: 0, lastDamageAt: 0, maxAp: 50, blastResist: 0, rollUntil: 0, assistTimers: new Map() };
       this.playerMeta.set(id, meta);
     }
     return meta;
@@ -462,7 +405,7 @@ export class MatchRoom extends Room {
     // 与本地模式一致，所有客户端在受击者头顶显示实际扣血，含 Bot 和爆炸自伤。
     if (hpLoss > 0) {
       this.broadcast('damage_result', {
-        targetId: victim.id, hpLoss, ap: result.ap, isHeadshot: !!isHeadshot
+        attackerId:attacker.id,targetId: victim.id, hpLoss, ap: result.ap, isHeadshot: !!isHeadshot
       });
     }
 
@@ -532,7 +475,7 @@ export class MatchRoom extends Room {
           meta.invulnUntil = Date.now() + Math.round(fighterCfg.invulnTime * 1000);
           meta.lastDamageAt = 0;
           meta.bound=meta.rollUntil=0;
-          infantry.reset(meta);
+          infantry.reset(meta);foot.respawn(victim,meta);
           meta.assistTimers.clear();
 
           if (victim.isBot) {
@@ -671,7 +614,7 @@ export class MatchRoom extends Room {
   beginCountdown(seconds) {
     this.state.countdownTimer = Math.max(0, seconds);
     this.state.matchTimeLeft = GAME_MODES[this.state.modeId].timeLimitSec;
-    this.fields=[];
+    this.fields=[];this.floor=null;
     this.state.matchState = 'countdown';
     if (!this.state.countdownTimer) this.beginPlay();
   }
@@ -702,7 +645,7 @@ export class MatchRoom extends Room {
       meta.invulnUntil = 0;
       meta.lastDamageAt = 0;
       meta.bound=meta.rollUntil=0;
-      infantry.reset(meta);
+      infantry.reset(meta);foot.respawn(p,meta);
       meta.assistTimers.clear();
       p.hp = GAMEPLAY_CONFIG.fighter.maxHp;
       p.alive = true;
@@ -763,7 +706,6 @@ export class MatchRoom extends Room {
       this.supplies = new Map();this.barrelHp = new Map();
       this.state.players.forEach(p => {
         const meta = this.getMeta(p.id);
-        meta.launches.clear();
         p.hp = GAMEPLAY_CONFIG.fighter.maxHp;
         p.ap = meta.maxAp || 50;
         p.alive = true;
@@ -771,7 +713,7 @@ export class MatchRoom extends Room {
         meta.invulnUntil = 0;
         meta.lastDamageAt = 0;
         meta.bound=meta.rollUntil=0;
-        infantry.reset(meta);
+        infantry.reset(meta);foot.respawn(p,meta);
         meta.assistTimers.clear();
         if (!p.isBot) {
           const sp = this.getSpawnPos(p.team);
@@ -807,6 +749,8 @@ export class MatchRoom extends Room {
   }
 
   async onLeave(client,consented) {
+    const m=this.playerMeta.get(client.sessionId);
+    if(m){m.input=null;m.jumpPending=false}
     if(consented===false&&this.state.players.has(client.sessionId)&&
         ['countdown','playing','round_end'].includes(this.state.matchState)){
       try{

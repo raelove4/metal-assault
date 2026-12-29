@@ -45,7 +45,7 @@ if (process.argv[2] === '--client') {
   const {initOnlineMatchState}=await import('../js/core/world.js');
   const {getProfile}=await import('../js/core/progression.js');
   getProfile().weaponKills={m4a1:10000};
-  Object.assign(state.presets[0],{primaryId:'m4a1',attachments:{muzzle:'suppressor',underbarrel:'grip',magazine:'ext_mag'},perks:{slot1:'ghost'}});
+  Object.assign(state.presets[0],{primaryId:'m4a1',attachments:{muzzle:'suppressor',underbarrel:'grip',magazine:'ext_mag'},perks:{slot1:'ghost'},gadgetId:'adrenaline'});
   let attached, first, booted=0,launchId=0;
   const snapshot=()=>{
     const room=attached;
@@ -87,7 +87,7 @@ if (process.argv[2] === '--client') {
       else if(cmd==='hitTest'){
         for(let i=0;i<14;i++){
           net.sendShootEvent({x:100,y:100,angle:0,launchId:++launchId,weaponId:'m4a1'});
-          attached.send('hit',{launchId,targetId:args.id,dmg:11,weaponId:'m4a1'});
+
           await sleep(150);
         }
       }
@@ -95,18 +95,20 @@ if (process.argv[2] === '--client') {
       else if(cmd==='snapshot')data=snapshot();
       else if(cmd==='radar'){
         if(args.id==='deagle'){net.combatAction('switch_weapon',{slot:2});await sleep(170)}
-        net.sendShootEvent({x:100,y:100,angle:0,weaponId:args.id,launchId:++launchId,revealSec:99});
+        net.sendShootEvent({x:100,y:100,angle:-1.57,weaponId:args.id,launchId:++launchId,revealSec:99});
       }
       else if(cmd==='parts'){
         net.combatAction('switch_weapon',{slot:0});await sleep(220);
         state.player.weaponIdx=0;state.player.weapon.visualParts=11;state.player.gadgetCastTimer=.5;state.player.gadgetCastTotal=1;
         net.sendPlayerSync(state.player);
+        net.combatAction('use_gadget',{facing:1});
       }
       else if(cmd==='move'){
         state.player.gadgetCastTimer=0;state.player.weaponIdx=3;state.player.meleeSlashTimer=.14;state.player.onLadder=true;state.player.onGround=false;state.player.reloadTimer=.4;
         state.player.x=args.x;state.player.y=args.y;
         state.player.vx=args.vx??0;state.player.vy=0;state.player.aimAngle=1.23456;
-        net.sendPlayerSync(state.player);
+        net.sendPlayerSync(state.player,{moveX:1});
+        await sleep(190);net.sendPlayerSync(state.player);await sleep(220);
       } else if(cmd==='interpolate'){
         const f=state.fighters.find(p=>p.id===args.sid);
         assert(f?.isRemote);
@@ -166,8 +168,12 @@ if (process.argv[2] === '--client') {
   assert.equal(resolveMatchEndpoint({hostname:'localhost',search:''}),cfg.endpoints.localMatchBase);
   assert.equal(resolveMatchEndpoint({hostname:'example.test',search:''}),cfg.endpoints.matchBase);
   assert.equal(resolveMatchEndpoint({hostname:'example.test',search:'?server=ws%3A%2F%2F127.0.0.1%3A2999'}),'ws://127.0.0.1:2999');
-  const server=spawn(process.execPath,[fileURLToPath(new URL('../server/index.js',import.meta.url))],
-    {env:{...process.env,BIND_HOST:'127.0.0.1',PORT:'0',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit']});
+  // 在隔离测试服缩短交战距离，保留真实房间、射速、飞行与伤害判定。
+  const server=spawn(process.execPath,['--input-type=module','-e',`
+    import {getMapData} from './js/config/maps.js';
+    getMapData('port_s').spawns={blue:[{x:65,y:544}],red:[{x:190,y:544}]};
+    await import('./server/index.js');`],
+    {cwd:new URL('../',import.meta.url),env:{...process.env,BIND_HOST:'127.0.0.1',PORT:'0',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit']});
   const stopped=once(server,'exit');
   const children=[];
   try {
@@ -244,9 +250,9 @@ if (process.argv[2] === '--client') {
         await send.call('parts');
         await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.pose>0&&r.parts===10),'远端配件');
         await send.call('move',target);
-        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.netX===target.x&&r.netY===target.y&&r.pose===0&&r.flags===167&&r.parts===10&&r.weapon==='m4a1'),'远端移动和动作标记');
+        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.netX>remote.x+3&&r.netX<target.x-10&&r.netY===544&&r.flags===65&&r.parts===10&&r.weapon==='m4a1'),'远端移动和动作标记');
         const visual=await receive.call('interpolate',{sid:id});
-        assert(Math.abs(visual.v-target.x)<1.5,JSON.stringify(visual));
+        assert(Math.abs(visual.v-visual.target)<1.5,JSON.stringify(visual));
       }
       if(custom&&first===A){
         await sleep(1500);
@@ -257,7 +263,7 @@ if (process.argv[2] === '--client') {
         await until(async()=>(await victim()).alive,'复活',8500);
         assert.deepEqual((await victim()).look,before);
         for(const client of [first,second]){
-          const damage=(await client.call('snapshot')).damage.filter(t=>t.startsWith('-'));
+          const damage=(await client.call('snapshot')).damage.map(t=>t.replace(/^爆头 /,'')).filter(t=>t.startsWith('-'));
           assert.equal(damage.reduce((sum,t)=>sum+Math.round(-Number(t)*10),0),1000,'双方客户端只显示实际扣血量');
         }
         console.log('PASS 真人互打，双方飘字总和均与实际扣血一致');
