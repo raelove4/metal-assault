@@ -14,7 +14,7 @@ process.env.DB_PROVIDER='memory'; process.env.MONGODB_URI='';
 const server = await import('../server/services/auth.js');
 const { state } = await import('../js/state.js');
 const game = await import('../js/core/progression.js');
-const { registerAccountClient, bootstrapAuthSession, syncAccountProfileToCloud, recordMatchToCloud } = await import('../js/core/authClient.js');
+const { registerAccountClient, bootstrapAuthSession, syncAccountProfileToCloud, readSettlement } = await import('../js/core/authClient.js');
 const p = game.getProfile();
 const player = {team:'blue', kills:2, assists:1, deaths:1};
 function play(winner='blue', resultPlayer=player) {
@@ -87,8 +87,11 @@ globalThis.fetch=async(raw,opts={})=>{
   } else {
     assert.equal(opts.headers.Authorization,'Bearer '+token);
     if(path==='/api/auth/me')data={ok:true,...await server.getSessionByToken(token)};
-    else if(path==='/api/profile/sync')data={ok:true,profile:await server.syncAccountProfile(uid,body)};
-    else if(path==='/api/matches/record')data={ok:true,...await server.appendMatchRecord(uid,body)};
+    else if(path==='/api/profile/sync'||path==='/api/matches/bot/sync')data={ok:true,profile:await server.syncAccountProfile(uid,body)};
+    else if(path.startsWith('/api/matches/')){
+      const {profile}=await server.getSessionByToken(token);
+      data={ok:true,profile,entry:profile.matchHistory[0]};
+    }
     else throw Error('未预期接口 '+path);
   }
   return {ok:true,json:async()=>structuredClone(data)};
@@ -103,9 +106,13 @@ let settled;
 window.reportMatchSettlement = payload => settled=(async()=>{
   assert(await syncAccountProfileToCloud({immediate:true,record:payload}));
 })();
-const summary=play();
-assert.equal(game.settleMatch({winner:'blue'},player),summary);
-await settled;
+const {startGame,finalGame,settleGame}=await import('../server/services/matchResults.js');
+const room={clients:[{sessionId:'a',auth:{identity:{uid}}}],getMeta:()=>({summary:{headshots:1,weaponStats:{mp5:{kills:2,headshots:1}}}}),
+ state:{modeId:'tdm',resolvedMapId:'port_s',blueScore:25,redScore:5,players:new Map([['a',player]])}};
+startGame(room);
+await settleGame(finalGame(room,'blue'));
+const summary=await new Promise(resolve=>readSettlement(room.matchId,resolve));
+assert(!summary.pending);
 assert.equal((await server.getSessionByToken(token)).profile.matchHistory.length,1);
 assert.deepEqual(await Promise.all([syncAccountProfileToCloud(),syncAccountProfileToCloud({immediate:true})]),[true,true]);
 assert.deepEqual([summary.newLevel,summary.levelsGained,...balances()],[3,1,3,175,268]);

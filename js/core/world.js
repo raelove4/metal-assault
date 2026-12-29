@@ -27,7 +27,7 @@ import { AUDIO_CONFIG as audio } from '../config/audioConfig.js';
 import { notifyPlayerKill } from './killFeedback.js';
 import { playExplosion, playDoor, playRoundEnd, playWeaponSound, playHit, calcDistVolume } from './audio.js';
 import { currentRoom, sendPlayerSync, sendHitEvent, sendPing, sendBlastEvent, sendBarrelBoomEvent } from '../net/network.js';
-import { getCurrentAccount, isGuestSession } from './authClient.js';
+import { getCurrentAccount, isGuestSession, readSettlement } from './authClient.js';
 
 let netSyncAccum = 0;
 let pingAccum = 0;
@@ -450,7 +450,11 @@ export function initOnlineMatchState(room) {
     if (res.teamScore) state.teamScore = res.teamScore;
     state.matchState = 'ended';
     state.matchResult = res;
-    state.matchSettlement = settleMatch(res, state.player);
+    if(!state.isPrivateRoom&&!isGuestSession()){
+      state.matchSettlement=room.accountBound===false?{unranked:true}:readSettlement(res.matchId,reward=>{
+        if(state.matchResult===res)state.matchSettlement=reward;
+      });
+    }else state.matchSettlement = settleMatch(res, state.player);
   });
 
   listen('shoot', handleRemoteShoot);

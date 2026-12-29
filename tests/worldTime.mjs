@@ -43,10 +43,10 @@ assert.equal((await auth.appendMatchRecord(uid,{id:'forged',period:stamp})).entr
 const {MatchRoom}=await import('../server/rooms/MatchRoom.js');
 const {VehicleRoom}=await import('../server/rooms/VehicleRoom.js');
 const noop=()=>{};
-const foot={state:{matchState:'waiting',modeId:'tdm',mapId:'random',players:[{team:'blue',id:'A'},{team:'red',id:'B'}]},
+const foot={clients:[],state:{matchState:'waiting',modeId:'tdm',mapId:'random',players:[{team:'blue',id:'A'},{team:'red',id:'B'}]},
  cancelMatchTimer:noop,barrelCooldowns:new Map(),botSim:{initForMatch:noop},getMeta:()=>({assistTimers:new Map()}),
  getSpawnPos:()=>({x:0,y:0}),beginCountdown:noop,lock:noop,broadcastPatch:noop,broadcast:noop,clock:{setInterval:noop}};
-const vehicle={game:new Battle('runway'),roomId:'vehicle',lock:noop};
+const vehicle={clients:[],game:new Battle('runway'),roomId:'vehicle',lock:noop};
 const originalNow=Date.now;
 try{
  Date.now=()=>monday-1;
@@ -56,7 +56,7 @@ try{
  MatchRoom.prototype.endMatch.call(foot,'blue','time');
  VehicleRoom.prototype.begin.call(vehicle);
  assert.equal(verifiedPeriod(foot.matchId,foot.finalResult.period).dailyKey,a.dailyKey);
- assert.equal(verifiedPeriod(vehicle.roomId,vehicle.game.period).weeklyKey,a.weeklyKey);
+ assert.equal(verifiedPeriod(vehicle.matchId,vehicle.game.period).weeklyKey,a.weeklyKey);
 }finally{Date.now=originalNow}
 let simulated=0,events=0,server=worldTime(monday-2000);
 Object.defineProperty(globalThis,'performance',{value:{now:()=>simulated}});

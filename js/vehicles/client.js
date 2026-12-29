@@ -2,7 +2,7 @@ import {localMatchPeriod} from '../core/worldClock.js';
 import {throwable} from '../shared/tactical.js';
 import {drawFields,tacticalOverlay} from '../render/tacticalFx.js';
 import {modStorage,skinStorage,readPaint} from '../core/vehicleGarage.js';
-import {getCurrentAccount,isGuestSession,syncAccountProfileToCloud,roomToken,matching} from '../core/authClient.js';
+import {getCurrentAccount,isGuestSession,syncAccountProfileToCloud,roomToken,matching,readSettlement} from '../core/authClient.js';
 import {courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
 import {equippedEffects} from '../shared/items.js';
 import {garage,readMods} from './garage.js';
@@ -107,6 +107,7 @@ async function start(i,online=false,opts={}){
   const k=sanitizePreset(raw);
   return {...k,launcher:normalizeLauncher(required(k.launcher,getProfile()).length?{type:k.launcher.type}:k.launcher)};
  });
+ let accountBound=false;
  let level=training?'drill':arena;
  const kit={...preset,launcher:normalizeLauncher(required(preset.launcher,getProfile()).length?{type:preset.launcher.type}:preset.launcher)};
  const name=getSavedNickname()||'驾驶员';
@@ -128,6 +129,7 @@ async function start(i,online=false,opts={}){
   try{
    const endpoint=resolveMatchEndpoint(location),client=new Client(endpoint);
    const accountToken=endpoint===API_BASE&&!new URLSearchParams(location.search).has('server')?roomToken():'';
+   accountBound=!!accountToken;
    const identity=getSavedAccount()||getProfile();
    const login={avatarId:identity?.avatarId,avatarUrl:identity?.avatarUrl,arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,provider:accountToken?'account':'guest',accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
    matching(true);
@@ -295,9 +297,16 @@ async function start(i,online=false,opts={}){
     '<br>'+(skip?'本次未计入通关':unlocked?(first?'首次全科通过 · 解锁':'已解锁')+'「金翼教官」载具涂装':first?'本科首次通过 · 集齐五科可解锁涂装':'本科重练完成');
   }else{
    const p=s.people[id],stats=p.stats,custom=!!(s.custom||opts.code||opts.create);
-   const winner=s.score.blue===s.score.red?'draw':s.score.blue>s.score.red?'blue':'red';
+   const winner=s.winner??(s.score.blue===s.score.red?'draw':s.score.blue>s.score.red?'blue':'red');
+   if(online&&!custom&&!isGuestSession()){
+    if(!accountBound){ui.finish(winner,{unranked:true},false);return}
+    const pending=readSettlement(s.matchId,reward=>{
+     if(token===session&&room)ui.finish(winner,reward,false);
+    });
+    ui.finish(winner,pending,false);return;
+   }
    const context={custom,online,stats,seconds:Math.max(0,Math.floor(s.time)),mode:s.map.only?'纯载具':'联合战场',mapId:level,score:s.score};
-   const result={winner,period:s.period,matchId:room?.roomId,split:{[id]:{humanKills:stats.humanKills,botKills:stats.botKills}}};
+   const result={winner,period:s.period,matchId:s.matchId,split:{[id]:{humanKills:stats.humanKills,botKills:stats.botKills}}};
    const reward=settleMatch(result,{...p,kills:p.score},context);
    ui.finish(winner,{...reward,humanKills:stats.humanKills,botKills:stats.botKills},custom);return;
   }

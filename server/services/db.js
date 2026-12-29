@@ -75,3 +75,54 @@ export async function saveProfile(uid, profileData, expected) {
   memoryStore.set(uid, payload);
   return true;
 }
+// 先持久化整场结果，再分别提交账号。完成标记可重试，经济去重始终依赖账号内的 paid。
+const games=new Map();
+let collection;
+async function results(){
+  if(!collection){
+    await getProfilesCollection();
+    const c=(await clientPromise).db(MONGODB_DB).collection('matchResults');
+    await c.createIndex({open:1,_id:1});
+    await c.createIndex({expiresAt:1},{expireAfterSeconds:0});
+    collection=c;
+  }
+  return collection;
+}
+export async function rememberGame(doc){
+  if(DB_PROVIDER==='mongodb'){
+    const c=await results();
+    await c.updateOne({_id:doc._id},{$setOnInsert:{...doc,open:true}},{upsert:true});
+    return c.findOne({_id:doc._id});
+  }
+  if(!games.has(doc._id))games.set(doc._id,structuredClone(doc));
+  return structuredClone(games.get(doc._id));
+}
+let lastChecked;
+export async function pendingGames(){
+  if(DB_PROVIDER==='mongodb'){
+    const filter=lastChecked?{open:true,_id:{$gt:lastChecked}}:{open:true};
+    const batch=await (await results()).find(filter).sort({_id:1}).limit(100).toArray();
+    lastChecked=batch.length===100?batch.at(-1)._id:null;
+    return batch;
+  }
+  const pending=[];
+  for(const [key,g] of games){
+    if(g.expiresAt<=Date.now())games.delete(key);
+    else if(g.pending.length)pending.push(structuredClone(g));
+  }
+  return pending;
+}
+export async function markSettled(id,uid){
+  const expiresAt=new Date(Date.now()+30*86400000);
+  if(DB_PROVIDER==='mongodb'){
+    const c=await results();
+    await c.updateOne({_id:id,pending:uid},[
+      {$set:{pending:{$setDifference:['$pending',[uid]]}}},
+      {$set:{open:{$ne:['$pending',[]]},expiresAt:{$cond:[{$eq:['$pending',[]]},expiresAt,'$$REMOVE']}}}
+    ]);
+  }else{
+    const g=games.get(id);
+    g.pending=g.pending.filter(x=>x!==uid);
+    if(!g.pending.length)g.expiresAt=expiresAt;
+  }
+}

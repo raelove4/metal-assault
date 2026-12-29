@@ -1,0 +1,85 @@
+// 仅在隔离测试进程缩短计时。服务器入口和客户端 SDK 使用真实 HTTP、WS。
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {Client} from '../server/node_modules/colyseus.js/build/esm/index.mjs';
+import {PROTOCOL} from '../js/shared/version.js';
+import {MongoClient} from '../server/node_modules/mongodb/lib/index.js';
+const port=process.env.MA_TEST_MONGO_PORT;
+if(port)assert(/^\d{4,5}$/.test(port));
+const env={...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:port?'mongodb':'memory',
+ MONGODB_URI:port?'mongodb://127.0.0.1:'+port:'',MONGODB_DB:'ma_room_test_'+process.pid+'_'+Date.now()};
+const child=spawn(process.execPath,['--input-type=module','-e',`
+ import {rules} from './js/config/vehicles.js';
+ import {GAME_MODES,MATCHMAKING} from './js/config/modes.js';
+ import {GAMEPLAY_CONFIG} from './js/config/gameplay.js';
+ GAME_MODES.elimination.teamSize=1;rules.seconds=1; GAME_MODES.tdm.timeLimitSec=1;
+ MATCHMAKING.fillDelaySec=1;GAMEPLAY_CONFIG.match.countdownSec=0.2;
+ await import('./server/index.js');
+`],{cwd:new URL('../',import.meta.url),env,stdio:['ignore','pipe','inherit']});
+let url;
+child.stdout.on('data',b=>url=String(b).match(/ws:\/\/127\.0\.0\.1:\d+/)?.[0]||url);
+async function wait(fn,label){
+ for(let i=0;i<450;i++){const value=await fn();if(value)return value;await sleep(50)}
+ throw Error('等待超时 '+label);
+}
+try{
+ await wait(()=>url,'server');
+ async function api(path,token,body){
+  const res=await fetch(url.replace('ws:','http:')+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(token||'')},body:JSON.stringify(body)});
+  return {status:res.status,...await res.json()};
+ }
+ const creds=i=>({username:'authority_'+i,password:'local_test'});
+ const [a,b,c]=await Promise.all([0,1,2].map(i=>api('auth/register',null,creds(i))));
+ let count=0;
+ for(const mode of ['tdm','bridge','armor','solo','elimination']){
+  const car=['bridge','armor'].includes(mode),round=['solo','elimination'].includes(mode);
+  const join=x=>new Client(url).joinOrCreate(car?'combined':'match',{protocol:PROTOCOL,accountToken:x.token,uid:x.account.uid,
+   isPrivate:false,arena:mode,modeId:mode,mapId:'port_s',fillBots:mode!=='solo',vehicleSync:1});
+  let end;
+  const host=await join(a);
+  host.onMessage('*',(type,data)=>{
+   if(type==='match_ended')end=data;
+   if(type==='frame'&&data.full?.over)end=data.full;
+  });
+  const other=await join(b);
+  other.onMessage('*',()=>{});
+  assert.equal(host.roomId,other.roomId);
+  if(round){
+   await wait(()=>host.state?.matchState==='playing','playing');
+   await other.leave();
+  }
+  await wait(()=>end,mode);
+  assert.match(end.matchId,/^srv_/);
+  await host.leave();
+  if(!round)await other.leave();
+  const path='matches/'+end.matchId;
+  const result=await wait(async()=>{const r=await api(path,a.token);return r.ok&&r},'receipt');
+  count++;
+  assert.equal(result.profile.totalMatches,count);
+  assert.equal(result.profile.statsByMode.match.matches,count);
+  assert.equal(result.entry.mode,car?mode==='armor'?'纯载具':'联合战场':mode);
+  assert.equal(result.entry.humanKills+result.entry.botKills,result.entry.kills);
+  assert.equal(result.entry.result,round?'win':'draw');
+  assert.equal(result.entry.creditsGained,round?120:80);
+  assert.equal((await api(path,c.token)).status,404);
+  assert.equal((await api(path,'')).status,401);
+  if(round)assert.equal((await api(path,b.token)).status,404);
+  else await wait(async()=> (await api(path,b.token)).ok,'second');
+  assert.equal((await api(path,a.token)).profile.revision,result.profile.revision);
+  for(const data of [{records:[result.entry]},{credits:1},{totalKills:1},{statsByMode:{}},{rewardBook:{}},{weaponStats:{}},{vehicleStats:{}}])
+    assert.equal((await api('profile/sync',a.token,{revision:result.profile.revision,...data})).status,400);
+  console.log('PASS',mode,'终局立即离房、只读本人回执、禁止累计覆盖');
+ }
+ const latest=await api('auth/login',null,creds(0));
+ assert.equal(latest.profile.totalMatches,count);
+ assert.equal(latest.profile.matchHistory.length,count);
+ assert.equal(latest.profile.credits,150+80*3+120*2+100);
+ console.log('PASS',env.DB_PROVIDER,'重登、跨级奖励与战报恢复');
+}finally{
+ child.kill();
+ if(port){
+  const m=await MongoClient.connect(env.MONGODB_URI);
+  await m.db(env.MONGODB_DB).dropDatabase();await m.close();
+ }
+}

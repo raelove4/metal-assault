@@ -51,7 +51,7 @@ try{
   const track=r=>{clients.push(r);r.onMessage('*',()=>{});return r};
   await assert.rejects(create({provider:'account',uid}));
   await assert.rejects(create({accountToken:token,uid:'wrong'}));
-  await assert.rejects(create({accountToken:token,uid,protocol:10}));
+  await assert.rejects(create({accountToken:token,uid,protocol:PROTOCOL-1}));
   const host=track(await create({accountToken:token,uid,name:'伪昵称'}));
   assert.equal(await beat(),'IN_ROOM');
   await assert.rejects(new Client(url).create(car?'match':'combined_private',{...opts,accountToken:token,uid}));

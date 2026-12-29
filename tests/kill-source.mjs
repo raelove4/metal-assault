@@ -154,9 +154,15 @@ console.log('PASS 房间命中与爆炸、旧版消息、击杀播报、死亡�
 
 const {syncAccountProfileToCloud,bootstrapAuthSession}=await import('../js/core/authClient.js');
 localStorage.getItem=k=>k==='ma_auth_token_v1'?'test':null;
+// 旧档从服务器恢复，普通同步不能写入武器累计。
+const {saveProfile}=await import('../server/services/db.js');
+await saveProfile('test',{revision:0,weaponStats:profile.weaponStats,weaponKills:profile.weaponKills,credits:150,xp:0,level:1});
 let saved;
 globalThis.fetch=async (url,opts)=>{
-  if(url.endsWith('/profile/sync')) saved=await syncAccountProfile('test',JSON.parse(opts.body));
+  if(url.endsWith('/profile/sync')){
+    const body=JSON.parse(opts.body);assert(!('weaponStats' in body));
+    saved=await syncAccountProfile('test',body);
+  }
   else assert(url.endsWith('/auth/me'));
   return {ok:true,json:async()=>({ok:true,account:{nickname:'test'},profile:structuredClone(saved)})};
 };

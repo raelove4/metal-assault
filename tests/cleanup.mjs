@@ -57,8 +57,8 @@ try {
   const clock=await request('/api/world-time');
   assert.ok(clock.nextDailyReset>clock.serverTime&&clock.nextWeeklyReset>=clock.nextDailyReset);
   const health=await request('/health');
-  assert.equal(health.protocol,11);
-  assert.equal(health.build,'P03-13A');
+  assert.equal(health.protocol,12);
+  assert.equal(health.build,'P03-13B');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
@@ -82,27 +82,32 @@ try {
   const stats = {m4a1:{kills:3,headshots:1,wins:1,matches:2}};
   await request(sync,{revision:0,credits:234,weaponStats:stats},token,400);
   await request(sync,{revision:0,credits:120,weaponStats:stats},token,400);
-  const raw = await request(sync,{revision:0,credits:150,weaponStats:stats},token);
+  await request(sync,{revision:0,credits:150,weaponStats:stats},token,400);
+  const raw=await request(sync,{revision:0},token);
   assert.deepEqual(raw.profile.weaponStats,{});
   const records=[
     {id:'gun1',mode:'tdm',queueType:'match',result:'win',kills:2,assists:0,deaths:0,xpGained:170,creditsGained:160,gunStats:{m4a1:{kills:2,headshots:0}}},
     {id:'gun2',mode:'tdm',queueType:'bot',result:'loss',kills:1,assists:0,deaths:1,xpGained:100,creditsGained:70,gunStats:{m4a1:{kills:1,headshots:1}}}
   ];
-  const saved=await request(sync,{revision:1,records,equipGunSkin:{id:'m4a1',key:'tide'}},token);
+  await request(sync,{revision:1,records},token,400);
+  await request('/api/matches/bot/sync',{revision:1,records},token,400);
+  for(const r of records)Object.assign(r,{queueType:'bot',id:'bot_0000'+r.id,mapId:'port_s',seconds:30,scoreBlue:0,scoreRed:0,
+    headshots:r.gunStats.m4a1.headshots,humanKills:0,botKills:r.kills,creditsGained:999999,xpGained:999999});
+  const saved=await request('/api/matches/bot/sync',{revision:1,records,equipGunSkin:{id:'m4a1',key:'tide'}},token);
   assert.equal(saved.profile.revision,2);
-  await request(sync,{revision:0,credits:99},token,409);
+  await request(sync,{revision:0},token,409);
   await request(sync,{revision:2,credits:999999},token,400);
   await request(sync,{revision:2,level:-1},token,400);
   await request(sync,{credits:99},token,409);
   assert.deepEqual(saved.profile.weaponStats,stats);
-  await request('/api/matches/record',{mode:'practice',mapId:'range_practice',kills:3,result:'win'},token,400);
-  await request('/api/matches/record',{kills:3,result:'win'},token);
+  await request('/api/matches/record',{mode:'practice',mapId:'range_practice',kills:3,result:'win'},token,410);
+  await request('/api/matches/record',{kills:3,result:'win'},token,410);
   const login = await request('/api/auth/login',account);
   const me = await request('/api/auth/me',undefined,login.token);
   assert.equal(me.account.vehicleCourses[3],true);
   assert.equal(me.account.avatarId,'reaper');
   assert.equal(me.profile.credits,480);
-  assert.equal(me.profile.matchHistory.length,3);
+  assert.equal(me.profile.matchHistory.length,2);
   assert.deepEqual(me.profile.weaponStats,stats);
   assert.equal(me.profile.gunSkins.m4a1,'tide');
   const legacyPath = '/api/profile/' + uid;

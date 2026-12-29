@@ -40,13 +40,14 @@ export function drawReport(c,s,mode,map){
   if(Number.isInteger(r?.humanKills))text('真人 '+r.humanKills+'   Bot '+r.botKills,287,164,13,muted,'left',125);
   const place=team.indexOf(p);
   if(place>=0)text('队内排名   '+(place+1)+' / '+team.length,541,164,14,muted,'right');
-  const kda=((p.kills+p.assists)/Math.max(1,p.deaths)).toFixed(2);
-  for(const [i,[label,n]] of [['击杀',p.kills],['阵亡',p.deaths],['助攻',p.assists],['KDA',kda]].entries()){
+  const {kills,deaths,assists}=r?.summary?r:p;
+  const kda=((kills+assists)/Math.max(1,deaths)).toFixed(2);
+  for(const [i,[label,n]] of [['击杀',kills],['阵亡',deaths],['助攻',assists],['KDA',kda]].entries()){
     const x=30+i*130;
     box(x,189,122,85,'#152636');text(label,x+15,210,14,muted);
     text(n,x+14,247,31,i===0?gold:white);
   }
-  for(const [i,[label,n]] of [['爆头',h?.heads],['近战',h?.knives],['爆破',h?.blasts],['复仇',h?.revenge],['最高连杀',h?.multi],['单命最高击杀',h?.streak]].entries()){
+  for(const [i,[label,n]] of [['爆头',r?.headshots??h?.heads],['近战',r?.meleeKills??h?.knives],['爆破',r?.blastKills??h?.blasts],['复仇',h?.revenge],['最高连杀',h?.multi],['单命最高击杀',h?.streak]].entries()){
     const x=30+(i%3)*174,y=305+Math.floor(i/3)*42;
     text(label,x,y,14,muted);text(n||0,x+145,y,19,white,'right');box(x,y+19,146,1,line);
   }
@@ -56,7 +57,13 @@ export function drawReport(c,s,mode,map){
   text(team[0]?.kills?team[0].name+'   /   '+team[0].kills+' 杀':'—',155,435,16,white,'left',370);
   box(570,151,300,307,'#122330');box(570,151,3,25,gold);
   text('作战奖励',591,165,18);
-  if(!r||r.isCustomRoom){
+  if(r?.unranked){
+    text('访客连接',591,249,21,gold);
+    text('本局未连接正式账号，不计入云端',591,295,15,muted);
+  }else if(r?.pending){
+    text(r.delayed?'结算待确认':'服务器结算中…',591,249,21,gold);
+    text(r.delayed?'请稍后重新登录核对战报':'可返回大厅，结算由服务器完成',591,295,15,muted);
+  }else if(!r||r.isCustomRoom){
     text(r?'自定义房间':'暂无结算数据',591,249,23,gold);
     if(r){
       text('本局不发放经验和金币',591,295,15);

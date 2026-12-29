@@ -1,5 +1,5 @@
 import {equippedPaints} from '../../js/config/weaponLevels.js';
-import {matchPeriod} from '../services/worldTime.js';
+import {startGame,finishGame} from '../services/matchResults.js';
 import {equippedEffects} from '../../js/shared/items.js';
 import {ownedSkins} from '../../js/config/vehicleSkins.js';
 import colyseus from 'colyseus';
@@ -93,6 +93,11 @@ export class VehicleRoom extends colyseus.Room{
    elapsed+=Math.min(ms,100);
    for(const [id,t] of this.last)if(game.time-t>.45)game.inputs.delete(id);
    while(elapsed>=1000/60){elapsed-=1000/60;game.step()}
+   if(game.over){
+    const {blue,red}=game.score;
+    game.winner=blue===red?'draw':blue>red?'blue':'red';
+    finishGame(this,game.winner);
+   }
    if(++frames%2&&!game.over)return;
    const current=capture(game,this.custom);
    this.broadcast('frame',encode(current,this.previous,++this.seq));
@@ -104,7 +109,8 @@ export class VehicleRoom extends colyseus.Room{
  }
  begin(){
   if(this.started)return;
-  this.game.period=matchPeriod(this.roomId);
+  startGame(this);
+  this.game.matchId=this.matchId;this.game.period=this.period;
   this.started=true;this.lock();this.game.deploy();
   if(this.fillBots)for(const team of ['blue','red']){
    const count=Object.values(this.game.people).filter(p=>p.team===team).length;

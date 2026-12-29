@@ -86,6 +86,7 @@ function lost(room,code){
   window.dispatchEvent(new CustomEvent('ma:room-disconnected',{detail:{room,code}}));
 }
 function adoptRoom(room){
+  room.accountBound=!!getCurrentAccount()&&resolveMatchEndpoint(window.location)===API_BASE&&!new URLSearchParams(window.location.search).has('server');
   currentRoom=room;
   room.onLeave?.(code=>{
     if(currentRoom!==room)return;

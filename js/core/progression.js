@@ -301,7 +301,7 @@ export function settleMatch(result, player, context=null) {
 
   if(vehicle&&context.reward)return context.reward;
   if(!vehicle&&settled)return settled;
-  const matchId=result?.matchId||('m_'+Date.now()+'_'+Math.random().toString(36).slice(2,10));
+  const matchId=result?.matchId||('bot_'+Date.now()+'_'+Math.random().toString(36).slice(2,10));
   if(wasPaid(profile,'match:'+matchId)||profile.matchHistory?.some(r=>r.id===matchId))
     return {duplicate:true,xpGained:0,creditsGained:0,newLevel:profile.level,levelsGained:0,newlyUnlockedAtts:[],missionsCompletedNow:0};
   const isWin = result && result.winner === player.team;

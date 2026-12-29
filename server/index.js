@@ -1,3 +1,4 @@
+import {botRecord,startRecovery} from './services/matchResults.js';
 import {heartbeat,presence} from './services/sessions.js';
 import {purchaseHistory} from '../js/shared/purchases.js';
 import {worldTime} from './services/worldTime.js';
@@ -20,7 +21,7 @@ import {
   updateAccountNickname,
   updateAccountAvatar,
   syncAccountProfile,purchaseForAccount,accountWishes,
-  appendMatchRecord, recoverRewards, revokeSession
+  recoverRewards, revokeSession
 } from './services/auth.js';
 
 const { Server } = colyseus;
@@ -51,7 +52,7 @@ app.get('/api/world-time', (_req,res)=>{
 
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
-  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,matchSettlement:1,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
 });
 
 const httpServer = http.createServer(app);
@@ -154,17 +155,34 @@ app.post('/api/purchases',requireAuth,route(async(req,res)=>{
   res.json({ok:true,profile,receipt,replayed});
 }));
 
-app.post('/api/profile/sync', requireAuth, route(async (req, res) => {
-  if(req.body?.revision===undefined)
-    return res.status(409).json({ok:false,error:'客户端版本过旧，请刷新页面'});
-  const profile = await syncAccountProfile(req.session.account.uid, req.body || {},req.session.account.vehicleCourses);
-  res.json({ ok: true, profile });
-}));
-
-app.post('/api/matches/record', requireAuth, route(async (req, res) => {
-  const out = await appendMatchRecord(req.session.account.uid, req.body || {});
-  res.json({ ok: true, ...out });
-}));
+// 明确列出客户端可写操作，累计战绩、永久授权和余额不属于普通同步。
+const writable=new Set(['revision','requestId','presets','vehicleGarage','equippedTracer','equippedVisor',
+  'claimId','rerollId','claimAll','claimActivity','equipTitle','equipGunSkin']);
+function writeProfile(bot){
+ return route(async(req,res)=>{
+  const data=req.body;
+  if(data?.revision===undefined)return res.status(409).json({ok:false,error:'请刷新客户端'});
+  if(!Number.isSafeInteger(data.revision)||Object.keys(data).some(k=>!writable.has(k)&&!(bot&&k==='records')))
+    return res.status(400).json({ok:false,error:'请使用新版存档接口'});
+  if(bot){
+    if(!Array.isArray(data.records)||!data.records.length||data.records.length>25)return res.status(400).json({ok:false});
+    data.records=data.records.map(botRecord);
+  }
+  const profile=await syncAccountProfile(req.session.account.uid,data,req.session.account.vehicleCourses);
+  res.json({ok:true,profile});
+ });
+}
+app.post('/api/profile/sync',requireAuth,writeProfile(false));
+app.post('/api/matches/bot/sync',requireAuth,writeProfile(true));
+app.post('/api/matches/record',requireAuth,(_req,res)=>res.status(410).json({ok:false,error:'旧战报写入已停用'}));
+app.get('/api/matches/:id',requireAuth,(req,res)=>{
+  res.set('Cache-Control','no-store');
+  const profile=req.session.profile;
+  const entry=profile.matchHistory?.find(r=>r.id===req.params.id&&r.summary);
+  if(!entry)return res.status(404).json({ok:false});
+  res.json({ok:true,entry,profile});
+});
+startRecovery();
 
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);

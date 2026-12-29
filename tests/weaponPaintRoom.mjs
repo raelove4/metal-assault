@@ -36,7 +36,11 @@ try{
     {id:'gun2',mode:'tdm',queueType:'bot',result:'loss',kills:1,assists:0,deaths:1,xpGained:100,creditsGained:70,gunStats:{m4a1:{kills:1,headshots:1}}}
   ];
  records.push({...records[0],id:'gun3'},{...records[1],id:'gun4'});
- const initial=await request('/api/profile/sync',{revision:0,records,equipGunSkin:{id:'m4a1',key:'m4a1_anime'}},token);
+ function bots(list){
+  return list.map(r=>({...r,id:'bot_seed'+r.id,queueType:'bot',mapId:'port_s',seconds:60,
+    headshots:r.gunStats.m4a1.headshots,humanKills:0,botKills:r.kills,scoreBlue:1,scoreRed:0}));
+ }
+ const initial=await request('/api/matches/bot/sync',{revision:0,records:bots(records),equipGunSkin:{id:'m4a1',key:'m4a1_anime'}},token);
  for(const vehicle of [false,true]){
   const outfit=normalizeLook({preset:vehicle?'polar':'tide',mask:'filter',mark:'paint',hat:'helmet'});
   const opts={protocol:PROTOCOL,isPrivate:true,modeId:'tdm',mapId:'port_s',arena:'bridge',vehicleSync:1,fillBots:false};
@@ -69,7 +73,7 @@ try{
  await request('/api/account/appearance',{uid,appearance:outfit},token,400);
  const earned=Array.from({length:23},(_,i)=>({...records[0],id:'collection_'+i,kills:12,
    gunStats:{m4a1:{kills:12,headshots:0}},xpGained:420,creditsGained:360}));
- let {profile}=await request('/api/profile/sync',{revision:initial.profile.revision,records:earned},token);
+ let {profile}=await request('/api/matches/bot/sync',{revision:initial.profile.revision,records:bots(earned)},token);
  for(const sku of ['outfit:shade','part:hat:scoutcap','weaponSkin:m4a1:depot','visors:phantom','tracers:aurora','vehicleSkin:scarlet']){
   const clock=await request('/api/world-time');
   const {price,key}=offerFor(sku,profile,clock);

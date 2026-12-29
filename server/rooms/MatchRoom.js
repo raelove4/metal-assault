@@ -7,7 +7,7 @@ function allowedGun(meta,id){
 import {equippedPaints} from '../../js/config/weaponLevels.js';
 import {identity,guardMessages,bind,release,resume} from '../services/sessions.js';
 import {getSessionByToken} from '../services/auth.js';
-import {matchPeriod} from '../services/worldTime.js';
+import {startGame,finishGame,creditSource} from '../services/matchResults.js';
 import {groundFire,closeTrap,floorAt} from '../../js/shared/tactical.js';
 import {throws,contactTarget,shieldAt,canPlace} from '../../js/shared/tactical.js';
 import {GADGETS_DB} from '../../js/config/perks.js';
@@ -586,6 +586,7 @@ export class MatchRoom extends Room {
 
       const rule = GAME_MODES[this.state.modeId];
       const source = killSource(weaponId, isBlast, weaponShort);
+      if(!self&&!attacker.isBot)creditSource(this.getMeta(attacker.id),source.id,isHeadshot,isBlast);
       this.broadcast('kill', {
         self, isBlast, killerId: self ? null : attacker.id,
         killerName: self ? '意外阵亡' : attacker.name, killerTeam: self ? 'neutral' : attacker.team,
@@ -773,8 +774,7 @@ export class MatchRoom extends Room {
       while (this.getTeamCount('red') < this.state.teamSize) this.spawnBot('red', MATCHMAKING.botDifficulty);
     }
 
-    this.matchId='m_'+randomUUID();
-    this.period=matchPeriod(this.matchId);
+    startGame(this);
     this.state.resolvedMapId = resolveMapFromPool(this.state.modeId, this.state.mapId);
     this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
 
@@ -881,6 +881,7 @@ export class MatchRoom extends Room {
     });
     this.finalResult={winner,reason,matchId:this.matchId,period:this.period,split,
       teamScore:{blue:this.state.blueScore,red:this.state.redScore}};
+    finishGame(this,winner);
     this.broadcast('match_ended',this.finalResult);
   }
 

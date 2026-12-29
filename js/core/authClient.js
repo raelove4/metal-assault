@@ -1,12 +1,14 @@
 import {offerFor} from '../shared/offers.js';
 import {owns} from '../shared/items.js';
+import {countMatches} from '../shared/matchCareer.js';
+import {applyVehicleRecord} from '../shared/vehicleCareer.js';
 import {addGunRecord} from '../shared/weaponCareer.js';
 import {achievementBook,advanceAchievements} from '../shared/achievements.js';
 import {syncActivity} from '../shared/activity.js';
 import {currentWorldTime as activityClock} from './worldClock.js';
 import {advanceDaily} from '../shared/dailyMissions.js';
 import {grant,wasPaid} from '../shared/rewards.js';
-import {canUseAvatar} from '../config/ranks.js';
+import {rewardsBetween,canUseAvatar} from '../config/ranks.js';
 import {restoreGarage,garagePayload} from './vehicleGarage.js';
 import {courseRecords,courseKey} from '../config/antiArmor.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
@@ -389,10 +391,16 @@ function applyConfirmed(saved,active){
   Object.assign(fresh,{gunSkins:saved.gunSkins??prof.gunSkins??{},weaponStats:structuredClone(saved.weaponStats||{}),
     weaponKills:structuredClone(saved.weaponKills||{})});
   if(saved.achievements)fresh.achievements=structuredClone(saved.achievements);
+  for(const key of ['totalMatches','totalWins','totalKills','totalDeaths','totalAssists','statsByMode','matchHistory','vehicleStats']){
+    if(saved[key]!==undefined)fresh[key]=structuredClone(saved[key]);
+  }
   for(const r of active.records){
     if(grant(fresh,'match:'+r.id,{credits:r.creditsGained,xp:r.xpGained})){
       advanceDaily(fresh,r,r.period?.dailyKey);
       addGunRecord(fresh,r);
+      countMatches(fresh,[r]);
+      applyVehicleRecord(fresh,r);
+      fresh.matchHistory=[r,...(fresh.matchHistory||[])].slice(0,25);
       if(fresh.achievements)advanceAchievements(fresh,r);
     }
   }
@@ -479,6 +487,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
   if(active.token!==undefined&&active.token!==token){
     notice('登录已变更，已停止同步。请重新登录。');return false;
   }
+  if(record&&record.queueType!=='bot')return false;
   if(record&&!active.records.some(r=>r.id===record.id))active.records.push(record);
   const valid=()=>active===session&&token===getAuthToken()&&!isGuestMode;
   // 两次响应都丢失时保留原始请求，在同一账号会话下先确认旧写入，再发送新战报。
@@ -493,40 +502,26 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
       if(!await send(active.unconfirmed)||!valid())return false;
       if(rerollId&&prior.rerollId===rerollId)return true;
     }
-    const records=active.records.slice(-25);
+    const records=active.records.slice(0,25);
     const prof = getProfile();
     const payload = {
       requestId:globalThis.crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_'),claimId,rerollId,claimAll,claimActivity,equipTitle,equipGunSkin,
-      level: prof.level,
-      xp: prof.xp,
-      credits: prof.credits,
-      totalKills: prof.totalKills,
-      totalDeaths: prof.totalDeaths || 0,
-      totalAssists: prof.totalAssists || 0,
-      totalWins: prof.totalWins,
-      totalMatches: prof.totalMatches || 0,
-      weaponKills: prof.weaponKills,
-      weaponStats: prof.weaponStats,
       vehicleGarage: garagePayload(currentAccount?.uid,courseRecords(currentAccount?.uid),prof.level,prof.rewardBook),
       equippedTracer: effect?.type==='tracers'?effect.key:prof.equippedTracer,
       equippedVisor: effect?.type==='visors'?effect.key:prof.equippedVisor,
-      avatarId: prof.avatarId || 'vanguard',
-      avatarUrl: prof.avatarUrl || '',
-
       presets: state.presets,
-      statsByMode: prof.statsByMode,
-      revision:active.revision, records,
+      revision:active.revision,...(records.length?{records}:{}),
     };
     return send(JSON.stringify(payload));
   };
   async function send(body){
-    const payload=JSON.parse(body),{records,claimId}=payload;
+    const payload=JSON.parse(body),{records=[],claimId}=payload;
     active.unconfirmed=body;
     try{
       let res,data;
       for(let attempt=0;attempt<2;attempt++){
        try{
-        res=await fetch(`${API_BASE}/api/profile/sync`,{
+        res=await fetch(API_BASE+(records.length?'/api/matches/bot/sync':'/api/profile/sync'),{
          method:'POST',signal:AbortSignal.timeout(8000),
          headers:{'Content-Type':'application/json',...getAuthHeaders()},body
         });
@@ -585,27 +580,45 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
   return result;
 }
 
-export async function recordMatchToCloud(summary) {
-  if(summary?.mode==='practice'||summary?.mapId==='range_practice')return null;
-  if (!getAuthToken()) return null;
+// 联机终局只读本人回执。与购买、领奖共用队列，迟到响应不能覆盖新登录或更新的档案。
+export function readSettlement(id,update,retry=true){
   const active=session;
   const run=async()=>{
-    if(!currentSession(active))return null;
-    if(active.pendingPurchase&&!(await sendPurchase(active)).ok)return null;
-    if(!currentSession(active))return null;
-    const payload = { ...summary };
-    delete payload._skipLocalDoubleCount;
-    const res = await fetch(`${API_BASE}/api/matches/record`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json().catch(() => null);
-    if(active===session&&data?.profile?.revision===active.revision+1)active.revision++;
-    return data?.entry || null;
+    if(!currentSession(active)||!/^srv_[a-f0-9-]{36}$/.test(id))return null;
+    for(const ms of [0,150,350,800,1500,3000]){
+      if(ms)await new Promise(done=>setTimeout(done,ms));
+      if(!currentSession(active))return null;
+      try{
+        const res=await fetch(API_BASE+'/api/matches/'+id,{headers:getAuthHeaders(),signal:AbortSignal.timeout(2500)});
+        if(res.status===401)return null;
+        if(!res.ok)continue;
+        const {entry,profile}=await res.json();
+        if(!currentSession(active)||profile?.uid!==currentAccount.uid||entry?.id!==id||
+           !wasPaid(profile,'match:'+id)||!entry.summary||!Number.isSafeInteger(profile.revision))return null;
+        if(profile.revision>=active.revision){
+          active.revision=profile.revision;
+          applyConfirmed(profile,active);
+          notice();
+        }
+        const {from,newLevel}=entry.summary;
+        return {...entry,...entry.summary,levelsGained:newLevel-from,levelRewards:rewardsBetween(from,newLevel),
+          previousDay:!!entry.period&&entry.period.dailyKey!==profile.missionDay?.key};
+      }catch{}
+    }
+    return null;
   };
   queue=queue.then(run).catch(()=>null);
-  return queue;
+  queue.then(result=>{
+    if(!currentSession(active))return;
+    if(!result){
+      notice('结算待确认，请稍后重新登录核对战报。');
+      if(retry)setTimeout(()=>{
+        if(currentSession(active))readSettlement(id,update,false);
+      },15000);
+    }
+    update(result||{pending:true,delayed:true});
+  });
+  return {pending:true};
 }
 
 export function openAuthModal(mode = 'login') {

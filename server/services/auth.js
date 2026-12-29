@@ -1,3 +1,4 @@
+import {countMatches,unlockSummary} from '../../js/shared/matchCareer.js';
 import {advanceSession,current} from './sessions.js';
 import {wishable} from '../../js/shared/offers.js';
 import {settlePurchase} from '../../js/shared/purchases.js';
@@ -364,7 +365,10 @@ function historyEntry(r){
     scoreBlue:count(r.scoreBlue,10000),scoreRed:count(r.scoreRed,10000),
     xpGained:count(r.xpGained,1000000),creditsGained:count(r.creditsGained,1000000),
     ...(r.vehicles===undefined?{}:{vehicles:validateReport(r)}),
-    playedAt:Date.now()};
+    headshots:r.headshots??0,gunStats:structuredClone(r.gunStats??{}),
+    throwKills:r.throwKills??0,blastKills:r.blastKills??0,meleeKills:r.meleeKills??0,
+    seconds:r.seconds??0,enemyVehicles:r.enemyVehicles??0,team:r.team??null,
+    playedAt:r.playedAt??Date.now()};
 }
 function addRecords(existing,records){
   const history=[...(existing.matchHistory||[])];
@@ -474,7 +478,21 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
     merged.gunSkins={...existing.gunSkins};
     for(const r of payload.records||[])addGunRecord(merged,r);
     if(payload.equipGunSkin!==undefined)setGunSkin(merged,payload.equipGunSkin?.id,payload.equipGunSkin?.key);
-    merged.lastRewardSync=payload.requestId??null;
+    if(payload.records?.length){
+      for(const key of ['totalMatches','totalKills','totalDeaths','totalWins','totalAssists','statsByMode'])
+        merged[key]=existing[key]??(key==='statsByMode'?{}:0);
+      countMatches(merged,payload.records);
+      for(const record of payload.records){
+        if(!record.id.startsWith('srv_'))continue;
+        const row=merged.matchHistory.find(e=>e.id===record.id);
+        const receipt=merged.rewardBook.recent.find(x=>x.id==='match:'+record.id);
+        const done=m=>m.progress>=m.target;
+        const missionsCompletedNow=merged.missions.filter(m=>done(m)&&existing.missions?.some(o=>o.id===m.id&&!done(o))).length;
+        row.summary={...unlockSummary(existing,merged,record),missionsCompletedNow,
+          from:receipt?.from??existing.level,newLevel:receipt?.level??merged.level};
+      }
+    }
+    merged.lastRewardSync=payload.requestId??existing.lastRewardSync??null;
   }
   // 仅内部旧档导入可无 revision。HTTP 同步在入口即拒绝无版本请求。
   if(payload.revision===undefined){
@@ -516,7 +534,7 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
   return commit(uid,existing,merged);
 }
 
-// 保留旧版单条写入入口。新客户端把战绩和奖励放在同一次存档写入。
+// 仅供旧档导入及迁移测试使用，HTTP 单条写入已关闭。
 export async function appendMatchRecord(uid, record = {}) {
   const existing=(await loadProfile(uid))||{};
   const entry=historyEntry(record);
