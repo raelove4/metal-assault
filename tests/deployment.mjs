@@ -43,7 +43,7 @@ get('[data-combined]').onclick();
 assert.match(box.innerHTML,/钢铁盆地/);assert.match(box.innerHTML,/主战坦克 × 4/);
 assert.doesNotMatch(box.innerHTML,/vh-fleet|载具涂装|data-exit/);
 await import('../js/vehicles/client.js');
-console.log('PASS 独立干扰参数、五入口、教学选科、部署切换、载具数量及模块加载');
+console.log('PASS 独立干扰参数、六入口、教学选科、部署切换、载具数量及模块加载');
 globalThis.Option=class {};
 const {garage}=await import('../js/vehicles/garage.js');
 const {vehicles}=await import('../js/config/vehicles.js');

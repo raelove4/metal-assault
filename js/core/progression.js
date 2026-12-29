@@ -189,12 +189,13 @@ export function getAttachmentUnlockText(weaponId,slotKey,attId){
 }
 
 // 本机购买仅供游客使用。先保存完整副本，存储失败时不改变内存余额。
-export function purchaseGuest(sku,expectedPrice){
+export function purchaseGuest(sku,expectedPrice,offerKey=null){
   if(state.account)return {ok:false,error:'账号购买需要服务器确认'};
   try{
     const revision=profile.purchases?.length??0;
-    const next=settlePurchase({...profile,revision},{sku,expectedPrice,revision,
-      requestId:'guest_'+Date.now()+'_'+(profile.purchases?.length??0)});
+    const clock=currentWorldTime();
+    const next=settlePurchase({...profile,revision},{sku,expectedPrice,offerKey,revision,
+      requestId:'guest_'+Date.now()+'_'+(profile.purchases?.length??0)},clock?.serverTime??Date.now(),clock);
     // 游客流水序号与账号 revision 分开。
     delete next.profile.revision;
     localStorage.setItem(storageKey(STORAGE_KEY),JSON.stringify(next.profile));

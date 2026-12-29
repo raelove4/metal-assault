@@ -1,4 +1,4 @@
-import {quoteItem} from '../shared/purchases.js';
+import {offerFor} from '../shared/offers.js';
 import {owns} from '../shared/items.js';
 import {addGunRecord} from '../shared/weaponCareer.js';
 import {achievementBook,advanceAchievements} from '../shared/achievements.js';
@@ -390,10 +390,11 @@ async function sendPurchase(active){
 }
 
 // 所有账号写入共用同一队列。先结算已有战报，未确认的购买沿用原编号。
-export async function purchaseItem(sku,expectedPrice){
+export async function purchaseItem(sku,expectedPrice,offerKey=null){
   const active=session;
-  if(quoteItem(sku)===null||expectedPrice!==quoteItem(sku))return {ok:false,error:'物品或价格已变化，请刷新'};
-  if(isGuestSession()&&!state.account)return purchaseGuest(sku,expectedPrice);
+  const offer=offerFor(sku,getProfile(),activityClock());
+  if(!offer||offer.remaining===0||expectedPrice!==offer.price||offerKey!==offer.key)return {ok:false,error:'物品或价格已变化，请刷新'};
+  if(isGuestSession()&&!state.account)return purchaseGuest(sku,expectedPrice,offerKey);
   if(!currentSession(active)||active.outdated)return changed();
   const flush=!active.pendingPurchase&&(active.records.length||active.unconfirmed)
     ?syncAccountProfileToCloud({immediate:true}):null;
@@ -407,7 +408,7 @@ export async function purchaseItem(sku,expectedPrice){
       return {ok:false,error:'上笔交易已确认，请重新核对余额后购买'};
     }
     if(owns(getProfile(),sku))return {ok:false,error:'已持有该物品'};
-    active.pendingPurchase={sku,expectedPrice,revision:active.revision,
+    active.pendingPurchase={sku,expectedPrice,offerKey,revision:active.revision,
       requestId:crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint32Array(4))).join('_')};
     return sendPurchase(active);
   };

@@ -18,7 +18,7 @@ import {
   updateAccountAppearance,
   updateAccountNickname,
   updateAccountAvatar,
-  syncAccountProfile,purchaseForAccount,
+  syncAccountProfile,purchaseForAccount,accountWishes,
   appendMatchRecord, recoverRewards
 } from './services/auth.js';
 
@@ -128,6 +128,13 @@ app.get('/api/profile/:uid', requireAuth, (req, res) => {
   res.json({ ok: true, data: req.session.profile });
 });
 
+app.get('/api/shop/wishes',requireAuth,route(async(req,res)=>{
+  res.set('Cache-Control','no-store').json({ok:true,wishes:await accountWishes(req.session.account.uid)});
+}));
+app.post('/api/shop/wishes',requireAuth,route(async(req,res)=>{
+  const wishes=await accountWishes(req.session.account.uid,req.body??{});
+  res.set('Cache-Control','no-store').json({ok:true,wishes});
+}));
 app.get('/api/purchases',requireAuth,(req,res)=>{
   res.set('Cache-Control','no-store').json({ok:true,purchases:purchaseHistory(req.session.profile)});
 });

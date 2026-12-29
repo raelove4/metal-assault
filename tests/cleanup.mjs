@@ -58,7 +58,7 @@ try {
   assert.ok(clock.nextDailyReset>clock.serverTime&&clock.nextWeeklyReset>=clock.nextDailyReset);
   const health=await request('/health');
   assert.equal(health.protocol,10);
-  assert.equal(health.build,'P03-12C');
+  assert.equal(health.build,'P03-12D');
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {
     await request(path,{},null,401);
@@ -115,6 +115,17 @@ try {
   await request(path,order,null,401);
   await request(path,undefined,null,401);
   const other=await request('/api/auth/register',{...account,username:'another_account'});
+  const wish='/api/shop/wishes';
+  await request(wish,undefined,null,401);
+  await request(wish,{sku:'weapon:mp5',saved:true},null,401);
+  for(const sku of ['__proto__','weapon:knife','outfit:polar',{},null]){
+    await request(wish,{sku,saved:true},login.token,400);
+  }
+  await request(wish,{sku:'weapon:g18',saved:1},login.token,400);
+  for(let i=0;i<2;i++)assert.deepEqual((await request(wish,{uid,sku:'weapon:g18',saved:true},other.token)).wishes,['weapon:g18']);
+  assert.deepEqual((await request(wish,undefined,login.token)).wishes,[]);
+  assert.deepEqual((await request(wish,{sku:'weapon:g18',saved:false},other.token)).wishes,[]);
+  console.log('PASS 心愿单鉴权、非法商品、账号隔离、幂等添加与删除');
   await request(path,{...order,revision:0,uid},other.token,400);
   assert.equal((await request(path,{...order,expectedPrice:1},login.token,409)).code,'PRICE_CHANGED');
   const bought=await request(path,order,login.token);

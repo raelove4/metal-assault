@@ -106,3 +106,7 @@
  .sc-metrics{margin-top:.5em;padding:.4em 0}
  #shop-screen .sc-primary{min-width:0}
 }
+.sc-cycle{display:flex;justify-content:space-between;align-items:center;padding:0 0 .7em;font-variant-numeric:tabular-nums}
+.sc-cycle b{font-size:.83em;color:var(--gold);cursor:pointer}
+#shop-screen .sc-filter span{margin-right:auto}
+#shop-screen .sc-tools [aria-pressed=true],#shop-screen .sc-tile[aria-pressed=true] small{color:var(--gold)}

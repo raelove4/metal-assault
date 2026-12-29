@@ -1,3 +1,4 @@
+import {shopWeapon} from '../../js/shared/offers.js';
 import {settlePurchase} from '../../js/shared/purchases.js';
 import {DEFAULT_PRESETS} from '../../js/config/weapons.js';
 import {canEquip,itemId,item} from '../../js/shared/items.js';
@@ -359,10 +360,29 @@ async function commit(uid,old,next){
   return next;
 }
 // 同一个 uid 的余额、授权及消费流水共用一份带版本的存档。
+export async function accountWishes(uid,change){
+  if(change!==undefined&&(!shopWeapon(change?.sku)||typeof change.saved!=='boolean'))reject(400,'无效心愿单操作');
+  let account;
+  if(DB_PROVIDER==='mongodb'&&MONGODB_URI){
+    const col=await getAccountsCollection();
+    if(change)await col.updateOne({uid},{[change.saved?'$addToSet':'$pull']:{shopWishes:change.sku}});
+    account=await col.findOne({uid},{projection:{shopWishes:1}});
+  }else{
+    account=[...memoryAccounts.values()].find(a=>a.uid===uid);
+    if(account&&change){
+      const ids=new Set(account.shopWishes);
+      if(change.saved)ids.add(change.sku);else ids.delete(change.sku);
+      account.shopWishes=[...ids];
+    }
+  }
+  if(!account)reject(404,'账号不存在');
+  return (account.shopWishes||[]).filter(shopWeapon);
+}
 export async function purchaseForAccount(uid,request){
   const old=await loadProfile(uid);
   if(!old)reject(409,'账号存档不存在');
-  const result=settlePurchase(old,request);
+  const now=Date.now();
+  const result=settlePurchase(old,request,now,worldTime(now));
   if(result.replayed)return result;
   result.profile.lastRewardSync=null;
   try{
