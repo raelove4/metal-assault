@@ -1,17 +1,13 @@
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {catalog,itemId,canEquip} from '../../js/shared/items.js';
-// 游客无云端授权快照，保留原有本机武器，账号只接受入房时已授权的武器。
-function allowedGun(meta,id){
- return typeof id==='string'&&Object.hasOwn(WEAPONS_DB,id)&&(!meta.allowedGuns||meta.allowedGuns.has(id));
-}
+import * as infantry from '../game/infantry.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
 import {identity,guardMessages,bind,release,resume} from '../services/sessions.js';
 import {getSessionByToken} from '../services/auth.js';
 import {startGame,finishGame,creditSource} from '../services/matchResults.js';
 import {groundFire,closeTrap,floorAt} from '../../js/shared/tactical.js';
-import {throws,contactTarget,shieldAt,canPlace} from '../../js/shared/tactical.js';
-import {GADGETS_DB} from '../../js/config/perks.js';
-import {throwable,field,inside,advanceFields} from '../../js/shared/tactical.js';
+import {throws,contactTarget} from '../../js/shared/tactical.js';
+import {field,inside,advanceFields} from '../../js/shared/tactical.js';
 import {randomUUID} from 'node:crypto';
 import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
 import { NETWORK_CONFIG } from '../../js/config/networkConfig.js';
@@ -20,8 +16,7 @@ import { killSource } from '../../js/shared/killSource.js';
 import { GAME_MODES, MATCHMAKING, getMapPool, resolveMapFromPool, isMatchMode,
   matchResult, roundResult, bothTeamsPresent } from '../../js/config/modes.js';
 import { blastFactor, resolveDamage } from '../../js/shared/damage.js';
-import {computePerksModifiers} from '../../js/config/perks.js';
-import { WEAPONS_DB,findWeaponAttachment } from '../../js/config/weapons.js';
+import { WEAPONS_DB } from '../../js/config/weapons.js';
 import colyseus from 'colyseus';
 import { Schema, MapSchema, defineTypes } from '@colyseus/schema';
 import { BotSimulation } from '../game/botSim.js';
@@ -103,7 +98,7 @@ export class MatchRoom extends Room {
     this.fields=[];
     this.playerMeta = new Map();
     this.barrelCooldowns = new Map();
-    this.supplyReadyAt = 0;
+    this.supplies = new Map();this.barrelHp = new Map();
     this.pendingShoots = [];
     this.lastShootFlush = 0;
     this.botSim = new BotSimulation();
@@ -132,6 +127,14 @@ export class MatchRoom extends Room {
     this.setSimulationInterval((deltaTime) => {
       if (this.state.matchState !== 'playing') return;
       const dt = Math.min(sync.maxSimulationStepSec, deltaTime / 1000);
+      const now=Date.now();
+      for(const client of this.clients){
+        const p=this.state.players.get(client.sessionId);
+        if(!p?.alive)continue;
+        const m=this.getMeta(p.id);
+        if(!m.combat&&m.equipUntil&&now>=m.equipUntil)infantry.snapshot(client,infantry.equip(p,m,m.previousKit),true);
+        infantry.advance(this,client,p,m,now);
+      }
       this.checkDevices();
       if(this.state.matchState!=='playing')return;
       advanceFields(this.fields,dt,(z,spec)=>{
@@ -217,58 +220,7 @@ export class MatchRoom extends Room {
       this.startMatch(false);
     });
 
-    this.onMessage('set_loadout', (client, data) => {
-      const p = this.state.players.get(client.sessionId);
-      if (!p || !data) return;
-      const maxAp = Math.max(25, Math.min(100, Math.round(Number(data.maxAp) || 50)));
-      const blastResist = Math.max(0, Math.min(GAMEPLAY_CONFIG.combat.maxBlastResist, Number(data.blastResist) || 0));
-      const meta = this.getMeta(client.sessionId);
-      p.maxAp = meta.maxAp = maxAp;
-      meta.blastResist = blastResist;
-      meta.gadgetId=data.gadgetId;
-      meta.throwableId=throwable(data.throwableId).id;
-      const ids=Array.isArray(data.suppressedWeapons)?data.suppressedWeapons.slice(0,3):[];
-      meta.suppressedWeapons=new Set(ids.filter(id=>allowedGun(meta,id)
-        &&findWeaponAttachment(id,'muzzle','suppressor')?.mods.silentRadar));
-      meta.revealSec=GAMEPLAY_CONFIG.radar.firingRevealSec*computePerksModifiers(data.ghost===true?{slot1:'ghost'}:{}).radarRevealMult;
-      if (this.state.matchState === 'countdown' || Date.now() < meta.invulnUntil) {
-        p.ap = maxAp;
-      }
-    });
-
-    this.onMessage('roll', (client) => {
-      if (this.state.matchState !== 'playing') return;
-      const p = this.state.players.get(client.sessionId);
-      if (!p || !p.alive) return;
-      const meta = this.getMeta(client.sessionId);
-      if(meta.bound>Date.now())return;
-      meta.rollUntil = Date.now() + Math.round(GAMEPLAY_CONFIG.fighter.roll.duration * 1000);
-    });
-
-    this.onMessage('barrel_boom', (client, data) => {
-      if (this.state.matchState !== 'playing' || !data) return;
-      const idx = Number(data.idx);
-      if (!Number.isInteger(idx) || idx < 0) return;
-      const br = getMapData(this.state.resolvedMapId).barrels?.[idx];
-      const attacker = this.state.players.get(client.sessionId);
-      if (!attacker || !br) return;
-      const now = Date.now();
-      if ((this.barrelCooldowns.get(idx) || 0) > now) return;
-      const cfg = GAMEPLAY_CONFIG.interactables.barrel;
-      this.barrelCooldowns.set(idx, now + cfg.respawnTime * 1000);
-      const x = br.x + br.w / 2, y = br.y + br.h / 2;
-      this.broadcast('barrel_boom', { idx, x, y }, { except: client });
-      this.applyBlast(attacker, x, y, cfg.explosionRadius, cfg.explosionDmg, '油桶', 'barrel');
-    });
-
-    this.onMessage('supply_taken', (client) => {
-      if (this.state.matchState !== 'playing') return;
-      const now = Date.now();
-      if (now < this.supplyReadyAt) return;
-      this.supplyReadyAt = now + 13500;
-      this.broadcast('supply_taken', {}, { except: client });
-    });
-
+    infantry.install(this);
     this.onMessage('sync', (client, data) => {
       const p = this.state.players.get(client.sessionId);
       if (!p || !p.alive || !data) return;
@@ -283,33 +235,6 @@ export class MatchRoom extends Room {
       if(['stand','crouch','prone'].includes(data.stance))p.stance=data.stance;
       if(Number.isInteger(data.motionFlags))p.motionFlags=data.motionFlags&255;
       p.castPose=Number.isInteger(data.castPose)&&data.castPose>0&&data.castPose<=252?data.castPose:0;
-      if(Number.isInteger(data.weaponIdx)&&data.weaponIdx>=0&&data.weaponIdx<=3)p.weaponIdx=data.weaponIdx;
-      for(const k of ['primaryId','activeWeaponId'])
-        if(allowedGun(this.getMeta(p.id),data[k])&&(k!=='primaryId'||WEAPONS_DB[data[k]].slot==='primary'))p[k]=data[k];
-      p.gunSkin=this.getMeta(p.id).gunPaints?.[p.activeWeaponId]||'stock';
-      p.visualParts = Number.isInteger(data.visualParts) ? data.visualParts & 255 : 0;
-      if (typeof data.hasLaser === 'boolean') p.hasLaser = data.hasLaser;
-    });
-
-    this.onMessage('heal', (client, data) => {
-      if (this.state.matchState !== 'playing') return;
-      const p = this.state.players.get(client.sessionId);
-      if (!p || !p.alive || !data) return;
-      const meta = this.getMeta(client.sessionId);
-      const hpAdd = Math.max(0, Math.min(100, Number(data.hpAdd) || 0));
-      const apAdd = Math.max(0, Math.min(80, Number(data.apAdd) || 0));
-      const maxHp = Math.max(100, Math.min(150, Number(data.maxHp) || 100));
-      const maxAp = Math.max(25, Math.min(100, Number(data.maxAp) || meta.maxAp || 50));
-
-      const isPassiveRegen = hpAdd > 0 && hpAdd <= 5 && apAdd === 0;
-      if (isPassiveRegen && Date.now() - meta.lastDamageAt < 3800) return;
-
-      if (hpAdd > 0) p.hp = Math.min(maxHp, Number((p.hp + hpAdd).toFixed(1)));
-      if (apAdd > 0) p.ap = Math.min(maxAp, Number((p.ap + apAdd).toFixed(1)));
-
-      if (hpAdd >= 10 || apAdd >= 10) {
-        this.broadcastPatch();
-      }
     });
 
     this.onMessage('ping', (client, data) => {
@@ -320,44 +245,42 @@ export class MatchRoom extends Room {
       client.send('pong', { t: data?.t || 0 });
     });
 
-    this.onMessage('shoot', (client, data) => {
-      if(!data||!allowedGun(this.getMeta(client.sessionId),data.weaponId))return;
-      if (data?.weaponId === 'rpg') this.rememberLaunch(client.sessionId, data.launchId, 'rpg');
-      const meta=this.getMeta(client.sessionId);
-      const revealSec=meta.suppressedWeapons?.has(data?.weaponId)?0:(meta.revealSec??GAMEPLAY_CONFIG.radar.firingRevealSec);
-      this.broadcast('shoot', { ...data, revealSec, senderId: client.sessionId }, { except: client });
-    });
-
-    this.onMessage('place_shield',(client,data)=>{
-      const p=this.state.players.get(client.sessionId),g=GADGETS_DB.shield;
-      if(!p?.alive||this.state.matchState!=='playing')return;
-      const m=this.getMeta(p.id);
-      if((p.motionFlags&2)||m.gadgetId!=='shield'||m.nextShield>Date.now())return;
-      const z=shieldAt(p.x+13,p.y+(GAMEPLAY_CONFIG.fighter.height[p.stance]||46),data?.facing,g.hp,p.id);
-      if(!canPlace(z,[...this.botSim.solids,...this.fields.filter(r=>r.kind==='shield')]))return;
-      z.uid=randomUUID();m.nextShield=Date.now()+g.castTime*1000;
-      this.fields.push(z);this.broadcast('tactical_field',z);
-    });
     this.onMessage('shield_hit',(client,data)=>{
-      const p=this.state.players.get(client.sessionId),w=WEAPONS_DB[data?.weapon];
-      if(!p||!allowedGun(this.getMeta(p.id),data.weapon)||!w?.dmg||w.explosive||this.state.matchState!=='playing')return;
+      const p=this.state.players.get(client.sessionId);
+      if(!p||this.state.matchState!=='playing')return;
+      if(typeof data?.id!=='string')return;
+      const w=infantry.impact(this.getMeta(p.id),data,'shield:'+data.id);
+      if(!w||w.explosive)return;
       const z=this.fields.find(r=>r.kind==='shield'&&r.uid===data.id);
       if(!z||Math.hypot(p.x+13-z.x,p.y+20-z.y)>(w.isMelee?100:(w.maxRange||1200)+160))return;
       this.hitShield(z,w.dmg);
     });
     this.onMessage('resume_fields',client=>{
-      if(this.state.matchState==='playing'&&this.state.players.has(client.sessionId))
-        client.send('active_fields',this.fields);
+      if(!this.state.players.has(client.sessionId)||!['playing','countdown'].includes(this.state.matchState))return;
+      client.send('active_fields',this.fields);
+      const c=this.getMeta(client.sessionId).combat;
+      if(c)infantry.snapshot(client,c,true);
+      for(const [idx,t] of this.supplies)if(t>Date.now())client.send('supply_taken',{idx,left:(t-Date.now())/1000});
+      for(const [idx,t] of this.barrelCooldowns)if(t>Date.now())client.send('barrel_state',{idx,left:(t-Date.now())/1000});
       const remaining=(this.getMeta(client.sessionId).bound-Date.now())/1000;
       if(remaining>0)client.send('restore_trap',remaining);
     });
     this.onMessage('grenade', (client, data) => {
-      if(!data||![data.x,data.y,data.vx,data.vy].every(Number.isFinite))return;
+      if(this.state.matchState!=='playing'||!this.state.players.get(client.sessionId)?.alive||
+         !data||![data.x,data.y,data.vx,data.vy].every(Number.isFinite))return;
       const meta=this.getMeta(client.sessionId);
-      if(meta.nextThrow>Date.now())return;
+      const c=meta.combat,now=Date.now();
+      if(!c)return;
+      if(Number.isSafeInteger(data.seq)){
+        if(data.seq<=c.ack)return;
+        c.ack=data.seq;
+      }
+      if(!c.grenades||c.throwAt>now||c.cast||meta.rollUntil>now||
+        (throws[meta.throwableId]?.contact&&this.state.players.get(client.sessionId)?.motionFlags&6))return infantry.snapshot(client,c);
       const shot=this.rememberLaunch(client.sessionId, data.launchId, 'grenade');
-      if(!shot)return;
-      meta.nextThrow=Date.now()+GAMEPLAY_CONFIG.grenade.cooldown*900;
+      if(!shot)return infantry.snapshot(client,c);
+      c.grenades--;c.throwAt=now+GAMEPLAY_CONFIG.grenade.cooldown*1000;
+      infantry.snapshot(client,c);
       shot.kind=meta.throwableId||'frag';
       if(throws[shot.kind]?.contact){
         meta.launches.delete(data.launchId);
@@ -368,7 +291,7 @@ export class MatchRoom extends Room {
         const z=field(shot.kind,x,near<=bottom+8?near:bottom,p.id,p.team);
         z.uid=randomUUID();this.fields.push(z);this.broadcast('tactical_field',z);return;
       }
-      data={...data,kind:shot.kind};
+      data={x:data.x,y:data.y,vx:data.vx,vy:data.vy,kind:shot.kind};
       this.broadcast('grenade', { ...data, senderId: client.sessionId }, { except: client });
     });
 
@@ -381,6 +304,7 @@ export class MatchRoom extends Room {
       const shot = pending.get(launchId);
       if (!shot) return;
       pending.delete(launchId);
+      this.getMeta(attacker.id).combat?.shots.delete(launchId);
       if (shot.expires < Date.now()) return;
       if(shot.type==='grenade'&&shot.kind&&shot.kind!=='frag'){
         const z=field(shot.kind,x,y,attacker.id,attacker.team);
@@ -405,23 +329,15 @@ export class MatchRoom extends Room {
       }
     });
 
-    this.onMessage('door_toggle', (client, data) => {
-      this.broadcast('door_toggle', { doorIdx: data.doorIdx, isOpen: !!data.isOpen }, { except: client });
-    });
-
     this.onMessage('hit', (client, data) => {
       if (this.state.matchState !== 'playing' || !data || data.isBlast) return;
       const attacker = this.state.players.get(client.sessionId);
       const victim = this.state.players.get(data.targetId);
-      if(!attacker||!victim||!Number.isFinite(data.dmg)||data.dmg<=0)return;
-      // 在途子弹可能来自已切走的武器。按发射来源限定伤害，不按当前手持武器计算。
-      const source=killSource(data.weaponId,false,data.weapon||data.weaponName);
-      const w=WEAPONS_DB[source.id];
-      if(!w||w.explosive||!allowedGun(this.getMeta(attacker.id),source.id))return;
-      const ap=w.isMelee?GAMEPLAY_CONFIG.combat.meleeApDmgMult:
-        (findWeaponAttachment(w.id,'ammo','ap_rounds')?.mods.apDmgMult||1);
-      const scale=Number.isFinite(data.apDmgMult)?Math.max(.5,Math.min(ap,data.apDmgMult)):1;
-      this.applyDamage(attacker,victim,Math.min(w.dmg,data.dmg),w.short,
+      if(!attacker||!victim||(data.dmg!==undefined&&(!Number.isFinite(data.dmg)||data.dmg<=0)))return;
+      const w=infantry.impact(this.getMeta(attacker.id),data,victim.id);
+      if(!w||w.explosive)return;
+      const scale=w.isMelee?GAMEPLAY_CONFIG.combat.meleeApDmgMult:(w.apDmgMult||1);
+      this.applyDamage(attacker,victim,w.dmg,w.short,
         data.isHeadshot===true,scale,false,w.headshotMult,w.id);
     });
   }
@@ -573,6 +489,7 @@ export class MatchRoom extends Room {
       if(!self){
         attacker.kills++;
         const meta=this.getMeta(attacker.id);
+        if(!attacker.isBot)infantry.onKill(this,attacker,meta);
         if(victim.isBot)meta.botKills=(meta.botKills||0)+1;
       }
 
@@ -614,7 +531,8 @@ export class MatchRoom extends Room {
           victim.motionFlags = 0;victim.castPose=0;
           meta.invulnUntil = Date.now() + Math.round(fighterCfg.invulnTime * 1000);
           meta.lastDamageAt = 0;
-          meta.bound=meta.nextShield=meta.nextThrow=0;meta.rollUntil = 0;
+          meta.bound=meta.rollUntil=0;
+          infantry.reset(meta);
           meta.assistTimers.clear();
 
           if (victim.isBot) {
@@ -649,7 +567,7 @@ export class MatchRoom extends Room {
       return getSessionByToken(options.accountToken).then(session=>session&&(!options.uid||session.account.uid===options.uid)?
         {identity:identity(session),avatarId:session.account.avatarId,avatarUrl:session.account.avatarUrl,tracer:canEquip(session.profile,itemId('tracers',session.profile.equippedTracer))?session.profile.equippedTracer:undefined,
          look:allowedLook(options.appearance??unpackAvatar(options.avatarId)?.look,session.profile),paints:equippedPaints(session.profile),
-         allowedGuns:new Set(Object.keys(WEAPONS_DB).filter(id=>canEquip(session.profile,itemId('weapon',id)))),
+         levels:infantry.weaponLevels(session.profile),allowedGuns:new Set(Object.keys(WEAPONS_DB).filter(id=>canEquip(session.profile,itemId('weapon',id)))),
          visors:new Set(Object.values(catalog).filter(row=>row.type==='visors'&&canEquip(session.profile,row.id)).map(row=>row.key))}:false);
     }
     return {identity:identity(null)};
@@ -678,6 +596,7 @@ export class MatchRoom extends Room {
     p.isBot = false;
     this.getMeta(p.id).gunPaints=auth?.paints||{};
     this.getMeta(p.id).allowedGuns=auth?.allowedGuns;
+    this.getMeta(p.id).levels=auth?.levels;
     const packed=unpackAvatar(p.avatarId);
     if(packed)p.avatarId=packed.avatar;
     if(!auth.identity.guest){p.avatarId=auth.avatarId;p.avatarUrl=auth.avatarUrl}
@@ -759,7 +678,7 @@ export class MatchRoom extends Room {
 
   beginPlay() {
     const until = Date.now() + Math.round(GAMEPLAY_CONFIG.fighter.invulnTime * 1000);
-    this.state.players.forEach(p => { this.getMeta(p.id).invulnUntil = until; });
+    this.state.players.forEach(p => { const m=this.getMeta(p.id);m.invulnUntil=m.equipUntil=until; });
     this.state.matchState = 'playing';
   }
 
@@ -767,7 +686,7 @@ export class MatchRoom extends Room {
     if (this.state.matchState !== 'waiting' || !bothTeamsPresent(this.state.players)) return;
     this.cancelMatchTimer();
     this.barrelCooldowns.clear();
-    this.supplyReadyAt = 0;
+    this.supplies = new Map();this.barrelHp = new Map();
 
     if (autoFillRemainingBots) {
       while (this.getTeamCount('blue') < this.state.teamSize) this.spawnBot('blue', MATCHMAKING.botDifficulty);
@@ -782,7 +701,8 @@ export class MatchRoom extends Room {
       const meta = this.getMeta(p.id);
       meta.invulnUntil = 0;
       meta.lastDamageAt = 0;
-      meta.bound=meta.nextShield=meta.nextThrow=0;meta.rollUntil = 0;
+      meta.bound=meta.rollUntil=0;
+      infantry.reset(meta);
       meta.assistTimers.clear();
       p.hp = GAMEPLAY_CONFIG.fighter.maxHp;
       p.alive = true;
@@ -840,7 +760,7 @@ export class MatchRoom extends Room {
     this.clock.setTimeout(() => {
       if (this.state.matchState === 'ended') return;
       this.barrelCooldowns.clear();
-      this.supplyReadyAt = 0;
+      this.supplies = new Map();this.barrelHp = new Map();
       this.state.players.forEach(p => {
         const meta = this.getMeta(p.id);
         meta.launches.clear();
@@ -850,7 +770,8 @@ export class MatchRoom extends Room {
         p.motionFlags = 0;p.castPose=0;
         meta.invulnUntil = 0;
         meta.lastDamageAt = 0;
-        meta.bound=meta.nextShield=meta.nextThrow=0;meta.rollUntil = 0;
+        meta.bound=meta.rollUntil=0;
+        infantry.reset(meta);
         meta.assistTimers.clear();
         if (!p.isBot) {
           const sp = this.getSpawnPos(p.team);

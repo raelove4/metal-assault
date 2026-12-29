@@ -52,7 +52,7 @@ app.get('/api/world-time', (_req,res)=>{
 
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
-  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,matchSettlement:1,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,infantryActions:1,matchSettlement:1,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
 });
 
 const httpServer = http.createServer(app);

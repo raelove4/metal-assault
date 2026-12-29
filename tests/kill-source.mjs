@@ -91,7 +91,8 @@ for(let i=0;i<15;i++) updateWorld(1/60);
 const reports=sent.filter(e=>e.type==='hit');
 assert.equal(reports.length,1);
 assert.equal(reports[0].data.weaponId,'m4a1');
-assert.equal(reports[0].data.weapon,'步枪');
+assert.equal(reports[0].data.launchId,sent.find(e=>e.type==='shoot').data.launchId);
+assert(!('dmg' in reports[0].data));
 console.log('PASS 联机切枪后命中消息');
 
 const handlers={}, kills=[];
@@ -114,16 +115,25 @@ function send(type,data) {
   Object.assign(b,{hp:1,ap:0,alive:true});
   handlers[type](client,data);
 }
-send('hit',{targetId:b.id,dmg:50,weapon:'沙鹰',weaponId:'m4a1',isHeadshot:true});
-send('hit',{targetId:b.id,dmg:50,weapon:'步枪'});
-send('shoot',{weaponId:'rpg',launchId:1});
-send('blast',{x:510,y:110,launchId:1,weaponId:'knife'});
-send('grenade',{launchId:2,x:40,y:110,vx:300,vy:-50});
-send('blast',{x:510,y:110,launchId:2,weaponId:'rpg'});
+send('set_loadout',{primary2Id:'rpg'});
+function fire(launchId,weaponId='m4a1'){
+ const c=room.getMeta(a.id).combat;
+ c.fire=c.swap=0;
+ send('shoot',{weaponId,launchId,x:30,y:100,angle:0});
+}
+fire(1);
+send('hit',{launchId:1,targetId:b.id,dmg:50,weapon:'沙鹰',weaponId:'m4a1',isHeadshot:true});
+fire(2);
+send('switch_weapon',{slot:1});
+send('hit',{launchId:2,targetId:b.id,dmg:50,weaponId:'m4a1'});
+fire(3,'rpg');
+send('blast',{x:510,y:110,launchId:3,weaponId:'knife'});
+send('grenade',{launchId:4,x:40,y:110,vx:300,vy:-50});
+send('blast',{x:510,y:110,launchId:4,weaponId:'rpg'});
 const {getMapData}=await import('../js/config/maps.js');
 const barrel=getMapData(room.state.resolvedMapId).barrels[0];
 Object.assign(b,{x:barrel.x,y:barrel.y});
-send('barrel_boom',{idx:0});
+fire(5,'rpg');send('barrel_hit',{idx:0,weaponId:'rpg',launchId:5});
 assert.deepEqual(kills.map(k=>k.weaponId),['m4a1','m4a1','rpg','grenade','barrel']);
 assert.equal(kills[0].weapon,'步枪');
 assert.equal(killSource('__proto__',false,'步枪').id,null);

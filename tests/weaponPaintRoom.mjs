@@ -60,9 +60,10 @@ try{
    const remote=()=>guest.state?.players?.get(host.sessionId);
    await wait(()=>remote());
    assert.deepEqual(JSON.parse(remote().appearance),outfit);
-   host.send('sync',{activeWeaponId:'m4a1'});
+   host.send('start_private');await wait(()=>host.state.matchState==='playing');
+   host.send('set_loadout',{primaryId:'m4a1'});
    await wait(()=>remote()?.gunSkin==='m4a1_anime');
-   host.send('sync',{activeWeaponId:'deagle'});
+   host.send('switch_weapon',{slot:2});
    await wait(()=>remote()?.gunSkin==='stock');
   }
   await Promise.all([host.leave(),guest.leave()]);
@@ -103,7 +104,8 @@ try{
    await wait(()=>remote()&&guest.state.players.get(guest.sessionId));
    assert.deepEqual(JSON.parse(remote().appearance),{...outfit,visor:'phantom',tracer:'aurora'});
    assert.equal(JSON.parse(guest.state.players.get(guest.sessionId).appearance).preset,'field');
-   host.send('sync',{activeWeaponId:'m4a1'});await wait(()=>remote()?.gunSkin==='depot');
+   host.send('start_private');await wait(()=>host.state.matchState==='playing');
+   host.send('set_loadout',{primaryId:'m4a1'});await wait(()=>remote()?.gunSkin==='depot');
   }
   await Promise.all([host.leave(),guest.leave()]);
   console.log('PASS 商店混搭、枪皮、曳光、镜片及游客未授权过滤',vehicle?'载具':'步战');

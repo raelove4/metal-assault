@@ -53,7 +53,7 @@ jobs:
                 if printf '%s' "$last_health" | node -e '
                   let h;
                   try { h=JSON.parse(require("fs").readFileSync(0,"utf8")) } catch { process.exit(1) }
-                  if (!h.ok || h.vehicleFlow!==1 || h.vehicleMods!==1 || h.vehicleTraining!==1 || h.vehicleBots!==1 || h.vehicleSync!==1 || h.vehicleCombat!==1 || h.vehicleFx!==1 || h.vehiclePhysics!==1 || h.vehicleSkins!==1 || h.vehicles!==1 || !(h.protocol>=12 && h.matchSettlement===1 && h.sessionIdentity===1) || !(h.profileRevision>=1) || h.appearanceApi!==1 || h.roomAppearance!==1 || h.damageFloat!==1 || !(h.combatSync>=2)) process.exit(1);
+                  if (!h.ok || h.vehicleFlow!==1 || h.vehicleMods!==1 || h.vehicleTraining!==1 || h.vehicleBots!==1 || h.vehicleSync!==1 || h.vehicleCombat!==1 || h.vehicleFx!==1 || h.vehiclePhysics!==1 || h.vehicleSkins!==1 || h.vehicles!==1 || !(h.protocol>=13 && h.infantryActions===1 && h.matchSettlement===1 && h.sessionIdentity===1) || !(h.profileRevision>=1) || h.appearanceApi!==1 || h.roomAppearance!==1 || h.damageFloat!==1 || !(h.combatSync>=2)) process.exit(1);
                   console.log("Health OK", h);
                 '; then
                   exit 0

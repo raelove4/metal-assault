@@ -152,7 +152,7 @@ console.log('PASS overridden mode and timer settings');
  r.handlers.grenade(c,{...g,launchId:2});
  assert.deepEqual(r.fields.map(z=>z.kind),['smoke']);
  assert.equal(r.getMeta(c.sessionId).launches.size,0);
- c.send=(name,zones)=>{assert.equal(name,'active_fields');assert.equal(zones[0].kind,'smoke')};
+ c.send=(name,zones)=>{if(name==='combat_state')return assert.equal(zones.kit.throwableId,'smoke');assert.equal(name,'active_fields');assert.equal(zones[0].kind,'smoke')};
  r.handlers.resume_fields(c);
 }
 
@@ -163,9 +163,15 @@ console.log('PASS overridden mode and timer settings');
  Object.assign(p,{alive:true,team:'blue',x:100,y:100,stance:'stand'});
  Object.assign(q,{alive:true,team:'red',x:240,y:100,stance:'stand'});
  r.handlers.set_loadout(owner,{throwableId:'trap',gadgetId:'shield'});
- r.handlers.place_shield(owner,{facing:1});
+ r.handlers.use_gadget(owner,{facing:1});
+ const m=r.getMeta('host');
+ assert.equal(r.fields.length,0);
+ const {advance}=await import('../server/game/infantry.js');
+ advance(r,owner,p,m,m.combat.cast);
+ r.handlers.set_loadout(foe,{primaryId:'m4a1'});
+ r.handlers.shoot(foe,{weaponId:'m4a1',launchId:1,x:240,y:100,angle:3});
  const z=r.fields[0];assert.equal(z.kind,'shield');
- r.handlers.shield_hit(foe,{id:z.uid,weapon:'m4a1'});assert(z.hp<z.maxHp);
+ r.handlers.shield_hit(foe,{id:z.uid,weaponId:'m4a1',launchId:1});assert(z.hp<z.maxHp);
  const g={x:253,y:146,vx:0,vy:0,launchId:1};
  r.handlers.grenade(owner,g);r.handlers.blast(owner,g);
  assert.equal(r.fields[1].x,p.x+13);assert(!r.sent.some(e=>e.name==='grenade'));

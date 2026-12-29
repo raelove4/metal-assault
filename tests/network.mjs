@@ -43,7 +43,10 @@ if (process.argv[2] === '--client') {
   const net=await import('../js/net/network.js');
   const {state}=await import('../js/state.js');
   const {initOnlineMatchState}=await import('../js/core/world.js');
-  let attached, first, booted=0;
+  const {getProfile}=await import('../js/core/progression.js');
+  getProfile().weaponKills={m4a1:10000};
+  Object.assign(state.presets[0],{primaryId:'m4a1',attachments:{muzzle:'suppressor',underbarrel:'grip',magazine:'ext_mag'},perks:{slot1:'ghost'}});
+  let attached, first, booted=0,launchId=0;
   const snapshot=()=>{
     const room=attached;
     return {damage:state.floatTexts.map(t=>t.text),me:state.player?.id, sid:room?.sessionId, isOnline:state.isOnline,
@@ -82,15 +85,20 @@ if (process.argv[2] === '--client') {
       let data;
       if(cmd==='enter')data=await enter(args.kind,args);
       else if(cmd==='hitTest'){
-        for(let i=0;i<14;i++)attached.send('hit',{targetId:args.id,dmg:11,weaponId:'m4a1'});
+        for(let i=0;i<14;i++){
+          net.sendShootEvent({x:100,y:100,angle:0,launchId:++launchId,weaponId:'m4a1'});
+          attached.send('hit',{launchId,targetId:args.id,dmg:11,weaponId:'m4a1'});
+          await sleep(150);
+        }
       }
       else if(cmd==='start')net.sendStartPrivate();
       else if(cmd==='snapshot')data=snapshot();
       else if(cmd==='radar'){
-        attached.send('set_loadout',{ghost:true,suppressedWeapons:['m4a1','deagle']});
-        net.sendShootEvent({x:100,y:100,angle:0,weaponId:args.id,revealSec:99});
+        if(args.id==='deagle'){net.combatAction('switch_weapon',{slot:2});await sleep(170)}
+        net.sendShootEvent({x:100,y:100,angle:0,weaponId:args.id,launchId:++launchId,revealSec:99});
       }
       else if(cmd==='parts'){
+        net.combatAction('switch_weapon',{slot:0});await sleep(220);
         state.player.weaponIdx=0;state.player.weapon.visualParts=11;state.player.gadgetCastTimer=.5;state.player.gadgetCastTotal=1;
         net.sendPlayerSync(state.player);
       }
@@ -111,11 +119,15 @@ if (process.argv[2] === '--client') {
       } else if(cmd==='recover'){
         const previous=net.currentRoom;
         const me=state.player;
+        const ammo=me.ammo[0];
+        assert.equal(ammo,me.weapons[0].mag-1);
+        me.ammo[0]=0;
         previous.connection.close();
         await until(()=>net.currentRoom&&net.currentRoom!==previous,'恢复原房间',9000);
         attached=net.currentRoom;
         assert.equal(previous.sessionId,attached.sessionId);
         assert.equal(state.player,me);
+        await until(()=>me.ammo[0]===ammo&&me.weaponIdx===0,'重连还原弹药和手持武器');
         data=snapshot();
       } else if(cmd==='disconnect'){
         const room=net.currentRoom;assert(room);
@@ -142,7 +154,7 @@ if (process.argv[2] === '--client') {
   Object.assign(cfg.sync,{patchIntervalMs:81,simulationIntervalMs:47,maxSimulationStepSec:0.05});
   const record={};
   const dummy=Object.create(MatchRoom.prototype);
-  Object.assign(dummy,{setState(s){this.state=s;},setPatchRate(v){record.patch=v;},
+  Object.assign(dummy,{clients:[],setState(s){this.state=s;},setPatchRate(v){record.patch=v;},
     setSimulationInterval(fn,v){record.sim=v;record.tick=fn;},onMessage(){},clock:{}});
   dummy.onCreate({modeId:'solo'});
   assert.equal(record.patch,81);assert.equal(record.sim,47);
@@ -230,9 +242,9 @@ if (process.argv[2] === '--client') {
         await send.call('radar',{id:'deagle'});
         await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&Math.abs(r.reveal-0.77)<1e-6),'幽灵天赋与不可装消音器的手枪');
         await send.call('parts');
-        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.pose>0&&r.parts===11),'远端配件');
+        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.pose>0&&r.parts===10),'远端配件');
         await send.call('move',target);
-        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.netX===target.x&&r.netY===target.y&&r.pose===0&&r.flags===167&&r.parts===0&&r.weapon==='knife'),'远端移动和动作标记');
+        await until(async()=> (await receive.call('snapshot')).rows.some(r=>r.id===id&&r.netX===target.x&&r.netY===target.y&&r.pose===0&&r.flags===167&&r.parts===10&&r.weapon==='m4a1'),'远端移动和动作标记');
         const visual=await receive.call('interpolate',{sid:id});
         assert(Math.abs(visual.v-target.x)<1.5,JSON.stringify(visual));
       }

@@ -217,49 +217,21 @@ export function sendPing(t, lastPing = 0) {
   if (currentRoom) currentRoom.send('ping', { t, lastPing });
 }
 
-export function sendHealEvent(hpAdd = 0, apAdd = 0, maxHp = 100, maxAp = 50) {
-  if (currentRoom) {
-    currentRoom.send('heal', { hpAdd, apAdd, maxHp, maxAp });
-  }
+// 只接受覆盖了最近一次本地预测操作的状态，避免较早的回包覆盖后续扣弹。
+export function combatAction(type,data={}){
+  if(!currentRoom)return;
+  currentRoom.combatSeq=(currentRoom.combatSeq||0)+1;
+  currentRoom.send(type,{...data,seq:currentRoom.combatSeq});
 }
 
-export function sendHitEvent(
-  targetId,
-  dmg,
-  weaponName,
-  isHeadshot = false,
-  botId = null,
-  apDmgMult = 1.0,
-  isBlast = false,
-  headshotMult = null,
-  weaponId = null
-) {
-  if (!currentRoom) return;
-  currentRoom.send('hit', {
-    targetId,
-    dmg,
-    weapon: weaponName,
-    weaponId,
-    isHeadshot,
-    botId,
-    apDmgMult,
-    isBlast,
-    headshotMult 
-  });
+export function sendHitEvent(targetId,weaponId,launchId,isHeadshot=false) {
+  currentRoom?.send('hit',{targetId,weaponId,launchId,isHeadshot});
 }
 
-export function sendShootEvent(payload) { if (currentRoom) currentRoom.send('shoot', payload); }
-export function sendGrenadeEvent(payload) { if (currentRoom) currentRoom.send('grenade', payload); }
-export function sendDoorToggle(doorIdx, isOpen) { if (currentRoom) currentRoom.send('door_toggle', { doorIdx, isOpen }); }
-export function sendRollEvent() {
-  if (currentRoom) currentRoom.send('roll');
-}
-export function sendBarrelBoomEvent(idx, x, y) {
-  if (currentRoom) currentRoom.send('barrel_boom', { idx, x: Math.round(x), y: Math.round(y) });
-}
-export function sendSupplyTakenEvent() {
-  if (currentRoom) currentRoom.send('supply_taken');
-}
+export function sendShootEvent(payload){combatAction('shoot',payload)}
+export function sendGrenadeEvent(payload){combatAction('grenade',payload)}
+export function sendRollEvent(){combatAction('roll')}
+export function sendSupplyTakenEvent(idx){combatAction('supply_taken',{idx})}
 
 export function sendBlastEvent(launchId, x, y) {
   if (currentRoom) currentRoom.send('blast', { launchId, x, y });

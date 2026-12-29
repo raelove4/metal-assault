@@ -579,6 +579,7 @@ export function selectInGamePreset(idx) {
   if (state.matchState === 'countdown' && state.player) {
     state.activePresetIdx = idx;
     state.player.applyLoadout(state.presets[state.activePresetIdx]);
+    if(state.isOnline)currentRoom?.send('set_loadout',state.player.practiceKit);
   }
   renderRespawnPresets();
 }

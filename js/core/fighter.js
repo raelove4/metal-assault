@@ -25,7 +25,7 @@ import { rectOverlap, raycastSolid, getActiveSolidRects } from './physics.js';
 import { getProfile, sanitizePreset, isPracticeMode, recordPlayerKill, getEquippedCosmetics } from './progression.js';
 import { notifyPlayerKill } from './killFeedback.js';
 import { playWeaponSound, playHit, playReload, playGadget } from './audio.js';
-import { sendShootEvent, sendGrenadeEvent, sendHealEvent, sendHitEvent, sendRollEvent, sendSupplyTakenEvent } from '../net/network.js';
+import { sendShootEvent, sendGrenadeEvent, combatAction, sendHitEvent, sendRollEvent, sendSupplyTakenEvent } from '../net/network.js';
 
 import { BOT_DEBUG_CONFIG, BOT_STYLES } from '../config/botConfig.js';
 export { BOT_DEBUG_CONFIG };
@@ -221,6 +221,7 @@ export class Fighter {
 
     this.cancelGrenadeAim();
 
+    if(state.isOnline&&this===state.player)combatAction('switch_weapon',{slot:idx});
     this.weaponIdx = idx; this.meleeSlashTimer = 0;
     this.reloadTimer = 0;
     this.reloadTotal = 0;
@@ -253,6 +254,7 @@ export class Fighter {
       : this.weapon.reload;
     this.reloadTotal = baseTime * this.perkMods.reloadMult * reloadFactor(this.perkMods,this.weapon,this.ammo[this.weaponIdx]);
     this.reloadTimer = this.reloadTotal;
+    if(state.isOnline&&this===state.player)combatAction('reload');
     this.isScoped = false;
     this.showToast('RELOADING...', '#facc15', visual.hud.messages.weaponSec);
     if (!this.isBot && !this.isRemote) playReload();
@@ -321,6 +323,7 @@ export class Fighter {
     this.reloadTotal = 0;
     this.gadgetCastTotal = g.castTime || 0.4;
     this.gadgetCastTimer = this.gadgetCastTotal;
+    if(state.isOnline&&this===state.player)combatAction('use_gadget',{facing:this.facing});
   }
 
   finishGadgetCast() {
@@ -329,22 +332,17 @@ export class Fighter {
     if(g.id==='shield'){
       const z=shieldAt(this.cx,this.y+this.h,this.facing,g.hp,this.id);
       if(this.onLadder||!canPlace(z,getActiveSolidRects()))return this.showToast('无法放置，请留出空间');
-      if(state.isOnline)currentRoom?.send('place_shield',{facing:this.facing});
-      else (state.fields??=[]).push(z);
+      if(!state.isOnline) (state.fields??=[]).push(z);
     }else if(g.id==='adrenaline'){
       this.stamina=GAMEPLAY_CONFIG.fighter.stamina.max;this.boost=g.duration;
     } else if (g.id === 'stim') {
-      if (state.isOnline) {
-        if (this === state.player) sendHealEvent(gdCfg.stimHeal, 0, this.maxHp, this.maxAp);
-      } else {
+      if (!state.isOnline) {
         this.hp = Math.min(this.maxHp, this.hp + gdCfg.stimHeal);
       }
       this.stamina = GAMEPLAY_CONFIG.fighter.stamina.max;
       state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: `+${gdCfg.stimHeal} HP 急救针`, color: '#4ade80', life: 1.0 });
     } else if (g.id === 'armor_plate') {
-      if (state.isOnline) {
-        if (this === state.player) sendHealEvent(0, gdCfg.armorPlateAp, this.maxHp, this.maxAp);
-      } else {
+      if (!state.isOnline) {
         this.ap = Math.min(this.maxAp, this.ap + gdCfg.armorPlateAp);
       }
       state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: `+${gdCfg.armorPlateAp} AP 插板`, color: '#60a5fa', life: 1.0 });
@@ -389,6 +387,8 @@ export class Fighter {
   }
 
   strike(w) {
+      const launchId=++launchSeq;
+      if(state.isOnline&&this===state.player)sendShootEvent({launchId,weaponId:w.id,x:this.cx,y:this.cy,angle:this.aimAngle});
       const combatCfg = GAMEPLAY_CONFIG.combat;
       this.fireTimer = Math.max(this.fireTimer,w.fireRate); this.meleeSlashTimer = SLASH_SECONDS;
       playWeaponSound(this, w);
@@ -396,7 +396,7 @@ export class Fighter {
       const ry = this.cy + Math.sin(this.aimAngle) * 32;
       const cover=state.fields?.find(r=>r.kind==='shield'&&r.hp&&Math.abs(r.x+7-rx)<w.meleeRange&&Math.abs(r.y+28-ry)<w.meleeRange&&this.facing*(r.x+7-this.cx)>0);
       if(cover){
-        if(state.isOnline)currentRoom?.send('shield_hit',{id:cover.uid,weapon:'knife'});
+        if(state.isOnline)currentRoom?.send('shield_hit',{id:cover.uid,weaponId:'knife',launchId});
         else cover.hp=Math.max(0,cover.hp-w.dmg);
         return;
       }
@@ -405,7 +405,7 @@ export class Fighter {
         if (Math.hypot(f.cx - rx, f.cy - ry) <= w.meleeRange) {
           if (state.isOnline) {
             if (!this.isRemote) {
-              sendHitEvent(f.id, w.dmg, w.short, false, null, combatCfg.meleeApDmgMult, false, null, w.id);
+              sendHitEvent(f.id,w.id,launchId);
               if (this === state.player) {
                 state.hitmarker.timer = visual.fx.hitMarkerSec;
                 state.hitmarker.isHeadshot = false;
@@ -475,7 +475,7 @@ export class Fighter {
     const { x: muzzleX, y: muzzleY } = muzzlePoint(this, w.len + 6, getActiveSolidRects());
     const customTracer = (!this.isBot && !this.isRemote) ? getEquippedCosmetics().tracerColor : null;
 
-    const launchId = w.explosive ? ++launchSeq : null;
+    const launchId = ++launchSeq;
     for (let i = 0; i < w.pellets; i++) {
       const angle = this.aimAngle + (Math.random() - 0.5) * spread * 2;
       state.bullets.push({
@@ -743,21 +743,8 @@ export class Fighter {
       this.stamina = Math.min(fc.stamina.max, this.stamina + dt * fc.stamina.regenPerSec * staminaRate(this.perkMods,this.hp,this.maxHp)*(this.boost>0?GADGETS_DB.adrenaline.regen:1));
     }
 
-    if (this.perkMods.quickFix && this.combatTimer <= 0 && this.hp < this.maxHp) {
-      if (state.isOnline) {
-        if (this === state.player) {
-          this._onlineRegenAccum = (this._onlineRegenAccum || 0) + 6 * dt;
-          if (this._onlineRegenAccum >= 2) {
-            const val = Math.floor(this._onlineRegenAccum);
-            this._onlineRegenAccum -= val;
-            sendHealEvent(val, 0, this.maxHp, this.maxAp);
-          }
-        }
-      } else {
-        this.hp = Math.min(this.maxHp, this.hp + 6 * dt);
-      }
-    } else {
-      this._onlineRegenAccum = 0;
+    if (!state.isOnline && this.perkMods.quickFix && this.combatTimer <= 0 && this.hp < this.maxHp) {
+      this.hp = Math.min(this.maxHp, this.hp + 6 * dt);
     }
 
     if (this.reloadTimer > 0) {
@@ -859,10 +846,11 @@ export class Fighter {
       if (!sup.active) continue;
       if (rectOverlap(this.x, this.y, this.w, this.h, sup.x, sup.y, sup.w, sup.h)) {
         if (state.isOnline) {
-          if (this === state.player) {
+          if(this===state.player&&!(sup.retryAt>performance.now())){
+            sup.retryAt=performance.now()+180;
             sendSupplyTakenEvent(sIdx);
-            sendHealEvent(supplyCfg.healHp, Math.max(0, this.maxAp - this.ap), this.maxHp, this.maxAp);
           }
+          continue;
         } else {
           this.hp = Math.min(this.maxHp, this.hp + supplyCfg.healHp);
           this.ap = this.maxAp;

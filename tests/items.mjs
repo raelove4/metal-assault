@@ -106,10 +106,11 @@ const client={sessionId:'one'},opts={uid,accountToken:token,protocol:PROTOCOL};
 assert.equal(await room.onAuth(client,{...opts,uid:'other'}),false);
 room.onJoin(client,opts,await room.onAuth(client,opts));
 const player=room.state.players.get('one');
-player.alive=true;
+player.alive=true;room.state.matchState='playing';
+handlers.set_loadout(client,{primaryId:'awp',primary2Id:'rpg'});
 for(const id of ['awp','rpg','unknown']){
  handlers.sync(client,{activeWeaponId:id,primaryId:id});
- handlers.shoot(client,{weaponId:id});
+ handlers.shoot(client,{weaponId:id,launchId:1,x:20,y:20,angle:0});
 }
 assert.deepEqual(shots,['awp']);
 assert.equal(player.activeWeaponId,'awp');
