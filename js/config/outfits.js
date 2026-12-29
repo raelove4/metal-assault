@@ -1,3 +1,4 @@
+import {uniforms,uniformSlots,separates} from './collection.js';
 // 仅外观。这里的 ID 不参与属性、碰撞、账号头像和装备解锁。
 export const options = {
   body: ['体型','broad','lean'],
@@ -17,12 +18,16 @@ export const options = {
   mask:['面罩','none','scarf','filter'],
   boots: ['军靴','black','brown','snow']
 };
+for(const slot of uniformSlots)options[slot].push(...Object.keys(uniforms));
+for(const [id,[slot]] of Object.entries(separates))options[slot].push(id);
 const field = {
   mask:'none',body:'broad',skin:'honey',face:'square',hair:'spike',hairColor:'black',
   hat:'none',mark:'tape',eyewear:'amber',shirt:'tank',vest:'rig',pack:'none',
   gloves:'black',pants:'sand',knees:'guard',boots:'black'
 };
 export const presets = Object.freeze({
+  ...Object.fromEntries(Object.keys(uniforms).map(id=>[id,Object.freeze({...field,mark:'none',eyewear:'smoke',
+    ...Object.fromEntries(uniformSlots.map(slot=>[slot,id]))})])),
   field:Object.freeze(field),
   ridge:Object.freeze({...field,body:'lean',skin:'ivory',face:'sharp',hair:'bob',
     hat:'beret',mark:'none',eyewear:'none',shirt:'jacket',vest:'sling',knees:'none',boots:'brown'}),

@@ -4,7 +4,7 @@ import { GAME_MODES, MATCHMAKING } from '../config/modes.js';
 import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
 import { NETWORK_CONFIG, resolveMatchEndpoint } from '../config/networkConfig.js';
 import {packAvatar} from '../shared/roomLook.js';
-import { loadLook, ownerKey } from '../core/localLook.js';
+import { equippedLook, ownerKey } from '../core/localLook.js';
 import { API_BASE,getAuthToken,getUserIdentity } from './authAdapter.js';
 import { getCurrentAccount } from '../core/authClient.js';
 import { getProfile } from '../core/progression.js';
@@ -13,7 +13,7 @@ import { getProfile } from '../core/progression.js';
 function getJoinVisuals(user) {
   const acc = getCurrentAccount();
   const prof = getProfile();
-  const appearance=loadLook(ownerKey(user.provider==='account'?user:null));
+  const appearance=equippedLook(ownerKey(user.provider==='account'?user:null),getProfile());
   return {
     protocol:PROTOCOL,appearance,
     accountToken:acc&&resolveMatchEndpoint(window.location)===API_BASE&&!new URLSearchParams(window.location.search).has('server')?getAuthToken():'',

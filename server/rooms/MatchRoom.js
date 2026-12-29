@@ -1,3 +1,4 @@
+import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {catalog,itemId,canEquip} from '../../js/shared/items.js';
 // 游客无云端授权快照，保留原有本机武器，账号只接受入房时已授权的武器。
 function allowedGun(meta,id){
@@ -642,7 +643,8 @@ export class MatchRoom extends Room {
     }
     if(typeof options.accountToken==='string'&&options.accountToken){
       return getSessionByToken(options.accountToken).then(session=>session&&session.account.uid===options.uid?
-        {paints:equippedPaints(session.profile),
+        {tracer:canEquip(session.profile,itemId('tracers',session.profile.equippedTracer))?session.profile.equippedTracer:undefined,
+         look:allowedLook(options.appearance??unpackAvatar(options.avatarId)?.look,session.profile),paints:equippedPaints(session.profile),
          allowedGuns:new Set(Object.keys(WEAPONS_DB).filter(id=>canEquip(session.profile,itemId('weapon',id)))),
          visors:new Set(Object.values(catalog).filter(row=>row.type==='visors'&&canEquip(session.profile,row.id)).map(row=>row.key))}:false);
     }
@@ -686,7 +688,7 @@ export class MatchRoom extends Room {
     this.getMeta(p.id).allowedGuns=auth?.allowedGuns;
     const packed=unpackAvatar(p.avatarId);
     if(packed)p.avatarId=packed.avatar;
-    p.appearance = encodeRoomLook(options.appearance??packed?.look,auth?.visors&&!auth.visors.has(packed?.visor)?undefined:packed?.visor);
+    p.appearance = encodeRoomLook(auth?.look??allowedLook(options.appearance??packed?.look,null),auth?.visors?auth.visors.has(packed?.visor)?packed.visor:undefined:['cyan','crimson','violet','gold'].includes(packed?.visor)?packed.visor:undefined,auth?.tracer);
     p.x = team === 'blue' ? 120 : 2200;
     p.y = 520;
     this.state.players.set(client.sessionId, p);

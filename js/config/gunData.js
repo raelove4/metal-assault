@@ -1,3 +1,4 @@
+import {prints,grade} from './collection.js';
 import {signatureSkins,rarity} from './signatureSkins.js';
 export function skinCatalog(id){
  return Object.hasOwn(catalogs,id)?catalogs[id]:GUN_SKINS;
@@ -13,6 +14,9 @@ export const GUN_SKINS={
 };
 for(const [key,value] of Object.entries(GUN_SKINS))value.rarity=rarity[key];
 const catalogs=Object.fromEntries(Object.entries(signatureSkins).map(([id,list])=>[id,{...GUN_SKINS,...list}]));
+for(const [id,[name,cost,palette]] of Object.entries(prints)){
+ catalogs[id].depot={name,cost,colors:palette.split(' ').map(c=>'#'+c),tag:'depot',rarity:grade(cost),style:'军需限定'};
+}
 export function gunProgress(p,id){
  const row=p?.weaponStats?.[id]||{};
  const kills=Math.max(0,row.kills||0,p?.weaponKills?.[id]||0);

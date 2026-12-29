@@ -13,6 +13,8 @@ export function unlockSources(p,id,{records}={}){
  const {source,type,field,key,level,weapon,challenge}=row;
  const result=[];
  if(source==='free')return ['free'];
+ if(source==='bundle')return owns(p,row.bundle)?['bundle']:[];
+ if(source==='shop'&&includes(p?.rewardBook?.inventory?.[type],key))return ['purchase'];
  if(field&&includes(p?.[field],key)){
   const bought=Array.isArray(p.purchases)&&p.purchases.some(entry=>entry?.sku===id);
   result.push(bought?'purchase':'legacy');
@@ -31,6 +33,7 @@ export const owns=(p,id,context)=>unlockSources(p,id,context).length>0;
 export function canEquip(p,id,context={}){
  const row=item(id);
  if(!row)return false;
+ if(row.source==='shop'&&row.weapon&&!owns(p,itemId('weapon',row.weapon)))return false;
  const {slot,weapon,vehicle,practice}=context;
  if(slot==='infantry'){
   if(row.type!=='weapon'||row.slot==='launcher')return false;
@@ -43,9 +46,23 @@ export function canEquip(p,id,context={}){
 // 复用永久授权字段。由结算逻辑在副本上调用，不接受外部指定的存档字段。
 export function grantLegacy(p,id){
  const row=item(id);
+ if(row?.source==='shop'&&!owns(p,id)){
+  const book=p.rewardBook??={paid:{},recent:[],pending:[],inventory:{}};
+  const inventory=book.inventory??={};
+  const list=inventory[row.type]??=[];
+  if(!Array.isArray(list))return false;
+  list.push(row.key);
+  return true;
+ }
  if(!row?.field||row.source!=='legacy'||owns(p,id))return false;
  const list=p[row.field]??=[];
  if(!Array.isArray(list))return false;
  list.push(row.key);
  return true;
+}
+
+// 房间只传服务端已核验的外观编号，不带库存。
+export function equippedEffects(profile){
+ const checked=(type,id)=>canEquip(profile,itemId(type,id))&&id!=='default'?id:undefined;
+ return {visor:checked('visors',profile?.equippedVisor),tracer:checked('tracers',profile?.equippedTracer)};
 }

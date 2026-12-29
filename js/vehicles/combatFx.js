@@ -1,3 +1,4 @@
+import {COSMETICS_DB} from '../config/progressionConfig.js';
 import {drawKit} from '../render/kitArt.js';
 import {throwable} from '../shared/tactical.js';
 // 特效仅由快照及渲染时间驱动，不写入命中、碰撞或计分数据。
@@ -205,7 +206,7 @@ function explosion(c,s,e,t){
   c.fillStyle='#272f35';c.fillRect(-6,-3,12,6);c.fillStyle='#b19161';c.fillRect(-6,-3,10,1.3);c.restore();
  }
 }
-function round(c,b,t){
+function round(c,b,t,tracer){
  c.save();c.translate(b.x,b.y);c.rotate(Math.atan2(b.vy,b.vx));
  if(missile.has(b.type)){
   const len=23+6*Math.sin(t*75+b.id);
@@ -218,7 +219,15 @@ function round(c,b,t){
   drawKit(c,throwable(b.kind).id,0,0,23,b.age*6);
  }else{
   const heavy=cannon.has(b.type),flak=b.type==='flak',len=heavy?54:flak?35:b.type==='auto'?27:18;
-  const tone=flak?'#ff9946':b.type==='mg'?'#ffe6ac':'#ffbd57';
+  const fx=b.type==='rifle'&&tracer&&COSMETICS_DB.tracers.find(v=>v.id===tracer);
+  let tone=flak?'#ff9946':b.type==='mg'?'#ffe6ac':'#ffbd57';
+  if(fx?.color){
+   tone=fx.color;
+   if(fx.tail){
+    tone=c.createLinearGradient(-len,0,0,0);
+    tone.addColorStop(0,fx.tail);tone.addColorStop(1,fx.color);
+   }
+  }
   streak(c,-len,0,0,0,heavy?9:4,tone,.25);
   streak(c,-len*.7,0,0,0,heavy?4:2,tone);
   streak(c,-len*.33,0,0,0,heavy?2:1,'#fffce2');
@@ -239,7 +248,7 @@ export function effects(c,s,cam){
    oval(c,o.x+span*Math.cos(angle),o.y+span*Math.sin(angle)+4*Math.cos(phase),size,size*.93,'#b1b7b6',.32*Math.min(1,(o.until-s.time)*3));
   }
  }
- for(const b of s.shots)if(visible(b.x,cam,80))round(c,b,s.time);
+ for(const b of s.shots)if(visible(b.x,cam,80))round(c,b,s.time,s.people?.[b.owner]?.tracer);
  for(const e of s.events){
   const t=s.time-e.t;if(t<0||!visible(e.x,cam,260))continue;
   if(e.kind==='fire')muzzle(c,e,t,s);

@@ -1,9 +1,10 @@
 import {equippedPaints} from '../../js/config/weaponLevels.js';
 import {matchPeriod} from '../services/worldTime.js';
+import {equippedEffects} from '../../js/shared/items.js';
 import {ownedSkins} from '../../js/config/vehicleSkins.js';
 import colyseus from 'colyseus';
 import {Battle,clean} from '../../js/vehicles/simulation.js';
-import {normalizeLook} from '../../js/render/assets/wardrobe.js';
+import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {getSessionByToken} from '../services/auth.js';
 import {checkedKit} from '../services/vehicleRules.js';
 import {capture,encode} from '../../js/vehicles/snapshot.js';
@@ -116,7 +117,7 @@ export class VehicleRoom extends colyseus.Room{
   const uid=session?.account.uid;
   if(this.started||uid&&this.accounts.has(uid))return false;
   const kits=Array.from({length:5},(_,i)=>checkedKit(o.kits?.[i]||o.kit,session));
-  return {kits,uid,gunSkins:equippedPaints(session?.profile),avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?.account.avatarUrl||o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level,session?.profile?.rewardBook),name:session?.account.nickname,...checkedKit(o.kit,session)};
+  return {kits,uid,effects:equippedEffects(session?.profile),look:allowedLook(o.look,session?.profile),gunSkins:equippedPaints(session?.profile),avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?.account.avatarUrl||o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level,session?.profile?.rewardBook),name:session?.account.nickname,...checkedKit(o.kit,session)};
  }
  fill(team,i){
   while(this.game.people[team+i])i++;
@@ -133,9 +134,10 @@ export class VehicleRoom extends colyseus.Room{
   if(portrait.url)this.broadcast('portrait',portrait);
   const g=this.game,all=Object.values(g.people);
   const team=all.filter(p=>p.team==='blue').length<=all.length/2?'blue':'red';
-  const p=g.add(client.sessionId,String(auth.name||o.name||'驾驶员').slice(0,14),team,auth.kit,false,normalizeLook(o.look),o.skins);
+  const p=g.add(client.sessionId,String(auth.name||o.name||'驾驶员').slice(0,14),team,auth.kit,false,auth.look,o.skins);
   g.setSkins(p,o.skins,auth.owned);g.setMods(p,o.mods);
   p.gunSkins=auth.gunSkins;
+  Object.assign(p,auth.effects);
   p.notice=auth.notice;
   const types=[...new Set(g.map.spawns.map(a=>a.type))];
   g.configure(p,auth.kits,g.map.only?types.indexOf(o.choice):o.preset);

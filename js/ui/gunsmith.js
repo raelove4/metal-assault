@@ -146,12 +146,16 @@ export function setScreen(scr,shopSelection=null) {
     else renderModeSelection();
   }
   if(scr==='shop')openShop((row,keep)=>{
-    if(row?.type==='weapon')return setScreen('loadout',row.key);
+    if(row?.type==='weapon'||row?.type==='weaponSkin')return setScreen('loadout',row);
+    if(row?.type==='vehicleSkin'){
+      setScreen('lobby');
+      return vehicleLayer(hub=>hub.workshop(setScreen,row.key));
+    }
     setScreen('lobby');
-    if(row?.type==='outfit')fitOutfit(row.key,keep);
+    if(row?.type==='outfit'||row?.type==='part')fitOutfit(row,keep);
     else document.getElementById('btn-open-shop').focus();
-  });
-  if(scr==='loadout')openArmory(dest=>dest==='garage'?vehicleLayer(hub=>hub.workshop(setScreen)):setScreen(dest),shopSelection);
+  },shopSelection);
+  if(scr==='loadout')openArmory((dest,sku)=>dest==='garage'?vehicleLayer(hub=>hub.workshop(setScreen)):setScreen(dest,sku),shopSelection);
 }
 
 export function syncInGameUI() {
@@ -739,6 +743,7 @@ export function initUI() {
   document.getElementById('btn-course').onclick=()=>setScreen('training');
   initCloset();
   document.getElementById('btn-open-shop').onclick=()=>setScreen('shop');
+  window.addEventListener('ma:shop',event=>{if(state.currentScreen==='lobby')setScreen('shop',event.detail)});
   window.addEventListener('keydown',e=>{
     if(state.currentScreen!=='lobby'||document.getElementById('map-editor-overlay')?.offsetHeight||e.repeat||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||
        lobbyEl.classList.contains('fitting')||document.querySelector('.modal-backdrop.active')||

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {worldTime} from '../server/services/worldTime.js';
-import {featured,offerFor,shopWeapon} from '../js/shared/offers.js';
+import {featured,offerFor,wishable} from '../js/shared/offers.js';
 import {shopConfig} from '../js/config/shop.js';
 import {settlePurchase} from '../js/shared/purchases.js';
 import {owns} from '../js/shared/items.js';
@@ -11,10 +11,10 @@ const clock=worldTime(start),yesterday=worldTime(start-1),tomorrow=worldTime(sta
 assert.notEqual(featured(clock).daily,featured(yesterday).daily);
 assert.notEqual(featured(clock).weekly,featured(yesterday).weekly);
 assert.equal(featured(clock).weekly,featured(tomorrow).weekly);
-assert.equal(featured(clock).daily,featured(worldTime(start+day*4)).daily);
-assert.equal(featured(clock).weekly,featured(worldTime(start+day*28)).weekly);
+assert.equal(featured(clock).daily,featured(worldTime(start+day*shopConfig.daily.length)).daily);
+assert.equal(featured(clock).weekly,featured(worldTime(start+day*7*shopConfig.weekly.length)).weekly);
 assert.deepEqual(featured(null),{});
-for(const id of [...shopConfig.daily,...shopConfig.weekly])assert(shopWeapon(id));
+for(const id of [...shopConfig.daily,...shopConfig.weekly,...shopConfig.theme])assert(wishable(id));
 const p={revision:0,unlockedWeapons:['knife'],credits:500};
 const sku='weapon:mp5',second='weapon:g18';
 const config={...shopConfig,limits:{special:{period:'daily',max:1}},

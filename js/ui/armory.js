@@ -27,7 +27,8 @@ const pressed=b=>'aria-pressed="'+Boolean(b)+'"';
 const clone=p=>structuredClone(p);
 const stat=(title,v)=>`<div><small>${title}</small><strong>${v}</strong></div>`;
 
-export function openArmory(exit,weaponId=null){
+export function openArmory(exit,selection=null){
+  const weaponId=selection?.weapon||selection?.key||selection;
   const root=$('loadout-screen');
   let career=false,paint='',paintBusy=false;
   let buying=false;
@@ -203,10 +204,12 @@ export function openArmory(exit,weaponId=null){
     const [id,key]=slots[slot];
     notice='';
     const wid=page==='launcher'?draft.launcher.type:draft[id];
+    if(d.shop){if(leave())exit('shop',d.shop);return}
     if(d.act==='career'){career=!career;paint='';render();return}
     if(d.paint){paint=d.paint;render();return}
     if(d.act==='paint'){
       if(paintBusy||!paint||!skinOwned(getProfile(),wid,paint))return;
+      if(paint==='depot'&&!isWeaponUnlocked(wid)){notice='请先解锁对应武器';render();return}
       const key=paint;
       paintBusy=true;render();
       try{
@@ -269,6 +272,7 @@ export function openArmory(exit,weaponId=null){
       draft[parts]=Object.fromEntries(Object.keys(getWeaponAttachments(weaponId)).map(k=>[k,'none']));
       notice='试装中 · 点击应用配置后生效';
     }else notice='当前配置已装备';
+    if(selection?.type==='weaponSkin'){career=true;paint='depot';notice='军需皮肤试装 · 选择装备皮肤后生效'}
     render();
   }
 }

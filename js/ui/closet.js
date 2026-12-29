@@ -1,3 +1,5 @@
+import {owns,item} from '../shared/items.js';
+import {allowedLook} from '../render/assets/wardrobe.js';
 import {paintGun} from '../config/weaponLevels.js';
 import {normalizeLook,options,tryKit} from '../render/assets/wardrobe.js';
 import {names,kitNames} from '../render/assets/wardrobeLabels.js';
@@ -46,6 +48,11 @@ export function enterCharacter(){
     open({currentTarget:$('btn-open-closet')},true);
   }
 }
+function missing(){
+ const ids=['outfit:'+draft.preset,...Object.keys(options).map(k=>'part:'+k+':'+draft[k])];
+ const id=ids.find(key=>!owns(getProfile(),key));
+ return item(id)?.bundle||id;
+}
 function refresh(){
   const preset=normalizeLook({preset:draft.preset});
   const custom=Object.keys(options).some(k=>draft[k]!==preset[k]);
@@ -73,6 +80,12 @@ function refresh(){
   if(pending)$('kit-apply').textContent=cloud?'用当前搭配覆盖云端':'重试同步';
   $('kit-note').classList.remove('error');
   $('kit-note').textContent=isGuestSession()?'游客 · 仅保存在此浏览器':pending?'本机搭配尚未同步':'账号 · 保存到云端';
+  const required=missing();
+  if(required){
+    $('kit-apply').textContent='前往商店购买';
+    $('kit-note').textContent='仅试穿 · 缺少'+item(required).name;
+  }
+  for(const b of document.querySelectorAll('[data-kit]'))b.classList.toggle('kit-locked',!owns(getProfile(),'outfit:'+b.dataset.kit));
   $('kit-undo').disabled=!changed;
   document.querySelectorAll('[data-kit]').forEach(b=>b.setAttribute('aria-pressed',!custom&&b.dataset.kit===draft.preset));
   document.querySelectorAll('[data-slot]').forEach(b=>b.setAttribute('aria-pressed',draft[b.dataset.slot]===b.value));
@@ -100,6 +113,7 @@ function showGroup(){
         btn.append(swatch);
       }
       btn.append(names[id]);
+      btn.classList.toggle('kit-locked',!owns(getProfile(),'part:'+slot+':'+id));
       btn.onclick=()=>{draft=normalizeLook({...draft,[slot]:id});refresh();};
       row.append(btn);
     }
@@ -117,17 +131,18 @@ function open(event,first=false){
   $('kit-preserve').checked=false;
   opener=event.currentTarget;
   identity=owner();
-  draft=applied=loadLook(identity);
+  draft=applied=allowedLook(loadLook(identity),getProfile());
   editing=true;
   active='人物';
   view={...defaultView(),armed:false};
   showGroup();
   (first?document.querySelector('[data-kit='+draft.preset+']'):$('kit-cancel')).focus();
 }
-export function fitOutfit(key,keep=false){
+export function fitOutfit(row,keep=false){
   open({currentTarget:$('btn-open-closet')});
   $('kit-preserve').checked=keep;
-  draft=tryKit(key,applied,keep);
+  draft=row.type==='part'?normalizeLook({...applied,[row.slot]:row.key.split(':')[1]}):tryKit(row.key,applied,keep);
+  if(row.type==='part'){active=Object.keys(groups).find(k=>groups[k].includes(row.slot));showGroup()}
   refresh();
 }
 export function leaveCloset(){
@@ -142,6 +157,10 @@ async function close(commit){
   if(saving||!editing)return;
   let message='',pending=false;
   if(commit&&owner()===identity){
+    const required=missing();
+    if(required){
+      window.dispatchEvent(new CustomEvent('ma:shop',{detail:required}));return;
+    }
     if(!isGuestSession()){
       saving=true;
       $('closet').inert=true;
@@ -175,7 +194,7 @@ export function refreshCloset(){
   if(editing&&identity===owner()){showGroup();return;}
   if(editing)leaveCloset();
   identity=owner();
-  draft=applied=loadLook(identity);
+  draft=applied=allowedLook(loadLook(identity),getProfile());
   refresh();
 }
 export function initCloset(){

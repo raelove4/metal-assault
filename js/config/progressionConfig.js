@@ -1,3 +1,4 @@
+import {optics} from './collection.js';
 // Task11：成长与经济数值。浏览器、账号服务共用，不依赖 DOM，不接入 F8。
 // 修改源码后同步更新前后端。已有余额、解锁和已生成任务不重算。
 // 等级、经验阈值为正整数；奖励、价格、等级增量、历史条数为非负整数。
@@ -47,6 +48,10 @@ export const COSMETICS_DB = {
     { id: 'gold',    name: '耀金指挥官', cost: 320, color: '#fbbf24', desc: '金色发光精英目镜' }
   ]
 };
+
+for(const type of Object.keys(optics))for(const [id,name,cost,color,tail] of optics[type]){
+ COSMETICS_DB[type].push({id,name,cost,color,tail,desc:'军需商店专属外观'});
+}
 
 export const MISSION_POOL = [
   { type: 'kills',     title: '火力压制', desc: '累计击杀 {target} 名敌人',       target: 6,  xp: 120, credits: 150 },

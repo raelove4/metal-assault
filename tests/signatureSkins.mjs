@@ -31,7 +31,12 @@ for(const id of [...Object.keys(WEAPON_ATTACHMENTS_DB),'beam','seeker']){
  const weapon=['beam','seeker'].includes(id)?{id:'rpg',variant:id}:{id};
  const stock=shape(weapon);
  const list=skinCatalog(id);
- assert.equal(Object.keys(list).length,8);
+ const premium=['m4a1','mp5','akm','vector','awp','rpg'].includes(id);
+ assert.equal(Object.keys(list).length,premium?9:8);
+ if(premium){
+  const [vertices,colors]=shape({...weapon,gunSkin:'depot'});
+  assert(vertices.length>stock[0].length&&vertices.every(Number.isFinite)&&colors.every(Number.isFinite));
+ }
  const ui=careerPanel({},id,true,id+'_cyber',false);
  assert.match(ui,/传说/);assert.match(ui,/击杀 50/);
  for(const [tag,kills] of [['camo',6],['anime',8],['cyber',50]]){

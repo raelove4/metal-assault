@@ -1,3 +1,4 @@
+import {COSMETICS_DB} from '../config/progressionConfig.js';
 import {paintGun} from '../config/weaponLevels.js';
 import {drawCast} from '../shared/gadgetPose.js';
 import {firearm} from './soldier.js';
@@ -34,7 +35,7 @@ export function layer(){
     if(p.id===localId)f.weapon=paintGun(profile,f.weapon);
     else if(p.gunSkins)f.weapon={...f.weapon,gunSkin:p.gunSkins[f.weapon.variant||f.weapon.id]};
     if(!rigs.has(p.id)){const r=createRig(style,f);world.add(r.root);rigs.set(p.id,r)}
-    const r=rigs.get(p.id);r.root.visible=true;r.root.position.set(Math.round(p.x)*.02,-Math.round(p.y)*.02,.25);r.update(f,dt);
+    const r=rigs.get(p.id);r.root.visible=true;r.root.position.set(Math.round(p.x)*.02,-Math.round(p.y)*.02,.25);r.update(f,dt,COSMETICS_DB.visors.find(v=>v.id===p.visor)?.color??null);
    }
    if(this.hardware){camera.position.x=cam*.02;
     if(camera.right!==width*.02){camera.right=width*.02;camera.updateProjectionMatrix()}

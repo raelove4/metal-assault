@@ -1,3 +1,4 @@
+import {uniforms,separates} from './collection.js';
 // 永久键只取模块 ID，禁止按展示名、下标或价格生成。目录不表示上架。
 import {kitNames,names} from '../render/assets/wardrobeLabels.js';
 import {arms} from './vehicles.js';
@@ -28,17 +29,20 @@ for(const [key,w] of Object.entries(WEAPONS_DB)){
 for(const weapon of Object.keys(signatureSkins)){
  if(!Object.hasOwn(WEAPONS_DB,weapon))add('weapon',weapon,'free',{slot:'launcher',name:arms[weapon].name});
  for(const [key,s] of Object.entries(skinCatalog(weapon))){
-  add('weaponSkin',weapon+':'+key,key==='stock'?'free':s.level?'gunLevel':'mastery',
-   {weapon,name:s.name,level:s.level,challenge:s.challenge&&Object.freeze({...s.challenge})});
+  add('weaponSkin',weapon+':'+key,s.cost?'shop':key==='stock'?'free':s.level?'gunLevel':'mastery',
+   {weapon,cost:s.cost,name:s.name,level:s.level,challenge:s.challenge&&Object.freeze({...s.challenge})});
  }
 }
 for(const [key,s] of Object.entries(vehicleSkins)){
  const level=unlockLevel('vehicleSkin',key);
- add('vehicleSkin',key,s.free?'free':level?'rank':key==='laureate'?'training':'reward',
-  {level,name:s.name,types:s.types&&Object.freeze([...s.types])});
+ add('vehicleSkin',key,s.cost?'shop':s.free?'free':level?'rank':key==='laureate'?'training':'reward',
+  {level,cost:s.cost,name:s.name,types:s.types&&Object.freeze([...s.types])});
 }
-for(const key of Object.keys(presets))add('outfit',key,'free',{name:kitNames[key]});
-for(const [slot,[,...keys]] of Object.entries(options))for(const key of keys)add('part',slot+':'+key,'free',{slot,name:names[key]});
+for(const key of Object.keys(presets))add('outfit',key,uniforms[key]?'shop':'free',{name:kitNames[key],cost:uniforms[key]?.cost});
+for(const [slot,[,...keys]] of Object.entries(options))for(const key of keys){
+ const piece=separates[key],bundle=uniforms[key]?'outfit:'+key:null;
+ add('part',slot+':'+key,piece?'shop':bundle?'bundle':'free',{slot,name:names[key],bundle,cost:piece?.[2]});
+}
 for(const {id,name} of AVATARS_DB){
  const level=unlockLevel('avatar',id);
  add('avatar',id,level?'rank':'free',{level,name});

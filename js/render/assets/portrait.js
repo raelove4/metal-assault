@@ -1,3 +1,4 @@
+import {uniforms} from '../../config/collection.js';
 // 横版角色朝向局部 +X。用不同深度的轮廓和色块刻画五官，镜像时仍朝向相机。
 const ink=0x201b22, white=0xfff8e6;
 const hairPalette={
@@ -98,6 +99,36 @@ export function assemblePortrait(mount,head,look) {
   mount('hat',['hat'],add=>{
     if(look.hat==='none') return;
     add(head,(b,p)=>{
+      const kit=uniforms[look.hat];
+      if(look.hat==='linkset'){
+        b(ink,-56,80,0,42,127,308,18);b(0x78967a,-65,6,162,95,105,36,31);
+        b(0x1b2a35,-65,6,183,59,77,12,22);b(0x99efa7,-67,0,191,31,10,3);
+        p(ink,184,5,[-72,-21,-59,-21,-5,-75,90,-80,90,-93,-13,-85]);
+        b(0x596774,95,-87,185,50,22,14,8);return;
+      }
+      if(look.hat==='scoutcap'){
+        p(0x2f4a36,0,298,[-155,24,-139,113,-50,155,80,141,126,68,219,46,210,27,82,39]);
+        b(0x748551,-12,66,151,260,33,9,6);b(0xe5c374,38,97,158,48,45,9,4);
+        b(ink,38,96,165,30,9,3);return;
+      }
+      if(kit||look.hat==='marshal'){
+        const [base,low,hi]=kit?.colors||[0x766043,0x302d2a,0xffd778];
+        const heavy=['cinder','marshal'].includes(look.hat);
+        p(low,0,310,[-173,-30,-165,113,-98,169,48,182,126,134,168,48,193,26,75,23,-61,-35]);
+        p(base,158,9,[-155,25,-138,108,-79,152,47,166,113,121,148,53,-40,45]);
+        p(hi,166,4,[-120,108,-57,147,28,151,-47,136]);
+        b(low,-93,12,166,heavy?130:90,heavy?132:89,24,18);
+        for(const y of [-8,12,32])b(base,-93,y,183,66,10,6,4);
+        if(heavy){
+          b(base,-25,166,0,134,62,260,15);b(low,102,104,176,86,69,24,8);
+          for(const x of [81,121])b(hi,x,105,192,28,34,8,10);
+          if(look.hat==='marshal')b(low,-137,135,118,10,201,10);
+        }else if(look.hat==='specter'){
+          p(hi,181,4,[-144,97,-27,51,135,67,86,41,-31,35]);
+          b(hi,-95,11,188,23,48,4,8);
+        }else b(hi,35,95,172,58,21,6);
+        return;
+      }
       if(look.hat==='helmet'){
         p(0x524738,0,300,[-161,4,-162,82,-117,145,-48,170,72,161,126,119,154,45,170,23,15,26,-14,-2]);
         p(0xb39965,154,6,[-152,43,-138,103,-66,156,58,148,108,113,137,50,21,57,-33,26]);
@@ -133,6 +164,16 @@ export function assemblePortrait(mount,head,look) {
   mount('mask',['mask'],add=>{
     if(look.mask==='none')return;
     add(head,(b,p)=>{
+      if(uniforms[look.mask]||['dustguard','shark'].includes(look.mask)){
+        const [base,low,hi]=uniforms[look.mask]?.colors||[look.mask==='dustguard'?0xb18b53:0x46576b,0x182633,0xffe2b0];
+        p(low,171,8,[-93,-61,109,-45,161,-59,164,-98,84,-157,5,-144]);
+        p(base,178,6,[-64,-73,98,-58,148,-71,119,-107,51,-132]);
+        if(look.mask==='shark')for(let x=16;x<130;x+=22)p(hi,185,4,[x,-75,x+19,-75,x+8,-99]);
+        else if(look.mask==='dustguard'){
+          for(const x of [19,114]){b(low,x,-111,187,80,86,27,26);b(base,x,-111,204,49,57,10,17)}
+        }else for(const x of [40,64,88,112])b(hi,x,-90,188,9,35,4,4);
+        return;
+      }
       if(look.mask==='scarf'){
         p(0x876039,166,6,[-80,-77,135,-46,146,-82,103,-141,27,-160,-60,-127]);
         p(0xd6ad68,172,4,[-70,-79,135,-51,131,-78,71,-90,29,-126]);

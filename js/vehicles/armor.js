@@ -15,7 +15,7 @@ export function blueprint(type,team,skin){
  if(!library.has(key)){
   const build=armored(type)?partsFor:aircraft[type]?airParts:supportParts;
   const paint=palette(type,id)??(chassis[type]||aircraft[type]||support[type]).paint;
-  library.set(key,weather(build(type,team,paint),paint));
+  library.set(key,weather(build(type,team,paint),paint,id));
  }
  return library.get(key);
 }

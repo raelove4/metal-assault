@@ -4,6 +4,7 @@ import {drawFields,tacticalOverlay} from '../render/tacticalFx.js';
 import {modStorage,skinStorage,readPaint} from '../core/vehicleGarage.js';
 import {getCurrentAccount,isGuestSession,syncAccountProfileToCloud} from '../core/authClient.js';
 import {courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
+import {equippedEffects} from '../shared/items.js';
 import {garage,readMods} from './garage.js';
 import {metrics} from './coach.js';
 import {ownedSkins,trainingSkins} from '../config/vehicleSkins.js';
@@ -23,7 +24,7 @@ import {lessons} from './course.js';
 import {layer} from './infantry.js';
 import {vehicles as V,arenas} from '../config/vehicles.js';
 import {state} from '../state.js';
-import {loadLook,ownerKey} from '../core/localLook.js';
+import {equippedLook,ownerKey} from '../core/localLook.js';
 import {getSavedNickname,getSavedAccount,getAuthToken,API_BASE} from '../net/authAdapter.js';
 import {resolveMatchEndpoint} from '../config/networkConfig.js';
 import {PROTOCOL,REJOIN_SECONDS} from '../shared/version.js';
@@ -80,14 +81,15 @@ export function train(i,onExit){
  root.oncancel=e=>{e.preventDefault();menu(true)};
  return start(i);
 }
-export function workshop(onExit){
- enter(onExit);
+export function workshop(onExit,initialPaint){
+ enter(dest=>dest?.startsWith('shop:')?onExit('shop','vehicleSkin:'+dest.slice(5)):onExit(dest));
  const skins=readSkins();
  function show(type,message){
   garage(root,type,modKey(),skins[type],ownedSkins(records,getProfile().level,getProfile().rewardBook),paint=>{
    skins[type]=paint;
    try{localStorage.setItem(skinKey(),JSON.stringify(skins));return true}catch{return false}
-  },{select:show,exit:screen=>root.close(screen),message});
+  },{select:show,exit:screen=>root.close(screen),message,initialPaint});
+  initialPaint=null;
   if(message&&garageOwner()){
    const status=root.querySelector('[role=status]');
    status.textContent=message+' · 正在同步';
@@ -100,7 +102,7 @@ export function workshop(onExit){
 }
 async function start(i,online=false,opts={}){
  stop();const token=session;unlockAudio();
- const training=i!=null,look=loadLook(ownerKey(getSavedAccount())),preset=sanitizePreset(state.presets[state.activePresetIdx]);
+ const training=i!=null,look=equippedLook(ownerKey(getSavedAccount()),getProfile()),preset=sanitizePreset(state.presets[state.activePresetIdx]);
  const kits=state.presets.map(raw=>{
   const k=sanitizePreset(raw);
   return {...k,launcher:normalizeLauncher(required(k.launcher,getProfile()).length?{type:k.launcher.type}:k.launcher)};
@@ -188,9 +190,9 @@ async function start(i,online=false,opts={}){
  }else{
   s=new Battle(level,i);
   s.veteran=!training&&opts.difficulty==='veteran';
-  if(training){s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),ownedSkins(records,getProfile().level,getProfile().rewardBook))}
+  if(training){Object.assign(s.people.me,equippedEffects(getProfile()));s.people.me.appearance=look;s.setSkins(s.people.me,readSkins(),ownedSkins(records,getProfile().level,getProfile().rewardBook))}
   else{
-   const p=s.add('me',name,'blue',kit,false,look);s.setSkins(p,readSkins(),ownedSkins(records,getProfile().level,getProfile().rewardBook));s.setMods(p,readMods(modKey()));
+   const p=s.add('me',name,'blue',kit,false,look);Object.assign(p,equippedEffects(getProfile()));s.setSkins(p,readSkins(),ownedSkins(records,getProfile().level,getProfile().rewardBook));s.setMods(p,readMods(modKey()));
    if(s.map.only){s.leave(p,true);p.choice=choice;s.assign(p)}
    s.configure(p,kits.map(kit=>({kit,notice:''})),s.map.only?[...new Set(s.map.spawns.map(a=>a.type))].indexOf(choice):state.activePresetIdx);
    s.period=localMatchPeriod();

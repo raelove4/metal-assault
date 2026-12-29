@@ -6,7 +6,7 @@ import {SLASH_SECONDS} from '../shared/meleePose.js';
 import {newHighlights,tickHighlights} from './highlights.js';
 import {pushDamageFloat} from './damageFloats.js';
 import {roomVisual} from '../shared/roomLook.js';
-import {loadLook,ownerKey} from './localLook.js';
+import {equippedLook,ownerKey} from './localLook.js';
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
 import { cameraTarget, screenToWorld } from '../render/viewGeometry.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
@@ -93,7 +93,7 @@ export function initMatchState() {
     : ['红队-先锋', '红队-猎鹰', '红队-重炮', '红队-幽灵', '红队-死神'];
 
   state.player = new Fighter('p1', '你 (蓝队)', 'blue', false);
-  state.player.appearance = loadLook(ownerKey(isGuestSession()?null:getCurrentAccount()));
+  state.player.appearance = equippedLook(ownerKey(isGuestSession()?null:getCurrentAccount()),getProfile());
   state.fighters = [state.player];
 
   if (mode.isPractice) {
@@ -190,7 +190,7 @@ export function initOnlineMatchState(room) {
         owner: shooter, weaponId: w.id, x: data.x, y: data.y,
         vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
         dmg: 0, apDmgMult: 1, knockback: 0,
-        color: w.color || '#facc15',
+        color: shooter.tracerTint || w.color || '#facc15', isCustomTracer:!!shooter.tracerTint,
         explosive: !!w.explosive, splashRadius: w.splashRadius || 0,
         pierce: !!w.pierce, hitIds: new Set(),
         life: w.bulletLife || (w.hasScope ? 2.0 : 1.1),
@@ -264,7 +264,7 @@ export function initOnlineMatchState(room) {
         if (isRemote) {
           f.lastNetTime = nowMs;
         } else if (isMe) {
-          f.appearance = loadLook(ownerKey(isGuestSession()?null:getCurrentAccount()));
+          f.appearance = equippedLook(ownerKey(isGuestSession()?null:getCurrentAccount()),getProfile());
           state.player = f;
           sendLoadoutMeta(f);
           sendPlayerSync(f);
@@ -275,7 +275,7 @@ export function initOnlineMatchState(room) {
       if (!p.isBot) {
         const visualState=roomVisual(p);
         if(isRemote||visualState.source!=='missing')f.appearance=visualState.look;
-        f.visorTint=visualState.tint;
+        f.visorTint=visualState.tint;f.tracerTint=visualState.tracer;
       }
 
       if (f.team !== p.team) {

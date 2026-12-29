@@ -1,3 +1,4 @@
+import {uniforms} from '../../config/collection.js';
 import { assemblePortrait, skinPalette } from './portrait.js';
 import * as THREE from 'three';
 import { geometry } from './rigCore.js';
@@ -5,6 +6,7 @@ import {bindPlayerMotion} from './playerMotion.js';
 import { normalizeLook } from './wardrobe.js';
 
 const clothTones={
+ ...Object.fromEntries(Object.entries(uniforms).map(([k,v])=>[k,v.colors])),
  dune:[0xc19c67,0x85603e,0xead098],
  polar:[0xd5e2e7,0x74869a,0xf7fafb],
  navy:[0x304b63,0x192b40,0x597999]
@@ -34,7 +36,23 @@ export function buildPlayer(style,team,rifle,initial) {
   let look, lens, tint;
   const setLens=color=>{
     tint=color;
-    if(lens) lens.material.color.set(color ?? (look.eyewear==='amber'?0xffaa27:look.eyewear==='ice'?0x75ddf2:0x608595));
+    if(lens){
+      const tone=color??(look.eyewear==='amber'?0xffaa27:look.eyewear==='ice'?0x75ddf2:0x608595);
+      const edge={'#ffae33':'#b95219','#9deaff':'#367bfc','#40ffb6':'#026369'}[tone];
+      const m=lens.material;
+      if(m.userData.tint===tone)return;
+      m.userData.tint=tone;
+      if(edge){
+        const pos=lens.geometry.attributes.position;
+        const values=new Float32Array(pos.count*3);
+        const c=new THREE.Color(),a=new THREE.Color(edge),b=new THREE.Color(tone);
+        lens.geometry.computeBoundingBox();
+        const {min,max}=lens.geometry.boundingBox;
+        for(let i=0;i<pos.count;i++)c.copy(a).lerp(b,(pos.getY(i)-min.y)/(max.y-min.y||1)).toArray(values,i*3);
+        lens.geometry.setAttribute('color',new THREE.BufferAttribute(values,3));
+      }
+      m.vertexColors=!!edge;m.color.set(edge?0xffffff:tone);m.needsUpdate=true;
+    }
   };
   // 每个部位显式声明依赖。同一插槽可在多个关节上挂载，例如左右裤腿。
   function mount(key,deps,draw) {
@@ -124,6 +142,10 @@ export function buildPlayer(style,team,rifle,initial) {
       }
       if(jacket) for(const {upper} of arms) add(upper,(b,p)=>{
         b(olive,0,-62,0,148,226,140,40);
+        if(look.shirt==='specter'||look.shirt==='cinder'){
+          b(dark,0,18,0,171,70,181,18);
+          b(light,0,25,94,103,12,8,4);
+        }
         p(dark,78,5,[-75,-83,59,-96,19,-91,70,-117,-55,-145]);
         b(dark,0,-150,0,162,47,153,16);
         b(uniform?light:0x8b895a,0,-144,81,138,23,5,8);
@@ -139,6 +161,16 @@ export function buildPlayer(style,team,rifle,initial) {
     mount('vest',['vest'],add=>{
       if(look.vest==='none') return;
       add(torso,(b,p)=>{
+        if(uniforms[look.vest]){
+          const [base,low,hi]=uniforms[look.vest].colors;
+          const heavy=look.vest==='cinder';
+          b(low,3,0,0,260,201,heavy?312:272,23);
+          p(base,161,9,[-118,80,70,94,127,34,94,-80,15,-97,-109,-62]);
+          for(const x of [-75,-15,45]){b(low,x,-33,174,53,85,11,6);b(hi,x,-13,182,38,7,5)}
+          if(look.vest==='specter')p(hi,179,4,[-94,50,-8,23,98,58,6,1]);
+          if(heavy)b(hi,98,29,184,29,54,7);
+          return;
+        }
         if(look.vest==='plate'){
           b(0x243037,5,2,0,264,201,266,32);
           p(0x49585a,140,6,[-91,84,86,87,123,38,105,-69,-98,-71,-113,39]);
@@ -158,6 +190,19 @@ export function buildPlayer(style,team,rifle,initial) {
     mount('pack',['pack'],add=>{
       if(look.pack==='none') return;
       add(torso,b=>{
+        if(uniforms[look.pack]||look.pack==='ammoBag'){
+          const [base,low,hi]=uniforms[look.pack]?.colors||[0x756444,0x312d2a,0xffb24d];
+          const slim=look.pack==='shade';
+          b(low,-169,6,0,slim?98:154,slim?163:231,218,24);
+          b(base,-173,14,118,slim?84:122,slim?124:182,23,15);
+          if(look.pack==='specter'){
+            for(const x of [-210,-172,-134])b(hi,x,4,135,16,125,6,6);
+          }else if(look.pack==='ammoBag'){
+            for(const x of [-216,-186,-156,-126]){b(low,x,-22,138,22,89,15);b(hi,x,25,142,18,20,8)}
+          }else for(const y of [-36,31])b(low,-168,y,133,slim?93:146,22,11,5);
+          if(look.pack==='cinder')b(hi,-235,0,0,35,197,155,6);
+          return;
+        }
         if(['medic','drypack'].includes(look.pack)){
           const rescue=look.pack==='medic';
           b(rescue?0xbecdd3:0x1d3446,-176,8,0,157,236,222,28);
@@ -180,6 +225,10 @@ export function buildPlayer(style,team,rifle,initial) {
       for(const {hand} of arms) add(hand,b=>{
         b(look.gloves==='tan'?leather:ink,0,0,0,111,98,104,24);
         b(look.gloves==='tan'?0xb68154:0x514544,-3,-26,53,79,21,4,8);
+        if(uniforms[look.gloves]){
+          const [base,,hi]=uniforms[look.gloves].colors;
+          b(base,0,5,58,94,63,12,11);for(const x of [-24,0,24])b(hi,x,18,66,11,17,5);return;
+        }
         if(look.gloves==='sealed'){
           b(0x3c5665,1,6,56,88,59,12,14);
           for(const x of [-26,0,26])b(0x98acb1,x,14,65,18,25,6,5);
@@ -213,6 +262,11 @@ export function buildPlayer(style,team,rifle,initial) {
       }
     });
     mount('knees',['knees'],add=>{
+      if(uniforms[look.knees])for(const {shin} of legs)add(shin,b=>{
+        const [base,low,hi]=uniforms[look.knees].colors;
+        b(low,23,-19,0,134,146,150,21);b(base,26,-10,83,118,100,16,13);
+        for(const y of [-27,7])b(hi,35,y,95,76,9,4);
+      });
       if(look.knees==='shell')for(const {shin} of legs)add(shin,b=>{
         b(ink,16,-8,0,127,119,150,22);
         for(const y of [-39,0,34])b(0x9aafb9,28,y,81,109,29,13,9);

@@ -18,6 +18,44 @@ export function applyDesign(b,p,id,{tag,motif:n},colors){
   const poly=(c,d,points)=>p(c,z+d,0.65,points.map((a,i)=>(i%2?y:x)+unit*a));
   const box=(c,d,X,Y,W,H)=>b(c,x+X*unit,y+Y*unit,z+d,W*unit,H*unit,.65);
   box(tag==='cyber'?dark:base,0,0,0,half*2,100);
+  if(tag==='depot'){
+   if(id==='m4a1'){
+    for(let i=0;i<11;i++){
+     const a=-half+((i*67+index*23)%101)/101*(half*2-58),v=-48+(i*31)%57;
+     poly(i%3?dark:light,1+i*.8,[a,v,a+26,v+2,a+37,v+17,a+54,v+16,a+46,v+32,a+17,v+29,a+11,v+15]);
+    }
+    box(accent,11,half-32,29,42,9);
+   }else if(id==='mp5'){
+    for(let i=-half+7;i<half-18;i+=31)poly(dark,2,[i,-43,i+12,-43,i+26,44,i+14,44]);
+    box(accent,3,0,-15,half*1.93,6);box(light,4,-half+14,14,15,42);
+   }else if(id==='akm'){
+    poly(light,2,[-half,31,-45,11,-20,46,8,22,half-4,34,25,2,half,-21,10,-15,-8,-39,-51,-8,-half,-25]);
+    poly(dark,3,[-36,0,-19,24,29,13,9,-6,45,-16,-1,-15,-9,-27]);
+    poly(light,5,[-48,44,-9,19,19,25,55,10,75,7,69,-4,29,-3,44,-13,68,-10,48,-23,19,-18,-2,-40,-11,-18,-55,-24,-30,-2,-61,18,-19,9]);
+    poly(dark,6,[-20,17,27,9,19,2,3,4]);box(accent,7,13,8,10,4);
+    for(let i=0;i<3;i++)poly(accent,6,[-62-i*21,19,-52-i*21,12,-65-i*21,-6,-61-i*21,9]);
+   }else if(id==='vector'){
+    for(let i=-half+15;i<half-22;i+=38)poly(i>0?accent:light,3,[i,-39,i+20,1,i,39,i+10,39,i+31,0,i+10,-39]);
+    box(light,5,0,2,2*half,5);
+   }else if(id==='awp'){
+    for(const side of [-1,1]){
+     poly(dark,2,[side*half,-47,side*half,47,side*19,4,side*57,-18]);
+     b(light,x+side*w*.29,y,80,w*.28,9,10,3);
+    }
+    for(const side of [-1,1]){
+     b(accent,x+side*w*.36,y+23,86,w*.18,13,18,4);
+     b(light,x+side*w*.38,y-24,85,w*.16,9,15,3);
+    }
+    poly(light,8,[0,46,29,0,0,-45,-29,0]);box(accent,10,0,0,18,18);
+   }else{
+    for(let i=-half+10;i<half-28;i+=39){
+     b(dark,x+i*unit,y,80,27,h*.96,16,6);
+     poly(light,13,[i-8,47,i+8,13,i,-7,i+18,-46,i-4,-13,i+1,9]);
+    }
+    box(accent,15,0,0,half*1.8,5);
+   }
+   continue;
+  }
   for(const side of [-1,1]){
    for(const sign of [-1,1]){
     const X=side*(half-6),Y=sign*43;
@@ -55,7 +93,45 @@ export function applyDesign(b,p,id,{tag,motif:n},colors){
    }
   }else if(tag==='anime'){
    // 漫画速度线、星芒与逐枪绘制的角色剪影。
-   for(const side of [-1,1]){
+   if(tag==='depot'){
+   if(id==='m4a1'){
+    for(let i=0;i<11;i++){
+     const a=-half+((i*67+index*23)%101)/101*(half*2-58),v=-48+(i*31)%57;
+     poly(i%3?dark:light,1+i*.8,[a,v,a+26,v+2,a+37,v+17,a+54,v+16,a+46,v+32,a+17,v+29,a+11,v+15]);
+    }
+    box(accent,11,half-32,29,42,9);
+   }else if(id==='mp5'){
+    for(let i=-half+7;i<half-18;i+=31)poly(dark,2,[i,-43,i+12,-43,i+26,44,i+14,44]);
+    box(accent,3,0,-15,half*1.93,6);box(light,4,-half+14,14,15,42);
+   }else if(id==='akm'){
+    poly(light,2,[-half,31,-45,11,-20,46,8,22,half-4,34,25,2,half,-21,10,-15,-8,-39,-51,-8,-half,-25]);
+    poly(dark,3,[-36,0,-19,24,29,13,9,-6,45,-16,-1,-15,-9,-27]);
+    poly(light,5,[-48,44,-9,19,19,25,55,10,75,7,69,-4,29,-3,44,-13,68,-10,48,-23,19,-18,-2,-40,-11,-18,-55,-24,-30,-2,-61,18,-19,9]);
+    poly(dark,6,[-20,17,27,9,19,2,3,4]);box(accent,7,13,8,10,4);
+    for(let i=0;i<3;i++)poly(accent,6,[-62-i*21,19,-52-i*21,12,-65-i*21,-6,-61-i*21,9]);
+   }else if(id==='vector'){
+    for(let i=-half+15;i<half-22;i+=38)poly(i>0?accent:light,3,[i,-39,i+20,1,i,39,i+10,39,i+31,0,i+10,-39]);
+    box(light,5,0,2,2*half,5);
+   }else if(id==='awp'){
+    for(const side of [-1,1]){
+     poly(dark,2,[side*half,-47,side*half,47,side*19,4,side*57,-18]);
+     b(light,x+side*w*.29,y,80,w*.28,9,10,3);
+    }
+    for(const side of [-1,1]){
+     b(accent,x+side*w*.36,y+23,86,w*.18,13,18,4);
+     b(light,x+side*w*.38,y-24,85,w*.16,9,15,3);
+    }
+    poly(light,8,[0,46,29,0,0,-45,-29,0]);box(accent,10,0,0,18,18);
+   }else{
+    for(let i=-half+10;i<half-28;i+=39){
+     b(dark,x+i*unit,y,80,27,h*.96,16,6);
+     poly(light,13,[i-8,47,i+8,13,i,-7,i+18,-46,i-4,-13,i+1,9]);
+    }
+    box(accent,15,0,0,half*1.8,5);
+   }
+   continue;
+  }
+  for(const side of [-1,1]){
     const r=half*side;
     if(n%3===0){
      poly(accent,1,[r,-43,r,-10,0,24,0,4]);

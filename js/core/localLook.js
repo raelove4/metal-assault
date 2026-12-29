@@ -1,4 +1,4 @@
-import {normalizeLook,presets} from '../render/assets/wardrobe.js';
+import {normalizeLook,allowedLook,presets} from '../render/assets/wardrobe.js';
 
 // 浏览器本地偏好，和进度、付费外观、头像分开存储。
 const volatile=new Map();
@@ -10,6 +10,7 @@ export function hasLook(owner){
     return typeof look?.preset==='string'&&Object.hasOwn(presets,look.preset);
   }catch{return false;}
 }
+export function equippedLook(owner,profile){return allowedLook(loadLook(owner),profile)}
 export function loadLook(owner){
   if(volatile.has(owner)) return volatile.get(owner).look;
   try{return normalizeLook(JSON.parse(localStorage.getItem(owner)));}

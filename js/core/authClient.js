@@ -346,6 +346,7 @@ function applyConfirmed(saved,active){
   for(const key of ['unlockedWeapons','unlockedVisors','unlockedTracers','purchases']){
     if(Array.isArray(saved[key]))fresh[key]=structuredClone(saved[key]);
   }
+  for(const field of ['equippedTracer','equippedVisor'])if(saved[field]!==undefined)fresh[field]=saved[field];
   Object.assign(prof,fresh);
   saveProfile();
   window.dispatchEvent(new CustomEvent('ma:rewards-synced'));
@@ -417,7 +418,7 @@ export async function purchaseItem(sku,expectedPrice,offerKey=null){
 }
 
 // 同一会话串行写入，延迟合并的调用者共享结果。切换账号时撤销尚未发送的旧请求。
-export async function syncAccountProfileToCloud({ immediate=false, record, claimId, rerollId, claimAll, claimActivity, equipTitle, equipGunSkin }={}) {
+export async function syncAccountProfileToCloud({ immediate=false, record, claimId, rerollId, claimAll, claimActivity, equipTitle, equipGunSkin, effect }={}) {
   const token=getAuthToken(),active=session;
   if(!token||isGuestMode)return false;
   if(active.outdated){notice('云存档服务版本过旧，已暂停上传，请先更新后端。');return false}
@@ -453,8 +454,8 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
       weaponKills: prof.weaponKills,
       weaponStats: prof.weaponStats,
       vehicleGarage: garagePayload(currentAccount?.uid,courseRecords(currentAccount?.uid),prof.level,prof.rewardBook),
-      equippedTracer: prof.equippedTracer,
-      equippedVisor: prof.equippedVisor,
+      equippedTracer: effect?.type==='tracers'?effect.key:prof.equippedTracer,
+      equippedVisor: effect?.type==='visors'?effect.key:prof.equippedVisor,
       avatarId: prof.avatarId || 'vanguard',
       avatarUrl: prof.avatarUrl || '',
 
@@ -496,6 +497,7 @@ export async function syncAccountProfileToCloud({ immediate=false, record, claim
       }
       const saved=data.profile;
       if(saved.missionDay||saved.rewardBook)applyConfirmed(saved,active);
+      if(effect&&saved[effect.type==='tracers'?'equippedTracer':'equippedVisor']!==effect.key)return false;
       if(payload.equipGunSkin&&saved.gunSkins?.[payload.equipGunSkin.id]!==payload.equipGunSkin.key)return false;
       if(payload.equipTitle!==undefined&&saved.achievements?.title!==payload.equipTitle){
         notice('服务器未确认称号，请检查前后端版本。');return false;

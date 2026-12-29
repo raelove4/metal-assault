@@ -7,7 +7,7 @@ import {drawArmor} from './armor.js';
 import {readMods} from '../core/vehicleGarage.js';
 export {readMods};
 const fmt=x=>String(+x.toFixed(3));
-function preview(canvas,type,fit,skin,slot){
+export function preview(canvas,type,fit,skin,slot){
  const c=canvas.getContext('2d'),air=V[type].air;
  const z=air?1.88:type==='tank'||type==='gun'?3.05:3.55;
  const x=type==='gun'?262:type==='tank'?270:air?336:310,y=air?182:type==='gun'?200:165;
@@ -29,14 +29,14 @@ function stats(type,from,to){
   return '<div class="vm-stat"><span>'+label+'</span><b>'+fmt(n)+unit+'</b><em class="'+(diff===0?'neutral':diff*sign>0?'up':'down')+'">'+(diff?(diff>0?'+':'')+fmt(diff):'—')+'</em><div><i style="width:'+pct(n)+'%"></i><u style="left:'+pct(old)+'%"></u></div></div>';
  }).join('');
 }
-export function garage(root,type,key,skin,owned,saveSkin,{select,exit,message}){
+export function garage(root,type,key,skin,owned,saveSkin,{select,exit,message,initialPaint}){
  const current=readMods(key),base=current[type];
- let draft=base,paint=skin,slot=0;
+ let draft=base,paint=initialPaint&&skinId(type,initialPaint,owned)===initialPaint?initialPaint:skin,slot=initialPaint?5:0;
  const labels=[...slots(type),'迷彩涂装'];
  const allowed=id=>skinId(type,id,owned)===id;
  const paints=Object.keys(vehicleSkins).filter(id=>displayId(type,id)===id)
   .sort((a,b)=>Number(allowed(b))-Number(allowed(a))||Number(vehicleSkins[b].free)-Number(vehicleSkins[a].free));
- const hint=id=>allowed(id)?'仅改变外观':id==='laureate'?'完成载具五科训练':'Lv.'+unlockLevel('vehicleSkin',id)+' 解锁';
+ const hint=id=>allowed(id)?'仅改变外观':id==='laureate'?'完成载具五科训练':vehicleSkins[id].cost?'前往商店购买':'Lv.'+unlockLevel('vehicleSkin',id)+' 解锁';
  const entries=i=>i===5?paints.map(id=>[vehicleSkins[id].name,hint(id)]):options(type,i);
  const pick=i=>i===5?paints.indexOf(paint):+draft[i];
  root.innerHTML='<section class="vh-panel vm"><header><button data-leave>‹ 返回大厅</button><h2>载具改装</h2><select aria-label="选择改装车型"></select><small>按车型保存　·　驾驶员配装生效</small><button data-weapons class="vh-gold">武器配装 ›</button></header><main><nav></nav><section><canvas width="640" height="320" aria-label="载具改装预览"></canvas><div class="vm-paints" aria-label="快速选择涂装" role="group"></div><div class="vm-options"></div></section><aside><h3>性能对比</h3><small>白标为已装备值　<b class="up">提升</b>　<b class="down">降低</b></small><div data-stats></div></aside></main><footer><span role="status"></span><button data-factory>恢复原厂</button><button data-undo>撤销试装</button><button class="vh-gold" data-confirm>应用配装</button></footer></section>';
@@ -67,7 +67,7 @@ export function garage(root,type,key,skin,owned,saveSkin,{select,exit,message}){
   entries(slot).forEach(([name,info],n)=>{
    const button=document.createElement('button'),isSkin=slot===5;
    if(isSkin){
-    button.disabled=!allowed(paints[n]);
+    button.disabled=!allowed(paints[n])&&!vehicleSkins[paints[n]].cost;
     button.setAttribute('data-skin',paints[n]);
    }
    const installed=isSkin?paints[n]===skin:+base[slot]===n;
@@ -77,7 +77,9 @@ export function garage(root,type,key,skin,owned,saveSkin,{select,exit,message}){
    const zoom=V[type].air?1:1.6;c.scale(zoom,zoom);
    drawArmor(c,{x:0,y:0,aim:type==='gun'?-.39:0,type,team:'blue',tilt:0,skin:isSkin?paints[n]:paint,fit:isSkin?draft:replace(draft,slot,n)},.018);
    button.setAttribute('aria-pressed',pick(slot)===n);
-   button.onclick=()=>{if(button.disabled)return;if(isSkin)paint=paints[n];else draft=replace(draft,slot,n);render();items.children[n].focus({preventScroll:true})};
+   button.onclick=()=>{if(button.disabled)return;
+   if(isSkin&&!allowed(paints[n])){if(leave())exit('shop:'+paints[n]);return}
+   if(isSkin)paint=paints[n];else draft=replace(draft,slot,n);render();items.children[n].focus({preventScroll:true})};
    items.append(button);
   });
   q('[data-stats]').innerHTML=stats(type,base,draft);

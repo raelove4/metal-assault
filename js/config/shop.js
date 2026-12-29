@@ -1,7 +1,11 @@
 // 统一配置，前后端同步发布。推荐不改变在售资格。规则按完整 SKU 覆盖。
+import {uniforms,prints,finishes,separates,optics} from './collection.js';
 export const shopConfig={
- daily:['weapon:g18','weapon:mp5','weapon:m870','weapon:akm'],
- weekly:['weapon:vector','weapon:svd','weapon:awp','weapon:rpg'],
+ daily:[...Object.entries(separates).map(([key,[slot]])=>'part:'+slot+':'+key),
+  ...Object.entries(optics).flatMap(([type,rows])=>rows.map(([key])=>type+':'+key))],
+ weekly:[...Object.keys(prints).map(id=>'weaponSkin:'+id+':depot'),...Object.keys(finishes).map(id=>'vehicleSkin:'+id)],
+ theme:Object.keys(uniforms).map(id=>'outfit:'+id),
+ savings:{daily:10,weekly:20,theme:10},
  // 各组独立计数，period 可选 daily、weekly、forever。
  limits:{},
  // enabled、start/end (UTC 毫秒)、rotation、discount (减免百分比)、limit (组名)。

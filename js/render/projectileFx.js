@@ -1,4 +1,6 @@
 // 长度、亮芯宽度均采用世界像素。只读取弹道，绝不参与命中计算。
+import {optics} from '../config/collection.js';
+const tails=Object.fromEntries(optics.tracers.map(([,,,head,tail])=>[head,tail]));
 const profiles = {
   akm:[37,1.75], vector:[18,1.12], svd:[56,1.85],
   g18:[16,1.2], deagle:[26,1.9], mp5:[22,1.3], m4a1:[32,1.5],
@@ -62,6 +64,7 @@ export function drawRound(ctx, b, opacity=1, spent=false) {
     const r = Math.min(width,length/4);
     const gradient = ctx.createLinearGradient(-length,0,0,0);
     gradient.addColorStop(0,'transparent');
+    if(tails[tint])gradient.addColorStop(.32,tails[tint]);
     gradient.addColorStop(0.72,tint);
     gradient.addColorStop(1,tint);
     wedge(ctx,length,r*2.3,gradient,opacity*0.23);

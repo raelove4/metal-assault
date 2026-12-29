@@ -16,11 +16,11 @@ const look=normalizeLook({preset:'tide',hair:'crop',mark:'tape'});
 const original=packAvatar('vanguard',look,'cyan');
 const before=structuredClone(p);
 const rows=shopList('all','all',p);
-assert.equal(rows.length,13);
+assert.equal(rows.length,46);
 assert.equal(shopList('primary','new',p).length,7);
 assert.equal(shopList('secondary','new',p)[0].key,'g18');
 assert.equal(shopList('outfit','owned',p).length,5);
-assert.equal(shopList('outfit','new',p).length,0);
+assert.equal(shopList('outfit','new',p).length,3);
 assert.equal(shopList('all','owned',p).length,5);
 assert.equal(new Set(rows.map(x=>x.id)).size,rows.length);
 for(const row of rows){
@@ -30,12 +30,18 @@ for(const row of rows){
   assert(row.cost>0&&row.cost===quoteItem(row.id));
   model.dmg=0;
   assert(shopPreview(row,look).dmg>0);
- }else{
-  assert.equal(row.type,'outfit');
+ }else if(row.type==='outfit'){
   assert.equal(model.preset,row.key);
-  assert.equal(quoteItem(row.id),null);
+  assert.equal(quoteItem(row.id),row.cost??null);
   const custom=shopPreview(row,look,true);
   for(const k of ['body','face','skin','hair','hairColor','mark'])assert.equal(custom[k],look[k]);
+ }else{
+  assert.equal(quoteItem(row.id),row.cost);
+  if(row.type==='weaponSkin'){assert.equal(model.id,row.weapon);assert.equal(model.gunSkin,'depot')}
+  if(row.type==='vehicleSkin')assert.equal(model.paint.length,4);
+  if(row.type==='part')assert.equal(model[row.slot],row.key.split(':')[1]);
+  if(row.type==='visors')assert.equal(model.eyewear,'smoke');
+  if(row.type==='tracers')assert(model.color);
  }
 }
 assert.equal(original,packAvatar('vanguard',look,'cyan'));

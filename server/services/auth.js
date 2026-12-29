@@ -1,4 +1,4 @@
-import {shopWeapon} from '../../js/shared/offers.js';
+import {wishable} from '../../js/shared/offers.js';
 import {settlePurchase} from '../../js/shared/purchases.js';
 import {DEFAULT_PRESETS} from '../../js/config/weapons.js';
 import {canEquip,itemId,item} from '../../js/shared/items.js';
@@ -250,8 +250,9 @@ export async function markVehicleCourse(uid,i){
 }
 
 export async function updateAccountAppearance(uid, input) {
-  if (!input || !canEquip(null,itemId('outfit',input.preset)) ||
-      Object.keys(options).some(slot => !(slot==='mask'&&input.mask===undefined)&&!canEquip(null,itemId('part',slot,input[slot])))) {
+  const owner=await loadProfile(uid);
+  if (!input || !canEquip(owner,itemId('outfit',input.preset)) ||
+      Object.keys(options).some(slot => !(slot==='mask'&&input.mask===undefined)&&!canEquip(owner,itemId('part',slot,input[slot])))) {
     return { ok: false, error: '外观数据不完整或部件无效' };
   }
   const appearance = normalizeLook(input);
@@ -361,7 +362,7 @@ async function commit(uid,old,next){
 }
 // 同一个 uid 的余额、授权及消费流水共用一份带版本的存档。
 export async function accountWishes(uid,change){
-  if(change!==undefined&&(!shopWeapon(change?.sku)||typeof change.saved!=='boolean'))reject(400,'无效心愿单操作');
+  if(change!==undefined&&(!wishable(change?.sku)||typeof change.saved!=='boolean'))reject(400,'无效心愿单操作');
   let account;
   if(DB_PROVIDER==='mongodb'&&MONGODB_URI){
     const col=await getAccountsCollection();
@@ -376,7 +377,7 @@ export async function accountWishes(uid,change){
     }
   }
   if(!account)reject(404,'账号不存在');
-  return (account.shopWishes||[]).filter(shopWeapon);
+  return (account.shopWishes||[]).filter(wishable);
 }
 export async function purchaseForAccount(uid,request){
   const old=await loadProfile(uid);
