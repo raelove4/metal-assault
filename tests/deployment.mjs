@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {spec,countermeasures as cfg} from '../js/config/vehicleMods.js';
 import {arenas} from '../js/config/vehicles.js';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-assert.deepEqual([...html.split('class="lobby-menu"')[1].split('</nav>')[0].matchAll(/<button id="([^"]+)/g)].map(m=>m[1]),['btn-open-modes','btn-course','btn-practice-range','btn-open-loadout','btn-open-closet']);
+assert.deepEqual([...html.split('class="lobby-menu"')[1].split('</nav>')[0].matchAll(/<button id="([^"]+)/g)].map(m=>m[1]),['btn-open-modes','btn-course','btn-practice-range','btn-open-shop','btn-open-loadout','btn-open-closet']);
 assert.notEqual(cfg.smoke.duration,cfg.flare.duration);
 assert.notEqual(cfg.smoke.cooldownMult,cfg.flare.cooldownMult);
 for(const type of ['apache','tank'])for(const i of [0,1,2]){
