@@ -148,6 +148,9 @@ async function start(i,online=false,opts={}){
    wire=networkView(id,arenas);
    const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    function attach(link){
+    link.accountBound=accountBound;
+    window.dispatchEvent(new CustomEvent('ma:radio',{detail:{room:link,root,phase:()=>
+     token!==session||link!==room||done||recovering||ui?.blocked?'':waiting?'room':'team'}}));
     link.onMessage('latency',t=>{ping=Math.round(performance.now()-t)});
     link.onMessage('frame',packet=>{
      if(token!==session||link!==room||done)return;
@@ -272,6 +275,7 @@ async function start(i,online=false,opts={}){
  listen(canvas,'pointerdown',e=>{move(e);if(done)return ui?.click(mx,my);pointer=e.pointerId;canvas.setPointerCapture(pointer);press('Mouse'+e.button,true)});
  listen(window,'mouseup',e=>press('Mouse'+e.button,false));
  listen(canvas,'contextmenu',e=>e.preventDefault());
+ listen(window,'clear-game-input',()=>{if(!waiting&&s&&!done)release()});
  listen(window,'blur',e=>{if(e.target===window){if(ui)ui.blur();else release()}});
  listen(canvas,'wheel',e=>{
   if(!ui||ui.blocked||!prefs.wheel||recovering||s.time<0)return;

@@ -8,12 +8,17 @@ const modes=['tdm','elimination','bridge','runway','armor'];
 function check(ok,message='队伍已变化，请刷新'){
  if(!ok)throw Object.assign(Error(message),{friendError:true,status:409});
 }
+// 成员变动切换记录范围，队长或地图变动不清空小队记录。
+export function chatParty(uid){
+ const g=groups.get(uid);
+ return g&&(g.chat??=randomUUID());
+}
 function reset(g){
  g.version=randomUUID();
  for(const m of g.members)m.ready=false;
 }
 function drop(g,uid){
- groups.delete(uid);
+ groups.delete(uid);delete g.chat;
  g.members=g.members.filter(m=>m.uid!==uid);
  reset(g);
 }
@@ -119,7 +124,7 @@ export async function party(session,b){
    const friends=await listFriends(session);
    guard();
    check(ticket(uid)===t&&presence(uid)==='LOBBY'&&t.g.members.length<5&&friends.some(x=>x.uid===t.from&&x.state==='friend'&&x.presence==='LOBBY'),'邀请已失效或队伍已满');
-   t.g.members.push(member);groups.set(uid,t.g);reset(t.g);
+   delete t.g.chat;t.g.members.push(member);groups.set(uid,t.g);reset(t.g);
   }
   invitations.delete(uid);
  }else{

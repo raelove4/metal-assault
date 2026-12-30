@@ -275,7 +275,7 @@ export async function getSessionByToken(token,light=false) {
   if (typeof token!=='string'||!token) return null;
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     const col = await getAccountsCollection();
-    const acc = await col.findOne({token},{projection:light?{uid:1,sessionVersion:1}:{passwordHash:0}});
+    const acc = await col.findOne({token},{projection:light?{uid:1,sessionVersion:1,nickname:1}:{passwordHash:0}});
     if (!acc) return null;
     const version=acc.sessionVersion??0;
     const profile=light?null:await accountProfile(acc.uid);

@@ -87,6 +87,10 @@ function lost(room,code){
 function adoptRoom(room){
   room.accountBound=!!getCurrentAccount()&&resolveMatchEndpoint(window.location)===API_BASE&&!new URLSearchParams(window.location.search).has('server');
   currentRoom=room;
+  window.dispatchEvent(new CustomEvent('ma:radio',{detail:{room,phase:()=>{
+    if(currentRoom!==room||room.state?.matchState==='ended')return '';
+    return room.state?.matchState==='waiting'?'room':'team';
+  }}}));
   room.onLeave?.(code=>{
     if(currentRoom!==room)return;
     currentRoom=null;

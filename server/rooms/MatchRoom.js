@@ -1,3 +1,4 @@
+import {roomChat} from '../services/chat.js';
 import {assembling,reserve,admit,arrived,departed,deployed} from '../services/party.js';
 import * as foot from '../game/footSimulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
@@ -99,7 +100,7 @@ export class MatchRoom extends Room {
     const sync = NETWORK_CONFIG.sync;
     this.setPatchRate(sync.patchIntervalMs);
     this.setSeatReservationTime(Number(process.env.COLYSEUS_SEAT_RESERVATION_TIME || NETWORK_CONFIG.server.seatReservationSec));
-    guardMessages(this);
+    guardMessages(this);roomChat(this);
     this.fields=[];this.floor=null;
     this.playerMeta = new Map();
     this.barrelCooldowns = new Map();

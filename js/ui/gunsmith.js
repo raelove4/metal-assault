@@ -1,3 +1,4 @@
+import {initChat} from './chat.js';
 import {joinPartyRoom} from '../net/network.js';
 import {initFriends,inviteFriends,closeFriends} from './friends.js';
 import {openShop,closeShop} from './shop.js';
@@ -754,6 +755,7 @@ export function vehicleWaiting(root,room,leave){
 }
 
 export function initUI() {
+  initChat();
   initFriends(invite=>{
     combined=invite.vehicle;playTab='custom_room';setScreen('mode');
     document.getElementById('input-join-id').value=invite.id;

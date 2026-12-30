@@ -197,7 +197,14 @@ export function initFriends(join,avatarMark,startGroup){
     }else{
      row.append(element('span',phases[p.presence]||'离线',p.presence==='OFFLINE'?'':'fr-online'));
      if(inviting){if(p.presence==='LOBBY')action(row,p,'invite','邀请',true)}
-     else action(row,p,'remove','删除');
+     else {
+      if(state.currentScreen==='lobby'){
+       const dm=element('button','私聊');
+       dm.onclick=()=>{closeFriends();window.dispatchEvent(new CustomEvent('ma:whisper',{detail:p.uid}))};
+       row.append(dm);
+      }
+      action(row,p,'remove','删除');
+     }
     }
    }else if(p.state==='incoming'){
     info.append(element('small','希望添加你为好友'));action(row,p,'accept','同意',true);action(row,p,'reject','拒绝');

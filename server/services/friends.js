@@ -31,6 +31,14 @@ function invitation(row,uid){
  const room=privateLobby(peer(row,uid));
  if(room?.id===invite.room)return {...room,until:invite.until,ticket:invite.ticket};
 }
+export function withChatPeers(uid,summary,deliver){
+ return locked([uid],async()=>{
+  const records=(await rows(uid,await friendCollection())).filter(r=>r.accepted);
+  const byId=new Map(records.map(r=>[peer(r,uid),r.version]));
+  const cards=summary?[...byId.keys()].map(uid=>({uid})):await friendCards([...byId.keys()]);
+  return deliver(cards.map(c=>({uid:c.uid,nickname:c.nickname,version:byId.get(c.uid)})));
+ });
+}
 export async function friendBadge(session){
  const uid=session.account.uid;
  const records=await rows(uid,await friendCollection());

@@ -30,6 +30,10 @@ function binding(room,client){
   const slot=rooms.get(client.auth?.identity?.uid);
   return slot?.room===room&&slot.client===client?slot:null;
 }
+export function connected(room,client){
+ const slot=binding(room,client);
+ return !!slot&&!slot.pending;
+}
 export function release(room,client){
   const slot=binding(room,client);
   if(slot)rooms.delete(slot.player.uid);

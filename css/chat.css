@@ -1,0 +1,26 @@
+#chat-open,#radio-dock>button{padding:10px 12px;border:1px solid #496277;color:#e3f0fa;background:#162838;border-radius:3px;cursor:pointer;position:relative;white-space:nowrap;font-weight:bold}
+#chat-open.new:after{content:"";position:absolute;right:-4px;top:-4px;background:#ffc45c;border-radius:50%;width:10px;height:10px}
+#comms{padding:0;width:min(540px,94vw);height:min(536px,92dvh);box-sizing:border-box;border:1px solid #486279;border-top:3px solid #ffc45c;background:linear-gradient(145deg,#152c3e,#0b1926 70%);box-shadow:0 20px 70px #000a;color:#ebf5ff;font:14px/1.45 system-ui,sans-serif;border-radius:5px}
+#comms::backdrop{background:#02091185}
+#comms[open]{display:flex;flex-direction:column}
+#comms :is(header,form,footer):not([hidden]){display:flex;align-items:center;gap:10px;padding:10px 14px}
+#comms :is(button,input,select){background:#1b3449;color:inherit;border:1px solid #42617c;padding:7px 10px;border-radius:3px;font:inherit;cursor:pointer}
+#comms :is(button:hover,select:focus,input:focus){border-color:#ffc45c}
+#comms header strong{white-space:nowrap;font-size:19px}
+#comms select,#comms input,#comms footer span{min-width:0;flex:1}
+#comms input{cursor:text;background:#081625;user-select:text}
+#comms form button{background:#ffca65;color:#081828;font-weight:bold}
+#comms section{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:#061421a8;padding:8px 14px}
+#comms p,#radio-dock p{overflow-wrap:anywhere;margin:6px 0;text-align:left;white-space:normal}
+#comms p button,#radio-dock b{border:0;padding:0;background:transparent;color:#76d9ff;margin-right:9px;font-weight:700}
+#comms .call,#radio-dock .call{color:#ffce72}
+#comms .phrases{display:grid;grid-template-columns:repeat(4,1fr);padding:10px 14px 0;gap:5px}
+#comms .phrases button,#comms footer button{font-size:12px;padding:7px 2px}
+#comms footer{color:#a2bacb;font-size:12px;padding-top:0}
+#radio-dock{position:fixed;left:12px;bottom:24%;z-index:2500;width:min(360px,60vw);pointer-events:none;color:white;font:13px/1.4 system-ui,sans-serif;text-align:left}
+#radio-dock p{background:#091622df;padding:5px 9px;border-left:2px solid #72c9e7;max-height:5.6em;overflow:hidden}
+#radio-dock>button{pointer-events:auto;padding:5px 8px;font-size:12px;opacity:.82}
+#radio-dock>button:hover{opacity:1}
+#radio-dock[hidden],#comms [hidden]{display:none}
+@media(max-width:520px){#comms .phrases{grid-template-columns:repeat(2,1fr)}#chat-open{padding:6px}#comms header strong{font-size:15px}}
+@media(max-height:480px){#comms :is(header,form,footer):not([hidden]){padding:3px 8px}#comms .phrases{grid-template-columns:repeat(4,1fr);padding:3px 8px}#comms .phrases button{padding:3px 0}#comms :is(input,select,button){padding:3px}}

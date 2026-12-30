@@ -1,3 +1,4 @@
+import {roomChat} from '../services/chat.js';
 import {assembling,reserve,admit,arrived,departed,deployed} from '../services/party.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
 import {startGame,finishGame} from '../services/matchResults.js';
@@ -24,7 +25,7 @@ export class VehicleRoom extends colyseus.Room{
   this.fillBots=this.botMatch||fillBots!==false;
   const game=this.game=new Battle(arena);
   if(this.botMatch)game.veteran=difficulty==='veteran';
-  this.seq=0;guardMessages(this);
+  this.seq=0;guardMessages(this);roomChat(this);
   this.onMessage('sync',client=>{
    const p=game.people[client.sessionId];
    if(!p||!this.started||p.nextSync>performance.now())return;
