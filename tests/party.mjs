@@ -51,8 +51,8 @@ try{
  await act(b,'kick',{version,target:A},409);
  await act(a,'mode',{version,mode:'solo'},409);
  await act(a,'start',{version},409);
- for(const mode of ['tdm','elimination','bridge','runway','armor']){
-  const car=!['tdm','elimination'].includes(mode);
+ for(const mode of ['tdm','elimination','arms_race','bridge','runway','armor']){
+  const car=!['tdm','elimination','arms_race'].includes(mode);
   version=(await act(a,'mode',{version,mode})).version;
   await act(b,'ready',{version,ready:true});
   const {launch}=await act(a,'start',{version});

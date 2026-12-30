@@ -87,8 +87,8 @@ test('真实房间禁用玩家配装，空槽不可切换，旧枪不可发射�
   const clock={setInterval(fn){return {fn,clear(){}}},setTimeout(fn){r.next=fn}};
   Object.assign(r,{clients:[],clock,setState(s){this.state=s},setPatchRate(){},onMessage(k,h){events[k]=h},
     lock(){},broadcast(){},broadcastPatch(){},setSimulationInterval(){}});
-  GAME_MODES.arms_race.enabled=true;
-  try{r.onCreate({modeId:'arms_race',mapId:'port_s',isPrivate:true})}finally{GAME_MODES.arms_race.enabled=false}
+  assert(GAME_MODES.arms_race.enabled);
+  r.onCreate({modeId:'arms_race',mapId:'port_s',isPrivate:true});
   const cl={sessionId:'a',send(k,d){if(k==='combat_state')out.push(structuredClone(d))}};
   r.onJoin(cl,{},r.onAuth(cl,{protocol:PROTOCOL}));r.clients.push(cl);
   events.add_bot(cl,{team:'red'});events.start_private(cl);

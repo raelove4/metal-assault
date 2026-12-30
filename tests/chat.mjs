@@ -86,7 +86,7 @@ try{
   return r;
  }
  for(const car of [false,true]){
-  const opts={protocol:PROTOCOL,isPrivate:true,modeId:'tdm',mapId:'port_s',arena:'bridge',vehicleSync:1,fillBots:false};
+  const opts={protocol:PROTOCOL,isPrivate:true,modeId:process.env.MA_ARMS_TEST?'arms_race':'tdm',mapId:'port_s',arena:'bridge',vehicleSync:1,fillBots:false};
   const left=listen(await new Client(url).create(car?'combined_private':'match',{...opts,accountToken:a}));
   const join=async token=>listen(await new Client(url).joinById(left.roomId,{...opts,accountToken:token}));
   const right=await join(b),ally=await join(c),guest=await join('');

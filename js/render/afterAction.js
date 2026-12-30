@@ -86,6 +86,6 @@ export function drawReport(c,s,mode,map){
   box(0,476,900,1,line);
   text('按住 '+hint('Tab')+'   查看全场战绩',30,504,14,muted);
   text('ESC   返回大厅',658,504,14,white,'right');
-  box(685,487,185,35,gold);text(s.isOnline?'ENTER   返回大厅':'ENTER   再来一局',778,505,15,ink,'center');
+  box(685,487,185,35,gold);text(mode.id==='arms_race'?'ENTER   再次部署':s.isOnline?'ENTER   返回大厅':'ENTER   再来一局',778,505,15,ink,'center');
   c.restore();
 }

@@ -147,6 +147,7 @@ export function setScreen(scr,shopSelection=null) {
   if (scr === 'lobby') {
     leaveRoom();
     state.isOnline = false;
+    state.arms=null;state.weaponPoints=[];
     state.isBotMatch = true;
     renderLobby();
   }
@@ -361,6 +362,7 @@ function mapArt(id,pool){
   return id==='random'?'<span class="map-mix">'+pool.slice(-3).map(image).join('')+'</span>':image(id);
 }
 const modeGlyph={
+ arms_race:'M3 18l9-5 9 5M3 12l9-5 9 5M3 6l9-5 9 5',
  tdm:'M3 9l9-6 9 6v8l-9 5-9-5zM7 11l5 3 5-3M7 15l5 3 5-3',
  elimination:'M3 3l5 2 12 15m1-17-5 2L4 20M3 16l5 5m8 0 5-5',
  solo:'M4 4l6 8-6 8m16-16-6 8 6 8'
@@ -407,6 +409,7 @@ function renderModeSelection() {
   const selection=combined?vehicleMap:selectedMapChoice;
   const chosen=combined?arenas[selection]:MAPS_DB[selection];
   const summary=combined?(armorOnly?'纯载具':'人载联合')+' · 目标 '+vehicleRules.score+' 杀':curMode.short+' · '+modeGoal(curMode);
+  const arms=modeKey==='arms_race';
   const sec=curMode.timeLimitSec;
   box.innerHTML=`
     <main class="op-select">
@@ -434,6 +437,7 @@ function renderModeSelection() {
       <p>${chosen?esc(combined?chosen.brief:chosen.desc):'从当前模式的 '+pool.length+' 张地图中随机抽取一张。'}</p>
       <div class="op-rule"><span>${summary}</span><span>${curMode.isRoundBased?'每回合':'时限'} ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</span></div>
       ${combined?fleetBrief(chosen,preference):''}
+      ${arms?'<p>按团队击杀决胜。时间或击杀推动军备升级，存活时保留原枪，重生按最高阶段抽枪。刷新机会只保留一次。禁用天赋，地图可拾取普通 RPG。</p>':''}
       <section id="op-action"></section>
     </aside>`;
   if(chosen)document.getElementById('op-expand').onclick=()=>{
@@ -479,6 +483,12 @@ function renderModeSelection() {
       <button class="btn-primary" id="btn-start-bot-match">${isGuestSession()?'本机练习 · 无收益':'开始人机匹配'}　›</button>
       ${isGuestSession()?'':'<button id="btn-local-bot">本机练习 · 无收益</button>'}
     `;
+    if(arms&&isGuestSession()){
+      actionSec.innerHTML='<p>正式人机需登录。游客可在自定义房间添加 Bot，无收益。</p><button class="btn-primary" id="arms-private">前往自定义房间</button>';
+      document.getElementById('arms-private').onclick=()=>{playTab='custom_room';renderModeSelection()};
+      return;
+    }
+    if(arms)document.getElementById('btn-local-bot')?.remove();
     const diffRow = document.getElementById('bot-diff-row');
     [
       { id: 'normal', label: '普通', desc: '标准反应与枪法' },
@@ -553,7 +563,16 @@ export function selectInGamePreset(idx) {
   renderRespawnPresets();
 }
 
+export function redeployArms(){
+  const tab=state.isPrivateRoom?'custom_room':playTab==='bot_practice'?'bot_practice':'pvp_match';
+  setScreen('lobby');
+  if(!allowed())return;
+  combined=false;playTab=tab;state.currentModeId='arms_race';
+  setScreen('mode');
+}
+
 function launchMatch() {
+  if(state.currentModeId==='arms_race')state.currentModeId='tdm';
   state.isOnline = false;
   state.isBotMatch = true;
   setPaused(false);
@@ -719,6 +738,7 @@ export function initUI() {
   }
   const exitSquad=initFriends(visit,avatarMark);
   initQueue(setScreen,async plan=>{
+    playTab=plan.bot?'bot_practice':'pvp_match';
     combined=vehicles(plan.mode);armorOnly=plan.mode==='armor';
     if(!combined)state.currentModeId=plan.mode;
     setScreen('wait');
@@ -1099,7 +1119,7 @@ export function initUI() {
             const cls = m.result === 'win' ? 'res-win' : (m.result === 'loss' ? 'res-loss' : 'res-draw');
             const label = m.result === 'win' ? '胜利' : (m.result === 'loss' ? '失败' : '平局');
             const t = new Date(m.playedAt).toLocaleString();
-            return `<tr><td>${t}</td><td>${m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(m.mode)}${vehicleDetails(m)}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}${Number.isInteger(m.humanKills)?'<br><small>真人 '+Number(m.humanKills)+' · Bot '+Number(m.botKills)+'</small>':''}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
+            return `<tr><td>${t}</td><td>${m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(GAME_MODES[m.mode]?.short||m.mode)}${vehicleDetails(m)}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}${Number.isInteger(m.humanKills)?'<br><small>真人 '+Number(m.humanKills)+' · Bot '+Number(m.botKills)+'</small>':''}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
           }).join('')
         }</tbody></table>`;
       }

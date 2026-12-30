@@ -153,6 +153,7 @@ export function install(room){
     const m=room.getMeta(p.id);
     room.weaponPoints?.sync(room,client);
     if(room.state.modeId==='arms_race'){
+      room.arms?.sync(room,client);
       if(m.combat)snapshot(client,m.combat,true);
       return;
     }

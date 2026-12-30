@@ -5,7 +5,7 @@ import {presence,current,connected} from './sessions.js';
 import {listFriends} from './friends.js';
 
 const groups=new Map(), invitations=new Map(), launches=new Map(), limits=new Map();
-const modes=['tdm','elimination','bridge','runway','armor'];
+const modes=['tdm','elimination','arms_race','bridge','runway','armor'];
 function check(ok,message='队伍已变化，请刷新'){
  if(!ok)throw Object.assign(Error(message),{friendError:true,status:409});
 }
@@ -201,7 +201,7 @@ export async function party(session,b){
     const run=g.run={id:randomUUID(),g,joined:new Set()};
     reset(g);launches.set(run.id,run);
     run.timer=setTimeout(()=>cancel(run),15000);
-    const car=modes.indexOf(g.mode)>=2;
+    const car=['bridge','runway','armor'].includes(g.mode);
     try{
      const opponent=[...waiting].find(r=>r.g.mode===g.mode&&r.room.clients.length===r.joined.size);
      if(opponent){

@@ -1,3 +1,4 @@
+import {armsInfo} from './armsInfo.js';
 import {drawPointMap} from './weaponPoints.js';
 import {drawKit} from './kitArt.js';
 import {throwable} from '../shared/tactical.js';
@@ -52,8 +53,16 @@ export function drawMatch(c,s,mode,map){
     label(c,'自由练习',x+width-15,y+17,14,green,'right');
   }
   const summary=practice?map.name.split('/')[0]:mode.short+'　·　'+modeGoal(mode);
-  const extra=mode.isRoundBased?'双方存活 '+alive(s,'blue')+' : '+alive(s,'red'):'配置 0'+(s.activePresetIdx+1);
+  const arms=armsInfo(s,mode);
+  const extra=mode.id==='arms_race'?(arms?.room||(s.matchState==='ended'?'对局结束':'军备同步中')):mode.isRoundBased?'双方存活 '+alive(s,'blue')+' : '+alive(s,'red'):'配置 0'+(s.activePresetIdx+1);
   label(c,summary+'　/　'+extra,W/2,y+47,12,muted,'center',width-12);
+  if(arms&&s.matchState==='playing'&&s.player.alive&&!s.player.awaitingKit){
+    const right=W-cfg.bottom.marginX,top=H-cfg.bottom.bottom-cfg.bottom.height-28;
+    rect(c,right-404,top,404,26,panel,edge);
+    label(c,arms.gun,right-392,top+13,12,white,'left',120);
+    label(c,arms.progress,right-260,top+13,12,muted,'left',132);
+    label(c,arms.refresh,right-12,top+13,13,arms.pending?gold:green,'right',112);
+  }
   c.restore();
 }
 function alive(s,team){
@@ -159,6 +168,7 @@ export function drawLoadout(c,p){
   c.restore();
 }
 export function drawBoard(c,s,mode,map,avatar){
+  const arms=armsInfo(s,mode);
   const lists=['blue','red'].map(team=>rankedTeam(s.fighters,team));
   const {width:w,rowHeight}=cfg.scoreboard;
   const rows=Math.max(...lists.map(t=>t.length),1);
@@ -179,14 +189,15 @@ export function drawBoard(c,s,mode,map,avatar){
     label(c,'存活 '+alive(s,team)+' / '+list.length,left+col-80,y+74,12,white,'right');
     label(c,s.teamScore[team],left+col-15,y+74,22,color,'right');
     const pos=[col-190,col-143,col-96,col-39];
-    label(c,'作战人员',left+15,y+111,12,muted);
+    label(c,arms?'作战人员 · 已达阶段':'作战人员',left+15,y+111,12,muted);
     ['击杀','阵亡','助攻','延迟'].forEach((v,j)=>label(c,v,left+pos[j],y+111,12,muted,'center'));
     list.forEach((f,j)=>{
       const by=y+126+j*rh,cy=by+rh/2-2,me=f===s.player;
       rect(c,left,by,col,rh-4,me?'#392f1f':slate,me?gold:null);
       avatar(c,f,left+10,cy-12,24);
       const status=f.disconnected?'掉线':!f.alive?'阵亡':me?'本人':'';
-      label(c,f.name,left+44,cy,14,me?gold:f.alive?white:muted,'left',col-306);
+      const row=arms&&s.arms.players.find(r=>r.id===f.id);
+      label(c,row?'[段'+row.effective+'] '+f.name:f.name,left+44,cy,14,me?gold:f.alive?white:muted,'left',col-306);
       if(status)label(c,status,left+col-224,cy,11,me?gold:muted,'right');
       [f.kills,f.deaths,f.assists].forEach((v,k)=>label(c,v??0,left+pos[k],cy,15,k?muted:white,'center'));
       const ping=Math.round(f.ping||0),net=s.isOnline&&!f.isBot&&!f.disconnected&&ping>0;
@@ -194,7 +205,7 @@ export function drawBoard(c,s,mode,map,avatar){
     });
   });
   label(c,'松开 '+hint('Tab')+' 返回',x+20,y+h-20,12,muted);
-  label(c,'配置 0'+(s.activePresetIdx+1)+'　 /　 '+(s.isOnline?'联机':mode.isPractice?'靶场':'人机练习'),x+w-20,y+h-20,12,gold,'right');
+  label(c,arms?arms.pool:mode.id==='arms_race'?'军备模式':'配置 0'+(s.activePresetIdx+1)+'　 /　 '+(s.isOnline?'联机':mode.isPractice?'靶场':'人机练习'),x+w-20,y+h-20,12,gold,'right');
   c.restore();
 }
 

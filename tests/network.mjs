@@ -241,7 +241,6 @@ if (process.argv[2] === '--client') {
     const {GAMEPLAY_CONFIG}=await import('./js/config/gameplay.js');
     const {MatchRoom}=await import('./server/rooms/MatchRoom.js');
     const create=MatchRoom.prototype.onCreate;
-    GAME_MODES.arms_race.enabled=true;
     MatchRoom.prototype.onCreate=function(options){
       if(options.modeId!=='arms_race')return create.call(this,options);
       // 双端测试夹具的首个点位覆盖两名出生玩家，缩短刷新时间。

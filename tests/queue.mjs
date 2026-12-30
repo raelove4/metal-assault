@@ -8,7 +8,7 @@ const port=process.env.MA_TEST_MONGO_PORT;
 if(port)assert(/^\d{4,5}$/.test(port));
 const env={...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:port?'mongodb':'memory',
  MONGODB_URI:port?'mongodb://127.0.0.1:'+port:'',MONGODB_DB:'ma_pool_test_'+process.pid+'_'+Date.now()};
-const child=spawn(process.execPath,['--input-type=module','-e',`import {GAME_MODES} from './js/config/modes.js';GAME_MODES.tdm.timeLimitSec=3;import {rules} from './js/config/vehicles.js';rules.seconds=3;import {queues} from './js/config/queues.js';for(const q of Object.values(queues)){q.maxWaitSec=2;q.successCountdownSec=1;q.botWaitSec=2;q.botGatherSec=.2;q.requiredPlayers=2}await import('./server/index.js')`],{env,stdio:['ignore','pipe','inherit']});
+const child=spawn(process.execPath,['--input-type=module','-e',`import {GAME_MODES} from './js/config/modes.js';GAME_MODES.arms_race.timeLimitSec=GAME_MODES.tdm.timeLimitSec=3;import {rules} from './js/config/vehicles.js';rules.seconds=3;import {queues} from './js/config/queues.js';for(const q of Object.values(queues)){q.maxWaitSec=2;q.successCountdownSec=1;q.botWaitSec=2;q.botGatherSec=.2;q.requiredPlayers=2}await import('./server/index.js')`],{env,stdio:['ignore','pipe','inherit']});
 let url,db;
 child.stdout.on('data',b=>url=String(b).match(/ws:\/\/127.0.0.1:\d+/)?.[0]||url);
 async function wait(fn,label){
@@ -81,13 +81,17 @@ try{
  await act(a,'disband',{version});
  await wait(()=>[x,y].every(r=>r.notice==='队长解散队伍，取消匹配。'&&!r.board.search&&!r.board.members.length),'disband search');
  console.log('PASS 空闲与排队退出、解散、地图与状态同步');
- x.cmd('start');y.cmd('start');
+ x.cmd('start','arms_race');y.cmd('start','arms_race');
  await wait(()=>x.plan&&y.plan,'match');
+ assert.equal(x.plan.mode,'arms_race');
  assert.equal(x.plan.room,y.plan.room);assert.equal(x.plan.players.length,2);
  x.cmd('cancel');await wait(()=>x.notice?.includes('无法取消'),'locked');
  const first=await join(x,a);
+ const snapshots=[];first.onMessage('arms_state',d=>snapshots.push(d));
  await wait(()=>first.state.matchState==='playing','start');
  assert(first.state.players.has(y.plan.sid));
+ first.send('set_loadout',{});
+ await wait(()=>snapshots.some(d=>d.players.length===2&&d.players.every(p=>p.assignedStage===1)),'locked arms snapshot');
  const next=await join(y,b);await wait(()=>next.state.players?.has(y.plan.sid),'recover');
  await next.leave();await sleep(200);
  const back=await join(y,b);await wait(()=>back.state.players?.has(y.plan.sid),'return');
@@ -129,7 +133,7 @@ try{
  // 等待房只带走原小队，旁观的独立玩家仍可留在原房。
  await act(a,'create');await pair();
  for(const car of [false,true]){
-  const opts={protocol:PROTOCOL,vehicleSync:1,isPrivate:true,modeId:'tdm',mapId:'port_s',arena:'armor'};
+  const opts={protocol:PROTOCOL,vehicleSync:1,isPrivate:true,modeId:process.env.MA_ARMS_TEST?'arms_race':'tdm',mapId:'port_s',arena:'armor'};
   async function open(){
    y.visit=null;
    const host=await new Client(url).create(car?'combined_private':'match',{...opts,accountToken:a});

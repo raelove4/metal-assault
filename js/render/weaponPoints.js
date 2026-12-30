@@ -48,6 +48,10 @@ export function drawPointMap(c,s,x,y,sx,sy,large){
     c.fillStyle=p.until?'#8996a4':'#ffc258';
     c.save();c.translate(cx,cy);c.rotate(Math.PI/4);
     const r=large?4:2.4;c.fillRect(-r,-r,2*r,2*r);c.restore();
+    if(!large&&p.until){
+      c.font='bold 10px sans-serif';c.textAlign='center';
+      c.fillStyle='#f3f7ff';c.fillText(seconds(p)+'s',cx,cy-5);
+    }
     if(large){
       c.font='bold 12px sans-serif';c.textAlign='center';
       c.fillText(WEAPONS_DB[p.weaponId].short+(p.until?' '+seconds(p)+'s':''),cx,cy-8);

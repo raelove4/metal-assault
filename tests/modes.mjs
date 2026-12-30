@@ -196,11 +196,10 @@ console.log('PASS overridden mode and timer settings');
 
 // 仅在测试进程开放隐藏模式，直接验证房间计时、死亡去重与 TDM 终局。
 const armsMode=GAME_MODES.arms_race;
-assert.throws(()=>make({modeId:armsMode.id}),/INVALID_MODE/);
+assert.equal(armsMode.enabled,true);
 assert.deepEqual(getMapPool(armsMode),getMapPool(tdm));
 assert.equal(matchResult(armsMode,12,12,0).winner,'draw');
-armsMode.enabled=true;
-try {
+{
   const room=make({modeId:armsMode.id,isPrivate:true});
   const h=room.join('ar1'), other=room.join('ar2');
   h.send=other.send=()=>{};
@@ -223,4 +222,4 @@ try {
   room.state[a.team+'Score']=armsMode.targetKills-1;
   room.getMeta(b.id).invulnUntil=0;hit();
   assert.equal(room.state.matchState,'ended');assert.equal(room.arms.players.size,0);
-} finally {armsMode.enabled=false}
+}

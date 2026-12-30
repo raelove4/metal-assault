@@ -193,6 +193,10 @@ export function drawTacticalMap(ctx,state=globalState,customMap,customMode) {
   ctx.fillStyle = '#f97316'; ctx.fillText('■ 油桶', panelX + 312, legendY);
   ctx.fillStyle = '#facc15'; ctx.fillText('▮ 梯子', panelX + 374, legendY);
   ctx.fillStyle = '#94a3b8'; ctx.fillText('▬ 掩体/平台', panelX + 436, legendY);
+  if(state.weaponPoints?.length){
+    ctx.fillStyle='#ffc258';ctx.fillText('◆ 武器点',panelX+538,legendY);
+    ctx.fillStyle='#a7bbcd';ctx.fillText('◆ 刷新中',panelX+620,legendY);
+  }
 
   ctx.restore();
 }

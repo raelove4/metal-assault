@@ -14,7 +14,7 @@ const child=spawn(process.execPath,['--input-type=module','-e',`
  import {GAME_MODES,MATCHMAKING} from './js/config/modes.js';
  import {GAMEPLAY_CONFIG} from './js/config/gameplay.js';
  for(const mode of [GAME_MODES.elimination,GAME_MODES.solo]){mode.timeLimitSec=3;mode.targetWins=1}
- GAME_MODES.elimination.teamSize=1;rules.seconds=1; GAME_MODES.tdm.timeLimitSec=1;
+ GAME_MODES.elimination.teamSize=1;rules.seconds=1; GAME_MODES.arms_race.timeLimitSec=GAME_MODES.tdm.timeLimitSec=1;
  MATCHMAKING.fillDelaySec=1;GAMEPLAY_CONFIG.match.countdownSec=0.2;
  // 双方存活时超时只会平局加赛。在测试子进程给定红队淘汰状态，再经过正式胜负和结算逻辑。
  const {MatchRoom}=await import('./server/rooms/MatchRoom.js');
@@ -92,7 +92,7 @@ try{
  assert.equal(latest.profile.totalMatches,count);
  assert.equal(latest.profile.matchHistory.length,count);
  assert.equal(latest.profile.credits,150+80*3+100);
- for(const mode of ['tdm','runway','armor','solo','elimination']){
+ for(const mode of ['tdm','runway','armor','solo','elimination','arms_race']){
   const car=['runway','armor'].includes(mode),name=car?'combined_bot':'match_bot';
   const opts={protocol:PROTOCOL,modeId:mode,mapId:'port_s',arena:mode,vehicleSync:1,difficulty:'veteran',isPrivate:true,fillBots:false};
   await assert.rejects(new Client(url).create(name,opts));
@@ -122,7 +122,7 @@ try{
   }
   await wait(()=>end,'正式人机 '+mode);
   if(car)assert.equal(Object.keys(first.people).length,10);
-  else assert.equal([...r.state.players.values()].filter(p=>p.isBot&&p.difficulty==='veteran').length,mode==='tdm'?9:1);
+  else assert.equal([...r.state.players.values()].filter(p=>p.isBot&&p.difficulty==='veteran').length,['tdm','arms_race'].includes(mode)?9:1);
   if(mode!=='armor'&&mode!=='tdm')await r.leave();
   const res=await wait(async()=>{const x=await api('matches/'+end.matchId,latest.token);return x.ok&&x},mode);
   assert.equal(res.entry.queueType,'bot');

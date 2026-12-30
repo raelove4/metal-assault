@@ -170,7 +170,12 @@ export function initOnlineMatchState(room) {
     room.send('set_loadout',room.state.modeId==='arms_race'?{}:f.practiceKit);
   };
   listen('arms_state',d=>{
-    if(state.currentModeId==='arms_race'&&state.matchState!=='ended'&&d.revision>(state.arms?.revision||0))state.arms=d;
+    if(state.currentModeId!=='arms_race'||state.matchState==='ended'||d.revision<=(state.arms?.revision||0))return;
+    const mine=s=>s?.players.find(p=>p.id===room.sessionId);
+    const old=mine(state.arms),next=mine(d);
+    state.arms=d;
+    if(old&&!old.pending&&next?.pending&&next.alive&&state.player?.alive)
+      state.player.showToast('已获刷新机会 · 重生时换枪');
   });
   listen('weapon_points',rows=>{
     if(state.matchState==='ended')return;
@@ -415,6 +420,7 @@ export function initOnlineMatchState(room) {
   };
 
   syncPlayersFromState(room.state);
+  if(state.currentModeId==='arms_race'&&room.state.matchState==='playing')room.send('resume_fields');
   // 第二位入场者同样从自己的真实出生点开始镜头跟随。
   Object.assign(state.camera, cameraTarget(getMapData(state.currentMapId), state.player.cx, state.player.cy));
   function watch(target){

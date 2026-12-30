@@ -5,7 +5,7 @@ const config=(size,ids)=>({
  modeMapPool:ids.map(id=>({id,optional:false}))
 });
 export const queues={
- ...Object.fromEntries(['tdm','elimination','solo'].map(id=>{
+ ...Object.fromEntries(['tdm','elimination','solo','arms_race'].map(id=>{
   const mode=GAME_MODES[id];
   return [id,config(mode.teamSize,getMapPool(mode))];
  })),

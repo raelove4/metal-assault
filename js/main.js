@@ -9,7 +9,7 @@ import { state, VIEW_W, VIEW_H } from './state.js';
 import { initMatchState, updateWorld, cycleSpectateTarget } from './core/world.js';
 import { render } from './render/renderer.js';
 import { drawTacticalMap } from './render/tacticalMap.js';
-import { initUI, setScreen, selectInGamePreset, syncInGameUI, togglePause } from './ui/gunsmith.js';
+import { initUI, redeployArms, setScreen, selectInGamePreset, syncInGameUI, togglePause } from './ui/gunsmith.js';
 import { bootstrapAuthSession } from './core/authClient.js';
 import { initDevGraphicsPanel } from './render/devGraphicsPanel.js';
 import { initDevGameplayPanel } from './ui/devGameplayPanel.js';
@@ -75,7 +75,8 @@ function press(e,physical){
   if(code==='Mouse2'){state.mouse.rightDown=true;return}
 
   if (state.matchState === 'ended' && code === 'Enter') {
-    if (state.isOnline) setScreen('lobby');
+    if(state.isOnline&&state.currentModeId==='arms_race')redeployArms();
+    else if (state.isOnline) setScreen('lobby');
     else initMatchState();
     return;
   }

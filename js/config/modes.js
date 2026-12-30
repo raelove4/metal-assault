@@ -31,10 +31,10 @@ export const GAME_MODES = {
   }
 };
 
-// 注册供内部验证，沿用 TDM 规则。正式入口及开房均由 isMatchMode 阻止。
+// 军备沿用团队胜负和步战地图，装备由房间分配。
 GAME_MODES.arms_race = {
   ...GAME_MODES.tdm, mapPool: [...GAME_MODES.tdm.mapPool],
-  id: 'arms_race', name: '军备模式 (Arms Race)', short: '军备模式', enabled: false
+  id: 'arms_race', name: '军备模式 (Arms Race)', short: '军备模式', enabled: true
 };
 
 export function isMatchMode(mode) {

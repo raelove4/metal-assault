@@ -1,3 +1,4 @@
+import {armsInfo} from './armsInfo.js';
 import {AVATARS_DB} from '../core/progression.js';
 import {hint} from '../core/preferences.js';
 import {VIEW_W,VIEW_H} from '../state.js';
@@ -74,10 +75,19 @@ export function drawSpectate(ctx,state,mode){
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fca5a5';
     ctx.font = 'bold 13px sans-serif';
-    const topTip = state.respawnLabel || (mode.isRoundBased
+    const arms=armsInfo(state,mode);
+    const topTip = mode.id==='arms_race' ? '阵亡 · '+player.respawnTimer.toFixed(1)+'s  /  '+(arms?.refresh||'同步军备中') : state.respawnLabel || (mode.isRoundBased
       ? `你已阵亡 · ${mode.short}观战中，等待本回合结束`
       : `☠ 你已阵亡 · ${player.respawnTimer.toFixed(1)} 秒后以 [配置 ${state.pendingPresetIdx + 1}] 重生`);
     ctx.fillText(topTip, VIEW_W / 2, by + 21);
+    if(arms){
+      ctx.fillStyle='#08131ef2';
+      ctx.fillRect(bx,by+boxH+2,boxW,48);
+      ctx.fillStyle='#e2e8f0';
+      ctx.fillText(arms.gun+'    ·    '+arms.progress,VIEW_W/2,by+boxH+20,480);
+      ctx.fillStyle='#ffca67';
+      ctx.fillText(arms.pool,VIEW_W/2,by+boxH+40,480);
+    }
 
     if (spec) {
       ctx.fillStyle = '#38bdf8';
