@@ -170,7 +170,15 @@ export class Hardpoint {
   }
 }
 
-// 房间适配器。保留现有 Schema；预告、争夺与加时的专用网络字段留到 M-02D。
+// 时间戳均相对本局开战时刻。截止时间不随补丁反复递减。
+export function publicPoint(g){
+  const v=g.view();
+  return {phase:v.phase,elapsedMs:v.elapsedMs,period:v.period,current:v.current??'',
+    control:v.control,next:v.next??'',endMs:v.elapsedMs+v.remainingMs,
+    pointEndMs:v.pointLeftMs?v.elapsedMs+v.pointLeftMs:0,
+    graceEndMs:v.graceLeftMs===null?-1:v.elapsedMs+v.graceLeftMs};
+}
+
 export class RoomHardpoint {
   #room;
   #clock;
@@ -205,9 +213,14 @@ export class RoomHardpoint {
   }
   #publish(result){
     const room=this.#room,s=room.state,g=this.game;
+    if(s.hardpoint)Object.assign(s.hardpoint,publicPoint(g));
     s.blueScore=g.scores.blue;s.redScore=g.scores.red;
     s.matchTimeLeft=Math.max(0,g.end-g.at)/1000;
     if(result&&s.matchState==='playing')room.endMatch(result.winner,result.reason);
+  }
+  stop(){
+    this.game.stop();
+    this.#publish();
   }
   refresh(){
     if(this.#batch||!this.game.active)return;

@@ -6,7 +6,8 @@ import * as foot from '../game/footSimulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {catalog,itemId,canEquip} from '../../js/shared/items.js';
 import {WeaponPoints} from '../game/weaponPoints.js';
-import {RoomHardpoint} from '../game/hardpoint.js';
+import {entry} from '../../js/shared/hitbox.js';
+import {RoomHardpoint,publicPoint} from '../game/hardpoint.js';
 import {ArmsRace} from '../game/armsRace.js';
 import * as infantry from '../game/infantry.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
@@ -66,6 +67,12 @@ defineTypes(PlayerState, {
   appearance: 'string', motionFlags:'uint8', visualParts:'uint8',castPose:'uint8',gunSkin:'string'
 });
 
+class PointState extends Schema {}
+defineTypes(PointState,{
+  phase:'string',control:'string',current:'string',next:'string',
+  elapsedMs:'number',period:'number',endMs:'number',pointEndMs:'number',graceEndMs:'number'
+});
+
 class MatchState extends Schema {
   constructor() {
     super();
@@ -95,7 +102,7 @@ defineTypes(MatchState, {
   matchState: 'string', waitCountdown: 'number',
   countdownTimer: 'number', matchTimeLeft: 'number',
   blueScore: 'number', redScore: 'number',
-  players: { map: PlayerState }, damageFeed:'number',protocol:'uint8'
+  players: { map: PlayerState }, damageFeed:'number',protocol:'uint8',hardpoint:PointState
 });
 
 export class MatchRoom extends Room {
@@ -132,6 +139,11 @@ export class MatchRoom extends Room {
     this.state.isPrivate = !this.botMatch&&!!options.isPrivate;
     this.state.fillBots = this.botMatch || (options.fillBots ?? MATCHMAKING.defaultFillBots);
     this.state.teamSize = mode.teamSize;
+    if(mode.id==='hardpoint'&&this.state.isPrivate&&options.teamSize!==undefined){
+      if(!Number.isInteger(options.teamSize)||options.teamSize<1||options.teamSize>mode.teamSize)
+        throw Error('INVALID_TEAM_SIZE');
+      this.state.teamSize=options.teamSize;
+    }
     this.state.matchTimeLeft = mode.timeLimitSec;
     this.maxClients = this.botMatch?1:this.state.teamSize * 2;
 
@@ -333,6 +345,10 @@ export class MatchRoom extends Room {
 
   resetBotArmor(p) {
     const bot = this.botSim.bots.get(p.id);
+    if(this.hardpoint&&bot){
+      Object.assign(bot,this.getSpawnPos(p.team,p.id));
+      p.x=bot.x;p.y=bot.y;
+    }
     const meta = this.getMeta(p.id);
     p.maxAp = meta.maxAp = bot.maxAp;
     meta.blastResist = bot.blastResist;
@@ -408,9 +424,52 @@ export class MatchRoom extends Room {
     return meta;
   }
 
-  getSpawnPos(team) {
+  // 仅正常阶段允许私房补位。离线保留中的真人仍占席位。
+  hotSeat(){
+    if(!this.state.isPrivate||this.state.matchState!=='playing'||!this.hardpoint?.game.active||
+       this.hardpoint.game.overtime)return;
+    const slots=['blue','red'].map(team=>{
+      const side=[...this.state.players.values()].filter(p=>p.team===team);
+      const bots=side.filter(p=>p.isBot);
+      return {team,size:side.length,humans:side.length-bots.length,
+        bot:side.length>=this.state.teamSize?bots[0]:null};
+    }).filter(x=>x.size<this.state.teamSize||x.bot);
+    return slots.sort((a,b)=>Number(!!a.bot)-Number(!!b.bot)||a.humans-b.humans||a.size-b.size)[0];
+  }
+  canEnter(){
+    if(this.state.matchState==='waiting')return this.state.players.size<this.maxClients;
+    this.hardpoint?.refresh();
+    return !!this.hotSeat();
+  }
+  deployLate(p){
+    const m=this.getMeta(p.id),f=GAMEPLAY_CONFIG.fighter;
+    Object.assign(p,this.getSpawnPos(p.team,p.id),{hp:f.maxHp,alive:true});
+    m.invulnUntil=Date.now()+Math.round(f.invulnTime*1000);
+    infantry.reset(m);foot.respawn(p,m);
+    this.hardpoint.connection(p.id,true);
+  }
+  getSpawnPos(team,id) {
     const map = getMapData(this.state.resolvedMapId);
     const pool = map?.spawns?.[team] || map?.spawns?.blue || [{ x: 120, y: 520 }];
+    if(this.hardpoint){
+      const others=[...this.state.players.values()].filter(p=>p.id!==id&&p.alive);
+      const walls=map.platforms.filter(p=>p.type==='solid');
+      const rate=({x,y})=>{
+        let risk=walls.some(w=>x<w.x+w.w&&x+26>w.x&&y<w.y+w.h&&y+46>w.y)?1e6:0;
+        for(const p of others){
+          const dx=p.x-x,dy=p.y-y;
+          if(Math.abs(dx)<26&&Math.abs(dy)<46)risk+=10000;
+          if(p.team!==team){
+            risk+=Math.max(0,500-Math.hypot(dx,dy));
+            if(!walls.some(w=>entry(x+13,y+20,dx,dy,w)<=1))risk+=500;
+          }
+        }
+        return risk;
+      };
+      const risk=pool.map(rate),best=Math.min(...risk),safe=pool.filter((_,i)=>risk[i]===best);
+      const {x,y}=safe[Math.floor(Math.random()*safe.length)];
+      return {x,y};
+    }
     const sp = pool[Math.floor(Math.random() * pool.length)];
     return {
       x: Math.round(sp.x + (Math.random() * 20 - 10)),
@@ -508,6 +567,7 @@ export class MatchRoom extends Room {
         this.clock.setTimeout(() => {
           if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
           const meta = this.getMeta(victim.id);
+          if(this.hardpoint&&meta.exited)return;
           if (this.arms && !this.arms.deploy(victim,meta,deadLife,this.state.matchTimeLeft)) return;
           victim.hp = fighterCfg.maxHp;
           victim.ap = meta.maxAp || 50;
@@ -525,7 +585,7 @@ export class MatchRoom extends Room {
             if (this.arms) this.applyStageBot(victim,meta);
             else this.resetBotArmor(victim);
           } else {
-            const sp = this.getSpawnPos(victim.team);
+            const sp = this.getSpawnPos(victim.team,victim.id);
             victim.x = sp.x;
             victim.y = sp.y;
             victim.vx = 0;
@@ -543,8 +603,8 @@ export class MatchRoom extends Room {
 
   onAuth(client, options) {
     if(options.protocol!==PROTOCOL)throw new Error('游戏版本不一致，请刷新后再加入');
-    if (!this.batch&&(this.state.matchState !== 'waiting' || this.state.players.size >= this.maxClients)) throw new Error('ROOM_FULL');
-    if (this.state.isPrivate && this.roomPassword && !options.visit && this.clients.length > 0) {
+    if (!this.batch&&!this.canEnter()) throw new Error('ROOM_FULL');
+    if (this.state.isPrivate && this.roomPassword && !options.visit && (this.clients.length > 0||this.state.players.size>0)) {
       if (!options.password) throw new Error('PASSWORD_REQUIRED');
       if (options.password !== this.roomPassword) throw new Error('WRONG_PASSWORD');
     }
@@ -562,21 +622,36 @@ export class MatchRoom extends Room {
   }
 
   onJoin(client, options,auth) {
-    let grouped;
+    let grouped,slot;
     if(this.batch){
+      this.hardpoint?.refresh();
+      if(this.hardpoint?.game.overtime)throw Error('加时仅限原连接恢复');
       grouped=claim(this,client,options,auth).team;
       if(this.state.players.has(client.sessionId)){
         const m=this.getMeta(client.sessionId);
         if(this.state.modeId==='arms_race')m.careerGuns??=new Set(auth.allowedGuns);
         m.allowedGuns=auth.allowedGuns;m.levels=auth.levels;m.gunPaints=auth.paints||{};
-        this.hardpoint?.connection(client.sessionId,true);
+        if(this.hardpoint&&m.pendingSeat){
+          m.pendingSeat=false;
+          this.deployLate(this.state.players.get(client.sessionId));
+        }else this.hardpoint?.connection(client.sessionId,true);
         return;
       }
     }else{
-      if(this.state.matchState!=='waiting'||this.state.players.size>=this.maxClients)throw Error('ROOM_FULL');
+      if(!this.canEnter())throw Error('ROOM_FULL');
+      slot=this.hotSeat();
       assertFree(auth.identity.uid);
       grouped=this.state.isPrivate?privateTeam(this,options,auth,!this.state.players.size,this.state.teamSize):admit(this,auth,options.partyKey);
       bind(this,client,auth);
+      if(slot){
+        grouped=slot.team;
+        if(slot.bot){
+          const id=slot.bot.id;
+          this.state.players.delete(id);
+          this.botSim.bots.delete(id);
+          this.playerMeta.delete(id);
+        }
+      }
       if(grouped&&this.waitingParty)client.waitingParty=this.waitingParty;
       if(grouped&&!this.state.isPrivate)arrived(this,auth.identity.uid);
     }
@@ -609,6 +684,7 @@ export class MatchRoom extends Room {
     p.x = team === 'blue' ? 120 : 2200;
     p.y = 520;
     this.state.players.set(client.sessionId, p);
+    if(slot)this.deployLate(p);
 
     if (!this.batch&&!this.state.isPrivate && this.state.matchState === 'waiting') {
       if(this.botMatch){
@@ -736,7 +812,10 @@ export class MatchRoom extends Room {
 
     deployed(this);startGame(this);
     this.state.resolvedMapId = resolveMapFromPool(this.state.modeId, this.state.mapId);
-    if(this.state.modeId==='hardpoint')this.hardpoint=new RoomHardpoint(this,getMapData(this.state.resolvedMapId));
+    if(this.state.modeId==='hardpoint'){
+      this.hardpoint=new RoomHardpoint(this,getMapData(this.state.resolvedMapId));
+      this.state.hardpoint=Object.assign(new PointState(),publicPoint(this.hardpoint.game));
+    }
     this.weaponPoints=new WeaponPoints(getMapData(this.state.resolvedMapId),this.state.modeId);
     this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
 
@@ -751,7 +830,10 @@ export class MatchRoom extends Room {
       p.alive = true;
       p.motionFlags = 0;p.castPose=0;
       if (p.isBot) return this.resetBotArmor(p);
-      const sp = this.getSpawnPos(p.team);
+      if(this.hardpoint&&this.batch&&!this.batch.seats.some(s=>s.sid===p.id&&s.online)){
+        meta.pendingSeat=true;p.alive=false;return;
+      }
+      const sp = this.getSpawnPos(p.team,p.id);
       p.x = sp.x;
       p.y = sp.y;
       p.vx = 0;
@@ -761,7 +843,7 @@ export class MatchRoom extends Room {
 
     this.beginCountdown(this.batch?0:GAMEPLAY_CONFIG.match.countdownSec);
 
-    if(!this.batch)this.lock();
+    if(!this.batch&&!(this.hardpoint&&this.state.isPrivate))this.lock();
     this.broadcastPatch();
     this.broadcast('match_start', { mapId: this.state.resolvedMapId, modeId: this.state.modeId });
 
@@ -824,7 +906,7 @@ export class MatchRoom extends Room {
         infantry.reset(meta);foot.respawn(p,meta);
         meta.assistTimers.clear();
         if (!p.isBot) {
-          const sp = this.getSpawnPos(p.team);
+          const sp = this.getSpawnPos(p.team,p.id);
           p.x = sp.x;
           p.y = sp.y;
           p.vx = 0;
@@ -842,7 +924,7 @@ export class MatchRoom extends Room {
   endMatch(winner, reason) {
     if (this.state.matchState === 'ended') return;
     this.state.matchState = 'ended';
-    this.hardpoint?.game.stop();
+    this.hardpoint?.stop();
     this.arms?.finish();
     if(this.arms){
       for(const m of this.playerMeta.values())m.combat=null;
@@ -857,7 +939,9 @@ export class MatchRoom extends Room {
       const botKills=this.getMeta(p.id).botKills||0;
       split[p.id]={humanKills:Math.max(0,p.kills-botKills),botKills};
     });
-    this.finalResult={winner,reason,forfeit:!!this.forfeit,playSeconds:Math.max(0,Math.floor((Date.now()-(this.period?.startedAt??Date.now()))/1000)),matchId:this.matchId,period:this.period,split,
+    this.finalResult={winner,reason,...(this.hardpoint?{objective:{
+      elapsedMs:this.hardpoint.game.at,overtimeMs:Math.max(0,this.hardpoint.game.at-this.hardpoint.game.regulation),
+      code:this.hardpoint.game.result?.code??'aborted'}}:{}),forfeit:!!this.forfeit,playSeconds:Math.max(0,Math.floor((Date.now()-(this.period?.startedAt??Date.now()))/1000)),matchId:this.matchId,period:this.period,split,
       teamScore:{blue:this.state.blueScore,red:this.state.redScore}};
     finishGame(this,winner);settleSquads(this);complete(this);
     this.broadcast('match_ended',this.finalResult);

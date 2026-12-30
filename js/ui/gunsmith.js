@@ -367,6 +367,7 @@ function mapArt(id,pool){
   return id==='random'?'<span class="map-mix">'+pool.slice(-3).map(image).join('')+'</span>':image(id);
 }
 const modeGlyph={
+ hardpoint:'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 0 .01 0M12 10a2 2 0 1 0 .01 0',
  arms_race:'M3 18l9-5 9 5M3 12l9-5 9 5M3 6l9-5 9 5',
  tdm:'M3 9l9-6 9 6v8l-9 5-9-5zM7 11l5 3 5-3M7 15l5 3 5-3',
  elimination:'M3 3l5 2 12 15m1-17-5 2L4 20M3 16l5 5m8 0 5-5',
@@ -414,7 +415,7 @@ function renderModeSelection() {
   const selection=combined?vehicleMap:selectedMapChoice;
   const chosen=combined?arenas[selection]:MAPS_DB[selection];
   const summary=(combined?(armorOnly?'纯载具':'人载联合'):curMode.short)+' · '+goalTag(modeKey);
-  const arms=modeKey==='arms_race';
+  const arms=modeKey==='arms_race',hot=modeKey==='hardpoint';
   const sec=curMode.timeLimitSec;
   box.innerHTML=`
     <main class="op-select">
@@ -442,6 +443,7 @@ function renderModeSelection() {
       <p>${chosen?esc(combined?chosen.brief:chosen.desc):'从当前模式的 '+pool.length+' 张地图中随机抽取一张。'}</p>
       <div class="op-rule"><span>${summary}</span><span>${curMode.isRoundBased?'每回合':'时限'} ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</span></div>
       ${combined?fleetBrief(chosen,preference):''}
+      ${hot?'<p>单方控制热点持续得分，双方争夺时停分。使用常规配装与天赋，加时争夺最后一个热点。</p>':''}
       ${arms?'<p>按团队击杀决胜。时间或击杀推动军备升级，存活时保留原枪，重生按最高阶段抽枪。刷新机会只保留一次。禁用天赋，地图可拾取普通 RPG。</p>':''}
       <section id="op-action"></section>
     </aside>`;
@@ -488,12 +490,12 @@ function renderModeSelection() {
       <button class="btn-primary" id="btn-start-bot-match">${isGuestSession()?'本机练习 · 无收益':'开始人机匹配'}　›</button>
       ${isGuestSession()?'':'<button id="btn-local-bot">本机练习 · 无收益</button>'}
     `;
-    if(arms&&isGuestSession()){
+    if((arms||hot)&&isGuestSession()){
       actionSec.innerHTML='<p>正式人机需登录。游客可在自定义房间添加 Bot，无收益。</p><button class="btn-primary" id="arms-private">前往自定义房间</button>';
       document.getElementById('arms-private').onclick=()=>{playTab='custom_room';renderModeSelection()};
       return;
     }
-    if(arms)document.getElementById('btn-local-bot')?.remove();
+    if(arms||hot)document.getElementById('btn-local-bot')?.remove();
     const diffRow = document.getElementById('bot-diff-row');
     [
       { id: 'normal', label: '普通', desc: '标准反应与枪法' },
@@ -519,16 +521,18 @@ function renderModeSelection() {
   } else if (playTab === 'custom_room') {
     actionSec.innerHTML = `
       <h3>房间设置</h3>
+      ${hot?`<label>每队人数 <select id="hot-size">${Array.from({length:curMode.teamSize},(_,i)=>curMode.teamSize-i).map(n=>`<option value="${n}">${n} 人</option>`).join('')}</select></label>`:''}
       ${combined?'<label><input type="checkbox" id="private-fill" '+(privateFill?'checked':'')+'> 允许补充人机</label>':''}
       <div><input type="password" aria-label="房间密码" id="input-create-pwd" ${combined?'maxlength="32"':''} placeholder="房间密码（可选）"><button class="btn-primary" id="btn-create-custom">创建房间</button></div>
       <div><input id="input-join-id" aria-label="房间号" placeholder="输入已有房间号"><button id="btn-join-custom">加入房间</button></div>
     `;
     if(combined)document.getElementById('private-fill').onchange=e=>{privateFill=e.target.checked};
     document.getElementById('btn-create-custom').onclick = async () => {
-      if(!allowed(curMode.teamSize))return;
+      const size=hot?Number(document.getElementById('hot-size').value):curMode.teamSize;
+      if(!allowed(size))return;
       const pwd = document.getElementById('input-create-pwd').value;
       if(combined)return deploy({password:pwd,create:true,fillBots:privateFill});
-      try { enterWaitRoom(await createPrivateRoom(state.currentModeId, selectedMapChoice, pwd, '房主')); }
+      try { enterWaitRoom(await createPrivateRoom(state.currentModeId, selectedMapChoice, pwd, '房主',size)); }
       catch (e) { console.error(e); alert('创建失败：' + (e.message || e)); }
     };
     document.getElementById('btn-join-custom').onclick = async () => {
@@ -569,15 +573,16 @@ export function selectInGamePreset(idx) {
 }
 
 export function redeployArms(){
+  const modeId=state.currentModeId;
   const tab=state.isPrivateRoom?'custom_room':playTab==='bot_practice'?'bot_practice':'pvp_match';
   setScreen('lobby');
   if(!allowed())return;
-  combined=false;playTab=tab;state.currentModeId='arms_race';
+  combined=false;playTab=tab;state.currentModeId=modeId;
   setScreen('mode');
 }
 
 function launchMatch() {
-  if(state.currentModeId==='arms_race')state.currentModeId='tdm';
+  if(['arms_race','hardpoint'].includes(state.currentModeId))state.currentModeId='tdm';
   state.isOnline = false;
   state.isBotMatch = true;
   setPaused(false);

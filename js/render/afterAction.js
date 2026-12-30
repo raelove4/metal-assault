@@ -47,7 +47,7 @@ export function drawReport(c,s,mode,map){
   text(reason||'对局结束',172,83,16,white,'left',240);
   for(const [x,id,name,color] of [[636,'blue','蓝队',blue],[798,'red','红队',red]]){
     text(name+(id===p.team?' · 我方':''),x,34,15,color,'center');
-    text(s.teamScore[id],x,81,50,white,'center');
+    text(mode.id==='hardpoint'?s.teamScore[id]+' 分':s.teamScore[id],x,81,mode.id==='hardpoint'?38:50,white,'center');
     box(x-50,114,100,3,color);
   }
   text(':',717,76,35,muted,'center');
@@ -104,7 +104,7 @@ export function drawReport(c,s,mode,map){
   }
   box(0,476,900,1,line);
   text('按住 '+hint('Tab')+'   查看全场战绩',30,504,14,muted);
-  if(!s.isOnline||mode.id==='arms_race')
+  if(!s.isOnline||['arms_race','hardpoint'].includes(mode.id))
     text(s.isOnline?'ENTER   再次部署':'ENTER   再来一局',658,504,14,white,'right');
   box(home.x,home.y,home.w,home.h,gold);
   text('ESC   返回大厅',778,505,15,ink,'center');

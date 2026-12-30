@@ -100,6 +100,6 @@ export function privateLobby(uid){
  const slot=rooms.get(uid);
  if(!slot||slot.pending)return;
  const r=slot.room;
- if(r.game?r.custom&&!r.started:r.state.isPrivate&&r.state.matchState==='waiting')
+ if(r.game?r.custom&&!r.started:r.state.isPrivate&&(r.state.matchState==='waiting'||r.hotSeat?.()))
   return {id:r.roomId,vehicle:!!r.game,locked:!!(r.game?r.password:r.roomPassword)};
 }

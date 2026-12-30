@@ -67,7 +67,7 @@ function press(e,physical){
   if(code==='Enter'){
     if(state.matchState==='ended'){
       if(!state.isOnline)initMatchState();
-      else if(state.currentModeId==='arms_race')redeployArms();
+      else if(['arms_race','hardpoint'].includes(state.currentModeId))redeployArms();
     }
     return;
   }

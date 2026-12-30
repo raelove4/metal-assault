@@ -1,7 +1,7 @@
 import colyseus from 'colyseus';
 import {randomUUID} from 'node:crypto';
 import {queues,vehicles} from '../../js/config/queues.js';
-import {PROTOCOL} from '../../js/shared/version.js';
+import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
 import {lineup} from './pool.js';
 import {identity,current,occupied,bind,release,resume} from './sessions.js';
 import {getSessionByToken} from './auth.js';
@@ -192,9 +192,21 @@ export async function lostSeat(room,client,consented,restore){
  const s=room.batch.seats.find(x=>x.sid===client.sessionId&&x.uid===client.auth?.identity?.uid);
  if(!s||!s.online)return;
  if(!consented&&!room.batch.done){
-  try{const next=await resume(room,client,8);restore(next);return}catch{}
+  try{const next=await resume(room,client,REJOIN_SECONDS);restore(next);return}catch{}
  }
  release(room,client);s.online=false;
+ if(room.batch.mode==='hardpoint'){
+  // 仅 SDK 在保留期内接管原连接，离场或超时后禁止用排队凭证二次认领。
+  s.forfeit=true;
+  const p=room.state.players.get(s.sid);
+  if(p)p.alive=false;
+  room.getMeta(s.sid).exited=true;
+  if(room.batch.done)return;
+  if(room.batch.seats.every(x=>x.forfeit)){
+   room.endMatch('draw','所有参战玩家已离场');
+  }
+  return;
+ }
  if(room.game){
   const p=room.game.people[s.sid];
   if(p?.car>=0)room.game.leave(p,true);

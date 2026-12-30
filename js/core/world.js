@@ -28,6 +28,7 @@ import { resetMatchStats, settleMatch, recordPlayerKill, getProfile } from './pr
 import { AUDIO_CONFIG as audio } from '../config/audioConfig.js';
 import { notifyPlayerKill } from './killFeedback.js';
 import { playExplosion, playDoor, playRoundEnd, playWeaponSound, playHit, calcDistVolume } from './audio.js';
+import {readPoint} from '../shared/hardpoint.js';
 import { currentRoom, sendPlayerSync, sendPing } from '../net/network.js';
 import { getCurrentAccount, isGuestSession, readSettlement } from './authClient.js';
 
@@ -66,7 +67,7 @@ export function cycleSpectateTarget(dir = 1) {
 }
 
 export function initMatchState() {
-  state.arms=null;
+  state.arms=null;state.hardpoint=null;
   state.weaponPoints=[];
   state.missionStart=performance.now();
   state.localPeriod=state.isOnline?null:localMatchPeriod();
@@ -292,6 +293,7 @@ export function initOnlineMatchState(room) {
     state.isRoomHost = st.hostId === room.sessionId;
     state.teamScore.blue = st.blueScore;
     state.teamScore.red = st.redScore;
+    state.hardpoint=readPoint(st);
 
     if (st.matchState === 'countdown' || st.matchState === 'playing') {
       if(waitingForStart&&state.player?.id===room.sessionId){waitingForStart=false;sendLoadoutMeta(state.player)}
@@ -420,7 +422,7 @@ export function initOnlineMatchState(room) {
   };
 
   syncPlayersFromState(room.state);
-  if(state.currentModeId==='arms_race'&&room.state.matchState==='playing')room.send('resume_fields');
+  if(['arms_race','hardpoint'].includes(state.currentModeId)&&room.state.matchState==='playing')room.send('resume_fields');
   // 第二位入场者同样从自己的真实出生点开始镜头跟随。
   Object.assign(state.camera, cameraTarget(getMapData(state.currentMapId), state.player.cx, state.player.cy));
   function watch(target){
@@ -514,6 +516,7 @@ export function initOnlineMatchState(room) {
   });
 
   listen('match_ended', (res) => {
+    state.hardpoint=null;
     if(state.arms){state.arms=null;state.weaponPoints=[]}
     if (state.matchState === 'ended') return;
     if (res.teamScore) state.teamScore = res.teamScore;

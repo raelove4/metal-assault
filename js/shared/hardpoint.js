@@ -77,3 +77,17 @@ export function validateObjectives(map){
   if(!map.spawns?.blue?.length||!map.spawns?.red?.length)throw Error('热点地图需要双方出生点');
   return result;
 }
+
+// 读取本次补丁的独立副本。断线期间不在本地推进计分或推导下一点。
+export function readPoint(state){
+  const p=state.hardpoint;
+  if(state.modeId!=='hardpoint'||!p||state.matchState!=='playing'||
+     !['playing','overtime'].includes(p.phase)||!p.current)return null;
+  const {phase,control,current,period,elapsedMs,endMs,pointEndMs,graceEndMs}=p;
+  const overtime=phase==='overtime';
+  return {phase,control,current,period,elapsedMs,endMs,pointEndMs,graceEndMs,
+    remainingMs:Math.max(0,endMs-elapsedMs),next:overtime?null:p.next||null,
+    pointLeftMs:overtime?0:Math.max(0,pointEndMs-elapsedMs),
+    graceLeftMs:overtime&&graceEndMs>=0?Math.max(0,graceEndMs-elapsedMs):null,
+    scores:{blue:state.blueScore,red:state.redScore}};
+}

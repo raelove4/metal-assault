@@ -99,3 +99,18 @@ for(const [id,n] of Object.entries({arms_race:63,tdm:59,solo:8,elimination:7,com
  drawBoard(c,s,rule,map,()=>{});assert(lines.some(l=>l.includes(goal)));lines=[];
 }
 console.log('PASS 六模式 HUD 和 Tab 计分板读取非默认目标');
+
+// M-02D 沿用同一套部署、HUD、Tab 与战报目标单位。
+const {goalTag}=await import('../js/ui/modeGoals.js');
+globalThis.fetch=async()=>({ok:true,json:async()=>({hardpoint:161})});
+await refreshGoals();
+const hp=GAME_MODES.hardpoint;
+assert(goalTag(hp.id).includes('目标 161 分'));
+for(const draw of [drawMatch,drawBoard]){
+ lines=[];draw(c,s,hp,map,()=>{});
+ assert(lines.some(l=>l.includes('目标 161 分')));
+}
+lines=[];drawReport(c,s,hp,map);
+assert(lines.includes(s.teamScore.blue+' 分')&&lines.includes(s.teamScore.red+' 分'));
+assert(lines.includes('ENTER   再次部署')&&lines.includes('ESC   返回大厅'));
+console.log('PASS 热点部署目标、HUD、Tab 与战报分数及导航');

@@ -68,7 +68,7 @@ async function restoreRoom(previous,code){
       });
       if(!await Promise.race([ready,delay(2000)])||next.connection?.isOpen===false)throw Error('NO_SNAPSHOT');
       if(recovery!==attempt){next.leave();return}
-      if(!previous.resumeMatch(next))throw Error('STALE_ROOM');
+      if(next.state.protocol!==PROTOCOL||next.state.modeId!==previous.state.modeId||!previous.resumeMatch(next))throw Error('STALE_ROOM');
       adoptRoom(next);
       recovery=null;status('');
       window.dispatchEvent(new CustomEvent('clear-game-input'));
@@ -152,13 +152,13 @@ export async function quickMatch(modeId, mapId, fillBots = MATCHMAKING.defaultFi
   });
 }
 
-export async function createPrivateRoom(modeId, mapId, password = '', fallbackName = '房主') {
+export async function createPrivateRoom(modeId, mapId, password = '', fallbackName = '房主', teamSize) {
   return withConnectLock(async () => {
     await leaveRoom();
     const user = await getUserIdentity(fallbackName);
     const visuals = getJoinVisuals(user);
     return adoptRoom(await getClient().create('match', {
-      modeId, mapId, isPrivate: true, password: password.trim(),
+      modeId, mapId, isPrivate: true, ...(modeId==='hardpoint'?{teamSize}:{}), password: password.trim(),
       name: user.name,
       ...visuals
     }));

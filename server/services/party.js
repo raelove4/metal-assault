@@ -5,7 +5,8 @@ import {presence,current,connected} from './sessions.js';
 import {listFriends} from './friends.js';
 
 const groups=new Map(), invitations=new Map(), launches=new Map(), limits=new Map();
-const modes=['tdm','elimination','arms_race','bridge','runway','armor'];
+import {GAME_MODES,isMatchMode} from '../../js/config/modes.js';
+const modes=[...(isMatchMode(GAME_MODES.hardpoint)?['hardpoint']:[]),'tdm','elimination','arms_race','bridge','runway','armor'];
 function check(ok,message='队伍已变化，请刷新'){
  if(!ok)throw Object.assign(Error(message),{friendError:true,status:409});
 }
