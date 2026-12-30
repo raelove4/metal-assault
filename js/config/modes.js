@@ -1,3 +1,4 @@
+import { HARDPOINT } from './hardpoint.js';
 import { MAPS_DB } from './maps.js';
 
 // 每个模式保留独立地图池。新增地图后在对应模式的 mapPool 中登记。
@@ -37,6 +38,21 @@ GAME_MODES.arms_race = {
   id: 'arms_race', name: '军备模式 (Arms Race)', short: '军备模式', enabled: true
 };
 
+// 关闭入口，直到完成地图、权威比赛和全链路验收。
+GAME_MODES.hardpoint = {
+  id:'hardpoint', name:'热点争夺 (Hardpoint)', short:'热点争夺',
+  enabled:false, isRoundBased:false, scoreType:'objective', mapPool:[],
+  teamSize:HARDPOINT.teamSize, timeLimitSec:HARDPOINT.timeLimitSec, targetScore:HARDPOINT.targetScore
+};
+
+export function scoreType(mode) {
+  if(mode.isPractice)return 'practice';
+  return mode.scoreType ?? (mode.isRoundBased?'rounds':'kills');
+}
+export function goalField(mode) {
+  return scoreType(mode)==='objective'?'targetScore':mode.isRoundBased?'targetWins':'targetKills';
+}
+
 export function isMatchMode(mode) {
   return !!mode && !mode.isPractice && !mode.hiddenFromMatch && mode.enabled !== false;
 }
@@ -58,11 +74,13 @@ export function resolveMapFromPool(modeId, selectedMapId) {
 
 export function modeGoal(mode) {
   if (mode.isPractice) return '自由练习';
+  if (scoreType(mode)==='objective') return `目标 ${mode.targetScore} 分`;
   return mode.isRoundBased ? `先得 ${mode.targetWins} 分` : `目标 ${mode.targetKills} 杀`;
 }
 
 export function matchResult(mode, blue, red, remaining) {
-  if (mode.isPractice) return null;
+  // 目标模式由专用规则处理达标、超时和加时。
+  if (mode.isPractice || scoreType(mode)==='objective') return null;
   const target = mode.isRoundBased ? mode.targetWins : mode.targetKills;
   if (blue >= target || red >= target) {
     if(mode.isRoundBased&&blue===red)return {winner:'draw',reason:'双方同时达到目标分，本场平局'};

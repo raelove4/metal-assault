@@ -21,7 +21,7 @@ import { NETWORK_CONFIG } from '../../js/config/networkConfig.js';
 import { encodeRoomLook, unpackAvatar } from '../../js/shared/roomLook.js';
 import { killSource } from '../../js/shared/killSource.js';
 import { GAME_MODES, MATCHMAKING, getMapPool, resolveMapFromPool, isMatchMode,
-  matchResult, roundResult, bothTeamsPresent } from '../../js/config/modes.js';
+  scoreType, matchResult, roundResult, bothTeamsPresent } from '../../js/config/modes.js';
 import { blastFactor, resolveDamage } from '../../js/shared/damage.js';
 import { WEAPONS_DB } from '../../js/config/weapons.js';
 import colyseus from 'colyseus';
@@ -486,7 +486,7 @@ export class MatchRoom extends Room {
       });
 
       if (!rule.isRoundBased) {
-        if (!self) {
+        if (!self && scoreType(rule)==='kills') {
           if (attacker.team === 'blue') this.state.blueScore++;
           else this.state.redScore++;
           this.arms?.credit(attacker.id,this.state.matchTimeLeft);

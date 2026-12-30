@@ -1,5 +1,5 @@
 import {WEAPONS_DB} from '../config/weapons.js';
-import {GAME_MODES} from '../config/modes.js';
+import {GAME_MODES,isMatchMode} from '../config/modes.js';
 import {validatePoints} from '../shared/weaponPickups.js';
 
 export function readMapJSON(text){
@@ -49,7 +49,7 @@ export function editPoint(box,p,change,copy){
     input.type='checkbox';input.checked=checked;input.onchange=()=>fn(input.checked);
   }
   for(const [key,title] of [['enabled','启用'],['allowRefill','允许补弹']])toggle(key,title,p[key],v=>change({[key]:v}));
-  for(const m of Object.values(GAME_MODES))if(!m.isPractice)
+  for(const m of Object.values(GAME_MODES))if(isMatchMode(m))
     toggle(m.id,m.short,p.modes.includes(m.id),v=>change({modes:v?[...p.modes,m.id]:p.modes.filter(id=>id!==m.id)}));
   const b=document.createElement('button');
   b.id='wp-copy';b.textContent='复制武器点';b.onclick=copy;

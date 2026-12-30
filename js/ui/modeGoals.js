@@ -1,4 +1,4 @@
-import {GAME_MODES,modeGoal} from '../config/modes.js';
+import {GAME_MODES,modeGoal,goalField} from '../config/modes.js';
 import {rules} from '../config/vehicles.js';
 import {resolveMatchEndpoint} from '../config/networkConfig.js';
 
@@ -6,7 +6,7 @@ import {resolveMatchEndpoint} from '../config/networkConfig.js';
 let goals={},revision=0;
 export function displayMode(mode,online){
   const n=online&&goals[mode.id];
-  const key=mode.isRoundBased?'targetWins':'targetKills';
+  const key=goalField(mode);
   return Number.isSafeInteger(n)&&n>0&&n!==mode[key]?{...mode,[key]:n}:mode;
 }
 function text(id){

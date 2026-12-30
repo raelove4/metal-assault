@@ -7,7 +7,7 @@ import {hint,presetHint} from '../core/preferences.js';
 import {VIEW_W as W,VIEW_H as H,WORLD_VIEW_W,WORLD_VIEW_H} from '../state.js';
 import {GAMEPLAY_CONFIG} from '../config/gameplay.js';
 import {VISUAL_CONFIG} from '../config/visualConfig.js';
-import {modeGoal} from '../config/modes.js';
+import {modeGoal,goalField} from '../config/modes.js';
 import {weaponCanvas} from './armoryView.js';
 import {ammoInfo,clock,fraction,onRadar,rankedTeam} from './combatInfo.js';
 
@@ -39,7 +39,7 @@ export function drawMatch(c,s,mode,map){
   const timer=s.matchTimeLeft<=cfg.timerWarningSec?red:gold;
   label(c,clock(s.matchTimeLeft),W/2,y+18,21,timer,'center');
   if(!practice){
-    const target=mode.isRoundBased?mode.targetWins:mode.targetKills;
+    const target=mode[goalField(mode)];
     for(const team of ['blue','red']){
       const left=team==='blue',color=left?blue:red,n=s.teamScore[team];
       const start=left?x:x+width-110;

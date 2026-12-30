@@ -16,7 +16,7 @@ let launchSeq = 0;
 import { getHeadBox, muzzlePoint } from '../shared/hitbox.js';
 import { stepLadder, accelerate, jump, applyGravity, moveBody, applyImpact } from '../shared/movement.js';
 import { getMapData } from '../config/maps.js';
-import { GAME_MODES } from '../config/modes.js';
+import { GAME_MODES, scoreType } from '../config/modes.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { WEAPONS_DB, ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../config/weapons.js';
 import { GADGETS_DB, computePerksModifiers, staminaRate, reloadFactor } from '../config/perks.js';
@@ -608,7 +608,7 @@ export class Fighter {
 
     if (attacker && attacker !== this && attacker.team !== this.team) {
       if (!practice) attacker.kills++;
-      if (!practice && !mode.isRoundBased) state.teamScore[attacker.team]++;
+      if (!practice && scoreType(mode)==='kills') state.teamScore[attacker.team]++;
 
       let isRevenge = false;
       if (attacker === state.player) {

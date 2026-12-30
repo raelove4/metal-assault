@@ -36,6 +36,32 @@ for (const mode of [tdm, solo, elimination]) {
 assert.equal(resolveMapFromPool('practice','random'),'range_practice');
 assert.throws(()=>make({modeId:'practice'}),/INVALID_MODE/);
 assert.throws(()=>make({modeId:'invalid'}),/INVALID_MODE/);
+assert.throws(()=>make({modeId:'hardpoint'}),/INVALID_MODE/);
+// 仅在已初始化的测试房间注入计分类型，不能通过正式入口创建。
+{
+  const room=make({modeId:'tdm',isPrivate:true});
+  const host=room.join('hp1'),peer=room.join('hp2');
+  host.send=peer.send=()=>{};
+  room.handlers.start_private(host);
+  while(room.state.matchState==='countdown')room.gameTickTimer.fn();
+  const a=room.state.players.get('hp1'),b=room.state.players.get('hp2');
+  assert.notEqual(a.team,b.team);
+  room.state.modeId='hardpoint';
+  room.state[a.team+'Score']=49;
+  a.kills=49;
+  for(const blast of [false,true]){
+    room.getMeta(b.id).invulnUntil=0;
+    room.applyDamage(a,b,9999,'M4A1',false,1,blast,null,'m4a1');
+    assert(!b.alive);
+    assert.equal(room.state[a.team+'Score'],49);
+    room.next.fn();
+    assert(b.alive);
+  }
+  assert.equal(a.kills,51);
+  room.state.matchTimeLeft=0;
+  room.handleTimeUp();
+  assert.equal(room.state.matchState,'playing');
+}
 assert.throws(()=>make({mapId:'range_practice'}),/INVALID_MAP/);
 assert.equal(matchResult(practice,9999,0,0),null);
 for(const rule of [tdm,GAME_MODES.arms_race]){

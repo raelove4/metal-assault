@@ -1,9 +1,11 @@
+import {HARDPOINT} from '../../js/config/hardpoint.js';
 import {validatePoints,overlapsPoint,pickupSlot} from '../../js/shared/weaponPickups.js';
 import {computeWeaponStats} from '../../js/config/weapons.js';
 
 export class WeaponPoints {
   constructor(map,mode){
-    this.points=validatePoints(map).filter(p=>p.enabled&&p.modes.includes(mode))
+    this.points=validatePoints(map).filter(p=>p.enabled&&p.modes.includes(mode)&&
+        (mode!=='hardpoint'||p.weaponId!=='rpg'||HARDPOINT.pickupRpg))
       .map(p=>({...structuredClone(p),generation:1,readyAt:0}));
   }
 

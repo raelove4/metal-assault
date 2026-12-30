@@ -57,12 +57,12 @@ app.get('/api/world-time', (_req,res)=>{
 });
 
 // 目标仅供展示，房间胜负仍按服务端模式配置判定。
-import {GAME_MODES as goalModes} from '../js/config/modes.js';
+import {GAME_MODES as goalModes,goalField,isMatchMode} from '../js/config/modes.js';
 import {rules as vehicleGoals} from '../js/config/vehicles.js';
 app.get('/api/mode-goals',(_req,res)=>{
   const goals={combined:vehicleGoals.score,armor:vehicleGoals.score};
   for(const m of Object.values(goalModes)){
-    if(!m.isPractice)goals[m.id]=m.isRoundBased?m.targetWins:m.targetKills;
+    if(isMatchMode(m))goals[m.id]=m[goalField(m)];
   }
   res.set('Cache-Control','no-store').json(goals);
 });
