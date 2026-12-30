@@ -1,3 +1,5 @@
+import {hardpointMaps} from './objectiveZones.js';
+import {validateObjectives} from '../shared/hardpoint.js';
 import { HARDPOINT } from './hardpoint.js';
 import { MAPS_DB } from './maps.js';
 
@@ -41,7 +43,7 @@ GAME_MODES.arms_race = {
 // 关闭入口，直到完成地图、权威比赛和全链路验收。
 GAME_MODES.hardpoint = {
   id:'hardpoint', name:'热点争夺 (Hardpoint)', short:'热点争夺',
-  enabled:false, isRoundBased:false, scoreType:'objective', mapPool:[],
+  enabled:false, isRoundBased:false, scoreType:'objective', mapPool:[...hardpointMaps],
   teamSize:HARDPOINT.teamSize, timeLimitSec:HARDPOINT.timeLimitSec, targetScore:HARDPOINT.targetScore
 };
 
@@ -58,8 +60,12 @@ export function isMatchMode(mode) {
 }
 
 export function getMapPool(mode) {
-  return mode.mapPool.filter(id => Object.hasOwn(MAPS_DB, id) &&
-    (mode.isPractice || !MAPS_DB[id].hiddenFromMatch));
+  if(mode.enabled===false)return [];
+  return mode.mapPool.filter(id=>{
+    if(!Object.hasOwn(MAPS_DB,id)||(!mode.isPractice&&MAPS_DB[id].hiddenFromMatch))return false;
+    if(mode.id!=='hardpoint')return true;
+    try{return !!validateObjectives(MAPS_DB[id])}catch{return false}
+  });
 }
 
 export function resolveMapFromPool(modeId, selectedMapId) {

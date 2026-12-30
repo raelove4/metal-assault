@@ -68,3 +68,12 @@ export function canOccupy(zone,p,ctx){
     ctx.now>=ctx.invulnUntil&&ctx.now>=ctx.rollUntil&&
     zone?.modes.includes('hardpoint')&&insideZone(zone,p));
 }
+
+// 原地图无目标数据时不改变其地形、出生或序列化规则。
+export function validateObjectives(map){
+  const {objectiveZones:z,hardpointRoutes:r}=map;
+  if((z===undefined||Array.isArray(z)&&!z.length)&&(r===undefined||Array.isArray(r)&&!r.length))return null;
+  const result=compileHardpoint(map);
+  if(!map.spawns?.blue?.length||!map.spawns?.red?.length)throw Error('热点地图需要双方出生点');
+  return result;
+}

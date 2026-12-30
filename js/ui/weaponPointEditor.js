@@ -1,3 +1,4 @@
+import {validateObjectives} from '../shared/hardpoint.js';
 import {WEAPONS_DB} from '../config/weapons.js';
 import {GAME_MODES,isMatchMode} from '../config/modes.js';
 import {validatePoints} from '../shared/weaponPickups.js';
@@ -19,6 +20,7 @@ export function readMapJSON(text){
   for(const row of [m.spawns.blue,m.spawns.red,...['platforms','doors','barrels','ladders','lights','labels','props','rooms','skyline','supplyPoints'].map(k=>m[k]||[])].flat())
     if(!row||typeof row!=='object'||!Number.isFinite(row.x)||!Number.isFinite(row.y))throw Error('地图对象缺少坐标');
   validatePoints(m);
+  validateObjectives(m);
   return m;
 }
 

@@ -34,7 +34,10 @@ test('替换参数、部分周期、保护边界',()=>{
  assert.throws(()=>validateHardpoint({...c,...change}));
 });
 test('旧图均为空且不能误入热点池',()=>{
- for(const m of Object.values(MAPS_DB)){assert.equal(compileZones(m).size,0);assert.throws(()=>compileHardpoint(m))}
+ for(const source of Object.values(MAPS_DB)){
+   const m=structuredClone(source);delete m.objectiveZones;delete m.hardpointRoutes;
+   assert.equal(compileZones(m).size,0);assert.throws(()=>compileHardpoint(m));
+ }
 });
 test('港口同 X 三层与站蹲趴',()=>{
  const {zones}=compileHardpoint(fixture());

@@ -1,3 +1,4 @@
+import {installObjectives} from './objectiveZones.js';
 import {installWeaponPoints} from './weaponPoints.js';
 import {frontlines} from './frontlines.js';
 export const MAPS_DB = {
@@ -987,6 +988,7 @@ function hydrateMapVisuals(map) {
 }
 
 installWeaponPoints(MAPS_DB);
+installObjectives(MAPS_DB);
 Object.values(MAPS_DB).forEach(hydrateMapVisuals);
 
 export const MAP_DATA = MAPS_DB.port_s;

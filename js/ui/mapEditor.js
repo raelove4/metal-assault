@@ -1,3 +1,5 @@
+import {objectiveEditor,accessWarnings} from './objectiveEditor.js';
+import {validateObjectives} from '../shared/hardpoint.js';
 import {WEAPONS_DB} from '../config/weapons.js';
 import {createPickup,validatePoints} from '../shared/weaponPickups.js';
 import {readMapJSON,editPoint} from './weaponPointEditor.js';
@@ -37,7 +39,9 @@ export function loadSavedCustomMaps() {
     if (!raw) return;
     const list = JSON.parse(raw);
     Object.values(list).forEach(m => {
-      if (m && m.id) MAPS_DB[m.id] = m;
+      if (!m?.id || Object.hasOwn(Object.prototype,m.id))return;
+      try{validateObjectives(m);MAPS_DB[m.id]=m}
+      catch(e){console.warn('跳过无效目标地图',m.id,e.message)}
     });
   } catch (e) {
     console.warn('读取本地自定义地图失败', e);
@@ -45,14 +49,14 @@ export function loadSavedCustomMaps() {
 }
 
 function saveCustomMapToStorage(mapObj) {
-  MAPS_DB[mapObj.id] = mapObj;
   try {
     const raw = localStorage.getItem(CUSTOM_MAPS_KEY);
     const list = raw ? JSON.parse(raw) : {};
     list[mapObj.id] = mapObj;
     localStorage.setItem(CUSTOM_MAPS_KEY, JSON.stringify(list));
+    MAPS_DB[mapObj.id]=mapObj;return true;
   } catch (e) {
-    console.warn('保存自定义地图失败', e);
+    alert('保存失败 · '+e.message);return false;
   }
 }
 
@@ -123,7 +127,7 @@ let curLabelText = 'SECTOR 7';
 
 const editorView = VISUAL_CONFIG.editor;
 let camX = 0, camY = 0, zoom = editorView.initialZoom;
-let movingPoint=null;
+let movingPoint=null,objective;
 let isDragging = false, isPanning = false;
 let dragStart = null, dragCur = null, panStart = null;
 let playtestCb = null;
@@ -154,7 +158,7 @@ function pushHistory() {
 function undo() {
   if (!undoStack.length || !curMap) return;
   redoStack.push(JSON.stringify(curMap));
-  curMap = JSON.parse(undoStack.pop());
+  objective.cancel();curMap = JSON.parse(undoStack.pop());
   selectedRef = null;
   syncTopFields();
   updateHistoryButtons();
@@ -165,7 +169,7 @@ function undo() {
 function redo() {
   if (!redoStack.length || !curMap) return;
   undoStack.push(JSON.stringify(curMap));
-  curMap = JSON.parse(redoStack.pop());
+  objective.cancel();curMap = JSON.parse(redoStack.pop());
   selectedRef = null;
   syncTopFields();
   updateHistoryButtons();
@@ -252,6 +256,21 @@ function buildEditorDOM() {
         </div>
       </div>
 
+      <style>
+        #ed-objectives {width:300px;flex:none;overflow:auto;background:#101c2f;border-left:1px solid #345;padding:0 12px 18px;font-size:12px}
+        #ed-objectives h4 {font-size:14px;color:#63e7da;margin:15px 0 8px}
+        #ed-objectives div {display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:7px 0}
+        #ed-objectives label {display:flex;align-items:center;flex:1;min-width:0;gap:4px;white-space:nowrap}
+        #ed-objectives :is(input,select,button) {background:#1b3049;color:#edf7ff;border:1px solid #3b536d;border-radius:4px;font:inherit;padding:5px;min-width:0}
+        #ed-objectives :is(select,input:not([type=checkbox])) {flex:1;width:0}
+        #ed-objectives button {cursor:pointer}
+        #ed-objectives button:is(.active,:hover) {background:#185a60;border-color:#5de8d7}
+        #ed-objectives button:disabled {opacity:.4}
+        #ed-objectives small {display:block;line-height:1.6;color:#b0c5dd;font-size:11px;overflow-wrap:anywhere}
+        #ed-objectives strong {display:block;color:#ffd477;margin:9px 0;overflow-wrap:anywhere}
+        #ed-objectives output {display:block;position:sticky;bottom:0;background:#11283a;padding:10px;color:#8cebdb;border-top:1px solid #38536b}
+      </style>
+      <aside id="ed-objectives" hidden></aside>
       <!-- 右侧 Item 列表与精细微调面板 -->
       <div id="ed-sidebar" style="width:276px;background:#0f172a;border-left:1px solid #334155;display:flex;flex-direction:column;font-size:12px;">
         <div id="ed-inspector" style="overflow-y:auto;max-height:55vh;flex-shrink:0;padding:8px 10px;background:#1e293b;border-bottom:1px solid #334155;min-height:110px;">
@@ -293,6 +312,7 @@ function buildEditorDOM() {
     { id: 'skyline',   label: '🏔️ 远景天际' },
     { id: 'label',     label: '🏷️ 喷漆文字' },
     { id: 'room',      label: '🖼️ 背景区' },
+    { id: 'objective', label: '◎ 目标区域与路线' },
     { id: 'weapon', label: '◆ 武器拾取点' },
     { id: 'supply',    label: '📦 补给箱' },
     { id: 'spawnBlue', label: '🔵 蓝出生点' },
@@ -300,12 +320,14 @@ function buildEditorDOM() {
     { id: 'erase',     label: '🧹 橡皮擦' }
   ];
   const toolWrap = document.getElementById('ed-tools');
+  objective=objectiveEditor(document.getElementById('ed-objectives'),pushHistory,()=>{refreshSidebar();drawEditor()});
   tools.forEach(t => {
     const b = document.createElement('button');
     b.dataset.tool = t.id;
     b.textContent = t.label;
     b.style.cssText = 'background:#1e293b;color:#e2e8f0;border:1px solid #475569;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:12px;';
-    b.onclick = () => { curTool = t.id; updateToolHighlight(); refreshSubSelector(); };
+    b.onclick = () => { objective.cancel();curTool = t.id; selectedRef=null;updateToolHighlight(); refreshSubSelector();
+      refreshSidebar();resizeCanvas();if(curTool==='objective')fitObjectives(); };
     toolWrap.appendChild(b);
   });
 
@@ -338,7 +360,13 @@ function buildEditorDOM() {
   document.getElementById('ed-btn-close').onclick = closeMapEditor;
 
   function valid(){
-    try{validatePoints(curMap);return true}catch(e){alert(e.message);return false}
+    try{
+      validatePoints(curMap);
+      const result=validateObjectives(curMap);
+      if(!result)return true;
+      const warnings=[...result.warnings,...accessWarnings(curMap,result)];
+      return !warnings.length||confirm(warnings.join('\n')+'\n请检查可达性及重叠，继续？');
+    }catch(e){alert(e.message);return false}
   }
   const file=document.getElementById('ed-file');
   document.getElementById('ed-import').onclick=()=>file.click();
@@ -361,7 +389,7 @@ function buildEditorDOM() {
     if(!valid())return;
     if (!curMap) return;
     syncLegacySupply();
-    saveCustomMapToStorage(JSON.parse(JSON.stringify(curMap)));
+    if(!saveCustomMapToStorage(JSON.parse(JSON.stringify(curMap))))return;
     refreshMapSelect();
     alert('已保存到本地地图库！');
   };
@@ -383,7 +411,7 @@ function buildEditorDOM() {
     }
     syncLegacySupply();
     const clone = JSON.parse(JSON.stringify(curMap));
-    saveCustomMapToStorage(clone);
+    if(!saveCustomMapToStorage(clone))return;
     lastMapId = clone.id;
     closeMapEditor();
     if (playtestCb) playtestCb(clone.id);
@@ -425,6 +453,9 @@ function buildEditorDOM() {
       panStart = { sx, sy, camX, camY };
       return;
     }
+    if(curTool==='objective'){
+      objective.down(curMap,wp.x,wp.y,e.button===2,zoom,e.shiftKey,e.altKey);return;
+    }
     if (e.button === 2 || curTool === 'erase') {
       eraseAt(wp.x, wp.y);
       drawEditor();
@@ -456,6 +487,10 @@ function buildEditorDOM() {
     const rect = editorCanvas.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
 
+    if(curTool==='objective'&&!isPanning){
+      const wp=screenToWorld(sx,sy);
+      if(objective.move(curMap,wp.x,wp.y)){drawEditor();return}
+    }
     if(movingPoint){
       const wp=screenToWorld(sx,sy),{item,dx,dy}=movingPoint;
       if(!movingPoint.moved){
@@ -478,6 +513,7 @@ function buildEditorDOM() {
   });
 
   window.addEventListener('mouseup', () => {
+    if(curMap&&curTool==='objective')objective.up();
     if(movingPoint){movingPoint=null;refreshSidebar()}
     if (isPanning) { isPanning = false; panStart = null; }
     if (isDragging && dragStart && dragCur) {
@@ -837,6 +873,10 @@ function refreshSidebarListOnly() {
 }
 
 function refreshSidebar() {
+  const active=curTool==='objective';
+  document.getElementById('ed-objectives').hidden=!active;
+  document.getElementById('ed-sidebar').style.display=active?'none':'flex';
+  if(active)return objective.render(curMap);
   renderInspector();
   refreshSidebarListOnly();
 }
@@ -857,7 +897,7 @@ function refreshMapSelect() {
 
 function loadIntoEditor(mapObj) {
   curMap = JSON.parse(JSON.stringify(mapObj));
-  movingPoint=null;curMap.weaponPickups??=[];
+  objective.reset();movingPoint=null;curMap.weaponPickups??=[];
   lastMapId = curMap.id;
   curMap.props = curMap.props || [];
   curMap.lights = curMap.lights || [];
@@ -876,8 +916,16 @@ function loadIntoEditor(mapObj) {
   updateHistoryButtons();
 
   camX = -40; camY = -40; zoom = editorView.openingZoom;
+  if(curTool==='objective')fitObjectives();
   refreshMapSelect();
   refreshSidebar();
+  drawEditor();
+}
+
+function fitObjectives(){
+  zoom=Math.max(.1,Math.min((editorCanvas.width-40)/curMap.width,(editorCanvas.height-72)/curMap.height,1));
+  camX=(curMap.width-editorCanvas.width/zoom)/2;
+  camY=(curMap.height-(editorCanvas.height-40)/zoom)/2;
   drawEditor();
 }
 
@@ -1003,6 +1051,7 @@ function drawEditor() {
     ectx.fillText(p.loadedAmmo+'+'+p.reserveAmmo+' · '+p.respawnSec+'s',p.x+p.w/2,p.y-5);
     ectx.restore();
   }
+  if(curTool==='objective')objective.draw(ectx,curMap,zoom);
   // 选中项高亮光框
   const selItem = getSelectedItem();
   if (selItem) {
@@ -1051,10 +1100,12 @@ export function openMapEditor(onPlaytest) {
   // 每次打开均从已保存的 MAPS_DB 重新加载，绝不残留上次未保存的草稿
   loadIntoEditor(MAPS_DB[lastMapId] || MAPS_DB.port_s);
   resizeCanvas();
+  if(curTool==='objective')fitObjectives();
 }
 
 export function closeMapEditor() {
   if (overlayEl) overlayEl.style.display = 'none';
+  objective?.reset();isPanning=isDragging=false;movingPoint=null;
   curMap = null;
   selectedRef = null;
   undoStack = [];
