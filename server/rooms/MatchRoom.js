@@ -6,6 +6,7 @@ import * as foot from '../game/footSimulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {catalog,itemId,canEquip} from '../../js/shared/items.js';
 import {WeaponPoints} from '../game/weaponPoints.js';
+import {RoomHardpoint} from '../game/hardpoint.js';
 import {ArmsRace} from '../game/armsRace.js';
 import * as infantry from '../game/infantry.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
@@ -140,7 +141,7 @@ export class MatchRoom extends Room {
     this.matchTimer = null;
     this.gameTickTimer = null;
 
-    this.setSimulationInterval((deltaTime) => {
+    const simulate = (deltaTime) => {
       if (this.state.matchState !== 'playing') return;
       const dt = Math.min(sync.maxSimulationStepSec, deltaTime / 1000);
       const now=Date.now();
@@ -195,6 +196,10 @@ export class MatchRoom extends Room {
           this.lastShootFlush = now;
         }
       }
+    };
+    this.setSimulationInterval(dt=>{
+      if(this.hardpoint?.game.active)return this.hardpoint.frame(()=>simulate(dt));
+      simulate(dt);
     }, sync.simulationIntervalMs);
 
     this.onMessage('resume_result',client=>{
@@ -369,7 +374,12 @@ export class MatchRoom extends Room {
     }
   }
 
-  applyBlast(attacker, x, y, radius, damage, weapon, weaponId = null) {
+  applyBlast(...args) {
+    if(this.hardpoint?.game.active)return this.hardpoint.frame(()=>this.resolveBlast(...args));
+    this.resolveBlast(...args);
+  }
+
+  resolveBlast(attacker, x, y, radius, damage, weapon, weaponId = null) {
     if (this.state.matchState !== 'playing') return;
     for(const z of this.fields)if(z.kind==='shield')this.hitShield(z,damage*(1-Math.hypot(x-z.x-7,y-z.y-28)/radius));
     this.state.players.forEach(victim => {
@@ -492,7 +502,8 @@ export class MatchRoom extends Room {
           this.arms?.credit(attacker.id,this.state.matchTimeLeft);
         }
 
-        if (!isBlast && this.checkMatchVictory(rule)) return;
+        this.hardpoint?.refresh();
+        if (this.state.matchState!=='playing'||(!isBlast && this.checkMatchVictory(rule))) return;
 
         this.clock.setTimeout(() => {
           if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
@@ -522,6 +533,7 @@ export class MatchRoom extends Room {
             this.broadcastPatch();
             this.broadcast('respawn', { epoch:meta.combat?.epoch, id: victim.id, x: sp.x, y: sp.y });
           }
+          this.hardpoint?.refresh();
         }, Math.round(fighterCfg.respawnTime * 1000));
       } else if (!isBlast) {
         this.checkRoundElimination();
@@ -557,6 +569,7 @@ export class MatchRoom extends Room {
         const m=this.getMeta(client.sessionId);
         if(this.state.modeId==='arms_race')m.careerGuns??=new Set(auth.allowedGuns);
         m.allowedGuns=auth.allowedGuns;m.levels=auth.levels;m.gunPaints=auth.paints||{};
+        this.hardpoint?.connection(client.sessionId,true);
         return;
       }
     }else{
@@ -690,6 +703,7 @@ export class MatchRoom extends Room {
   }
 
   beginPlay() {
+    if(this.hardpoint&&this.state.matchState!=='countdown')return;
     if (this.state.modeId === 'arms_race' && !this.arms) {
       this.arms = new ArmsRace(this.state.matchTimeLeft);
       this.state.players.forEach(p => {
@@ -705,6 +719,7 @@ export class MatchRoom extends Room {
     const until = Date.now() + Math.round(GAMEPLAY_CONFIG.fighter.invulnTime * 1000);
     this.state.players.forEach(p => { const m=this.getMeta(p.id);m.invulnUntil=m.equipUntil=until; });
     this.state.matchState = 'playing';
+    this.hardpoint?.start();
     this.arms?.sync(this);
   }
 
@@ -721,6 +736,7 @@ export class MatchRoom extends Room {
 
     deployed(this);startGame(this);
     this.state.resolvedMapId = resolveMapFromPool(this.state.modeId, this.state.mapId);
+    if(this.state.modeId==='hardpoint')this.hardpoint=new RoomHardpoint(this,getMapData(this.state.resolvedMapId));
     this.weaponPoints=new WeaponPoints(getMapData(this.state.resolvedMapId),this.state.modeId);
     this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
 
@@ -755,6 +771,10 @@ export class MatchRoom extends Room {
         this.state.countdownTimer = Math.max(0, Number((this.state.countdownTimer - 0.1).toFixed(1)));
         if (this.state.countdownTimer <= 0) this.beginPlay();
       } else if (this.state.matchState === 'playing') {
+        if(this.hardpoint){
+          this.weaponPoints?.tick(this);
+          return; // 热点只由模拟帧与人员事件驱动，不重复扣时
+        }
         this.state.matchTimeLeft = Math.max(0, Number((this.state.matchTimeLeft - 0.1).toFixed(1)));
         this.weaponPoints?.tick(this);
         this.arms?.advance(this.state.matchTimeLeft);
@@ -822,6 +842,7 @@ export class MatchRoom extends Room {
   endMatch(winner, reason) {
     if (this.state.matchState === 'ended') return;
     this.state.matchState = 'ended';
+    this.hardpoint?.game.stop();
     this.arms?.finish();
     if(this.arms){
       for(const m of this.playerMeta.values())m.combat=null;
@@ -854,8 +875,9 @@ export class MatchRoom extends Room {
     return true;
   }
 
-  onDispose(){this.arms?.finish();settleSquads(this)}
+  onDispose(){this.hardpoint?.game.stop();this.arms?.finish();settleSquads(this)}
   async onLeave(client,consented) {
+    this.hardpoint?.connection(client.sessionId,false);
     leaveWaitingSquad(this,client,consented);
     if(this.forfeitSolo(client.sessionId)){
       release(this,client);
@@ -874,7 +896,7 @@ export class MatchRoom extends Room {
     if(this.batch){
       const m=this.playerMeta.get(client.sessionId);
       if(m){m.input=null;m.jumpPending=false}
-      return lostSeat(this,client,consented,()=>{});
+      return lostSeat(this,client,consented,()=>this.hardpoint?.connection(client.sessionId,true));
     }
     departed(this,client);
     const m=this.playerMeta.get(client.sessionId);
@@ -883,6 +905,7 @@ export class MatchRoom extends Room {
         ['countdown','playing','round_end'].includes(this.state.matchState)){
       try{
         await resume(this,client,REJOIN_SECONDS);
+        this.hardpoint?.connection(client.sessionId,true);
         return;
       }catch{ /* 预留超时，继续执行原离场规则 */ }
     }

@@ -1,0 +1,237 @@
+// 只在服务器选线和积分。时间单位均为开战后的整数毫秒，时段左闭右开。
+import {connected} from '../services/sessions.js';
+import {randomInt} from 'node:crypto';
+import {HARDPOINT} from '../../js/config/hardpoint.js';
+import {compileHardpoint,routePoint,canOccupy} from '../../js/shared/hardpoint.js';
+import {NETWORK_CONFIG} from '../../js/config/networkConfig.js';
+
+const other=team=>team==='blue'?'red':'blue';
+const reasons={
+  target:'达到热点目标积分',time:'正常时间结束，积分领先',
+  lead:'加时取得领先',cleared:'加时对方失去争夺资格',
+  limit:'加时结束，积分领先',draw:'加时结束，双方同分'
+};
+// 仅用于过滤瞬时反复越界。合法回点立即参与控制且在点时不会被判离点。
+const settleMs=NETWORK_CONFIG.sync.simulationIntervalMs;
+
+export class Hardpoint {
+  #config;
+  #zones;
+  #route;
+  #rows=[];
+  #lastExit=null;
+  #returned=null;
+  #started=false;
+  #done=false;
+  constructor(map,config=HARDPOINT,choose=randomInt){
+    const {routes,zones,steps}=compileHardpoint(map,config);
+    const index=choose(routes.length);
+    if(!Number.isInteger(index)||!routes[index])throw Error('热点路线选择无效');
+    this.#config=structuredClone(config);
+    this.#zones=zones;
+    this.#route=routes[index];
+    this.steps=steps;
+    this.at=0;
+    this.period=0;
+    this.regulation=config.timeLimitSec*1000;
+    this.end=this.regulation;
+    this.rotation=config.rotationSec*1000;
+    this.pointEnd=Math.min(this.rotation,this.end);
+    this.time={blue:0,red:0};
+    this.scores={blue:0,red:0};
+    this.counts={blue:0,red:0};
+    this.control='neutral';
+    this.overtime=false;
+    this.result=null;
+  }
+
+  get active(){return this.#started&&!this.#done}
+  get current(){return routePoint(this.#route,this.period)}
+  get leader(){
+    const {blue,red}=this.scores;
+    return blue===red?null:blue>red?'blue':'red';
+  }
+  get graceEnd(){
+    return this.#lastExit===null||this.#returned!==null?null:this.#lastExit+this.#config.overtime.graceMs;
+  }
+
+  // 避免暴露路线、未预告的点、区域人数及控制毫秒余数。
+  view(){
+    const active=this.active;
+    const showNext=active&&!this.overtime&&this.period+1<this.steps&&
+      this.pointEnd-this.at<=this.#config.previewSec*1000;
+    return {
+      phase:this.#done?'ended':this.overtime?'overtime':active?'playing':'countdown',
+      elapsedMs:this.at, remainingMs:this.#done?0:this.end-this.at,
+      current:active?this.current:null,period:this.period,
+      pointLeftMs:active&&!this.overtime?this.pointEnd-this.at:0,
+      next:showNext?routePoint(this.#route,this.period+1):null,
+      control:active?this.control:'inactive',scores:{...this.scores},
+      graceLeftMs:active&&this.graceEnd!==null?this.graceEnd-this.at:null
+    };
+  }
+
+  start(rows){
+    if(this.#started||this.#done)return;
+    this.#started=true;
+    this.#sample(rows);
+    this.#count();
+  }
+  stop(){
+    this.#done=true;
+    this.#rows=[];
+  }
+  #sample(rows){
+    // 每名角色每次快照仅一份。冻结位置，跨轮换时不能用新坐标回填旧时间。
+    const unique=new Map();
+    for(const row of rows){
+      if(typeof row?.id==='string'&&row.id)unique.set(row.id,{...row});
+    }
+    this.#rows=[...unique.values()];
+  }
+  #count(){
+    const zone=this.#zones.get(this.current);
+    const counts={blue:0,red:0};
+    for(const row of this.#rows){
+      if(canOccupy(zone,row,{...row,now:this.at,playing:true}))counts[row.team]++;
+    }
+    this.counts=counts;
+    this.control=counts.blue?(counts.red?'contested':'blue'):(counts.red?'red':'neutral');
+  }
+  #finish(code){
+    this.result=Object.freeze({code,winner:this.leader||'draw',reason:reasons[code],
+      elapsedMs:this.at,overtimeMs:Math.max(0,this.at-this.regulation),finalZone:this.current});
+    this.stop();
+    return this.result;
+  }
+  #grace(){
+    const leader=this.leader;
+    if(!leader){
+      this.#lastExit=this.#returned=null;
+      return;
+    }
+    if(this.counts[other(leader)]){
+      if(this.#lastExit!==null){
+        this.#returned??=this.at;
+        if(this.at-this.#returned>=settleMs)this.#lastExit=this.#returned=null;
+      }
+    }else{
+      if(this.#returned!==null&&this.at-this.#returned>=settleMs)this.#lastExit=null;
+      this.#returned=null;
+      this.#lastExit??=this.at;
+      if(this.at>=this.graceEnd)return this.#finish('cleared');
+    }
+  }
+
+  // rows 是该时刻所有移动、死亡和离场处理后的快照。省略时沿用最近的权威样本。
+  // 只在首次进入终局时返回结果，迟到或重复的回调不会二次结算。
+  advance(to,rows){
+    if(!this.active||!Number.isSafeInteger(to)||to<this.at)return;
+    const {pointIntervalMs:unit,targetScore,overtime}=this.#config;
+    do{
+      const owner=this.control,wasTied=!this.leader;
+      let edge=Math.min(to,this.end,this.overtime?Infinity:this.pointEnd,this.graceEnd??Infinity);
+      // 即使长帧跨过保护结束，也从实际到期时刻恢复资格。
+      for(const p of this.#rows){
+        const ready=Math.max(p.invulnUntil,p.rollUntil);
+        if(Number.isSafeInteger(ready)&&ready>this.at&&ready<edge)edge=ready;
+      }
+      if(owner==='blue'||owner==='red'){
+        // 正常局可以一次跨过多分。加时最多推进到追平或下一分决胜。
+        const goal=this.overtime&&wasTied?this.scores[owner]+1:
+          this.overtime&&this.leader!==owner?this.scores[other(owner)]:targetScore;
+        edge=Math.min(edge,this.at+goal*unit-this.time[owner]);
+        this.time[owner]+=edge-this.at;
+        this.scores[owner]=Math.floor(this.time[owner]/unit);
+      }
+      this.at=edge;
+      if(this.scores.blue>=targetScore||this.scores.red>=targetScore)return this.#finish('target');
+      if(this.overtime&&wasTied&&this.leader)return this.#finish('lead');
+      if(this.graceEnd!==null&&edge>=this.graceEnd)return this.#finish('cleared');
+      if(edge===to&&rows!==undefined)this.#sample(rows);
+      if(edge===this.end){
+        if(this.overtime)return this.#finish(this.leader?'limit':'draw');
+        this.#count();
+        if(this.leader&&!this.counts[other(this.leader)])return this.#finish('time');
+        this.overtime=true;
+        this.end+=overtime.limitSec*1000;
+      }else{
+        if(!this.overtime&&edge===this.pointEnd){
+          this.period++;
+          this.pointEnd=Math.min(this.end,this.pointEnd+this.rotation);
+        }
+        this.#count();
+      }
+      if(this.overtime){
+        const result=this.#grace();
+        if(result)return result;
+      }
+    }while(this.at<to);
+  }
+}
+
+// 房间适配器。保留现有 Schema；预告、争夺与加时的专用网络字段留到 M-02D。
+export class RoomHardpoint {
+  #room;
+  #clock;
+  #origin;
+  #batch=false;
+  #offline=new Set();
+  constructor(room,map,clock=()=>performance.now()){
+    this.#room=room;
+    this.#clock=clock;
+    this.game=new Hardpoint(map);
+  }
+  #elapsed(){return Math.max(this.game.at,Math.floor(this.#clock()-this.#origin))}
+  #roster(t){
+    const room=this.#room,rows=[],now=Date.now();
+    const online=new Set(room.clients.filter(c=>connected(room,c)).map(c=>c.sessionId));
+    const until=deadline=>t+Math.max(0,Math.ceil(deadline-now));
+    room.state.players.forEach((p,id)=>{
+      const m=room.playerMeta.get(id);
+      if(!m||p.id!==id)return;
+      rows.push({id,team:p.team,x:p.x,y:p.y,stance:p.stance,alive:p.alive,hp:p.hp,isBot:p.isBot,
+        participant:!m.waitingRespawn&&!m.exited,spectator:!!m.spectator,invincible:!!m.invincible,
+        connected:!this.#offline.has(id)&&online.has(id),
+        invulnUntil:until(m.invulnUntil),rollUntil:until(m.rollUntil)});
+    });
+    return rows;
+  }
+  start(){
+    if(this.#origin!==undefined)return;
+    this.#origin=this.#clock();
+    this.game.start(this.#roster(0));
+    this.#publish();
+  }
+  #publish(result){
+    const room=this.#room,s=room.state,g=this.game;
+    s.blueScore=g.scores.blue;s.redScore=g.scores.red;
+    s.matchTimeLeft=Math.max(0,g.end-g.at)/1000;
+    if(result&&s.matchState==='playing')room.endMatch(result.winner,result.reason);
+  }
+  refresh(){
+    if(this.#batch||!this.game.active)return;
+    const t=this.#elapsed();
+    this.#publish(this.game.advance(t,this.#roster(t)));
+  }
+  connection(id,connected){
+    if(connected)this.#offline.delete(id);
+    else this.#offline.add(id);
+    this.refresh();
+  }
+  // 同一物理帧或同次爆炸全部完成后只采样一次，避免按玩家遍历顺序判胜。
+  frame(run){
+    if(this.#batch||!this.game.active)return run();
+    const g=this.game,t=this.#elapsed();
+    if(t>g.at+1){
+      const result=g.advance(t-1);
+      if(result)return this.#publish(result);
+    }
+    this.#batch=true;
+    try{return run()}
+    finally{
+      this.#batch=false;
+      if(g.active)this.#publish(g.advance(t,this.#roster(t)));
+    }
+  }
+}

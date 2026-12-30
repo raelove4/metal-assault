@@ -200,6 +200,7 @@ export function install(room){
     m.rollDir=d.dir===-1?-1:d.dir===1?1:Math.cos(p.aimAngle)>=0?1:-1;
     p.vy=Math.min(p.vy,0);if(m.body)m.body.vy=p.vy;
     c.cast=0;c.stamina-=c.mods.rollCost;m.rollUntil=now+fc.roll.duration*1000;
+    room.hardpoint?.refresh();
   });
   action('use_gadget',(p,m,c,d,now)=>{
     const id=c.g.id;
