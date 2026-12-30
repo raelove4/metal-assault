@@ -21,6 +21,15 @@ const child=spawn(process.execPath,['--input-type=module','-e',`
  const begin=MatchRoom.prototype.beginPlay;
  MatchRoom.prototype.beginPlay=function(){
   begin.call(this);
+  if(this.botMatch&&this.state.modeId==='arms_race'){
+   // 在真实账号房间注入三种已判定的致命伤害，测试击杀到持久化回执链。
+   const all=[...this.state.players.values()],p=all.find(x=>!x.isBot);
+   const enemies=all.filter(x=>x.team!==p.team);
+   ['m4a1','g18','rpg'].forEach((id,i)=>{
+    this.getMeta(enemies[i].id).invulnUntil=0;
+    this.applyDamage(p,enemies[i],9999,id,i===1,1,id==='rpg',null,id);
+   });
+  }
   if(this.botMatch&&GAME_MODES[this.state.modeId].isRoundBased){
    this.clock.setTimeout(()=>{
     this.state.players.forEach(p=>{if(p.team==='red')p.alive=false});
@@ -126,6 +135,17 @@ try{
   if(mode!=='armor'&&mode!=='tdm')await r.leave();
   const res=await wait(async()=>{const x=await api('matches/'+end.matchId,latest.token);return x.ok&&x},mode);
   assert.equal(res.entry.queueType,'bot');
+  if(mode==='arms_race'){
+   assert.equal(res.entry.kills,3);assert.equal(res.entry.botKills,3);
+   assert.deepEqual(res.entry.summary.uncreditedGuns.sort(),['g18','rpg']);
+   assert.equal(res.entry.gunStats.g18.headshots,1);
+   assert.equal(res.profile.weaponStats.m4a1.kills,1);
+   assert(!res.profile.weaponStats.rpg&&!res.profile.weaponStats.g18);
+   for(const field of ['careerGuns','records','weaponStats','unlockedWeapons']){
+    const forged={revision:res.profile.revision,[field]:['rpg']};
+    assert.equal((await api('profile/sync',latest.token,forged)).status,400);
+   }
+  }
   assert.equal(res.entry.humanKills,0);
   assert.equal(res.profile.statsByMode.match.matches,5);
   assert.equal(res.profile.statsByMode.bot.matches,++count-5);

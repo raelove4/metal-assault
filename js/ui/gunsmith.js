@@ -1,3 +1,4 @@
+import {gunLines} from '../shared/gunCredit.js';
 import {API_BASE} from '../net/authAdapter.js';
 import {roomToken} from '../core/authClient.js';
 import {initChat} from './chat.js';
@@ -1119,7 +1120,7 @@ export function initUI() {
             const cls = m.result === 'win' ? 'res-win' : (m.result === 'loss' ? 'res-loss' : 'res-draw');
             const label = m.result === 'win' ? '胜利' : (m.result === 'loss' ? '失败' : '平局');
             const t = new Date(m.playedAt).toLocaleString();
-            return `<tr><td>${t}</td><td>${m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(GAME_MODES[m.mode]?.short||m.mode)}${vehicleDetails(m)}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}${Number.isInteger(m.humanKills)?'<br><small>真人 '+Number(m.humanKills)+' · Bot '+Number(m.botKills)+'</small>':''}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
+            return `<tr><td>${t}</td><td>${m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(GAME_MODES[m.mode]?.short||m.mode)}${vehicleDetails(m)}${gunLines(m,WEAPONS_DB).map(x=>'<br><small>'+esc(x)+'</small>').join('')}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}${Number.isInteger(m.humanKills)?'<br><small>真人 '+Number(m.humanKills)+' · Bot '+Number(m.botKills)+'</small>':''}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
           }).join('')
         }</tbody></table>`;
       }

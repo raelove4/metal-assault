@@ -555,6 +555,7 @@ export class MatchRoom extends Room {
       grouped=claim(this,client,options,auth).team;
       if(this.state.players.has(client.sessionId)){
         const m=this.getMeta(client.sessionId);
+        if(this.state.modeId==='arms_race')m.careerGuns??=new Set(auth.allowedGuns);
         m.allowedGuns=auth.allowedGuns;m.levels=auth.levels;m.gunPaints=auth.paints||{};
         return;
       }
@@ -586,6 +587,7 @@ export class MatchRoom extends Room {
     p.isBot = false;
     this.getMeta(p.id).gunPaints=auth?.paints||{};
     this.getMeta(p.id).allowedGuns=auth?.allowedGuns;
+    if(this.state.modeId==='arms_race')this.getMeta(p.id).careerGuns??=new Set(auth?.allowedGuns);
     this.getMeta(p.id).levels=auth?.levels;
     const packed=unpackAvatar(p.avatarId);
     if(packed)p.avatarId=packed.avatar;

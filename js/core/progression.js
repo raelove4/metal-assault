@@ -1,3 +1,4 @@
+import {tracksGun,uncredited} from '../shared/gunCredit.js';
 import {storageKey} from './profileStorage.js';
 import {quoteItem,settlePurchase} from '../shared/purchases.js';
 import {itemId,canEquip} from '../shared/items.js';
@@ -263,6 +264,8 @@ let matchStats = {
 export function resetMatchStats() {
   settled=null;
   matchStats = { kills: 0, headshots: 0, blastKills: 0, meleeKills: 0, weaponStats: {} };
+  if(state.currentModeId==='arms_race')
+    matchStats.careerGuns=Object.keys(WEAPONS_DB).filter(id=>canEquip(profile,itemId('weapon',id)));
 }
 
 export function recordPlayerKill(usedWeaponId, isHeadshot, isBlast) {
@@ -326,9 +329,11 @@ export function settleMatch(result, player, context=null) {
     profile.weaponStats = {};
   }
 
+  const credit={mode:vehicle?context.mode:state.currentModeId,careerGuns:summary.careerGuns,gunStats:summary.weaponStats};
+  const exclusions=uncredited(profile,credit);
   // 规则：单局内至少击杀过 1 人的武器，才记录该武器的击杀、爆头、使用场次与胜场
   for (const [wid, delta] of Object.entries(forfeit?{}:summary.weaponStats)) {
-    if (!delta || delta.kills < 1) continue;
+    if (!delta || delta.kills < 1 || !tracksGun(profile,credit,wid)) continue;
 
     const prev = getWeaponStats(wid);
     const before=gunProgress(profile,wid);
@@ -403,7 +408,7 @@ export function settleMatch(result, player, context=null) {
   const receipt=grant(profile,'match:'+matchId,{credits:creditsGained,xp:xpGained});
   const levelsGained=receipt.level-receipt.from;
   const entry = {
-    id:matchId,...(forfeit?{forfeit:true}:{}),gunStats:structuredClone(summary.weaponStats),throwKills:summary.throwKills||0,
+    id:matchId,...exclusions,...(forfeit?{forfeit:true}:{}),gunStats:structuredClone(summary.weaponStats),throwKills:summary.throwKills||0,
     ...(vehicle?{enemyVehicles:summary.enemyVehicles??0,seconds:context.seconds}:
       {seconds:Math.max(0,Math.floor((performance.now()-(state.missionStart??performance.now()))/1000))}),
     headshots:summary.headshots,blastKills:summary.blastKills||0,meleeKills:summary.meleeKills||0,
@@ -442,7 +447,7 @@ export function settleMatch(result, player, context=null) {
   }
 
   const reward={
-    humanKills:entry.humanKills,botKills:entry.botKills,
+    ...exclusions,humanKills:entry.humanKills,botKills:entry.botKills,
     isCustomRoom: false,
     xpGained,
     creditsGained,

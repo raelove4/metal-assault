@@ -1,3 +1,4 @@
+import {WEAPONS_DB} from '../config/weapons.js';
 import {rankLabel} from '../config/ranks.js';
 import {rewardSummary} from '../ui/rankPanel.js';
 import {hint} from '../core/preferences.js';
@@ -79,6 +80,10 @@ export function drawReport(c,s,mode,map){
     box(591,289,258,6,line);box(591,289,258*enter*Math.min(1,profile.xp/next),6,blue);
     text(s.matchResult.forfeit?(r.xpGained?'仅计个人表现 · 不推进任务':'对手退出 · 本局不发奖或推进任务'):r.previousDay?'跨日对局 · 按开局日结算任务':
       r.missionsCompletedNow?'完成 '+r.missionsCompletedNow+' 项每日任务 · 返回大厅领取':'每日任务进度已记录',591,329,14,'#81e6bf','left',258);
+    if(mode.id==='arms_race'&&r.uncreditedGuns?.length){
+      const names=r.uncreditedGuns.map(id=>WEAPONS_DB[id]?.short||id);
+      text('仅记战绩 · '+names.join(' / '),591,351,12,muted,'left',258);
+    }
     const items=[...(r.gunRewards||[]),...r.newlyUnlockedAtts];
     text(items.length?'枪械成长与奖励   × '+items.length:'本局无新增枪械奖励',591,374,14,items.length?gold:muted);
     items.slice(0,2).forEach((name,i)=>text(name+(i===1&&items.length>2?' 等':''),591,404+i*24,14,white,'left',258));

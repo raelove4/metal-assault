@@ -58,6 +58,9 @@ export function finalGame(room,winner){
       deaths:p.deaths||0,assists:p.assists||0,headshots:stats.headshots||0,
       blastKills:stats.blastKills||0,meleeKills:stats.meleeKills||0,throwKills:stats.throwKills||0,
       gunStats:structuredClone(stats.weaponStats||{}),
+      // 待结算文档只冻结实际产生击杀的授权枪，重启补发不重新推断。
+      ...(!game&&s.modeId==='arms_race'?{careerGuns:Object.keys(stats.weaponStats||{})
+        .filter(id=>meta.careerGuns?.has(id))}:{}),
       seconds:Math.max(0,Math.floor(game?game.time:(endedAt-room.period.startedAt)/1000)),
       ...(game?{vehicles:vehicleReport(stats),enemyVehicles:stats.enemyVehicles||0}:{})});
     if((room.batch||s?.modeId==='solo')&&!room.clients.some(c=>c.sessionId===sid&&c.auth?.identity.uid===uid)){

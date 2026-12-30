@@ -1,3 +1,4 @@
+import {tracksGun} from './gunCredit.js';
 import {WEAPONS_DB} from '../config/weapons.js';
 import {gunProgress,skinOwned} from '../config/weaponLevels.js';
 import {PROGRESSION_CONFIG} from '../config/progressionConfig.js';
@@ -23,6 +24,7 @@ export function addGunRecord(p,r){
   if(!row.kills)continue;
   kills+=row.kills;hs+=row.headshots;
   check(kills<=r.kills&&hs<=heads);
+  if(!tracksGun(p,r,id))continue;
   const before=gunProgress(p,id);
   const matches=Math.max(before.wins,p.weaponStats?.[id]?.matches||0);
   (p.weaponStats??={})[id]={kills:before.kills+row.kills,headshots:before.headshots+row.headshots,

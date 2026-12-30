@@ -41,3 +41,5 @@ s.countdownTimer=3;drawCountdown(c,s,map,mode);check(/出生时分配军备/);
 s.matchResult={winner:'blue',reason:'目标达成'};s.matchSettlement={isCustomRoom:true};
 drawReport(c,s,mode,map);check(/不发放经验/,/再次部署/,/返回大厅/);
 console.log('PASS 军备入口、阶段差、最高段、计分板、双地图、观战、开场及结算绘制');
+s.matchSettlement={xpGained:120,creditsGained:120,newLevel:1,newlyUnlockedAtts:[],uncreditedGuns:['rpg']};
+drawReport(c,s,mode,map);check(/仅记战绩 · 火箭筒/,/暂无|无新增枪械奖励/);

@@ -2,7 +2,7 @@
 // 任务实例生成时保存目标、奖励快照。后续改表只影响新抽取的任务。
 export const DAILY={
  rerolls:1,vehicleLimit:1,activity:20,
- modes:['tdm','elimination','solo','联合战场','纯载具'],
+ modes:['tdm','arms_race','elimination','solo','联合战场','纯载具'],
  vehicles:['联合战场','纯载具'],
  queues:{match:1,bot:1,pve:0},
  // 人机日上限按有效对局数计，null 表示不限。时长、退出和挂机使用战报字段。
