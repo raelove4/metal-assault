@@ -58,7 +58,7 @@ if (process.argv[2] === '--client') {
   async function enter(type,args) {
     lost=[];booted=0;first=null;state.isOnline=false;
     const room=type==='public'?await net.quickMatch('tdm','port_s',false,name):
-      type==='create'?await net.createPrivateRoom('tdm','port_s','',name):await net.joinRoomById(args.room,name);
+      type==='create'?await net.createPrivateRoom(args.mode??'tdm','port_s','',name):await net.joinRoomById(args.room,name);
     attached=room;
     const start=st=>{
       if(!['countdown','playing'].includes(st.matchState)||!st.players?.has(room.sessionId))return;
@@ -84,6 +84,18 @@ if (process.argv[2] === '--client') {
       const {cmd,args}=m;
       let data;
       if(cmd==='enter')data=await enter(args.kind,args);
+      else if(cmd==='stage'){
+        await until(()=>state.matchState==='playing' && state.player?.stageKit &&
+          !state.player.awaitingKit && state.player.alive && state.player.deaths===args.deaths &&
+          state.player.weaponIdx===args.slot,'军备快照');
+        const f=state.player,w=f.weapon;
+        assert.equal(f.weapons.filter(Boolean).length,2);
+        assert.equal(f.ammo[f.weaponIdx],w.mag);
+        assert.equal(f.perkMods.activeNames.length,0);
+        assert.equal(f.grenades,2);assert.equal(f.gadgetCharges,2);
+        data={weapon:w.id,parts:w.visualParts,other:state.fighters.find(p=>p.isRemote)?.weapon?.id};
+      }
+      else if(cmd==='stageDeath')attached.send('fixture_stage_death',args);
       else if(cmd==='hitTest'){
         for(let i=0;i<14;i++){
           net.sendShootEvent({x:100,y:100,angle:0,launchId:++launchId,weaponId:'m4a1'});
@@ -173,6 +185,25 @@ if (process.argv[2] === '--client') {
     // 短断重连验证使用小容量团队局，真人 SOLO 已改为退出直接判负。
     import {GAME_MODES} from './js/config/modes.js';
     GAME_MODES.tdm.teamSize=1;
+    // 仅本机测试子进程启用，生产房间不注册测试消息。
+    const {GAMEPLAY_CONFIG}=await import('./js/config/gameplay.js');
+    const {MatchRoom}=await import('./server/rooms/MatchRoom.js');
+    const create=MatchRoom.prototype.onCreate;
+    GAME_MODES.arms_race.enabled=true;
+    MatchRoom.prototype.onCreate=function(options){
+      if(options.modeId!=='arms_race')return create.call(this,options);
+      GAMEPLAY_CONFIG.match.countdownSec=.3;
+      GAMEPLAY_CONFIG.fighter.respawnTime=.3;
+      const result=create.call(this,options);
+      this.onMessage('fixture_stage_death',(cl,d)=>{
+        const p=this.state.players.get(cl.sessionId);
+        const enemy=[...this.state.players.values()].find(q=>p.team!==q.team);
+        if(d.advance)this.state.matchTimeLeft=240;
+        this.getMeta(p.id).invulnUntil=0;
+        this.applyDamage(enemy,p,9999,'M4A1',false,1,false,null,'m4a1');
+      });
+      return result;
+    };
     import {getMapData} from './js/config/maps.js';
     getMapData('port_s').spawns={blue:[{x:65,y:544}],red:[{x:190,y:544}]};
     await import('./server/index.js');`],
@@ -293,6 +324,7 @@ if (process.argv[2] === '--client') {
       assert.deepEqual((await first.call('snapshot')).lost,[],'主动退出不触发被动断线提示');
       console.log('PASS',custom?'自定义':'匹配',first.name+'→'+second.name,'唯一角色、双向移动、出生位置、Ping、离线移除');
     };
+    if(!process.argv.includes('--stage-only')){
     await check(A,B,false); await check(B,A,false);
     await check(A,B,true); await check(B,A,true);
 
@@ -310,6 +342,22 @@ if (process.argv[2] === '--client') {
     await until(async()=>{const s=await B.call('snapshot');return s.connected&&s.players.length===1&&s.players[0].sid===fresh.sid;},'快速重新入房仍绑定新连接');
     await B.call('leave');
     console.log('PASS 同本机 UID 的游客连接互不影响；连续离房/入房安全');
+    }
+    const ar=await A.call('enter',{kind:'create',mode:'arms_race'});
+    await B.call('enter',{kind:'join',room:ar.room});
+    await until(async()=> (await A.call('snapshot')).players.length===2,'军备双端入场');
+    await A.call('start');
+    const initial=await A.call('stage',{deaths:0,slot:2});
+    assert(['g18','deagle'].includes(initial.weapon));
+    await B.call('stage',{deaths:0,slot:2});
+    await A.call('stageDeath',{advance:false});
+    const same=await A.call('stage',{deaths:1,slot:2});
+    assert.equal(initial.weapon,same.weapon);
+    await A.call('stageDeath',{advance:true});
+    const upgraded=await A.call('stage',{deaths:2,slot:0});
+    assert(['mp5','vector','m870'].includes(upgraded.weapon));
+    await until(async()=> (await B.call('snapshot')).rows.some(p=>p.remote&&p.weapon===upgraded.weapon),'军备远端武器更新');
+    console.log('PASS 军备双端副武器出生、原枪重生、跨阶段改主武器及远端同步');
     await Promise.all([A.call('exit'),B.call('exit')]);
   } finally {
     for(const child of children)if(child.exitCode===null)child.kill('SIGKILL');

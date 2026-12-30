@@ -105,10 +105,16 @@ export function drawLoadout(c,p){
   const {height:h,bottom,marginX:x,slotSize,slotGap,statWidth,statGap}=cfg.bottom;
   const y=H-bottom-h,w=W-2*x;
   rect(c,x,y,w,h,panel,edge);
+  if(p.stageKit && p.awaitingKit){
+    label(c,'正在同步军备',x+16,y+h/2,14,muted);
+    c.restore();
+    return;
+  }
   const count=3,step=(slotSize+slotGap)*6/(count+2);
   let left=x+8;
   for(let i=0;i<count;i++,left+=step){
     const weapon=p.weapons[i]?.isMelee?null:p.weapons[i];
+    if(p.stageKit && !weapon)continue;
     slot(c,left,y+3,i+1,weapon?.name||weapon?.short||'空',i===p.weaponIdx,muted,weapon,'',step-slotGap);
   }
   for(const [key,name,qty,cd,color] of [
@@ -197,7 +203,7 @@ export function drawCountdown(c,s,map,mode){
   rect(c,x-196,y-75,392,3,gold);
   label(c,map.name.split('/')[0].trim()+'　/　'+mode.short,x,y-50,17,white,'center',360);
   label(c,Math.max(1,Math.ceil(s.countdownTimer)),x,y-3,56,gold,'center');
-  label(c,hint('Tab')+'  计分板　 '+hint('KeyM')+'  战术地图　 '+presetHint()+'  切换配置',x,y+49,13,muted,'center',465);
+  label(c,hint('Tab')+'  计分板　 '+hint('KeyM')+'  战术地图　 '+(mode.id==='arms_race'?'出生时分配军备':presetHint()+'  切换配置'),x,y+49,13,muted,'center',465);
   c.restore();
 }
 

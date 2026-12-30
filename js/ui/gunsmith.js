@@ -173,7 +173,7 @@ export function setScreen(scr,shopSelection=null) {
 export function syncInGameUI() {
   if (!state.player) return;
   const covered=boardOpen(state)||state.showTacticalMap;
-  const showRespawnUI = !covered && !state.isPaused && state.matchState !== 'ended' && (state.matchState === 'countdown' || !state.player.alive);
+  const showRespawnUI = state.currentModeId!=='arms_race' && !covered && !state.isPaused && state.matchState !== 'ended' && (state.matchState === 'countdown' || !state.player.alive);
   respawnBarEl.classList.toggle('active', showRespawnUI);
   canvas.classList.toggle('in-game', !state.isPaused && !showRespawnUI && state.matchState !== 'ended');
 
@@ -530,6 +530,7 @@ function renderModeSelection() {
 export function renderRespawnPresets() {
   const wrap = document.getElementById('respawn-presets');
   wrap.innerHTML = '';
+  if(state.currentModeId==='arms_race')return;
   state.presets.forEach((rawP, idx) => {
     const p = sanitizePreset(rawP);
     const btn = document.createElement('button');
@@ -542,6 +543,7 @@ export function renderRespawnPresets() {
 }
 
 export function selectInGamePreset(idx) {
+  if(state.currentModeId==='arms_race')return;
   state.pendingPresetIdx = idx;
   if (state.matchState === 'countdown' && state.player) {
     state.activePresetIdx = idx;

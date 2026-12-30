@@ -5,6 +5,14 @@ const stage = (name, weaponPool, killsRequired = 3) => ({
 
 export const ARMS_RACE = {
   initialStage: 1,
+  armorId: 'standard',
+  perksEnabled: false, // 固定约束，不允许使用个人天赋
+  throwablePool: ['frag','smoke','flash','fire','trap','claymore'],
+  gadgetPool: ['adrenaline','stim','armor_plate','ammo_pack','shield'],
+  // null 沿用公共出生数量。自定义初始数量不得高于对应容量。
+  grenadeCount: null,
+  gadgetCharges: null,
+  fallbackGun: 'deagle',
   timeDivision: 'equal',
   maxStageKillsRequired: 5,
   stages: [

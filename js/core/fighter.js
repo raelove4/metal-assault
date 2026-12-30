@@ -1,3 +1,4 @@
+import {ARMS_RACE} from '../config/armsRace.js';
 import {gunSkin} from '../config/weaponLevels.js';
 import {shieldAt,canPlace} from '../shared/tactical.js';
 import {SONAR_ENABLED} from '../config/perks.js';
@@ -17,7 +18,7 @@ import { stepLadder, accelerate, jump, applyGravity, moveBody, applyImpact } fro
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES } from '../config/modes.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
-import { ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../config/weapons.js';
+import { WEAPONS_DB, ARMORS_DB, DEFAULT_PRESETS, computeWeaponStats } from '../config/weapons.js';
 import { GADGETS_DB, computePerksModifiers, staminaRate, reloadFactor } from '../config/perks.js';
 import { state } from '../state.js';
 import { rectOverlap, raycastSolid, getActiveSolidRects } from './physics.js';
@@ -59,7 +60,10 @@ export class Fighter {
     this.respawn();
   }
 
-  applyLoadout(preset) {
+  applyLoadout(preset,stageKit=false) {
+    const temporary=stageKit && state.isOnline && state.currentModeId==='arms_race';
+    this.stageKit=temporary;
+    this.awaitingKit=false;
 
     if (this.isDummy) {
       preset = {
@@ -69,7 +73,8 @@ export class Fighter {
       };
     }
     
-    if (!this.isBot) preset = sanitizePreset(preset);
+    if (temporary) preset={...preset,perks:{}};
+    else if (!this.isBot) preset = sanitizePreset(preset);
     this.practiceKit={...preset,perks:{...preset.perks}};
     this.perkMods = computePerksModifiers(preset.perks || {});
 
@@ -96,7 +101,7 @@ export class Fighter {
     this.gadgetCd = 0;
     this.gadgetCastTimer = 0;
     this.gadgetCastTotal = 0;
-    this.weaponIdx = 0;
+    this.weaponIdx = this.weapons[0]?0:2;
     this.reloadTimer = 0;
     this.reloadTotal = 0;
     this.isScoped = false;
@@ -154,7 +159,15 @@ export class Fighter {
     this.combatTimer = 0;
     this.assistTimers.clear();
 
-    if (!this.isBot && !this.isRemote) {
+    if (state.isOnline && state.currentModeId==='arms_race') {
+      // 仅作等待快照时的静态占位，不读取军械库，不允许使用。
+      if (!this.isRemote && !this.isBot) state.deathReport=null;
+      const id=ARMS_RACE.fallbackGun;
+      this.applyLoadout({[WEAPONS_DB[id].slot+'Id']:id,armorId:ARMS_RACE.armorId},true);
+      this.awaitingKit=true;
+      this.ammo.fill(0);this.reserveAmmo.fill(0);
+      this.grenades=this.gadgetCharges=0;
+    } else if (!this.isBot && !this.isRemote) {
       state.activePresetIdx = state.pendingPresetIdx;
       state.deathReport = null;
       this.applyLoadout(state.presets[state.activePresetIdx]);
@@ -239,6 +252,7 @@ export class Fighter {
   }
 
   startReload() {
+    if(this.awaitingKit)return;
     if (this.meleeSlashTimer>0 || !this.alive || this.reloadTimer > 0 || this.weapon.isMelee) return;
     if (this.ammo[this.weaponIdx] >= this.weapon.mag) return;
 
@@ -282,6 +296,7 @@ export class Fighter {
   }
 
   throwGrenade() {
+    if(this.awaitingKit)return;
     if (!this.alive || this.grenades <= 0 || this.grenadeCd > 0) return;
     const gc = GAMEPLAY_CONFIG.grenade;
     const place=throwable(this.throwableId).contact;
@@ -305,6 +320,7 @@ export class Fighter {
   }
 
   useGadget() {
+    if(this.awaitingKit)return;
     if (!this.alive || this.gadgetCharges <= 0 || this.gadgetCd > 0 || this.gadgetCastTimer > 0 || this.rollTimer > 0) return;
     const g = this.gadget;
     if(g.id==='repair')return this.showToast('需靠近受损载具');
@@ -405,6 +421,7 @@ export class Fighter {
   }
 
   quickMelee() {
+    if(this.awaitingKit)return false;
     if(!this.alive||!this.onGround||this.onLadder||this.rollTimer>0||this.meleeCooldown>0||
        this.gadgetCastTimer>0||this.car>=0||!this.weapons[3]?.isMelee)return false;
     const w=this.weapons[3];
@@ -417,6 +434,7 @@ export class Fighter {
   }
 
   shoot() {
+    if(this.awaitingKit)return;
     if (this.meleeCooldown>0 || !this.alive || this.fireTimer > 0 || this.rollTimer > 0 || this.gadgetCastTimer > 0) return;
     const w = this.weapon;
 

@@ -209,7 +209,7 @@ try {
   while(room.state.matchState==='countdown')room.gameTickTimer.fn();
   const a=room.state.players.get('ar1'),b=room.state.players.get('ar2');
   const stage=room.arms.players.get(a.id);
-  assert(stage.pending);assert.equal(stage.life,1);
+  assert(!stage.pending);assert.equal(stage.assignedStage,1);assert.equal(stage.life,1);
   for(let i=0;i<500;i++)room.gameTickTimer.fn();
   assert.equal(room.arms.globalStage,2);
   const hit=()=>room.applyDamage(a,b,9999,'M4A1',false,1,false,null,'m4a1');

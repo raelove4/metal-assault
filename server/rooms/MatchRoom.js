@@ -147,7 +147,7 @@ export class MatchRoom extends Room {
         const p=this.state.players.get(client.sessionId);
         if(!p?.alive)continue;
         const m=this.getMeta(p.id);
-        if(!m.combat&&m.equipUntil&&now>=m.equipUntil)infantry.snapshot(client,infantry.equip(p,m,m.previousKit),true);
+        if(this.state.modeId!=='arms_race'&&!m.combat&&m.equipUntil&&now>=m.equipUntil)infantry.snapshot(client,infantry.equip(p,m,m.previousKit),true);
         infantry.advance(this,client,p,m,now);
       }
       foot.simulate(this,dt,now);
@@ -312,6 +312,13 @@ export class MatchRoom extends Room {
       const g=GAMEPLAY_CONFIG.grenade;
       this.broadcast('detonate',{x,y,radius:g.explosionRadius});
       this.applyBlast(attacker,x,y,g.explosionRadius,g.explosionDmg,'手雷','grenade');
+  }
+
+  applyStageBot(p,m) {
+    const bot=this.botSim.bots.get(p.id), c=m.combat;
+    Object.assign(bot,{weapon:c.guns[c.slot],weaponIdx:c.slot,primaryId:p.primaryId,
+      ammo:c.ammo[c.slot],maxAp:m.maxAp,blastResist:m.blastResist});
+    this.botSim.syncToSchema(bot,p);
   }
 
   resetBotArmor(p) {
@@ -484,8 +491,8 @@ export class MatchRoom extends Room {
 
         this.clock.setTimeout(() => {
           if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
-          if (this.arms && !this.arms.spawn(victim.id,deadLife,this.state.matchTimeLeft)) return;
           const meta = this.getMeta(victim.id);
+          if (this.arms && !this.arms.deploy(victim,meta,deadLife,this.state.matchTimeLeft)) return;
           victim.hp = fighterCfg.maxHp;
           victim.ap = meta.maxAp || 50;
           victim.alive = true;
@@ -493,12 +500,14 @@ export class MatchRoom extends Room {
           meta.invulnUntil = Date.now() + Math.round(fighterCfg.invulnTime * 1000);
           meta.lastDamageAt = 0;
           meta.bound=meta.rollUntil=0;
-          infantry.reset(meta);foot.respawn(victim,meta);
+          if (!this.arms) infantry.reset(meta);
+          foot.respawn(victim,meta);
           meta.assistTimers.clear();
 
           if (victim.isBot) {
             this.botSim.respawnBot(victim.id, this.state.players);
-            this.resetBotArmor(victim);
+            if (this.arms) this.applyStageBot(victim,meta);
+            else this.resetBotArmor(victim);
           } else {
             const sp = this.getSpawnPos(victim.team);
             victim.x = sp.x;
@@ -676,7 +685,15 @@ export class MatchRoom extends Room {
   beginPlay() {
     if (this.state.modeId === 'arms_race' && !this.arms) {
       this.arms = new ArmsRace(this.state.matchTimeLeft);
-      this.state.players.forEach(p => this.arms.spawn(p.id,0,this.state.matchTimeLeft));
+      this.state.players.forEach(p => {
+        const m=this.getMeta(p.id);
+        this.arms.deploy(p,m,0,this.state.matchTimeLeft);
+        if(p.isBot) this.applyStageBot(p,m);
+        else {
+          const client=this.clients.find(x=>x.sessionId===p.id);
+          if(client) infantry.snapshot(client,m.combat,true);
+        }
+      });
     }
     const until = Date.now() + Math.round(GAMEPLAY_CONFIG.fighter.invulnTime * 1000);
     this.state.players.forEach(p => { const m=this.getMeta(p.id);m.invulnUntil=m.equipUntil=until; });

@@ -164,13 +164,15 @@ export function initOnlineMatchState(room) {
   const sendLoadoutMeta = (f) => {
     if (!f) return;
     room.combatSeq=0;
-    room.send('set_loadout',f.practiceKit);
+    room.send('set_loadout',room.state.modeId==='arms_race'?{}:f.practiceKit);
   };
   listen('combat_state',d=>{
     const f=state.player;
     if(!f||!f.alive||d.ack<(room.combatSeq||0))return;
     room.combatSeq=d.ack;
-    if(d.kit)f.applyLoadout(d.kit);
+    const stage=room.state.modeId==='arms_race';
+    if(stage && f.awaitingKit && !d.kit)return;
+    if(d.kit && (!stage || f.awaitingKit))f.applyLoadout(d.kit,stage);
     Object.assign(f,{ammo:d.ammo,reserveAmmo:d.reserve,weaponIdx:d.slot,grenades:d.grenades,
       gadgetCharges:d.charges,stamina:d.stamina,boost:d.boost,grenadeCd:d.grenadeCd,gadgetCd:d.gadgetCd});
     if(!d.reload||!f.reloadTimer||d.kit)f.reloadTimer=f.reloadTotal=d.reload;

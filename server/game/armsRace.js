@@ -1,4 +1,5 @@
 import { ARMS_RACE } from '../../js/config/armsRace.js';
+import { validateKitRules, issueLife } from './stageKit.js';
 import { WEAPONS_DB } from '../../js/config/weapons.js';
 
 const positive = n => Number.isSafeInteger(n) && n > 0;
@@ -21,6 +22,7 @@ export class ArmsRace {
           !Number.isSafeInteger(row.attachmentCount) || row.attachmentCount < 0)
         throw Error('INVALID_ARMS_STAGE');
     }
+    validateKitRules(rules);
     this.rules = structuredClone(rules);
     this.duration = duration;
     this.globalStage = initialStage;
@@ -69,7 +71,7 @@ export class ArmsRace {
   }
 
   // 首生传 0，重生回调必须携带死亡时捕获的生命序号。重连不调用此方法。
-  // M-01B 将接入同步分配器，只有确认成功才消耗资格。
+  // 分配器仅在资格有效时执行。
   spawn(id, previousLife, left, assign) {
     this.advance(left);
     if (this.ended) return false;
@@ -86,6 +88,19 @@ export class ArmsRace {
       p.pending = false;
     }
     return true;
+  }
+
+  deploy(player, meta, previousLife, left, random=Math.random) {
+    let issued=false;
+    const accepted=this.spawn(player.id, previousLife, left, stage=>{
+      const p=this.players.get(player.id);
+      const success=issueLife(player,meta,p,this.rules,stage,random);
+      issued=true;
+      return success;
+    });
+    if (accepted && !issued)
+      issueLife(player,meta,this.players.get(player.id),this.rules,null,random);
+    return accepted;
   }
 
   finish() {

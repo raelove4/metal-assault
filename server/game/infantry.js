@@ -42,17 +42,29 @@ export function equip(p,m,input={},now=Date.now()){
     }
     return computeWeaponStats(id,parts,'pvp');
   });
+  return startCombat(p,m,kit,guns,mods,now);
+}
+
+// 两种装备来源只共享最终战斗初始化。临时枪由房间生成，禁止从消息调用。
+export function equipStage(p,m,kit,counts){
+  const guns=[kit.primaryId,null,kit.secondaryId,'knife'].map((id,i)=>
+    id ? computeWeaponStats(id,i===2?kit.sideAttachments:i===0?kit.attachments:{},'pvp') : null);
+  return startCombat(p,m,kit,guns,computePerksModifiers({}),Date.now(),counts);
+}
+
+function startCombat(p,m,kit,guns,mods,now,counts={}){
+  const {gadgetId,armorId,throwableId}=kit;
   const g=GADGETS_DB[gadgetId],armor=ARMORS_DB[armorId];
   m.maxAp=p.ap=p.maxAp=armor.ap+mods.bonusAp;
   m.blastResist=blastResistance(armor,mods);
   m.throwableId=throwableId;
   const c=m.combat={kit,guns,mods,g,slot:0,ammo:guns.map(w=>w?.mag||0),
     reserve:guns.map(w=>w&&!w.isMelee?Math.max(0,Math.round(w.maxReserve*(mods.reserveMult??1)+(mods.reserveAdd??0))):0),
-    charges:g.maxCharges+mods.extraCharges,grenades:gc.startCount+mods.bonusGrenade,
+    charges:counts.gadgetCharges??(g.maxCharges+mods.extraCharges),grenades:counts.grenadeCount??(gc.startCount+mods.bonusGrenade),
     last:now,stamina:fc.stamina.max,regen:0,fire:0,reload:0,cast:0,ready:0,boost:0,throwAt:0,ack:0};
   c.maxReserve=c.reserve.slice();
-  p.primaryId=first;
-  select(p,m,0);
+  p.primaryId=kit.primaryId||'';
+  select(p,m,guns[0]?0:2);
   return c;
 }
 export function reset(m){
@@ -82,8 +94,8 @@ export function onKill(room,p,m){
   const c=m.combat;
   if(!c||!p.alive)return;
   if(c.mods.quickFix)m.lastDamageAt=0;
-  const i=c.slot===2?0:c.slot,mag=c.guns[i].mag;
   if(c.mods.ammoOnKill){
+    const i=c.slot===2&&c.guns[0]?0:c.slot,mag=c.guns[i].mag;
     c.ammo[i]=Math.min(mag,c.ammo[i]+Math.max(1,Math.round(mag*c.mods.ammoOnKill)));
     const client=room.clients.find(x=>x.sessionId===p.id);
     if(client)snapshot(client,c);
@@ -133,6 +145,10 @@ export function install(room){
     const p=room.state.players.get(client.sessionId);
     if(!p?.alive||!data||!['countdown','playing'].includes(room.state.matchState))return;
     const m=room.getMeta(p.id);
+    if(room.state.modeId==='arms_race'){
+      if(m.combat)snapshot(client,m.combat,true);
+      return;
+    }
     if(room.state.matchState==='countdown'||(!m.combat&&(!m.equipUntil||Date.now()<=m.equipUntil)))equip(p,m,data);
     if(m.combat)snapshot(client,m.combat,true);
   });
