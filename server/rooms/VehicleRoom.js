@@ -1,3 +1,4 @@
+import {assembling,reserve,admit,arrived,departed,deployed} from '../services/party.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
 import {startGame,finishGame} from '../services/matchResults.js';
 import {equippedEffects} from '../../js/shared/items.js';
@@ -12,7 +13,8 @@ import {capture,encode} from '../../js/vehicles/snapshot.js';
 import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
 
 export class VehicleRoom extends colyseus.Room{
- onCreate({arena,password,fillBots,difficulty}){
+ onCreate({arena,password,fillBots,difficulty,assembly}){
+  reserve(this,assembly);
   if(!['bridge','runway','armor'].includes(arena))throw Error('战场无效');
   this.botMatch=this.roomName==='combined_bot';
   this.maxClients=this.botMatch?1:10;
@@ -79,12 +81,12 @@ export class VehicleRoom extends colyseus.Room{
   this.setSimulationInterval(ms=>{
    if(!this.last.size||game.over)return;
    if(!this.started){
-    if(!this.custom&&this.last.size>=2&&this.fillBots)this.countdown-=ms/1000;
-    if(!this.custom&&(this.last.size===10||this.countdown<=0))this.begin();
+    if(!assembling(this)&&!this.custom&&this.last.size>=2&&this.fillBots&&(!this.squad||Object.values(game.people).some(p=>p.team==='red')))this.countdown-=ms/1000;
+    if(!assembling(this)&&!this.custom&&(this.last.size===10||this.countdown<=0))this.begin();
     else{
      if((heartbeat-=ms)<=0){
       heartbeat=250;
-      this.broadcast('lobby',{arena,host:this.host,custom:this.custom,fill:this.fillBots,seconds:Math.ceil(this.countdown),
+      this.broadcast('lobby',{arena,host:this.host,custom:this.custom,fill:this.fillBots,seconds:this.squad&&(assembling(this)||!Object.values(game.people).some(p=>p.team==='red'))?0:Math.ceil(this.countdown),
        locked:!!this.password,
        players:Object.values(game.people).map(p=>({team:p.team,name:p.name,id:p.id,isBot:p.bot,
         look:p.appearance,avatarId:this.portraits.get(p.id)?.avatarId,difficulty:p.difficulty}))});
@@ -112,7 +114,7 @@ export class VehicleRoom extends colyseus.Room{
  }
  begin(){
   if(this.started)return;
-  startGame(this);
+  deployed(this);startGame(this);
   this.game.matchId=this.matchId;this.game.period=this.period;
   this.started=true;this.lock();this.game.deploy();
   if(this.fillBots)for(const team of ['blue','red']){
@@ -138,14 +140,16 @@ export class VehicleRoom extends colyseus.Room{
  onJoin(client,o,auth){
   if(this.started)throw Error('无法重复加入');
   if(Object.keys(this.game.people).length>=10)throw Error('房间已满');
-  bind(this,client,auth);
+  const grouped=admit(this,auth,o.partyKey);
+    bind(this,client,auth);
+    if(grouped)arrived(this,auth.identity.uid);
   const portrait={id:client.sessionId,avatarId:auth.avatarId||'vanguard'};
   if(typeof auth.avatarUrl==='string'&&/^(https:\/\/|data:image\/(png|webp|jpeg);base64,)/i.test(auth.avatarUrl)&&auth.avatarUrl.length<=350000)portrait.url=auth.avatarUrl;
   for(const entry of this.portraits.values())if(entry.url)client.send('portrait',entry);
   this.portraits.set(client.sessionId,portrait);
   if(portrait.url)this.broadcast('portrait',portrait);
   const g=this.game,all=Object.values(g.people);
-  const team=all.filter(p=>p.team==='blue').length<=all.length/2?'blue':'red';
+  const team=grouped|| (all.filter(p=>p.team==='blue').length<=all.length/2?'blue':'red');
   const p=g.add(client.sessionId,String(auth.name||o.name||'驾驶员').slice(0,14),team,auth.kit,false,auth.look,o.skins);
   g.setSkins(p,o.skins,auth.owned);g.setMods(p,o.mods);
   p.gunSkins=auth.gunSkins;
@@ -157,7 +161,8 @@ export class VehicleRoom extends colyseus.Room{
   this.host||=p.id;this.countdown=8;this.last.set(p.id,g.time);
   if(this.botMatch)this.begin();
  }
- async onLeave(client,consented){
+ async onLeave(client,consented) {
+    departed(this,client);
   const g=this.game,p=g.people[client.sessionId];if(!p){release(this,client);return}
   g.inputs.delete(p.id);
   if(!consented&&this.started&&!g.over){
@@ -175,7 +180,7 @@ export class VehicleRoom extends colyseus.Room{
   if(!this.started){
    this.countdown=8;
    const all=Object.values(g.people);
-   if(!this.custom)for(const [i,a] of all.entries()){
+   if(!this.custom&&!this.squad)for(const [i,a] of all.entries()){
     const team=i%2?'red':'blue';
     if(a.team!==team){g.leave(a,true);a.team=team;g.reset(a)}
    }

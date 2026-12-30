@@ -1,3 +1,4 @@
+import {party,partyBadge} from './services/party.js';
 import {friendBadge,listFriends,changeFriend} from './services/friends.js';
 import {CAREER_SCHEMA} from './services/careerMigration.js';
 import {startRecovery} from './services/matchResults.js';
@@ -54,7 +55,7 @@ app.get('/api/world-time', (_req,res)=>{
 
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
-  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,friends:1,careerSchema:CAREER_SCHEMA,vehicleAuthority:1,botAuthority:1,footSimulation:1,infantryActions:1,matchSettlement:1,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,party:1,friends:1,careerSchema:CAREER_SCHEMA,vehicleAuthority:1,botAuthority:1,footSimulation:1,infantryActions:1,matchSettlement:1,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
 });
 
 const httpServer = http.createServer(app);
@@ -75,7 +76,7 @@ function route(handler) {
 const requireAuth = route(async (req, res, next) => {
   const auth = req.headers.authorization || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  const session = token && await getSessionByToken(token,req.path==='/api/friends'||req.path==='/api/presence'||req.path==='/api/auth/logout');
+  const session = token && await getSessionByToken(token,req.path==='/api/party'||req.path==='/api/friends'||req.path==='/api/presence'||req.path==='/api/auth/logout');
   if (!session) return res.status(401).json({ ok: false, error: '未登录或登录已过期' });
   req.session = session;
   next();
@@ -105,11 +106,15 @@ app.get('/api/auth/me', requireAuth, route(async (req, res) => {
   res.json({ ok: true, account: req.session.account, profile: await recoverRewards(req.session.account.uid) });
 }));
 
+for(const method of ['get','post'])app[method]('/api/party',requireAuth,route(async(req,res)=>{
+  res.set('Cache-Control','no-store').json({ok:true,party:await party(req.session,method==='post'?req.body:null)});
+}));
+
 app.get('/api/friends',requireAuth,route(async(req,res)=>{
   res.set('Cache-Control','no-store');
-  if(req.query.badge==='1')return res.json({ok:true,count:await friendBadge(req.session)});
+  if(req.query.badge==='1')return res.json({ok:true,count:await friendBadge(req.session)+partyBadge(req.session.account.uid)});
   const players=await listFriends(req.session,req.query.q);
-  res.json({ok:true,players,count:players.filter(p=>p.state==='incoming'||p.invite).length});
+  res.json({ok:true,players,party:await party(req.session),count:partyBadge(req.session.account.uid)+players.filter(p=>p.state==='incoming'||p.invite).length});
 }));
 app.post('/api/friends',requireAuth,route(async(req,res)=>{
   await changeFriend(req.session,req.body);

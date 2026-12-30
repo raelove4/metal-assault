@@ -132,9 +132,9 @@ async function start(i,online=false,opts={}){
    const accountToken=endpoint===API_BASE&&!new URLSearchParams(location.search).has('server')?roomToken():'';
    accountBound=!!accountToken;
    const identity=getSavedAccount()||getProfile();
-   const login={avatarId:identity?.avatarId,avatarUrl:identity?.avatarUrl,arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,provider:accountToken?'account':'guest',accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
+   const login={partyKey:opts.party?.key,avatarId:identity?.avatarId,avatarUrl:identity?.avatarUrl,arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,provider:accountToken?'account':'guest',accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
    matching(true);
-   try{room=opts.formalBot?await client.create('combined_bot',{...login,difficulty:opts.difficulty}):opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login)}finally{matching(false)}
+   try{room=opts.party?await client.joinById(opts.party.id,login):opts.formalBot?await client.create('combined_bot',{...login,difficulty:opts.difficulty}):opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login)}finally{matching(false)}
    if(opts.code&&room.name!=='combined_private'){room.leave();throw Error('房间类型错误')}
    if(token!==session){room.leave();return}
    id=room.sessionId;
@@ -166,7 +166,7 @@ async function start(i,online=false,opts={}){
     link.onLeave(async code=>{
      if(token!==session||done||link!==room)return;
      if(!s||!link.reconnectionToken||![1001,1005,1006,1011,1012,1013].includes(code)){
-      menu(false,'载具房间连接已断开');return;
+      menu(false,code===4015?'队伍匹配取消，请重新准备':'载具房间连接已断开');return;
      }
      recovering=true;sound.pause();wire.reset();held.clear();input=clean();
      note.hidden=false;note.textContent='连接中断 · 正在返回原对局…';
@@ -313,7 +313,7 @@ async function start(i,online=false,opts={}){
    ui.finish(winner,{...reward,humanKills:stats.humanKills,botKills:stats.botKills},custom);return;
   }
   note.hidden=false;note.innerHTML='<h2>'+title+'</h2><p>'+info+'</p><button data-home>返回</button> <button data-redo>重玩</button>'+(training&&i<4?' <button class="vh-gold" data-next>下一科 ›</button>':'');
-  query('[data-home]').onclick=()=>menu(training);query('[data-redo]').onclick=()=>opts.code||opts.create?menu(false):start(i,online,opts);
+  query('[data-home]').onclick=()=>menu(training);query('[data-redo]').onclick=()=>opts.party||opts.code||opts.create?menu(false):start(i,online,opts);
   if(!skip&&captureCourse){
    const status=document.createElement('p');note.append(status);
    status.textContent='正在核验并同步本科进度…';

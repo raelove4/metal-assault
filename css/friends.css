@@ -45,3 +45,7 @@
  #friends footer{padding:5px 9px}
  #friends article code{font-size:11px}
 }
+#friends .party-options{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px;background:#0b1927}
+#friends .party-options button{font-size:12px;padding:5px 9px}
+#friends article small{color:#abbed0}
+@media(max-width:420px){#friends nav button{padding:4px 2px;font-size:12px}#friends nav:not([hidden]){gap:3px}}

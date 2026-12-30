@@ -119,6 +119,14 @@ export async function botMatch(modeId,mapId,difficulty){
   });
 }
 
+export async function joinPartyRoom({id,key}){
+  return withConnectLock(async()=>{
+    await leaveRoom();
+    const user=await getUserIdentity('战士');
+    return adoptRoom(await getClient().joinById(id,{...getJoinVisuals(user),name:user.name,partyKey:key}));
+  });
+}
+
 export async function quickMatch(modeId, mapId, fillBots = MATCHMAKING.defaultFillBots, fallbackName = '战术兵') {
   return withConnectLock(async () => {
     await leaveRoom();

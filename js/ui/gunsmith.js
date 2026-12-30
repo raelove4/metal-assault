@@ -1,3 +1,4 @@
+import {joinPartyRoom} from '../net/network.js';
 import {initFriends,inviteFriends,closeFriends} from './friends.js';
 import {openShop,closeShop} from './shop.js';
 import {kitNames} from '../render/assets/wardrobeLabels.js';
@@ -757,7 +758,13 @@ export function initUI() {
     combined=invite.vehicle;playTab='custom_room';setScreen('mode');
     document.getElementById('input-join-id').value=invite.id;
     document.getElementById(invite.locked?'input-create-pwd':'btn-join-custom').focus();
-  },avatarMark);
+  },avatarMark,async party=>{
+    combined=['bridge','runway','armor'].includes(party.mode);
+    playTab='pvp_match';
+    if(combined)return vehicleLayer(hub=>hub.deploy(party.mode,preference,true,{party,wait:vehicleWaiting,fillBots:true},setScreen));
+    state.currentModeId=party.mode;
+    enterWaitRoom(await joinPartyRoom(party));
+  });
   document.getElementById('btn-course').onclick=()=>setScreen('training');
   initCloset();
   document.getElementById('btn-open-shop').onclick=()=>setScreen('shop');
@@ -875,7 +882,7 @@ export function initUI() {
     // 比赛已结算时保留结果页；其他非主动断开不再在旧房间继续更新/发包。
     if (state.currentScreen === 'game' && state.matchState === 'ended') return;
     setScreen('lobby');
-    alert(e.detail.code === NETWORK_CLOSE_CODE.duplicateUid ? '此账号已在另一连接加入房间，请重新匹配。' : '已与联机房间断开，请重新匹配。');
+    alert(e.detail.code===4015?'队伍集合超时或队员已退出，请重新准备。':e.detail.code === NETWORK_CLOSE_CODE.duplicateUid ? '此账号已在另一连接加入房间，请重新匹配。' : '已与联机房间断开，请重新匹配。');
   });
 
   document.getElementById('btn-wait-start').onclick = () => sendStartPrivate();

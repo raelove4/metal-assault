@@ -1,3 +1,4 @@
+import {assembling,reserve,admit,arrived,departed,deployed} from '../services/party.js';
 import * as foot from '../game/footSimulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {catalog,itemId,canEquip} from '../../js/shared/items.js';
@@ -93,6 +94,7 @@ defineTypes(MatchState, {
 
 export class MatchRoom extends Room {
   onCreate(options) {
+    reserve(this,options.assembly);
     this.setState(new MatchState());
     const sync = NETWORK_CONFIG.sync;
     this.setPatchRate(sync.patchIntervalMs);
@@ -523,13 +525,15 @@ export class MatchRoom extends Room {
 
   onJoin(client, options,auth) {
     if (this.state.matchState !== 'waiting' || this.state.players.size >= this.maxClients) throw new Error('ROOM_FULL');
+    const grouped=admit(this,auth,options.partyKey);
     bind(this,client,auth);
+    if(grouped)arrived(this,auth.identity.uid);
     if (!this.state.hostId || !this.state.players.has(this.state.hostId)) {
       this.state.hostId = client.sessionId;
     }
     const blueC = this.getTeamCount('blue');
     const redC = this.getTeamCount('red');
-    const team = blueC <= redC ? 'blue' : 'red';
+    const team = grouped || (blueC <= redC ? 'blue' : 'red');
 
     const p = new PlayerState();
     p.id = client.sessionId;
@@ -586,11 +590,12 @@ export class MatchRoom extends Room {
   }
 
   checkQuickMatchStart(resetOnJoin = false) {
+    if(assembling(this)){this.cancelMatchTimer();return}
     if (this.state.isPrivate || this.state.matchState !== 'waiting') return;
     let blueH = 0, redH = 0;
     this.state.players.forEach(pl => { if (!pl.isBot) pl.team === 'blue' ? blueH++ : redH++; });
     // 等待期间有人离开后，避免两名剩余真人都在同一队。
-    if (blueH + redH >= 2 && (!blueH || !redH)) {
+    if (!this.squad && blueH + redH >= 2 && (!blueH || !redH)) {
       const player = Array.from(this.state.players.values()).find(p => !p.isBot);
       player.team = blueH ? 'red' : 'blue';
       blueH += player.team === 'blue' ? 1 : -1;
@@ -644,7 +649,7 @@ export class MatchRoom extends Room {
       while (this.getTeamCount('red') < this.state.teamSize) this.spawnBot('red', this.botLevel??MATCHMAKING.botDifficulty);
     }
 
-    startGame(this);
+    deployed(this);startGame(this);
     this.state.resolvedMapId = resolveMapFromPool(this.state.modeId, this.state.mapId);
     this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
 
@@ -757,6 +762,7 @@ export class MatchRoom extends Room {
   }
 
   async onLeave(client,consented) {
+    departed(this,client);
     const m=this.playerMeta.get(client.sessionId);
     if(m){m.input=null;m.jumpPending=false}
     if(consented===false&&this.state.players.has(client.sessionId)&&
