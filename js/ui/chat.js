@@ -19,7 +19,6 @@ export function initChat(){
  document.body.append(dialog,dock);
  const get=q=>dialog.querySelector(q),feed=get('section'),input=get('form input'),select=get('select'),info=get('footer span');
  const filter={ally:false,enemy:false};
- const unreadDM=ids=>window.dispatchEvent(new CustomEvent('ma:unread',{detail:ids}));
  const seen=new Map(),muted=new Set();
  let token='',channel='lobby',scope='',room=null,phase,rows=[],serial=0,loading=false,quiet=false,fast=false,last=0;
  const auth=()=>{try{return roomToken()}catch{return ''}};
@@ -32,7 +31,7 @@ export function initChat(){
  }
  function sync(){
   if(token===auth())return;
-  clear();token=auth();channel='lobby';muted.clear();seen.clear();unreadDM([]);launcher.classList.remove('new');
+  clear();token=auth();channel='lobby';muted.clear();seen.clear();launcher.classList.remove('new');
  }
  const compatible=mode=>select.value===mode||mode==='team'&&select.value==='all';
  function subscribe(){
@@ -112,16 +111,15 @@ export function initChat(){
     }
     if(body){if(input.value===body.text)input.value='';info.textContent='已发送'}
    }
-   let notify=false;const unreadIds=[];
+   let notify=false;
    const choices=data.channels.map(c=>{
     const unread=c.id!=='lobby'&&c.last&&seen.get(c.id)!==c.last;
     notify||=!!unread;
-    if(unread&&c.id.startsWith('acc_')&&!muted.has(c.id))unreadIds.push(c.id);
     const label=c.id.startsWith('acc_')?'私聊 · '+c.label+' #'+c.id.slice(-5):c.label;
     return new Option((unread?'● ':'')+label,c.id,false,c.id===channel);
    });
    if(visible&&(!select.matches(':focus')||!select.options.length||select.value!==channel))select.replaceChildren(...choices);
-   launcher.classList.toggle('new',notify);unreadDM(unreadIds);
+   launcher.classList.toggle('new',notify);
   }catch(e){if(n===serial&&dialog.open)info.textContent=e.message}
   finally{if(n===serial)loading=false}
  }
@@ -185,7 +183,9 @@ export function initChat(){
    if(item.error){notice(item.error);return}
    if(item.channel!==phase()&&!(item.channel==='all'&&phase()==='team'))return;
    rows.push(item);if(rows.length>40)rows.shift();
-   if(dialog.open)paint();else if(!muted.has(item.uid))notice(item);
+   if(dialog.open)paint();
+   // 战斗消息同时更新通讯记录和左下角，等待房沿用原提示规则。
+   if((!dialog.open||phase()==='team')&&!muted.has(item.uid))notice(item);
   });
   link.onLeave(()=>{if(link===room){clear();room=null;dock.hidden=true;document.body.append(dock)}});
   subscribe();

@@ -27,21 +27,12 @@ export function initFriends(join,avatarMark){
  document.body.append(dialog);
  const get=q=>dialog.querySelector(q),list=get('section'),form=get('form'),input=get('input'),status=get('footer');
  let group={},owner,token,tab,inviting,records=[],hits=[],searched=false,busy=false,loading=false,lastPoll=0;
- let pendingCount=0,unread=new Set();
- const count=n=>{
-  pendingCount=n;const total=n+unread.size;
-  badge.hidden=!total;badge.textContent=total?String(total):'';
- };
- window.addEventListener('ma:unread',e=>{
-  const ids=new Set(e.detail);
-  if(ids.size===unread.size&&[...ids].every(id=>unread.has(id)))return;
-  unread=ids;count(pendingCount);if(dialog.open&&!inviting&&tab==='friend')draw();
- });
+ const count=n=>{badge.hidden=!n;badge.textContent=n?String(n):''};
  const same=n=>n===serial&&owner===getCurrentAccount()?.uid&&token===safeToken();
  function safeToken(){try{return roomToken()}catch{return ''}}
  function reset(){
   serial++;owner=getCurrentAccount()?.uid;token=safeToken();
-  unread.clear();group={};closeFriends();count(0);records=[];hits=[];list.replaceChildren();input.value='';get('code').textContent='';
+  group={};closeFriends();count(0);records=[];hits=[];list.replaceChildren();input.value='';get('code').textContent='';
   loading=busy=false;lastPoll=0;
  }
  async function api(path,body,isParty=false){
@@ -161,7 +152,7 @@ export function initFriends(join,avatarMark){
  function draw(){
   const friends=records.filter(p=>p.state==='friend'),pending=records.filter(p=>p.state==='incoming'||p.invite);
   const online=friends.filter(p=>p.presence!=='OFFLINE').length;
-  get('[data-tab=friend]').textContent=(unread.size?'● ':'')+'好友 '+online+'/'+friends.length;
+  get('[data-tab=friend]').textContent='好友 '+online+'/'+friends.length;
   get('[data-tab=inbox]').textContent='申请与邀请'+(pending.length?' · '+pending.length:'');
   for(const b of dialog.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(b.dataset.tab===tab));
   form.hidden=tab!=='find';
@@ -193,7 +184,7 @@ export function initFriends(join,avatarMark){
      if(inviting){if(p.presence==='LOBBY')action(row,p,'invite','邀请',true)}
      else {
       if(state.currentScreen==='lobby'){
-       const dm=element('button',unread.has(p.uid)?'● 新私聊':'私聊',unread.has(p.uid)?'primary':'');
+       const dm=element('button','私聊');
        dm.onclick=()=>{closeFriends();window.dispatchEvent(new CustomEvent('ma:whisper',{detail:p.uid}))};
        row.append(dm);
       }
@@ -230,7 +221,7 @@ export function initFriends(join,avatarMark){
  openPanel=(invite=false)=>{
   if(owner!==getCurrentAccount()?.uid||token!==safeToken())reset();
   if(!owner||!token){alert('请先登录正式账号使用好友功能。游客仍可复制房号加入私人房。');return}
-  inviting=invite;tab=!invite&&pendingCount?'inbox':'friend';hits=[];input.value='';searched=false;
+  inviting=invite;tab=!invite&&!badge.hidden?'inbox':'friend';hits=[];input.value='';searched=false;
   get('h2').textContent=invite?'邀请好友进入私人房':'我的好友';
   get('code').textContent=owner;get('nav').hidden=invite;status.textContent='同步中…';
   draw();dialog.showModal();
