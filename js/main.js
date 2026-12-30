@@ -1,3 +1,6 @@
+import {backKey} from './ui/backKey.js';
+import {reportHit} from './render/afterAction.js';
+import {boardOpen} from './render/combatInfo.js';
 import {startWorldClock} from './core/worldClock.js';
 import {nearbyWeapon} from './render/weaponPoints.js';
 import {combatAction,reconnecting} from './net/network.js';
@@ -53,14 +56,21 @@ function press(e,physical){
   if(code==='Escape'){
     if(e.repeat)return;
     releaseAll();
-    if(state.showTacticalMap)state.showTacticalMap=false;
-    else if(state.matchState==='ended')setScreen('lobby');
+    if(state.matchState==='ended')setScreen('lobby');
+    else if(state.showTacticalMap)state.showTacticalMap=false;
     else togglePause();
     return;
   }
   if(reconnecting()||state.isPaused||e.target.closest?.('input,select,textarea,[contenteditable]'))return;
   e.preventDefault();
   if(e.repeat||held.has(physical))return;
+  if(code==='Enter'){
+    if(state.matchState==='ended'){
+      if(!state.isOnline)initMatchState();
+      else if(state.currentModeId==='arms_race')redeployArms();
+    }
+    return;
+  }
   held.add(physical);
   if(state.keys[code])return;
   state.keys[code]=true;
@@ -73,13 +83,6 @@ function press(e,physical){
   }
   if(code==='Mouse0'){state.mouse.down=true;state.mouse.justPressed=true;return}
   if(code==='Mouse2'){state.mouse.rightDown=true;return}
-
-  if (state.matchState === 'ended' && code === 'Enter') {
-    if(state.isOnline&&state.currentModeId==='arms_race')redeployArms();
-    else if (state.isOnline) setScreen('lobby');
-    else initMatchState();
-    return;
-  }
 
   if (code === 'F1') selectInGamePreset(0);
   if (code === 'F2') selectInGamePreset(1);
@@ -114,7 +117,9 @@ function press(e,physical){
     if (code === 'KeyQ') state.player.useGadget();
   }
 }
-window.addEventListener('keydown',e=>press(e,e.code));
+window.addEventListener('keydown',e=>{
+  if(!backKey(e,state.currentScreen)&&!e.defaultPrevented)press(e,e.code);
+});
 window.addEventListener('blur',releaseAll);
 window.addEventListener('keyup',e=>release(e.code),true);
 window.addEventListener('clear-game-input',releaseAll);
@@ -123,7 +128,17 @@ canvas.addEventListener('mousemove', e => {
   state.mouse.screenX = (e.clientX - rect.left) * (VIEW_W / rect.width);
   state.mouse.screenY = (e.clientY - rect.top) * (VIEW_H / rect.height);
 });
-canvas.addEventListener('mousedown',e=>press(e,'Mouse'+e.button));
+canvas.addEventListener('mousedown',e=>{
+  if(state.matchState!=='ended')press(e,'Mouse'+e.button);
+});
+canvas.addEventListener('click',e=>{
+  if(e.button!==0||state.currentScreen!=='game'||state.matchState!=='ended'||!state.matchResult||boardOpen(state)||state.isPaused)return;
+  const r=canvas.getBoundingClientRect();
+  if(reportHit(state,(e.clientX-r.left)*VIEW_W/r.width,(e.clientY-r.top)*VIEW_H/r.height)){
+    releaseAll();
+    setScreen('lobby');
+  }
+});
 window.addEventListener('mouseup',e=>release('Mouse'+e.button),true);
 canvas.addEventListener('auxclick',e=>e.preventDefault());
 canvas.addEventListener('contextmenu', e => e.preventDefault());

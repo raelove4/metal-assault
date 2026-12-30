@@ -71,3 +71,31 @@ for(const [x,left,mult] of [[0,3,.09],[101,3,1],[0,.1,.027]]){
  assert(alpha.length===12&&alpha.every(v=>Math.abs(v-mult)<1e-6));
 }
 console.log('PASS 顶部进度、空槽边框键位、无枪池文字、烟内外倍率及淡出');
+
+const {reportHit}=await import('../js/render/afterAction.js');
+drawReport(c,s,GAME_MODES.tdm,map);
+assert.equal(lines.filter(l=>l.includes('返回大厅')).length,1);
+assert(lines.includes('ESC   返回大厅'));
+assert(!lines.some(l=>l.includes('ENTER')));
+assert(reportHit(s,918,571));
+assert(!reportHit(s,790,571));
+assert(!reportHit(s,918,550));
+s.highlights={endAge:0,reportDelay:.4,ribbon:{age:.1}};
+assert(!reportHit(s,918,571));
+s.highlights.endAge=.4;
+assert(!reportHit(s,918,555));
+assert(reportHit(s,918,593));
+console.log('PASS 单一 ESC 回厅按钮、进场动画与边界命中');
+
+const {refreshGoals}=await import('../js/ui/modeGoals.js');
+globalThis.document={querySelectorAll:()=>[]};
+globalThis.fetch=async()=>({ok:true,json:async()=>({arms_race:63,tdm:59,solo:8,elimination:7,combined:32,armor:33})});
+await refreshGoals();
+s.matchState='playing';p.alive=true;s.activePresetIdx=0;
+for(const [id,n] of Object.entries({arms_race:63,tdm:59,solo:8,elimination:7,combined:32,armor:33})){
+ const rule=GAME_MODES[id]||{id,short:id,targetKills:20};
+ const goal=rule.isRoundBased?'先得 '+n+' 分':'目标 '+n+' 杀';
+ drawMatch(c,s,rule,map);assert(lines.some(l=>l.includes(goal)));lines=[];
+ drawBoard(c,s,rule,map,()=>{});assert(lines.some(l=>l.includes(goal)));lines=[];
+}
+console.log('PASS 六模式 HUD 和 Tab 计分板读取非默认目标');

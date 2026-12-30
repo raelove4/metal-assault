@@ -8,11 +8,25 @@ import {VIEW_W,VIEW_H} from '../state.js';
 
 const gold='#ffcb6a',ink='#081420',white='#f3f7ff',muted='#a6bdce',line='#354957';
 const blue='#65caff',red='#ff8580';
+function slide(h){
+  const age=h?Math.max(0,h.endAge-h.reportDelay):1;
+  return 16*Math.max(0,1-age*2.8)**3;
+}
+export function reportVisible(h){
+  return !(h?.ribbon?.age<.48&&(h.endAge===0||h.endAge<h.reportDelay));
+}
+const home={x:685,y:487,w:185,h:35};
+export function reportHit(s,x,y){
+  if(!reportVisible(s.highlights))return false;
+  x-=(VIEW_W-900)/2;
+  y-=(VIEW_H-532)/2+slide(s.highlights);
+  return x>=home.x&&x<home.x+home.w&&y>=home.y&&y<home.y+home.h;
+}
 export function drawReport(c,s,mode,map){
   const p=s.player,h=s.highlights,r=s.matchSettlement,{winner,reason}=s.matchResult;
+  const enter=1-slide(h)/16;
   const win=winner===p.team,draw=winner==='draw',accent=draw?gold:win?blue:red;
   const team=rankedTeam(s.fighters,p.team);
-  const age=h?Math.max(0,h.endAge-h.reportDelay):1,enter=1-Math.max(0,1-age*2.8)**3;
   const box=(x,y,w,d,color)=>{c.fillStyle=color;c.fillRect(x,y,w,d)};
   function text(t,x,y,size,color=white,align='left',width=500){
     c.fillStyle=color;c.font='bold '+size+'px "Segoe UI","Microsoft YaHei",sans-serif';
@@ -20,7 +34,7 @@ export function drawReport(c,s,mode,map){
   }
   c.save();
   box(0,0,VIEW_W,VIEW_H,'#030914ce');
-  c.translate((VIEW_W-900)/2,(VIEW_H-532)/2+16*(1-enter));
+  c.translate((VIEW_W-900)/2,(VIEW_H-532)/2+slide(h));
   box(-1,-1,902,534,line);box(0,0,900,532,ink);
   const gradient=c.createLinearGradient(0,0,900,0);
   gradient.addColorStop(0,accent+'48');gradient.addColorStop(.6,'#132332');gradient.addColorStop(1,'#182b39');
@@ -90,7 +104,9 @@ export function drawReport(c,s,mode,map){
   }
   box(0,476,900,1,line);
   text('按住 '+hint('Tab')+'   查看全场战绩',30,504,14,muted);
-  text('ESC   返回大厅',658,504,14,white,'right');
-  box(685,487,185,35,gold);text(mode.id==='arms_race'?'ENTER   再次部署':s.isOnline?'ENTER   返回大厅':'ENTER   再来一局',778,505,15,ink,'center');
+  if(!s.isOnline||mode.id==='arms_race')
+    text(s.isOnline?'ENTER   再次部署':'ENTER   再来一局',658,504,14,white,'right');
+  box(home.x,home.y,home.w,home.h,gold);
+  text('ESC   返回大厅',778,505,15,ink,'center');
   c.restore();
 }

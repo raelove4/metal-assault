@@ -6,7 +6,7 @@ import {hint} from '../core/preferences.js';
 import {newHighlights,creditKill,tickHighlights} from '../core/highlights.js';
 import {drawBoard,drawCountdown,drawLoadout,drawMatch,drawRadar,rect,label,meter} from '../render/combatHud.js';
 import {drawCanvasAvatar,drawSpectate,drawFeed} from '../render/pvpHud.js';
-import {drawReport} from '../render/afterAction.js';
+import {drawReport,reportHit} from '../render/afterAction.js';
 import {drawKill} from '../render/combatFx.js';
 import {drawTacticalMap} from '../render/tacticalMap.js';
 import {onRadar} from '../render/combatInfo.js';
@@ -109,7 +109,7 @@ export function battleState(s,p,cam,online,ping){
   }
   c.restore();
  }
- return {player,fighters,doors:[],supplies:[],barrels:s.walls.filter(w=>w.kind==='fuel'&&w.hp).map(w=>({...w,alive:true})),teamScore:s.score,isOnline:online,drawMapExtras,map,mode:{name:short,short,targetKills:rules.score},
+ return {player,fighters,doors:[],supplies:[],barrels:s.walls.filter(w=>w.kind==='fuel'&&w.hp).map(w=>({...w,alive:true})),teamScore:s.score,isOnline:online,drawMapExtras,map,mode:{id:s.map.only?'armor':'combined',name:short,short,targetKills:rules.score},
   matchTimeLeft:Math.max(0,rules.seconds-Math.max(0,s.time)),countdownTimer:-s.time,matchState:'playing',activePresetIdx:p.preset||0,pendingPresetIdx:p.pending||0,
   camera:{x:cam.left,y:0,width:cam.width,height:810}};
 }
@@ -139,7 +139,7 @@ export function battleUI(stage,c,online,kits,map,card,actions){
     if(final)paintEnd();
     return true;
    }
-   if(final){if(down&&k==='Enter')return online?actions.home():actions.again();return true}
+   if(final){if(!online&&down&&k==='Enter')actions.again();return true}
    if(ui.paused)return true;
    if(k==='KeyM'){
     if(down){ui.map=!ui.map;ui.board=false;actions.release()}
@@ -216,8 +216,9 @@ export function battleUI(stage,c,online,kits,map,card,actions){
   },
   click(x,y){
    if(!final||ui.board)return;
-   x=x*W/1440-(W-900)/2;y=y*H/810-(H-532)/2;
-   if(y>=480&&y<=530&&x>=510&&x<880)(x<680||online?actions.home:actions.again)();
+   x=x*W/1440;y=y*H/810;
+   if(reportHit(final,x,y))actions.home();
+   else if(!online&&x>=W/2+65&&x<W/2+220&&y>=H/2+221&&y<H/2+256)actions.again();
   }
  };
  function paintEnd(){

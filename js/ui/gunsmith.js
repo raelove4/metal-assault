@@ -1,4 +1,5 @@
 import {gunLines} from '../shared/gunCredit.js';
+import {refreshGoals,goalTag} from './modeGoals.js';
 import {API_BASE} from '../net/authAdapter.js';
 import {roomToken} from '../core/authClient.js';
 import {initChat} from './chat.js';
@@ -34,7 +35,7 @@ import { NETWORK_CLOSE_CODE } from '../config/networkConfig.js';
 import { refreshTuningScope } from '../core/gameplayTuning.js';
 import { ATTACHMENT_SLOTS, WEAPONS_DB, ARMORS_DB, findWeaponAttachment } from '../config/weapons.js';
 import { GADGETS_DB, computePerksModifiers } from '../config/perks.js';
-import { GAME_MODES, PVE_MODES_STUB, resolveMapFromPool, getMapPool, isMatchMode, MATCHMAKING, bothTeamsPresent, modeGoal } from '../config/modes.js';
+import { GAME_MODES, PVE_MODES_STUB, resolveMapFromPool, getMapPool, isMatchMode, MATCHMAKING, bothTeamsPresent } from '../config/modes.js';
 import {
   currentRoom, botMatch, quickMatch, createPrivateRoom, joinRoomById, leaveRoom, getRoomInviteLink,
   sendUpdatePassword, sendAddBot, sendRemoveBot,
@@ -128,6 +129,8 @@ export function setScreen(scr,shopSelection=null) {
   }
   if(scr==='lobby'){leaveRange(state);window.dispatchEvent(new Event('world-lobby'));}
   state.currentScreen = scr;
+  if(scr==='mode'||scr==='wait'||(scr==='game'&&state.isOnline))refreshGoals();
+  waitEl.dataset.private='';
   refreshTuningScope();
   lobbyEl.classList.toggle('active', scr === 'lobby');
   modeEl.classList.toggle('active', scr === 'mode'||scr==='training');
@@ -174,6 +177,7 @@ export function setScreen(scr,shopSelection=null) {
 
 export function syncInGameUI() {
   if (!state.player) return;
+  backBtnEl.style.display=state.matchState==='ended'?'none':'block';
   const covered=boardOpen(state)||state.showTacticalMap;
   const showRespawnUI = state.currentModeId!=='arms_race' && !covered && !state.isPaused && state.matchState !== 'ended' && (state.matchState === 'countdown' || !state.player.alive);
   respawnBarEl.classList.toggle('active', showRespawnUI);
@@ -409,7 +413,7 @@ function renderModeSelection() {
   if(!combined&&!pool.includes(selectedMapChoice))selectedMapChoice='random';
   const selection=combined?vehicleMap:selectedMapChoice;
   const chosen=combined?arenas[selection]:MAPS_DB[selection];
-  const summary=combined?(armorOnly?'纯载具':'人载联合')+' · 目标 '+vehicleRules.score+' 杀':curMode.short+' · '+modeGoal(curMode);
+  const summary=(combined?(armorOnly?'纯载具':'人载联合'):curMode.short)+' · '+goalTag(modeKey);
   const arms=modeKey==='arms_race';
   const sec=curMode.timeLimitSec;
   box.innerHTML=`
@@ -418,11 +422,11 @@ function renderModeSelection() {
       <div class="op-modes">${selectableModes.map(m=>`
         <button data-mode="${m.id}" aria-disabled="${m.teamSize<squadSize()}" aria-pressed="${curMode===m}">
           <svg viewBox="0 0 24 24"><path d="${modeGlyph[m.id]||modeGlyph.tdm}"/></svg>
-          <span>${m.name}<small>${m.teamSize}v${m.teamSize}　·　${modeGoal(m)}</small></span>
+          <span>${m.name}<small>${m.teamSize}v${m.teamSize}　·　${goalTag(m.id)}</small></span>
         </button>`).join('')}
         <button data-combined aria-pressed="${combined&&!armorOnly}"><svg viewBox="0 0 24 24"><path d="M2 13h20l-3 6H5zM5 13l2-5h8l2 5M15 9l8-4M8 16h8"/></svg>
-        <span>人载联合<small>5v5 · 联合作战</small></span></button>
-        <button data-armor aria-pressed="${combined&&armorOnly}"><span>纯载具<small>5v5 · 装甲作战</small></span></button></div>
+        <span>人载联合<small>5v5 · ${goalTag('combined')}</small></span></button>
+        <button data-armor aria-pressed="${combined&&armorOnly}"><span>纯载具<small>5v5 · ${goalTag('armor')}</small></span></button></div>
       <h3>选择战场<small>${pool.length} 张地图</small></h3>
       <div class="op-maps">${['random',...visibleMaps].map((id,i)=>`
         <button data-map="${esc(id)}" aria-pressed="${selection===id}">
@@ -583,6 +587,7 @@ function launchMatch() {
 }
 
 function paintWaiting(room,st,vehicle=false){
+      waitEl.dataset.private=st.isPrivate?'yes':'';
       const isHost = st.hostId === room.sessionId;
       const modeName = vehicle?(arenas[st.mapId].only?'纯载具':'联合战场'):GAME_MODES[st.modeId]?.name || st.modeId;
       const id=vehicle?st.mapId:Object.hasOwn(MAPS_DB,st.mapId)?st.mapId:'random';
@@ -591,7 +596,7 @@ function paintWaiting(room,st,vehicle=false){
       if(brief.dataset.key!==mode.id+'/'+id){
         brief.dataset.key=mode.id+'/'+id;
         brief.innerHTML=`<div class="op-pan">${mapArt(id,vehicle?vehiclePool:getMapPool(mode))}</div>
-          <div><small>${esc(modeName)}　 /　 ${st.teamSize}v${st.teamSize}　 ·　 ${modeGoal(mode)}</small>
+          <div><small>${esc(modeName)}　 /　 ${st.teamSize}v${st.teamSize}　 ·　 ${goalTag(vehicle&&arenas[st.mapId].only?'armor':mode.id)}</small>
           <h2>${esc(mapName(id))}</h2></div><strong></strong>`;
       }
       brief.querySelector('strong').textContent=st.players.size+' / '+st.teamSize*2;

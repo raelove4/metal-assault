@@ -1,3 +1,4 @@
+import {displayMode} from '../ui/modeGoals.js';
 import {armsInfo} from './armsInfo.js';
 import {drawPointMap} from './weaponPoints.js';
 import {drawKit} from './kitArt.js';
@@ -30,6 +31,7 @@ export function meter(c,x,y,w,h,pct,color,sections=0){
   for(let i=1;i<sections;i++)rect(c,x+Math.round(w*i/sections),y,1,h,'#08131eb8');
 }
 export function drawMatch(c,s,mode,map){
+  mode=displayMode(mode,s.isOnline);
   c.save();
   const {width,height,top:y,teamOffset}=cfg.score,x=(W-width)/2;
   rect(c,x,y,width,height,panel,edge);
@@ -168,6 +170,7 @@ export function drawLoadout(c,p){
   c.restore();
 }
 export function drawBoard(c,s,mode,map,avatar){
+  mode=displayMode(mode,s.isOnline);
   const arms=armsInfo(s,mode);
   const lists=['blue','red'].map(team=>rankedTeam(s.fighters,team));
   const {width:w,rowHeight}=cfg.scoreboard;

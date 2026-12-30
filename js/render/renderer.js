@@ -4,7 +4,7 @@ import {drawFields,tacticalOverlay} from './tacticalFx.js';
 import {panorama} from './assets/frontlineArt.js';
 import {hint,prefs} from '../core/preferences.js';
 import {drawWorldFx,drawKill} from './combatFx.js';
-import {drawReport} from './afterAction.js';
+import {drawReport,reportVisible} from './afterAction.js';
 import { drawProjectiles } from './projectileFx.js';
 import { reportRenderIssue } from './renderIssues.js';
 import { getMapData } from '../config/maps.js';
@@ -324,7 +324,7 @@ export function render(ctx) {
   drawSpectate(ctx,state,mode);
   if(state.matchState==='ended'&&state.matchResult){
     const h=state.highlights;
-    if(h?.ribbon?.age<.48 && (h.endAge===0||h.endAge<h.reportDelay))drawKill(ctx,h,VIEW_W/2,112);
+    if(!reportVisible(h))drawKill(ctx,h,VIEW_W/2,112);
     else drawReport(ctx,state,mode,map);
   }
   else if(state.matchState==='playing'||state.matchState==='round_end')drawKill(ctx,state.highlights,VIEW_W/2,mode.id==='arms_race'?(player.alive?126:210):112);

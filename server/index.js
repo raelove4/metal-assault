@@ -56,6 +56,17 @@ app.get('/api/world-time', (_req,res)=>{
   res.set('Cache-Control','no-store').json({ok:true,...worldTime()});
 });
 
+// 目标仅供展示，房间胜负仍按服务端模式配置判定。
+import {GAME_MODES as goalModes} from '../js/config/modes.js';
+import {rules as vehicleGoals} from '../js/config/vehicles.js';
+app.get('/api/mode-goals',(_req,res)=>{
+  const goals={combined:vehicleGoals.score,armor:vehicleGoals.score};
+  for(const m of Object.values(goalModes)){
+    if(!m.isPractice)goals[m.id]=m.isRoundBased?m.targetWins:m.targetKills;
+  }
+  res.set('Cache-Control','no-store').json(goals);
+});
+
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
   res.json({ ok: true, build:BUILD,protocol:PROTOCOL,queue:1,chat:2,party:1,friends:1,careerSchema:CAREER_SCHEMA,vehicleAuthority:1,botAuthority:1,footSimulation:1,infantryActions:1,matchSettlement:1,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });

@@ -7,6 +7,7 @@ import {modStorage,skinStorage,readPaint} from '../core/vehicleGarage.js';
 import {getCurrentAccount,isGuestSession,syncAccountProfileToCloud,roomToken,matching,readSettlement} from '../core/authClient.js';
 import {courseKey,courseRecords,required,normalizeLauncher} from '../config/antiArmor.js';
 import {equippedEffects} from '../shared/items.js';
+import {refreshGoals} from '../ui/modeGoals.js';
 import {garage,readMods} from './garage.js';
 import {metrics} from './coach.js';
 import {ownedSkins,trainingSkins} from '../config/vehicleSkins.js';
@@ -129,6 +130,7 @@ async function start(i,online=false,opts={}){
  const cancel=root.oncancel;
  closeGame=()=>{waiting?.dispose();root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
  if(online){
+  refreshGoals();
   try{
    const endpoint=resolveMatchEndpoint(location),client=new Client(endpoint);
    const accountToken=endpoint===API_BASE&&!new URLSearchParams(location.search).has('server')?roomToken():'';
@@ -276,7 +278,7 @@ async function start(i,online=false,opts={}){
   }
   send();
  }
- listen(canvas,'pointerdown',e=>{move(e);if(done)return ui?.click(mx,my);pointer=e.pointerId;canvas.setPointerCapture(pointer);press('Mouse'+e.button,true)});
+ listen(canvas,'pointerdown',e=>{move(e);if(done)return e.button===0&&ui?.click(mx,my);pointer=e.pointerId;canvas.setPointerCapture(pointer);press('Mouse'+e.button,true)});
  listen(window,'mouseup',e=>press('Mouse'+e.button,false));
  listen(canvas,'contextmenu',e=>e.preventDefault());
  listen(window,'clear-game-input',()=>{if(!waiting&&s&&!done)release()});
@@ -335,7 +337,7 @@ async function start(i,online=false,opts={}){
  for(const type of ['keydown','keyup'])listen(window,type,e=>{
   if(document.getElementById('settings')?.open)return;
   if(document.getElementById('friends')?.open)return;
-  if(waiting&&(opts.plan||e.code!=='Escape'))return;
+  if(waiting)return;
   e.stopImmediatePropagation();e.preventDefault();
   const down=type==='keydown',k=e.code;
   if(e.repeat)return;
