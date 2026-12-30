@@ -100,10 +100,27 @@ export class ArmsRace {
     });
     if (accepted && !issued)
       issueLife(player,meta,this.players.get(player.id),this.rules,null,random);
+    if(accepted)meta.combat.epoch=this.players.get(player.id).life;
     return accepted;
   }
 
+  sync(room,client) {
+    if(this.ended)return;
+    const players=Array.from(this.players,([id,p])=>({
+      id,life:p.life,alive:p.alive,personal:p.personal,effective:this.effective(p),
+      progress:p.progress,pending:p.pending,assignedStage:p.assignedStage
+    }));
+    const state={globalStage:this.globalStage,maxStage:this.maxStage,players};
+    const key=JSON.stringify(state);
+    if(key!==this.last){
+      this.last=key;
+      this.revision=(this.revision||0)+1;
+      room.broadcast('arms_state',{...state,revision:this.revision});
+    }else if(client)client.send('arms_state',{...state,revision:this.revision});
+  }
+
   finish() {
+    this.last=null;
     this.ended = true;
     this.players.clear();
   }

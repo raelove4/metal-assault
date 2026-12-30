@@ -116,10 +116,13 @@ if (process.argv[2] === '--client') {
         await until(()=>f.ammo[0]===0,'发射一枚火箭弹');
         const prev=net.currentRoom;
         f.ammo[0]=9;f.reserveAmmo[0]=9;
+        f.meleeCooldown=9;f.gadgetCd=9;f.grenadeCd=9;f.ap=-9;
         prev.connection.close();
         await until(()=>net.currentRoom&&net.currentRoom!==prev&&f.ammo[0]===0,'重连恢复已发射状态',8500);
         attached=net.currentRoom;
         attached.onMessage('player_left',()=>{});
+        assert.equal(f.ap,attached.state.players.get(attached.sessionId).ap);
+        assert.deepEqual([f.meleeCooldown,f.gadgetCd,f.grenadeCd],[0,0,0]);
         assert.equal(f.weapon.id,'rpg');assert.equal(f.reserveAmmo[0],1);
         net.combatAction('reload');
         await until(()=>f.ammo[0]===1 && f.reserveAmmo[0]===0,'装填剩余一发');
@@ -128,6 +131,21 @@ if (process.argv[2] === '--client') {
       else if(cmd==='refresh'){
         await until(()=>state.weaponPoints[0].generation===2&&!state.weaponPoints[0].until,'服务端刷新');
         assert.equal(state.weaponPoints[1].generation,1);
+      }
+      else if(cmd==='crossLife'){
+        const prev=net.currentRoom;
+        prev.send('fixture_stage_death',{advance:true});
+        await until(()=>!state.player.alive,'跨生命断线');
+        prev.connection.close();
+        await until(()=>net.currentRoom&&net.currentRoom!==prev&&state.player.alive&&!state.player.awaitingKit,'跨生命重连',8500);
+        attached=net.currentRoom;
+        attached.onMessage('player_left',()=>{});
+        const me=()=>state.arms?.players.find(p=>p.id===attached.sessionId);
+        await until(()=>me()?.life===3&&me().alive,'重生阶段同步');
+        assert.equal(me().assignedStage,2);assert.equal(me().pending,false);
+        attached.send('grenade',{epoch:2,seq:99,angle:0,launchId:999});
+        attached.send('resume_fields');
+        await sleep(150);assert.equal(attached.combatSeq,0);assert.equal(state.player.grenades,2);
       }
       else if(cmd==='stageDeath')attached.send('fixture_stage_death',args);
       else if(cmd==='hitTest'){
@@ -229,7 +247,7 @@ if (process.argv[2] === '--client') {
       // 双端测试夹具的首个点位覆盖两名出生玩家，缩短刷新时间。
       Object.assign(getMapData('port_s').weaponPickups[0],{x:30,y:510,w:230,h:80,respawnSec:1});
       GAMEPLAY_CONFIG.match.countdownSec=.3;
-      GAMEPLAY_CONFIG.fighter.respawnTime=.3;
+      GAMEPLAY_CONFIG.fighter.respawnTime=.12;
       const result=create.call(this,options);
       this.onMessage('fixture_stage_death',(cl,d)=>{
         const p=this.state.players.get(cl.sessionId);
@@ -398,7 +416,7 @@ if (process.argv[2] === '--client') {
     await A.call('stageDeath',{advance:false});
     const same=await A.call('stage',{deaths:1,slot:2});
     assert.equal(initial.weapon,same.weapon);
-    await A.call('stageDeath',{advance:true});
+    await A.call('crossLife');
     const upgraded=await A.call('stage',{deaths:2,slot:0});
     assert(['mp5','vector','m870'].includes(upgraded.weapon));
     await until(async()=> (await B.call('snapshot')).rows.some(p=>p.remote&&p.weapon===upgraded.weapon),'军备远端武器更新');

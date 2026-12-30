@@ -66,6 +66,7 @@ export function cycleSpectateTarget(dir = 1) {
 }
 
 export function initMatchState() {
+  state.arms=null;
   state.weaponPoints=[];
   state.missionStart=performance.now();
   state.localPeriod=state.isOnline?null:localMatchPeriod();
@@ -168,7 +169,13 @@ export function initOnlineMatchState(room) {
     room.combatSeq=0;
     room.send('set_loadout',room.state.modeId==='arms_race'?{}:f.practiceKit);
   };
+  listen('arms_state',d=>{
+    if(state.currentModeId==='arms_race'&&state.matchState!=='ended'&&d.revision>(state.arms?.revision||0))state.arms=d;
+  });
   listen('weapon_points',rows=>{
+    if(state.matchState==='ended')return;
+    if(rows[0]?.revision && rows[0].revision<=(room.pointRevision||0))return;
+    room.pointRevision=rows[0]?.revision;
     const now=performance.now();
     state.weaponPoints=rows.map(p=>({...p,until:p.left?now+p.left:0}));
   });
@@ -177,11 +184,20 @@ export function initOnlineMatchState(room) {
   });
   listen('combat_state',d=>{
     const f=state.player;
-    if(!f||!f.alive||d.ack<(room.combatSeq||0))return;
-    room.combatSeq=d.ack;
+    if(!f||!f.alive||state.matchState==='ended'||d.ack<(room.combatSeq||0))return;
     const stage=room.state.modeId==='arms_race';
-    if(stage && f.awaitingKit && !d.kit)return;
-    if(d.kit && (!stage || f.awaitingKit))f.applyLoadout(d.kit,stage);
+    if(stage){
+      if(d.epoch!==f.deaths+1||room.armsEpoch===d.epoch&&d.version<=room.armsVersion)return;
+      if(f.awaitingKit&&!d.kit)return;
+      room.armsEpoch=d.epoch;
+      room.armsVersion=d.version;
+      if(d.kit){f.fireTimer=Math.max(d.fire,d.swap);f.meleeCooldown=d.melee}
+    }
+    room.combatSeq=d.ack;
+    if(d.kit){
+      f.applyLoadout(d.kit,stage);
+      if(stage)f.ap=room.state.players.get(room.sessionId).ap;
+    }
     for(const t of d.temporary||[]){
       if(f.weapons[t.slot]?.id!==t.id)f.equipSlot(t.slot,t.id);
       f.maxReserve[t.slot]=t.reserve;
@@ -415,6 +431,7 @@ export function initOnlineMatchState(room) {
       state.fields=[];state.bullets.length=state.grenades.length=state.bulletTrails.length=0;
       const f=state.player;
       if(me.alive&&(!f.alive||me.deaths>f.deaths))f.respawn();
+      if(me.alive&&state.currentModeId==='arms_race')f.awaitingKit=true;
       Object.assign(f,{x:me.x,y:me.y,vx:me.vx,vy:me.vy,history:[],lastInput:null});
       syncPlayersFromState(next.state);
       if(next.state.matchState==='round_end')state.matchState='round_end';
@@ -491,6 +508,7 @@ export function initOnlineMatchState(room) {
   });
 
   listen('match_ended', (res) => {
+    if(state.arms){state.arms=null;state.weaponPoints=[]}
     if (state.matchState === 'ended') return;
     if (res.teamScore) state.teamScore = res.teamScore;
     state.matchState = 'ended';
@@ -597,7 +615,9 @@ export function initOnlineMatchState(room) {
     }
   });
 
-  listen('respawn', ({ id, x, y }) => {
+  listen('respawn', ({ id, x, y, epoch }) => {
+    if(state.currentModeId==='arms_race'&&(epoch!==state.player.deaths+1||epoch<=(room.lastSpawn||room.armsEpoch||0)))return;
+    if(id===room.sessionId){room.lastSpawn=epoch;room.armsEpoch=undefined}
     const f = state.fighters.find(x => x.id === id);
     if (f && !f.isRemote) {
       f.respawn();

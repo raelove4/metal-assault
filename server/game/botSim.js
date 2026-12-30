@@ -1,3 +1,4 @@
+import * as armsBot from './armsBot.js';
 import {castCode} from '../../js/shared/gadgetPose.js';
 import { decideBot, resetBotAI } from '../../js/shared/botAI.js';
 import { getBotDifficulty } from '../../js/config/botConfig.js';
@@ -101,6 +102,7 @@ class ServerBot {
   }
 
   startReload() {
+    if(this.stageAI){this.wantsReload=true;return}
     if (this.reloadTimer <= 0) this.reloadTimer = this.weapon.reload;
   }
 
@@ -194,7 +196,8 @@ export class BotSimulation {
 
       if (bot.fireTimer > 0) bot.fireTimer -= dt;
       if (bot.dropThroughTimer > 0) bot.dropThroughTimer -= dt;
-      if (bot.reloadTimer > 0) {
+      if(callbacks.armsRoom)armsBot.prepare(callbacks.armsRoom,bot,p);
+      else if (bot.reloadTimer > 0) {
         bot.reloadTimer -= dt;
         if (bot.reloadTimer <= 0) {
           bot.ammo = bot.weapon.mag;
@@ -210,6 +213,11 @@ export class BotSimulation {
         bot.setStance('stand',this.solids);bot.aimAngle=input.aimAngle;
       }else this.stepPhysics(bot, dt, input);
 
+      if(callbacks.armsRoom){
+        this.syncToSchema(bot,p);
+        armsBot.fight(callbacks.armsRoom,bot,p,input,cast);
+        continue;
+      }
       if (input.shoot && bot.fireTimer <= 0 && bot.reloadTimer <= 0) {
         this.fireBotWeapon(bot, p, allPlayers, callbacks);
       }

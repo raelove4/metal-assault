@@ -9,7 +9,8 @@ export class WeaponPoints {
 
   sync(room,client,now=Date.now()){
     if(!this.points.length)return;
-    const rows=this.points.map(({readyAt,...p})=>({...p,left:Math.max(0,readyAt-now)}));
+    this.revision=(this.revision||0)+1;
+    const rows=this.points.map(({readyAt,...p})=>({...p,revision:this.revision,left:Math.max(0,readyAt-now)}));
     if(client)client.send('weapon_points',rows);
     else room.broadcast('weapon_points',rows);
   }

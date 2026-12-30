@@ -22,7 +22,7 @@ function scene(points,gun='g18'){
   const room={state:{matchState:'playing',resolvedMapId:map.id,modeId:'arms_race',players:new Map([[p.id,p]])},
     broadcast:cl.send,getMeta:()=>m,onMessage:(k,h)=>events[k]=h,weaponPoints:new WeaponPoints(map,'arms_race'),supplies:new Map()};
   install(room);
-  const send=(k,d={})=>events[k](cl,d);
+  const send=(k,d={})=>events[k](cl,{epoch:1,seq:c.ack+1,...d});
   const take=(id,extra={})=>send('take_weapon',{id,generation:1,life:0,...extra});
   return {p,m,c,room,r,send,take,cl,messages,rows:room.weaponPoints.points};
 }

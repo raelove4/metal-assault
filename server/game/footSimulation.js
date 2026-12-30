@@ -36,6 +36,7 @@ export function input(r,client,d){
   if(r.state.matchState!=='playing'||!p?.alive||!Number.isSafeInteger(d?.seq)||d.seq<=0||
     !Number.isFinite(d.angle)||![-1,0,1].includes(d.moveX))return;
   const m=r.getMeta(p.id);
+  if(r.arms&&d.epoch!==m.combat?.epoch)return;
   if(d.seq<=(m.input?.seq||p.inputAck||0))return;
   // 只保存最新输入。短按跳跃保留到下一次模拟，输入包数量不影响物理时间。
   p.aimAngle=d.angle;

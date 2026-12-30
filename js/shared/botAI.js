@@ -456,8 +456,8 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
       input.moveX = Math.abs(gx) > 24 ? (gx > 0 ? 1 : -1) : 0;
     }
   } else if (hasLOS && target) {
-    const idealMin = bot.weapon.isMelee ? 25 : style.idealMin;
-    const idealMax = bot.weapon.hasScope ? Math.max(420, style.idealMax) : style.idealMax;
+    const idealMin = bot.closeCombat ? 12 : bot.weapon.isMelee ? 25 : style.idealMin;
+    const idealMax = bot.closeCombat ? 35 : bot.engageRange || (bot.weapon.hasScope ? Math.max(420, style.idealMax) : style.idealMax);
 
     if (dist > idealMax) {
       input.moveX = dx > 0 ? 1 : -1;
@@ -555,6 +555,7 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
   // ==================== 11. 上半身：瞄准、开火与受击身法 ====================
   const aimJitter = difficulty.jitter;
   if (hasLOS && target) {
+    if(bot.stageAI)input.targetDistance=dist;
     input.aimAngle = rawAngle + (Math.random() - 0.5) * aimJitter;
     if (bot.weapon.hasScope && dist > 260) input.scope = true;
 

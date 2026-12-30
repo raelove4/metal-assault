@@ -219,7 +219,7 @@ export function sendStartPrivate() { if (currentRoom) currentRoom.send('start_pr
 export function sendPlayerSync(p,input={}){
   if(!currentRoom||!p)return;
   p.inputSeq=(p.inputSeq||0)+1;
-  currentRoom.send('sync',{seq:p.inputSeq,moveX:input.moveX||0,up:!!input.up,down:!!input.down,
+  currentRoom.send('sync',{epoch:currentRoom.armsEpoch,seq:p.inputSeq,moveX:input.moveX||0,up:!!input.up,down:!!input.down,
     jump:!!input.jump,scope:!!input.scope,prone:p.stance==='prone',
     angle:Number((input.aimAngle??p.aimAngle).toFixed(NETWORK_CONFIG.sync.anglePrecision))});
 }
@@ -230,9 +230,9 @@ export function sendPing(t, lastPing = 0) {
 
 // 只接受覆盖了最近一次本地预测操作的状态，避免较早的回包覆盖后续扣弹。
 export function combatAction(type,data={}){
-  if(!currentRoom)return;
+  if(!currentRoom||currentRoom.state?.modeId==='arms_race'&&!currentRoom.armsEpoch)return;
   currentRoom.combatSeq=(currentRoom.combatSeq||0)+1;
-  currentRoom.send(type,{...data,seq:currentRoom.combatSeq});
+  currentRoom.send(type,{...data,epoch:currentRoom.armsEpoch,seq:currentRoom.combatSeq});
 }
 
 export function sendShootEvent({launchId,weaponId,angle}){combatAction('shoot',{launchId,weaponId,angle})}

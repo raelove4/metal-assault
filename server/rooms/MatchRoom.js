@@ -170,6 +170,7 @@ export class MatchRoom extends Room {
       this.botSim.fields=this.fields;
       this.botSim.hitShield=(z,n)=>this.hitShield(z,n);
       this.botSim.step(dt, this.state.matchState, this.state.players, this.state.modeId, {
+        armsRoom:this.arms?this:null,
         onShoot: (botId, x, y, angle, weaponId, suppressed) => {
           this.pendingShoots.push({
             senderId: botId,
@@ -259,6 +260,7 @@ export class MatchRoom extends Room {
       if(!this.state.players.has(client.sessionId)||!['playing','countdown'].includes(this.state.matchState))return;
       client.send('active_fields',this.fields);
       this.weaponPoints?.sync(this,client);
+      this.arms?.sync(this,client);
       const c=this.getMeta(client.sessionId).combat;
       if(c)infantry.snapshot(client,c,true);
       for(const [idx,t] of this.supplies)if(t>Date.now())client.send('supply_taken',{idx,left:(t-Date.now())/1000});
@@ -266,12 +268,12 @@ export class MatchRoom extends Room {
       const remaining=(this.getMeta(client.sessionId).bound-Date.now())/1000;
       if(remaining>0)client.send('restore_trap',remaining);
     });
-    this.onMessage('grenade', (client, data) => {
+    this.botActions.grenade=(client, data) => {
       if(this.state.matchState!=='playing'||!this.state.players.get(client.sessionId)?.alive||
          !Number.isFinite(data?.angle))return;
       const meta=this.getMeta(client.sessionId);
       const c=meta.combat,now=Date.now();
-      if(!c)return;
+      if(!c||c.epoch&&(data.epoch!==c.epoch||!Number.isSafeInteger(data.seq)))return;
       if(Number.isSafeInteger(data.seq)){
         if(data.seq<=c.ack)return;
         c.ack=data.seq;
@@ -292,7 +294,8 @@ export class MatchRoom extends Room {
         z.uid=randomUUID();this.fields.push(z);this.broadcast('tactical_field',z);return;
       }
       foot.toss(this,this.state.players.get(client.sessionId),kind,data,client);
-    });
+    };
+    this.onMessage('grenade',this.botActions.grenade);
   }
 
   detonate(shot){
@@ -517,7 +520,7 @@ export class MatchRoom extends Room {
             victim.vx = 0;
             victim.vy = 0;
             this.broadcastPatch();
-            this.broadcast('respawn', { id: victim.id, x: sp.x, y: sp.y });
+            this.broadcast('respawn', { epoch:meta.combat?.epoch, id: victim.id, x: sp.x, y: sp.y });
           }
         }, Math.round(fighterCfg.respawnTime * 1000));
       } else if (!isBlast) {
@@ -700,6 +703,7 @@ export class MatchRoom extends Room {
     const until = Date.now() + Math.round(GAMEPLAY_CONFIG.fighter.invulnTime * 1000);
     this.state.players.forEach(p => { const m=this.getMeta(p.id);m.invulnUntil=m.equipUntil=until; });
     this.state.matchState = 'playing';
+    this.arms?.sync(this);
   }
 
   startMatch(autoFillRemainingBots = false) {
@@ -752,6 +756,7 @@ export class MatchRoom extends Room {
         this.state.matchTimeLeft = Math.max(0, Number((this.state.matchTimeLeft - 0.1).toFixed(1)));
         this.weaponPoints?.tick(this);
         this.arms?.advance(this.state.matchTimeLeft);
+        this.arms?.sync(this);
         if (this.state.matchTimeLeft <= 0) this.handleTimeUp();
       }
     }, 100);
@@ -816,6 +821,11 @@ export class MatchRoom extends Room {
     if (this.state.matchState === 'ended') return;
     this.state.matchState = 'ended';
     this.arms?.finish();
+    if(this.arms){
+      for(const m of this.playerMeta.values())m.combat=null;
+      this.weaponPoints=null;
+      this.botSim.bots.clear();
+    }
     if (this.gameTickTimer) { this.gameTickTimer.clear(); this.gameTickTimer = null; }
     this.broadcastPatch();
     const split={};

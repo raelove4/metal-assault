@@ -89,8 +89,9 @@ function refill(c){
   c.grenades=Math.min(gc.maxCount+c.mods.bonusGrenade,c.grenades+1);c.reload=0;
 }
 export function snapshot(client,c,kit=false){
-  const now=Date.now(),left=t=>Math.max(0,t-now)/1000;
-  client.send?.('combat_state',{ack:c.ack,kit:kit?c.kit:undefined,temporary:c.temporary,slot:c.slot,ammo:c.ammo,reserve:c.reserve,
+  const now=Date.now(),left=(t=0)=>Math.max(0,t-now)/1000;
+  if(c.epoch)c.version=(c.version||0)+1;
+  client.send?.('combat_state',{epoch:c.epoch,version:c.version,fire:left(c.fire),swap:left(c.swap),melee:left(c.melee),ack:c.ack,kit:kit?c.kit:undefined,temporary:c.temporary,slot:c.slot,ammo:c.ammo,reserve:c.reserve,
     grenades:c.grenades,charges:c.charges,grenadeCd:left(c.throwAt),gadgetCd:left(c.ready),
     stamina:c.stamina,boost:left(c.boost),reload:left(c.reload),cast:left(c.cast)});
 }
@@ -159,11 +160,11 @@ export function install(room){
     if(m.combat)snapshot(client,m.combat,true);
   });
   function action(type,fn){
-    room.onMessage(type,(client,data={})=>{
+    const act=(client,data={})=>{
       const p=room.state.players.get(client.sessionId);
       if(!p?.alive||room.state.matchState!=='playing'||!data)return;
       const m=room.getMeta(p.id),c=m.combat,now=Date.now();
-      if(!c)return;
+      if(!c||c.epoch&&(data.epoch!==c.epoch||!Number.isSafeInteger(data.seq)||data.seq<=c.ack))return;
       advance(room,client,p,m,now);
       if(Number.isSafeInteger(data.seq)){
         if(data.seq<=c.ack)return;
@@ -171,7 +172,9 @@ export function install(room){
       }
       fn(p,m,c,data,now,client);
       snapshot(client,c);
-    });
+    };
+    room.onMessage(type,act);
+    (room.botActions??={})[type]=act;
   }
   action('take_weapon',(p,m,c,data,now,client)=>{
     const result=room.weaponPoints?.take(room,p,c,data,now);
