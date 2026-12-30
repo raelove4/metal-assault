@@ -193,3 +193,34 @@ console.log('PASS overridden mode and timer settings');
  assert.equal(q.x,100);assert.equal(q.stance,'stand');
  assert.equal(r.sent.filter(x=>x.name==='device_trigger').length,1);
 }
+
+// 仅在测试进程开放隐藏模式，直接验证房间计时、死亡去重与 TDM 终局。
+const armsMode=GAME_MODES.arms_race;
+assert.throws(()=>make({modeId:armsMode.id}),/INVALID_MODE/);
+assert.deepEqual(getMapPool(armsMode),getMapPool(tdm));
+assert.equal(matchResult(armsMode,12,12,0).winner,'draw');
+armsMode.enabled=true;
+try {
+  const room=make({modeId:armsMode.id,isPrivate:true});
+  const h=room.join('ar1'), other=room.join('ar2');
+  h.send=other.send=()=>{};
+  room.handlers.start_private(h);
+  assert(!room.arms);
+  while(room.state.matchState==='countdown')room.gameTickTimer.fn();
+  const a=room.state.players.get('ar1'),b=room.state.players.get('ar2');
+  const stage=room.arms.players.get(a.id);
+  assert(stage.pending);assert.equal(stage.life,1);
+  for(let i=0;i<500;i++)room.gameTickTimer.fn();
+  assert.equal(room.arms.globalStage,2);
+  const hit=()=>room.applyDamage(a,b,9999,'M4A1',false,1,false,null,'m4a1');
+  for(let i=0;i<3;i++){
+    room.getMeta(b.id).invulnUntil=0;hit();hit();
+    const callback=room.next.fn;callback();callback();
+    assert.equal(room.arms.players.get(b.id).life,2+i);
+  }
+  assert.equal(stage.personal,3);assert.equal(stage.progress,0);
+  assert.equal(room.state.blueScore+room.state.redScore,3);
+  room.state[a.team+'Score']=armsMode.targetKills-1;
+  room.getMeta(b.id).invulnUntil=0;hit();
+  assert.equal(room.state.matchState,'ended');assert.equal(room.arms.players.size,0);
+} finally {armsMode.enabled=false}

@@ -5,6 +5,7 @@ import {assembling,reserve,admit,arrived,departed,deployed,settleSquads,leaveWai
 import * as foot from '../game/footSimulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {catalog,itemId,canEquip} from '../../js/shared/items.js';
+import {ArmsRace} from '../game/armsRace.js';
 import * as infantry from '../game/infantry.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
 import {identity,guardMessages,bind,release,resume} from '../services/sessions.js';
@@ -443,6 +444,7 @@ export class MatchRoom extends Room {
     if (victim.hp <= 0) {
       victim.alive = false;
       victim.deaths++;
+      const deadLife = this.arms?.die(victim.id);
       if(!self){
         attacker.kills++;
         const meta=this.getMeta(attacker.id);
@@ -475,12 +477,14 @@ export class MatchRoom extends Room {
         if (!self) {
           if (attacker.team === 'blue') this.state.blueScore++;
           else this.state.redScore++;
+          this.arms?.credit(attacker.id,this.state.matchTimeLeft);
         }
 
         if (!isBlast && this.checkMatchVictory(rule)) return;
 
         this.clock.setTimeout(() => {
           if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
+          if (this.arms && !this.arms.spawn(victim.id,deadLife,this.state.matchTimeLeft)) return;
           const meta = this.getMeta(victim.id);
           victim.hp = fighterCfg.maxHp;
           victim.ap = meta.maxAp || 50;
@@ -670,6 +674,10 @@ export class MatchRoom extends Room {
   }
 
   beginPlay() {
+    if (this.state.modeId === 'arms_race' && !this.arms) {
+      this.arms = new ArmsRace(this.state.matchTimeLeft);
+      this.state.players.forEach(p => this.arms.spawn(p.id,0,this.state.matchTimeLeft));
+    }
     const until = Date.now() + Math.round(GAMEPLAY_CONFIG.fighter.invulnTime * 1000);
     this.state.players.forEach(p => { const m=this.getMeta(p.id);m.invulnUntil=m.equipUntil=until; });
     this.state.matchState = 'playing';
@@ -722,6 +730,7 @@ export class MatchRoom extends Room {
         if (this.state.countdownTimer <= 0) this.beginPlay();
       } else if (this.state.matchState === 'playing') {
         this.state.matchTimeLeft = Math.max(0, Number((this.state.matchTimeLeft - 0.1).toFixed(1)));
+        this.arms?.advance(this.state.matchTimeLeft);
         if (this.state.matchTimeLeft <= 0) this.handleTimeUp();
       }
     }, 100);
@@ -785,6 +794,7 @@ export class MatchRoom extends Room {
   endMatch(winner, reason) {
     if (this.state.matchState === 'ended') return;
     this.state.matchState = 'ended';
+    this.arms?.finish();
     if (this.gameTickTimer) { this.gameTickTimer.clear(); this.gameTickTimer = null; }
     this.broadcastPatch();
     const split={};
@@ -811,7 +821,7 @@ export class MatchRoom extends Room {
     return true;
   }
 
-  onDispose(){settleSquads(this)}
+  onDispose(){this.arms?.finish();settleSquads(this)}
   async onLeave(client,consented) {
     leaveWaitingSquad(this,client,consented);
     if(this.forfeitSolo(client.sessionId)){
@@ -844,6 +854,7 @@ export class MatchRoom extends Room {
       }catch{ /* 预留超时，继续执行原离场规则 */ }
     }
     release(this,client);
+    this.arms?.players.delete(client.sessionId);
     this.playerMeta.delete(client.sessionId);
 
     const leavingPlayer = this.state.players.get(client.sessionId);

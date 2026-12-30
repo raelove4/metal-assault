@@ -31,6 +31,12 @@ export const GAME_MODES = {
   }
 };
 
+// 注册供内部验证，沿用 TDM 规则。正式入口及开房均由 isMatchMode 阻止。
+GAME_MODES.arms_race = {
+  ...GAME_MODES.tdm, mapPool: [...GAME_MODES.tdm.mapPool],
+  id: 'arms_race', name: '军备模式 (Arms Race)', short: '军备模式', enabled: false
+};
+
 export function isMatchMode(mode) {
   return !!mode && !mode.isPractice && !mode.hiddenFromMatch && mode.enabled !== false;
 }

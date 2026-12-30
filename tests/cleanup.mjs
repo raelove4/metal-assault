@@ -1,5 +1,6 @@
 // Node.js 24+，项目根目录执行 node tests/cleanup.mjs。
 // 使用独立进程、随机本机端口和内存数据库，不读取线上账号。
+import {BUILD} from '../js/shared/version.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -65,7 +66,7 @@ try {
   assert.equal(health.botAuthority,1);
   assert.equal(health.footSimulation,1);
   assert.equal(health.infantryActions,1);
-  assert.equal(health.build,'P03-16E');
+  assert.equal(health.build,BUILD);
   assert.equal(health.friends,1);
   assert.equal(health.party,1);
   assert.equal(health.queue,1);
