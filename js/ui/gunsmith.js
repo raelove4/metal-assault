@@ -1,3 +1,5 @@
+import {API_BASE} from '../net/authAdapter.js';
+import {roomToken} from '../core/authClient.js';
 import {initChat} from './chat.js';
 import {queues,vehicles} from '../config/queues.js';
 import {initQueue,allowed,squadSize,startQueue} from './queue.js';
@@ -874,7 +876,43 @@ export function initUI() {
   const drawerEl = document.getElementById('profile-drawer');
   let statsSubTab = 'match',careerType;
 
+  let visitor=null,request=0;
+  window.addEventListener('ma:player',async({detail:id})=>{
+    const owner=getCurrentAccount()?.uid;
+    if(!owner||id===owner||state.currentScreen!=='lobby')return;
+    const seq=++request;
+    try{
+      const res=await fetch(API_BASE+'/api/players/'+encodeURIComponent(id),{
+        headers:{Authorization:'Bearer '+roomToken()},cache:'no-store',signal:AbortSignal.timeout(6500)});
+      const data=await res.json();
+      if(seq!==request||owner!==getCurrentAccount()?.uid||state.currentScreen!=='lobby'||document.querySelector('dialog[open]'))return;
+      if(!res.ok||data.player?.uid!==id)throw Error(data.error||'档案不可用');
+      visitor=data.player;drawerTab='overview';statsSubTab='match';
+      renderDrawer();drawerEl.classList.add('active');
+      document.getElementById('btn-drawer-close').focus();
+    }catch(e){if(seq===request&&state.currentScreen==='lobby')alert(e.message)}
+  });
   const renderDrawer = () => {
+    drawerEl.classList.toggle('visiting',!!visitor);
+    if(visitor){
+      const p=visitor,content=document.getElementById('drawer-tab-content');
+      const av=AVATARS_DB.find(a=>a.id===p.avatarId)||AVATARS_DB[0];
+      document.getElementById('file-id').innerHTML=`
+        <div class="file-pic" style="--ink:${av.color}">${avatarMark(av)}</div>
+        <h2>${esc(p.nickname)}</h2><small>UID　${esc(p.uid)}</small>
+        <strong class="relation">${p.friend?'已是好友':'非好友'}</strong>
+        <div class="file-level">${rankLabel(p.level)}　Lv. ${p.level}</div>`;
+      drawerEl.querySelectorAll('.mid-tab').forEach(b=>b.classList.toggle('active',b.dataset.dtab===drawerTab));
+      const cells=items=>'<div class="file-stats">'+items.map(([k,v])=>`<div><small>${k}</small><b>${esc(v)}</b></div>`).join('')+'</div>';
+      content.scrollTop=0;
+      if(drawerTab==='stats'){
+        content.innerHTML=['match','bot'].map(key=>{
+          const b=p[key];
+          return '<h3>'+(key==='match'?'在线匹配':'人机匹配')+'</h3>'+cells([['场次',b.matches],['胜 / 负 / 平',[b.wins,b.losses,b.draws].join(' / ')],['击杀',b.kills],['阵亡',b.deaths],['助攻',b.assists],['爆头',b.headshots]]);
+        }).join('');
+      }else content.innerHTML='<h3>战绩总览</h3>'+cells([['总场次',p.totalMatches],['胜场',p.totalWins],['胜率',p.totalMatches?(100*p.totalWins/p.totalMatches).toFixed(1)+'%':'—'],['击杀',p.totalKills],['阵亡',p.totalDeaths],['助攻',p.totalAssists]]);
+      return;
+    }
     const acc = getCurrentAccount();
     const prof = getProfile();
     const name=acc?.nickname||getSavedNickname()||'游客';
@@ -1080,7 +1118,7 @@ export function initUI() {
     }
   },true);
   window.openProfileDrawer = (tab = 'overview') => {
-    drawerTab = tab;
+    request++;visitor=null;drawerTab = tab;
     drawerEl?.classList.add('active');
     renderDrawer();
     drawerEl.querySelector('.mid-tab.active')?.focus({preventScroll:true});
@@ -1091,6 +1129,7 @@ export function initUI() {
   });
   document.getElementById('btn-drawer-auth-action')?.addEventListener('click', () => {
     drawerEl?.classList.remove('active');
+    if(visitor)return;
     if (getCurrentAccount()) logoutAccountClient();
     else openAuthModal('login');
   });

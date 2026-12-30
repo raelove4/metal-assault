@@ -74,7 +74,7 @@ try{
   assert.equal(result.entry.mode,car?mode==='armor'?'纯载具':'联合战场':mode);
   assert.equal(result.entry.humanKills+result.entry.botKills,result.entry.kills);
   assert.equal(result.entry.result,round?'win':'draw');
-  assert.equal(result.entry.creditsGained,round?120:80);
+  assert.equal(result.entry.creditsGained,round?0:80);
   assert.equal((await api(path,c.token)).status,404);
   assert.equal((await api(path,'')).status,401);
   if(mode==='solo'){
@@ -91,7 +91,7 @@ try{
  const latest=await api('auth/login',null,creds(0));
  assert.equal(latest.profile.totalMatches,count);
  assert.equal(latest.profile.matchHistory.length,count);
- assert.equal(latest.profile.credits,150+80*3+120*2+100);
+ assert.equal(latest.profile.credits,150+80*3+100);
  for(const mode of ['tdm','runway','armor','solo','elimination']){
   const car=['runway','armor'].includes(mode),name=car?'combined_bot':'match_bot';
   const opts={protocol:PROTOCOL,modeId:mode,mapId:'port_s',arena:mode,vehicleSync:1,difficulty:'veteran',isPrivate:true,fillBots:false};

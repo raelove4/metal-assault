@@ -24,3 +24,21 @@
 #radio-dock[hidden],#comms [hidden]{display:none}
 @media(max-width:520px){#comms .phrases{grid-template-columns:repeat(2,1fr)}#chat-open{padding:6px}#comms header strong{font-size:15px}}
 @media(max-height:480px){#comms :is(header,form,footer):not([hidden]){padding:3px 8px}#comms .phrases{grid-template-columns:repeat(4,1fr);padding:3px 8px}#comms .phrases button{padding:3px 0}#comms :is(input,select,button){padding:3px}}
+#comms .radio-filter{display:flex;align-items:center;justify-content:flex-end;gap:18px;padding:6px 14px 9px;font-size:13px;background:#102234}
+#comms .radio-filter label{cursor:pointer}
+#comms .radio-filter input{vertical-align:middle;accent-color:#ffc454}
+#comms p b{color:#83dafa;margin-right:8px}
+#comms p .radio-mute{font-size:11px;margin-left:9px;color:#abc0cf}
+#comms p em,#radio-dock p em{font:700 .85em system-ui;color:#83deff;border:1px solid currentColor;border-radius:3px;padding:0 4px;margin-right:7px}
+#comms p.enemy :is(b,em),#radio-dock p.enemy :is(b,em){color:#ff9793}
+#comms [hidden]{display:none!important}
+#radio-dock.combat{position:absolute;left:2.4%;bottom:11%;width:min(33%,440px);font-size:clamp(12px,1.1vw,17px);text-shadow:0 1px 3px black}
+#radio-dock.combat>button{display:none}
+#radio-dock.combat p{margin:2px 0;background:linear-gradient(90deg,#071626b8,#0a1b2b80 85%,transparent);border:0;border-radius:2px;padding:5px 10px;line-height:1.45;animation:radio-fade 6.5s both}
+@keyframes radio-fade{0%,86%{opacity:1}100%{opacity:0}}
+#profile-drawer.visiting :is(#btn-drawer-auth-action,.mid-tab:not([data-dtab=overview],[data-dtab=stats])){display:none}
+#profile-drawer.visiting .mid-tabs{display:grid;grid-template-columns:1fr 1fr}
+#profile-drawer.visiting .file-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+#profile-drawer.visiting .relation{color:#8be5d4;font-size:14px}
+#squad-card .squad-view{cursor:pointer}
+#squad-card .squad-view:is(:hover,:focus-visible){outline:1px solid #ffc454;background:#2a445b}

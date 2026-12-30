@@ -89,12 +89,14 @@ export function initSettings(clear){
         `<button data-quality="${key}" aria-pressed="${prefs.quality===key}">${label}</button>`).join('')}</div>
       <p>流畅档减少光影与表面细节，适合低配置设备。画质预设用于 3D 场景。</p>
       <label><input type="checkbox" data-pref="fps"> 显示帧率</label>
+      <label><input type="checkbox" data-pref="noRadio"> 关闭游戏内通讯</label>
       <label class="range">镜头震动<input type="range" min="0" max="100" step="5" data-pref="shake"><output></output></label>
       <h3>常规准星</h3>
       <div class="aim"><div><div class="swatches">${colors.map((color,i)=>`<button aria-label="${['绿','蓝','金','红','白'][i]}色" data-color="${color}" style="--swatch:${color}" aria-pressed="${prefs.color===color}"></button>`).join('')}</div>
       <label class="range">线条大小<input type="range" min="60" max="160" step="5" data-pref="size"><output></output></label></div>
       <div class="target"><i></i></div></div>`;
     q('[data-pref=fps]').checked=prefs.fps;
+    q('[data-pref=noRadio]').checked=prefs.noRadio;
     for(const el of body.querySelectorAll('input[type=range]')){
       el.value=prefs[el.dataset.pref];el.nextElementSibling.value=el.value+'%';
     }
@@ -152,6 +154,7 @@ export function initSettings(clear){
     const el=e.target,k=el.dataset.pref;
     if(!k)return;
     prefs[k]=el.type==='checkbox'?el.checked:el.valueAsNumber;
+    if(k==='noRadio')window.dispatchEvent(new Event('ma:radio-options'));
     if(k==='fps')renderConfig.set('showFps',prefs.fps);
     if(k==='wheel')q('[data-pref=invert]').disabled=!prefs.wheel;
     if(el.type==='range'){el.nextElementSibling.value=el.value+'%';sample()}
@@ -175,8 +178,8 @@ export function initSettings(clear){
     if('reset' in d){
       if(tab==='keys'){setBindings(defaultBindings());prefs.wheel=true;prefs.invert=false;hints()}
       if(tab==='visual'){
-        for(const k of ['quality','fps','shake','color','size'])prefs[k]=defaults[k];
-        apply();
+        for(const k of ['quality','fps','shake','color','size','noRadio'])prefs[k]=defaults[k];
+        apply();window.dispatchEvent(new Event("ma:radio-options"));
       }
       if(tab==='sound'){
         if(!state.soundEnabled)q('#btn-pause-sound').click();

@@ -52,16 +52,17 @@ export function resolveMapFromPool(modeId, selectedMapId) {
 
 export function modeGoal(mode) {
   if (mode.isPractice) return '自由练习';
-  return mode.isRoundBased ? `先胜 ${mode.targetWins} 回合` : `目标 ${mode.targetKills} 杀`;
+  return mode.isRoundBased ? `先得 ${mode.targetWins} 分` : `目标 ${mode.targetKills} 杀`;
 }
 
 export function matchResult(mode, blue, red, remaining) {
   if (mode.isPractice) return null;
   const target = mode.isRoundBased ? mode.targetWins : mode.targetKills;
   if (blue >= target || red >= target) {
+    if(mode.isRoundBased&&blue===red)return {winner:'draw',reason:'双方同时达到目标分，本场平局'};
     const winner = blue >= target ? 'blue' : 'red';
     const team = winner === 'blue' ? '蓝队' : '红队';
-    const reason = mode.isRoundBased ? `${team}率先赢得 ${target} 个回合` : `${team}率先达成 ${target} 次击杀`;
+    const reason = mode.isRoundBased ? `${team}率先获得 ${target} 分` : `${team}率先达成 ${target} 次击杀`;
     return { winner, reason };
   }
   if (mode.isRoundBased || remaining > 0) return null;

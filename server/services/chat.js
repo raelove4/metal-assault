@@ -37,9 +37,11 @@ function message(identity,body){
 
 // 房间消息不写入大厅记录。频道、发送者与阵营均取自当前连接。
 export function roomChat(room){
- const subscribed=new WeakSet();
+ const subscribed=new WeakMap();
  room.onMessage('radio',(client,data)=>{
-  if(data==='listen'){subscribed.add(client);return}
+  if(data==='listen'||data?.type==='listen'){
+   subscribed.set(client,{off:data.off===true,ally:data.ally===true,enemy:data.enemy===true});return
+  }
   if(!subscribed.has(client))return;
   const player=c=>room.game?room.game.people[c.sessionId]:room.state.players.get(c.sessionId);
   const me=player(client);
@@ -47,12 +49,17 @@ export function roomChat(room){
   const waiting=room.game?!room.started:room.state.matchState==='waiting';
   if(room.game?room.game.over:room.state.matchState==='ended')return;
   try{
-   check(data?.channel===(waiting?'room':'team'),'频道已变化，请重试',409);
+   if(!waiting&&subscribed.get(client).off)return;
+   check(waiting?data?.channel==='room':['team','all'].includes(data?.channel),'频道已变化，请重试',409);
+   check(!waiting||data.call===undefined,'快捷发言仅限战斗');
    const item=message(client.auth.identity,data);
-   item.channel=waiting?'room':'team';
+   item.channel=data.channel;
    for(const other of room.clients){
     if(!subscribed.has(other)||!connected(room,other)||!player(other))continue;
-    if(waiting||player(other).team===me.team)other.send('radio',item);
+    const side=other===client?'self':player(other).team===me.team?'ally':'enemy';
+    const policy=subscribed.get(other);
+    if(!waiting&&(policy.off||policy[side]||item.channel==='team'&&side==='enemy'))continue;
+    other.send('radio',{...item,side});
    }
   }catch(e){
    if(!e.chatError)throw e;
@@ -76,6 +83,7 @@ function collect(uid,name,version,peers,query,send,summary){
  const channel=channels.find(x=>x.id===(query?.channel??'lobby'));
  if(send){
   check(channel&&query?.scope===channel.key,'频道已变化，请重新选择',409);
+  check(query.call===undefined,'快捷发言仅限战斗');
   const row=message({uid,name},query);
   const rows=recent(channel.key);
   rows.push(row);

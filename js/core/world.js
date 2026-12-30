@@ -1001,7 +1001,8 @@ export function updateWorld(dt) {
     const alive = team => state.fighters.filter(f => f.team === team && f.alive && !f.disconnected).length;
     round = roundResult(alive('blue'), alive('red'), state.matchTimeLeft);
     if (!round) return;
-    if (round.winner !== 'draw') state.teamScore[round.winner]++;
+    if(round.winner==='draw'){state.teamScore.blue++;state.teamScore.red++}
+    else state.teamScore[round.winner]++;
     playRoundEnd(round.winner === player.team);
   }
   const result = matchResult(mode, state.teamScore.blue, state.teamScore.red, state.matchTimeLeft);

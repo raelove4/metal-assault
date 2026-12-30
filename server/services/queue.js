@@ -25,6 +25,7 @@ function cancel(ticket,name){
   if(name)send(m.uid,{notice:'玩家'+name+'离队，取消匹配。'});
  }
 }
+queueEvents.notify=(uid,notice)=>send(uid,{notice});
 queueEvents.disband=members=>{
  const job=jobs.get(members[0].uid),searching=!!job&&!job.seats;
  if(searching)cancel(job);

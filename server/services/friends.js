@@ -1,3 +1,4 @@
+import {loadProfile} from './db.js';
 import {randomUUID} from 'node:crypto';
 import {friendCards,friendCollection} from './auth.js';
 import {presence,current,privateLobby} from './sessions.js';
@@ -38,6 +39,17 @@ export function withChatPeers(uid,summary,deliver){
   const cards=summary?[...byId.keys()].map(uid=>({uid})):await friendCards([...byId.keys()]);
   return deliver(cards.map(c=>({uid:c.uid,nickname:c.nickname,version:byId.get(c.uid)})));
  });
+}
+export async function publicCard(session,id){
+ check(valid(id),'无效玩家',400);
+ const card=(await listFriends(session,id)).find(x=>x.uid===id);
+ check(card,'找不到该玩家',404);
+ const p=await loadProfile(id);guard(session);
+ const pick=(o,keys)=>Object.fromEntries(keys.map(k=>[k,Number.isSafeInteger(o?.[k])?o[k]:0]));
+ const stats=k=>pick(p?.statsByMode?.[k],['matches','wins','losses','draws','kills','deaths','assists','headshots']);
+ return {uid:id,nickname:card.nickname,avatarId:card.avatarId,friend:card.state==='friend',
+  ...pick(p,['totalMatches','totalWins','totalKills','totalDeaths','totalAssists']),
+  level:p?.level||1,match:stats('match'),bot:stats('bot')};
 }
 export async function friendBadge(session){
  const uid=session.account.uid;

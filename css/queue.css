@@ -10,7 +10,7 @@
 #squad-card small{margin-left:auto;color:#f8d586;white-space:nowrap}
 #squad-card .offline{opacity:.5}
 #wait-screen.success .gs-panel{display:flex;flex-direction:column;min-height:0}
-#wait-screen.success [id$="-list"]{flex:1}
+#wait-screen.success [id$="-list"]{flex:1;display:grid!important;grid-template-rows:repeat(5,minmax(0,1fr))}
 #wait-screen.success [id$="-list"]>div{flex:1;min-height:0}
 #mode-screen .op-modes:has([data-armor]){grid-template-columns:repeat(3,minmax(0,1fr))}
 #mode-screen [aria-disabled=true]{opacity:.45;cursor:not-allowed}

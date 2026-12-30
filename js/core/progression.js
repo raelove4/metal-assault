@@ -3,6 +3,7 @@ import {quoteItem,settlePurchase} from '../shared/purchases.js';
 import {itemId,canEquip} from '../shared/items.js';
 import {launchers} from '../config/antiArmor.js';
 import {gunProgress,skinCatalog,skinOwned} from '../config/weaponLevels.js';
+import {earned} from '../shared/forfeit.js';
 import {achievementBook,advanceAchievements} from '../shared/achievements.js';
 import {migrateMissions} from '../shared/missionMigration.js';
 import {syncActivity,activityView} from '../shared/activity.js';
@@ -314,8 +315,11 @@ export function settleMatch(result, player, context=null) {
   const assists = Number(player?.assists || 0);
 
   const { xp, credits } = RULES.settlement;
-  const xpGained = xp[matchResult] + kills * xp.kill + assists * xp.assist + summary.headshots * xp.headshot;
-  const creditsGained = credits[matchResult] + kills * credits.kill + assists * credits.assist;
+  const forfeit=!!result?.forfeit&&isWin;
+  const award=forfeit?earned({seconds:result.playSeconds||0,humanKills:result.split?.[player.id]?.humanKills||0,
+    kills,assists,headshots:summary.headshots}):null;
+  const xpGained = award?award.xpGained:xp[matchResult] + kills * xp.kill + assists * xp.assist + summary.headshots * xp.headshot;
+  const creditsGained = award?award.creditsGained:credits[matchResult] + kills * credits.kill + assists * credits.assist;
 
   const newlyUnlockedAtts = [],gunRewards=[];
   if (!profile.weaponStats || typeof profile.weaponStats !== 'object') {
@@ -323,7 +327,7 @@ export function settleMatch(result, player, context=null) {
   }
 
   // 规则：单局内至少击杀过 1 人的武器，才记录该武器的击杀、爆头、使用场次与胜场
-  for (const [wid, delta] of Object.entries(summary.weaponStats)) {
+  for (const [wid, delta] of Object.entries(forfeit?{}:summary.weaponStats)) {
     if (!delta || delta.kills < 1) continue;
 
     const prev = getWeaponStats(wid);
@@ -399,7 +403,7 @@ export function settleMatch(result, player, context=null) {
   const receipt=grant(profile,'match:'+matchId,{credits:creditsGained,xp:xpGained});
   const levelsGained=receipt.level-receipt.from;
   const entry = {
-    id:matchId,gunStats:structuredClone(summary.weaponStats),throwKills:summary.throwKills||0,
+    id:matchId,...(forfeit?{forfeit:true}:{}),gunStats:structuredClone(summary.weaponStats),throwKills:summary.throwKills||0,
     ...(vehicle?{enemyVehicles:summary.enemyVehicles??0,seconds:context.seconds}:
       {seconds:Math.max(0,Math.floor((performance.now()-(state.missionStart??performance.now()))/1000))}),
     headshots:summary.headshots,blastKills:summary.blastKills||0,meleeKills:summary.meleeKills||0,
@@ -420,11 +424,11 @@ export function settleMatch(result, player, context=null) {
     playedAt: Date.now()
   };
 
-  const missionsCompletedNow=advanceDaily(profile,entry,profile.missionDay?entry.period?.dailyKey:null);
+  const missionsCompletedNow=forfeit?0:advanceDaily(profile,entry,profile.missionDay?entry.period?.dailyKey:null);
   syncActivity(profile,currentWorldTime());
   if (!Array.isArray(profile.matchHistory)) profile.matchHistory = [];
   applyVehicleRecord(profile,entry);
-  advanceAchievements(profile,entry);
+  if(!forfeit)advanceAchievements(profile,entry);
   profile.matchHistory.unshift(entry);
   if (profile.matchHistory.length > RULES.matchHistoryLimit) profile.matchHistory.length = RULES.matchHistoryLimit;
 

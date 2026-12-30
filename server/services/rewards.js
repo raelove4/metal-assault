@@ -80,6 +80,7 @@ export function settleRewards(old,data,now=Date.now()){
  for(const r of data.records||[]){
   const id='match:'+r.id;
   if(wasPaid(p,id))invalid('重复战报');
+  if(r.forfeit){grant(p,id,{xp:r.xpGained,credits:r.creditsGained},'direct',now);continue}
   if(r.offline){grant(p,id,{xp:0,credits:0},'direct',now);continue}
   const {xp}=rules.settlement;
   const heads=xp.headshot?(r.xpGained-xp[r.result]-r.kills*xp.kill-r.assists*xp.assist)/xp.headshot:r.headshots??0;

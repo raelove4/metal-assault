@@ -111,6 +111,14 @@ for (const mode of [solo,elimination]) {
   assert.equal(game.state.matchState,'ended');
   assert.equal(game.sent.at(-1).payload.teamScore.blue,mode.targetWins);
 }
+for(const mode of [solo,elimination]){
+ const g=make({modeId:mode.id,isPrivate:true});
+ g.join('x');g.join('y');g.startMatch();
+ g.state.matchState='playing';g.state.blueScore=g.state.redScore=mode.targetWins-1;
+ g.finishRound('draw','平局');
+ assert.equal(g.state.blueScore,mode.targetWins);assert.equal(g.state.redScore,mode.targetWins);
+ assert.equal(g.sent.at(-1).payload.winner,'draw');
+}
 const duel=make({modeId:'solo',fillBots:false});
 duel.join('a');
 const b=duel.join('b');

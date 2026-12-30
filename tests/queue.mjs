@@ -67,6 +67,12 @@ try{
   return joined.version;
  };
  version=await pair();
+ await act(a,'transfer',{version,target:B});
+ await wait(()=>y.notice==='你已变为队伍队长。','transfer');
+ await act(b,'transfer',{version:(await act(b)).version,target:A});
+ await act(a,'kick',{version:(await act(a)).version,target:B});
+ await wait(()=>y.notice==='你已被移出队伍。','kick');
+ version=await pair();
  await act(b,'leave',{version});await wait(()=>x.notice==='乙玩家离队。','leave notice');
  version=await pair();
  await act(a,'disband',{version});await wait(()=>y.notice==='队长解散队伍。'&&!y.board.members.length,'disband');
@@ -103,6 +109,9 @@ try{
   const h=(await api('auth/me',t)).profile.matchHistory.filter(r=>r.id===result.matchId);
   return h.length===1&&h[0].result===(i?'loss':'win')&&(!i||h[0].creditsGained===0);
  }))).filter(Boolean).length,'solo settlement');
+ const receipt=await api('matches/'+result.matchId,a);
+ assert(receipt.entry.forfeit);assert.equal(receipt.entry.creditsGained,0);assert.equal(receipt.entry.xpGained,0);
+ assert.equal(receipt.entry.summary.missionsCompletedNow,0);
  await duel.leave();console.log('PASS SOLO 断线立即判胜、双方仅结算一次');
  const pc=new Client(url),opts={protocol:PROTOCOL,isPrivate:true,modeId:'solo',mapId:'port_s'};
  const host=await pc.create('match',{...opts,accountToken:a});

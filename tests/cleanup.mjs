@@ -60,16 +60,16 @@ try {
   const clock=await request('/api/world-time');
   assert.ok(clock.nextDailyReset>clock.serverTime&&clock.nextWeeklyReset>=clock.nextDailyReset);
   const health=await request('/health');
-  assert.equal(health.protocol,16);
+  assert.equal(health.protocol,17);
   assert.equal(health.vehicleAuthority,1);
   assert.equal(health.botAuthority,1);
   assert.equal(health.footSimulation,1);
   assert.equal(health.infantryActions,1);
-  assert.equal(health.build,'P03-16B');
+  assert.equal(health.build,'P03-16C');
   assert.equal(health.friends,1);
   assert.equal(health.party,1);
   assert.equal(health.queue,1);
-  assert.equal(health.chat,1);
+  assert.equal(health.chat,2);
   assert.equal(health.careerSchema,1);
   const avatar = '/api/account/avatar', sync = '/api/profile/sync';
   for (const path of [avatar,sync]) {

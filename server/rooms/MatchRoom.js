@@ -741,7 +741,8 @@ export class MatchRoom extends Room {
     if (this.state.matchState !== 'playing') return;
     this.state.matchState = 'round_end';
 
-    if (winner === 'blue') this.state.blueScore++;
+    if(winner==='draw'){this.state.blueScore++;this.state.redScore++}
+    else if (winner === 'blue') this.state.blueScore++;
     else if (winner === 'red') this.state.redScore++;
 
     const rule = GAME_MODES[this.state.modeId];
@@ -791,7 +792,7 @@ export class MatchRoom extends Room {
       const botKills=this.getMeta(p.id).botKills||0;
       split[p.id]={humanKills:Math.max(0,p.kills-botKills),botKills};
     });
-    this.finalResult={winner,reason,matchId:this.matchId,period:this.period,split,
+    this.finalResult={winner,reason,forfeit:!!this.forfeit,playSeconds:Math.max(0,Math.floor((Date.now()-(this.period?.startedAt??Date.now()))/1000)),matchId:this.matchId,period:this.period,split,
       teamScore:{blue:this.state.blueScore,red:this.state.redScore}};
     finishGame(this,winner);complete(this);
     this.broadcast('match_ended',this.finalResult);
@@ -804,6 +805,7 @@ export class MatchRoom extends Room {
     if(!['playing','round_end','countdown'].includes(this.state.matchState))return false;
     const opponent=[...this.state.players.values()].find(o=>o.team!==p.team&&!o.isBot);
     if(!opponent)return false;
+    this.forfeit=true;
     this.endMatch(opponent.team,'对手退出比赛，判定获胜');
     return true;
   }
@@ -856,6 +858,7 @@ export class MatchRoom extends Room {
       (this.state.matchState === 'countdown' || this.state.matchState === 'playing' || this.state.matchState === 'round_end')
     ) {
       const winner = leavingPlayer.team === 'blue' ? 'red' : 'blue';
+      this.forfeit=true;
       this.endMatch(winner, `对手 (${leavingPlayer.name}) 已退出比赛，判对方负`);
       return;
     }

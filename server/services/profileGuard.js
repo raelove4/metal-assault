@@ -1,3 +1,4 @@
+import {earned} from '../../js/shared/forfeit.js';
 import {rewardsBetween} from '../../js/config/ranks.js';
 import {PROGRESSION_CONFIG as rules,MISSION_POOL} from '../../js/config/progressionConfig.js';
 
@@ -31,6 +32,12 @@ export function checkProgress(old,data){
     if(r.offline===true){
       requireValid(r.id.startsWith('srv_')&&r.xpGained===0&&r.creditsGained===0);
       continue;
+    }
+    if(r.forfeit===true){
+      requireValid(r.id.startsWith('srv_')&&r.result==='win'&&integer(r.seconds)&&integer(r.headshots)&&r.headshots<=r.kills);
+      const award=earned(r);
+      requireValid(r.xpGained===award.xpGained&&r.creditsGained===award.creditsGained);
+      maxXp+=award.xpGained;maxCredits+=award.creditsGained;continue;
     }
     const minXp=xp[r.result]+r.kills*xp.kill+r.assists*xp.assist;
     requireValid(r.xpGained>=minXp&&r.xpGained<=minXp+r.kills*xp.headshot);

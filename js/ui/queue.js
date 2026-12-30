@@ -39,6 +39,11 @@ function render(){
   const row=document.createElement('p'),rank=document.createElement('small'),name=document.createElement('strong');
   name.textContent=m.name;rank.textContent=rankLabel(m.level);
   if(!i)row.innerHTML='<svg viewBox="0 0 24 24" aria-label="队长"><path fill="currentColor" d="M2 5l6 5 4-8 4 8 6-5-3 13H5zm3 15h14v2H5z"/></svg>';
+  if(m.uid!==getCurrentAccount()?.uid){
+   row.classList.add('squad-view');row.tabIndex=0;row.setAttribute('role','button');
+   row.onclick=()=>window.dispatchEvent(new CustomEvent('ma:player',{detail:m.uid}));
+   row.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();row.click()}};
+  }
   row.append(name,rank);row.classList.toggle('offline',!m.online);return row;
  }));
  document.body.classList.toggle('searching',!!search);

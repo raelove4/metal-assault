@@ -154,8 +154,8 @@ export async function party(session,b){
     check(modes.includes(mode));g.mode=mode;reset(g);
    }else if(action==='kick'||action==='transfer'){
     check(other);
-    if(action==='kick')drop(g,target);
-    else{g.members=[other,...g.members.filter(m=>m!==other)];reset(g)}
+    if(action==='kick'){drop(g,target);queueEvents.notify?.(target,'你已被移出队伍。')}
+    else{g.members=[other,...g.members.filter(m=>m!==other)];reset(g);queueEvents.notify?.(target,'你已变为队伍队长。')}
    }else if(action==='disband'){
     const former=g.members;
     for(const m of former)groups.delete(m.uid);

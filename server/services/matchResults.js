@@ -1,3 +1,4 @@
+import {earned} from '../../js/shared/forfeit.js';
 import {randomUUID} from 'node:crypto';
 import {PROGRESSION_CONFIG as rules} from '../../js/config/progressionConfig.js';
 
@@ -61,6 +62,9 @@ export function finalGame(room,winner){
       ...(game?{vehicles:vehicleReport(stats),enemyVehicles:stats.enemyVehicles||0}:{})});
     if((room.batch||s?.modeId==='solo')&&!room.clients.some(c=>c.sessionId===sid&&c.auth?.identity.uid===uid)){
       record.offline=true;record.xpGained=record.creditsGained=0;
+    }
+    if(room.forfeit&&record.result==='win'){
+      record.forfeit=true;Object.assign(record,earned(record));
     }
     players.push({uid,record});
   }

@@ -387,7 +387,7 @@ function historyEntry(r){
   const id=r.id??('m_'+crypto.randomUUID());
   if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(id))reject(400,'战绩编号无效');
   const period=verifiedPeriod(id,r.period);
-  return {id,...(r.offline?{offline:true}:{}),...(period?{period}:{}),mode:String(r.mode||'tdm').slice(0,32),mapId:String(r.mapId||'unknown').slice(0,64),
+  return {id,...(r.forfeit?{forfeit:true}:{}),...(r.offline?{offline:true}:{}),...(period?{period}:{}),mode:String(r.mode||'tdm').slice(0,32),mapId:String(r.mapId||'unknown').slice(0,64),
     queueType:['match','bot'].includes(r.queueType)?r.queueType:'unknown',
     result:['win','loss','draw'].includes(r.result)?r.result:'draw',
     kills:count(r.kills,10000),deaths:count(r.deaths,10000),assists:count(r.assists,10000),
@@ -504,13 +504,13 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
     const career={statsByMode:existing.statsByMode,vehicleStats:existing.vehicleStats,
       achievements:structuredClone(existing.achievements)};
     achievementBook(career);
-    for(const record of payload.records||[])if(!record.offline)advanceAchievements(career,record);
+    for(const record of payload.records||[])if(!record.offline&&!record.forfeit)advanceAchievements(career,record);
     if(payload.equipTitle!==undefined&&!wearTitle(career,payload.equipTitle))reject(400,'称号尚未解锁');
     merged.achievements=career.achievements;
     merged.weaponStats=structuredClone(existing.weaponStats||{});
     merged.weaponKills=structuredClone(existing.weaponKills||{});
     merged.gunSkins={...existing.gunSkins};
-    for(const r of payload.records||[])if(!r.offline)addGunRecord(merged,r);
+    for(const r of payload.records||[])if(!r.offline&&!r.forfeit)addGunRecord(merged,r);
     if(payload.equipGunSkin!==undefined)setGunSkin(merged,payload.equipGunSkin?.id,payload.equipGunSkin?.key);
     if(payload.records?.length){
       for(const key of ['totalMatches','totalKills','totalDeaths','totalWins','totalAssists','statsByMode'])
