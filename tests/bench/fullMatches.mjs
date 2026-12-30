@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {PROTOCOL} from '../../js/shared/version.js';
+Object.assign(process.env,{MA_ROOM_FIXTURE:'1',BIND_HOST:'127.0.0.1',PORT:'0'});
 process.env.DB_PROVIDER='memory';process.env.MONGODB_URI='';
 const {registerAccount}=await import('../../server/services/auth.js');
 const {loadProfile}=await import('../../server/services/db.js');

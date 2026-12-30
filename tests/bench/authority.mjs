@@ -19,7 +19,7 @@ const child=spawn(process.execPath,['--input-type=module','-e',`
   }
  });
  await import('./server/index.js');
-`],{cwd:new URL('../../',import.meta.url),env:{...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit','ipc']});
+`],{cwd:new URL('../../',import.meta.url),env:{...process.env,MA_ROOM_FIXTURE:'1',PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit','ipc']});
 const rooms=[],arena=['tdm','armor','runway'],frames=[0,0,0],data=[],ack=[0,0,0];
 let timer,url;
 child.stdout.on('data',b=>url=String(b).match(/ws:\/\/127\.0\.0\.1:\d+/)?.[0]||url);
