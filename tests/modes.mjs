@@ -46,7 +46,7 @@ assert.equal(roundResult(2,1,0).winner,'blue');
 assert.equal(roundResult(0,0,10).winner,'draw');
 assert.equal(roundResult(1,1,0).winner,'draw');
 
-const r = make({mapId:'twin_towers'});
+const r = make({fillBots:true,mapId:'twin_towers'});
 r.join('a');
 assert.equal(r.matchTimer,null);
 const opponent = r.join('b');

@@ -13,7 +13,7 @@ function element(tag,text,cls){
  if(cls)node.className=cls;
  node.textContent=text;return node;
 }
-export function initFriends(join,avatarMark,startGroup){
+export function initFriends(join,avatarMark){
  const entry=document.getElementById('lobby-friends');
  if(!entry||dialog)return;
  const badge=entry.querySelector('b');
@@ -62,7 +62,7 @@ export function initFriends(join,avatarMark,startGroup){
     if(dialog.open&&(manual||changed))draw();
     if(manual&&!quiet)status.textContent='已同步';
    }
-   count(data.count);watchLaunch();
+   count(data.count);
   }catch(e){if(same(n)&&dialog.open)status.textContent=message(e)}
   finally{if(n===serial)loading=false}
  }
@@ -75,8 +75,9 @@ export function initFriends(join,avatarMark,startGroup){
    let result,proceed=false;
    try{
     const handleInvite=key==='join'||key==='dismiss';
-    await api('',{target:p.uid,action:handleInvite?'dismiss':key,version:p.version,
+    const response=await api('',{target:p.uid,action:key==='join'?'enter':handleInvite?'dismiss':key,version:p.version,
      ticket:handleInvite?p.invite.ticket:undefined});
+    if(key==='join')p.invite.visit=response.visit;
     result=labels[key];proceed=key==='join';
    }
    catch(e){result=message(e)}
@@ -94,12 +95,6 @@ export function initFriends(join,avatarMark,startGroup){
   };
   row.append(btn);
  }
- function watchLaunch(){
-  if(!dialog.open||tab!=='party'||!group.launch||state.currentScreen!=='lobby'||document.hidden)return;
-  const launch=group.launch;
-  closeFriends();
-  startGroup(launch).catch(()=>alert('集合失败，请返回组队面板重新准备'));
- }
  function partyButton(row,title,action,extra={},primary=false){
   const btn=element('button',title,primary?'primary':'');
   btn.dataset.party=action;
@@ -112,7 +107,7 @@ export function initFriends(join,avatarMark,startGroup){
     if(!same(n))return;
     group=result.party;tab='party';
     status.textContent=action==='invite'?'已邀请，60 秒内有效':'';
-    draw();watchLaunch();
+    draw();
    }catch(e){if(same(n))status.textContent=message(e)}
    finally{if(n===serial){busy=false;btn.disabled=false;lastPoll=0}}
   };
@@ -134,19 +129,9 @@ export function initFriends(join,avatarMark,startGroup){
    if(tab==='party')partyButton(line('组建小队','邀请大厅好友，同阵营匹配 · 2–5 人'),'创建队伍','create',{},true);
    return;
   }
-  const lead=members[0].uid===owner,me=members.find(m=>m.uid===owner);
-  const modes={tdm:'团队死斗',elimination:'歼灭模式',bridge:'人载联合 · 钢桥',runway:'人载联合 · 机场',armor:'纯载具'};
-  const header=line(modes[mode]+'　'+members.length+'/5',matching?'正在集合队员…':'请保持面板开启 · 匹配到对手后人机补位');
-  if(!matching){
-   if(lead)partyButton(header,'开始匹配','start',{},true);
-   else partyButton(header,me?.ready?'取消准备':'准备','ready',{ready:!me?.ready},true);
-  }
-  if(lead&&!matching){
-   const options=element('div','','party-options');list.append(options);
-   for(const [key,title] of Object.entries(modes))partyButton(options,title,'mode',{mode:key},key===mode);
-  }
+  const lead=members[0].uid===owner;
   for(const m of members){
-   const row=line(m.name,(m===members[0]?'队长':m.ready?'已准备':'未准备')+' · '+phases[m.phase]);
+   const row=line(m.name,(m===members[0]?'队长':'队员')+' · '+phases[m.phase]);
    if(lead&&m.uid!==owner&&!matching){
     partyButton(row,'转让队长','transfer',{target:m.uid});
     partyButton(row,'移出','kick',{target:m.uid});
@@ -192,8 +177,8 @@ export function initFriends(join,avatarMark,startGroup){
    row.append(icon,info);
    if(p.state==='friend'){
     if(tab==='inbox'&&p.invite){
-     info.append(element('small',(p.invite.vehicle?'载具':'步战')+'私人房 · '+(p.invite.locked?'需密码':'无密码')));
-     action(row,p,'join','前往',true);action(row,p,'dismiss','忽略');
+     info.append(element('small',(p.invite.vehicle?'载具':'步战')+'私人房 · '+(p.invite.locked?'已加密 · 邀请直入':'无密码')));
+     action(row,p,'join','接受并进入',true);action(row,p,'dismiss','忽略');
     }else{
      row.append(element('span',phases[p.presence]||'离线',p.presence==='OFFLINE'?'':'fr-online'));
      if(inviting){if(p.presence==='LOBBY')action(row,p,'invite','邀请',true)}

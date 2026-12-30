@@ -17,7 +17,7 @@ assert.equal(state.currentModeId,'tdm');
 assert.equal(state.currentMapId,'port_s');
 assert.equal(state.activePresetIdx,4);
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-for(const id of ['btn-open-modes','btn-open-closet','btn-open-loadout','btn-course','btn-practice-range','kit-weapon','kit-canvas','lobby-slots','lobby-profile-badge']){
+for(const id of ['btn-open-modes','btn-open-closet','btn-open-loadout','btn-course','btn-practice-range','squad-card','kit-canvas','queue-label','lobby-profile-badge']){
  assert.equal(html.split('id="'+id+'"').length,2,id);
 }
 console.log('PASS 大厅配置索引、靶场返回与大厅入口');

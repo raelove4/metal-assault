@@ -5,7 +5,7 @@ const standardMaps = ['port_s', 'twin_towers', 'maginot_s', 'maginot_m', 'memory
 export const MATCHMAKING = {
   fillDelaySec: 8,           // 双方都有真人后，每次加入重新计时
   botDifficulty: 'veteran',
-  defaultFillBots: true
+  defaultFillBots: false
 };
 
 export const GAME_MODES = {

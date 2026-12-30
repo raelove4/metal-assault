@@ -123,12 +123,18 @@ export async function botMatch(modeId,mapId,difficulty){
   });
 }
 
-export async function joinPartyRoom({id,key}){
-  return withConnectLock(async()=>{
-    await leaveRoom();
-    const user=await getUserIdentity('战士');
-    return adoptRoom(await getClient().joinById(id,{...getJoinVisuals(user),name:user.name,partyKey:key}));
-  });
+export function connectDispatch(token){
+  const trusted=resolveMatchEndpoint(window.location)===API_BASE&&!new URLSearchParams(window.location.search).has('server');
+  return getClient().create('dispatch',{protocol:PROTOCOL,accountToken:trusted?token:''});
+}
+export async function joinLocked(plan){
+ return withConnectLock(async()=>{
+  await leaveRoom();
+  const user=await getUserIdentity('战士');
+  const room=await getClient().joinById(plan.room,{...getJoinVisuals(user),name:user.name,seatKey:plan.key});
+  room.sessionId=plan.sid;room.plan=plan;
+  return adoptRoom(room);
+ });
 }
 
 export async function quickMatch(modeId, mapId, fillBots = MATCHMAKING.defaultFillBots, fallbackName = '战术兵') {
@@ -157,14 +163,14 @@ export async function createPrivateRoom(modeId, mapId, password = '', fallbackNa
   });
 }
 
-export async function joinRoomById(roomId, fallbackName = '挑战者', password = '') {
+export async function joinRoomById(roomId, fallbackName = '挑战者', password = '',visit) {
   return withConnectLock(async () => {
     await leaveRoom();
     const user = await getUserIdentity(fallbackName);
     const visuals = getJoinVisuals(user);
     try {
       return adoptRoom(await getClient().joinById(roomId.trim(), {
-        name: user.name, password,
+        name: user.name, password,visit,
         ...visuals
       }));
     } catch (err) {

@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {Client} from '../server/node_modules/colyseus.js/build/esm/index.mjs';
+import {MongoClient} from '../server/node_modules/mongodb/lib/index.js';
+import {PROTOCOL} from '../js/shared/version.js';
+const port=process.env.MA_TEST_MONGO_PORT;
+if(port)assert(/^\d{4,5}$/.test(port));
+const env={...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:port?'mongodb':'memory',
+ MONGODB_URI:port?'mongodb://127.0.0.1:'+port:'',MONGODB_DB:'ma_pool_test_'+process.pid+'_'+Date.now()};
+const child=spawn(process.execPath,['--input-type=module','-e',`import {GAME_MODES} from './js/config/modes.js';GAME_MODES.tdm.timeLimitSec=3;import {queues} from './js/config/queues.js';for(const q of Object.values(queues)){q.maxWaitSec=2;q.successCountdownSec=1;q.botWaitSec=2;q.botGatherSec=.2;q.requiredPlayers=2}await import('./server/index.js')`],{env,stdio:['ignore','pipe','inherit']});
+let url,db;
+child.stdout.on('data',b=>url=String(b).match(/ws:\/\/127.0.0.1:\d+/)?.[0]||url);
+async function wait(fn,label){
+ for(let i=0;i<200;i++){if(await fn())return;await sleep(35)}
+ throw Error('等待超时 '+label);
+}
+const clients=[];
+try{
+ await wait(()=>url,'server');
+ if(port){db=new MongoClient(env.MONGODB_URI);await db.connect()}
+ const creds={username:'ma_test',password:'session_test',nickname:'甲'};
+ async function api(path,token,body,status=200){
+  const res=await fetch(url.replace('ws:','http:')+'/api/'+path,{
+   method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(token||'')},
+   body:JSON.stringify(body),signal:AbortSignal.timeout(6000)});
+  assert.equal(res.status,status,path);return res.json();
+ }
+ const reg=await api('auth/register',null,creds);
+ const a=reg.token,A=reg.account.uid;
+ const bReg=await api('auth/register',null,{...creds,username:'friend_b',nickname:'乙'});
+ const b=bReg.token,B=bReg.account.uid;
+ const cReg=await api('auth/register',null,{...creds,username:'friend_c',nickname:'乙'});
+ const c=cReg.token,C=cReg.account.uid;
+ const list=async(t,q)=>(await api('friends'+(q?'?q='+encodeURIComponent(q):''),t)).players;
+ const change=(t,target,action,version,status)=>api('friends',t,{action,target,version},status);
+ const item=async(t,id)=>(await list(t)).find(r=>r.uid===id);
+ const beat=(t,phase='LOBBY')=>api('presence',t,{phase,connection:'friend_test'});
+ const act=async(t,action,data={},status)=> (await api('party',t,action?{action,...data}:undefined,status)).party;
+ await api('party',null,undefined,401);
+ await Promise.all([a,b,c].map(t=>beat(t)));
+ await change(a,B,'request');
+ await change(b,A,'accept',(await item(b,A)).version);
+ const dispatch=async token=>{
+  const r=await new Client(url).create('dispatch',{protocol:PROTOCOL,accountToken:token});clients.push(r);
+  r.onMessage('dispatch',d=>{if(d.members)r.board=d;if(d.match)r.plan=d.match;if(d.notice)r.notice=d.notice});
+  r.cmd=(action,mode='tdm',bot=null)=>r.send('command',{action,mode,map:'random',bot});
+  r.cmd('sync');return r;
+ };
+ const x=await dispatch(a),y=await dispatch(b),z=await dispatch(c);
+ const join=async (r,token)=>{
+  const m=r.plan;
+  const game=await new Client(url).joinById(m.room,{accountToken:token,seatKey:m.key,protocol:PROTOCOL,vehicleSync:1});
+  clients.push(game);game.onMessage('*',()=>{});return game;
+ };
+ let {version}=await act(a,'create');
+ await act(a,'invite',{version,target:B});
+ version=(await act(b,'join',{version:(await act(b)).invite.id})).version;
+ await wait(()=>y.board?.members.length===2,'roster');
+ y.cmd('start');await wait(()=>y.notice,'follow');
+ x.cmd('start');await wait(()=>y.board.search,'search');
+ await act(b,'leave',{version});await wait(()=>x.notice?.includes('离队')&&!x.board.search,'cancel');
+ x.cmd('start');y.cmd('start');
+ await wait(()=>x.plan&&y.plan,'match');
+ assert.equal(x.plan.room,y.plan.room);assert.equal(x.plan.players.length,2);
+ x.cmd('cancel');await wait(()=>x.notice?.includes('无法取消'),'locked');
+ const first=await join(x,a);
+ await wait(()=>first.state.matchState==='playing','start');
+ assert(first.state.players.has(y.plan.sid));
+ const next=await join(y,b);await wait(()=>next.state.players?.has(y.plan.sid),'recover');
+ await next.leave();await sleep(200);
+ const back=await join(y,b);await wait(()=>back.state.players?.has(y.plan.sid),'return');
+ assert.equal(back.state.players.size,2);
+ await back.leave();let history;await wait(async()=>history=(await api('auth/me',b)).profile.matchHistory?.[0],'offline history');
+ assert(history.offline);await wait(async()=>((await api('auth/me',a)).profile.matchHistory?.[0]?.xpGained||0)>0,'online rewards');
+ assert.equal(history.xpGained,0);assert.equal(history.creditsGained,0);assert.equal(history.queueType,'match');console.log('PASS 离线战绩、零经验金币');
+ console.log('PASS 分队、队长权限、离队取消、锁定、离线实体和恢复');
+ z.cmd('start','armor','normal');await wait(()=>z.plan,'armor');
+ assert.equal(z.plan.players.length,10);
+ const tank=await join(z,c);let frame=false;tank.onMessage('frame',()=>frame=true);
+ await wait(()=>frame,'vehicle');
+ console.log('PASS 纯载具超时补位开战');
+}finally{
+ for(const r of clients)if(r.connection?.isOpen)r.leave();
+ child.kill();
+ if(db){await db.db(env.MONGODB_DB).dropDatabase();await db.close()}
+}

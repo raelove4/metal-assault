@@ -60,9 +60,10 @@ function refresh(){
   $('lobby-screen').classList.toggle('fitting',editing);
   $('kit-title').textContent=kitNames[draft.preset];
   $('kit-tag').textContent='0'+(Object.keys(kitNames).indexOf(draft.preset)+1)+' / '+draft.preset.toUpperCase()+(custom?'　改装':'');
-  $('kit-stage-btn').setAttribute('aria-label',editing?'切换面部特写':'进入个人衣柜');
+  $('kit-stage-btn').tabIndex=editing?0:-1;
+  $('kit-stage-btn').setAttribute('aria-label',editing?'切换面部特写':'角色展示');
   const pending=!isGuestSession()&&pendingLook(identity);
-  $('kit-status').textContent=pending&&!editing?'仅本机 · 点击角色重试同步':editing?(changed?'正在试穿 · 尚未应用':'当前搭配'):'点击角色换装';
+  $('kit-status').textContent=pending&&!editing?'仅本机 · 点击角色重试同步':editing?(changed?'正在试穿 · 尚未应用':'当前搭配'):'';
   $('kit-side').textContent=view.team==='blue'?'蓝队 ⇄':'红队 ⇄';
   $('kit-side').style.color=view.team==='blue'?'#80c8ff':'#ff9081';
   $('kit-arm').textContent=view.armed?'收起武器':'持枪';
@@ -200,7 +201,7 @@ export function refreshCloset(){
 export function initCloset(){
   window.addEventListener('ma:character-ready',enterCharacter);
   $('btn-open-closet').onclick=open;
-  $('kit-stage-btn').onclick=e=>editing?$('kit-zoom').click():open(e);
+  $('kit-stage-btn').onclick=e=>editing&&$('kit-zoom').click();
   $('kit-cloud').onclick=()=>{
     const cloud=getCurrentAccount()?.appearance;
     if(!saving&&owner()===identity&&cloud){

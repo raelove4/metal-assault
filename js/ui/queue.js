@@ -1,0 +1,111 @@
+import {rankLabel} from '../config/rankData.js';
+import {roomToken,getCurrentAccount} from '../core/authClient.js';
+import {connectDispatch} from '../net/network.js';
+import {state} from '../state.js';
+
+const el=id=>document.getElementById(id);
+let socket,token,search,locked=false,plan,connecting=false,opening=false,received=0,members=[];
+const follower=()=>members.length&&members[0].uid!==getCurrentAccount()?.uid;
+const safeToken=()=>{try{return roomToken()}catch{return null}};
+function notify(text){
+ const bar=el('queue-note');
+ const dialog=document.querySelector('dialog[open]');
+ (dialog||document.body).append(bar);
+ bar.textContent=text;bar.hidden=false;
+ clearTimeout(bar.timer);bar.timer=setTimeout(()=>bar.hidden=true,4000);
+}
+export function allowed(size=5){
+ if(follower()){notify('当前处于队伍中，非队长无法操作！');return false}
+ if(members.length>size){notify('当前小队人数超过该模式允许人数');return false}
+ if(locked||search){notify('当前已在匹配或对局中');return false}
+ return true;
+}
+export const squadSize=()=>members.length;
+export function startQueue(mode,map,bot){
+ if(!allowed(mode==='solo'?1:5))return;
+ if(!socket){notify('正在连接匹配服务，请稍后重试');return}
+ socket.send('command',{action:'start',mode,map,bot});
+}
+function render(){
+ const btn=el('btn-open-modes'),node=btn.querySelector('span');
+ const label=locked?'返回对局':follower()?'跟随队伍':search?'取消匹配':'开始游戏';
+ node.firstChild.textContent=label;
+ node.querySelector('small').textContent=locked?'REJOIN':follower()?'SQUAD':search?'CANCEL':'PLAY ONLINE';
+ btn.classList.toggle('follow',!!follower()&&!locked);
+ btn.classList.toggle('cancel',!!search&&!follower());
+ const card=el('squad-card');card.hidden=!members.length;
+ card.querySelector('div').replaceChildren(...members.map((m,i)=>{
+  const row=document.createElement('p'),rank=document.createElement('small'),name=document.createElement('strong');
+  name.textContent=m.name;rank.textContent=rankLabel(m.level);
+  if(!i)row.innerHTML='<svg viewBox="0 0 24 24" aria-label="队长"><path fill="currentColor" d="M2 5l6 5 4-8 4 8 6-5-3 13H5zm3 15h14v2H5z"/></svg>';
+  row.append(name,rank);row.classList.toggle('offline',!m.online);return row;
+ }));
+ document.body.classList.toggle('searching',!!search);
+ el('queue-label').hidden=!search;
+ tick();
+}
+function tick(){
+ if(search){
+  const sec=Math.floor((performance.now()-received+search.now-search.at)/1000);
+  el('queue-label').textContent='匹配中...　'+[Math.floor(sec/60),sec%60].map(n=>String(n).padStart(2,'0')).join(':');
+ }
+}
+export function initQueue(screen,enter,visit){
+ async function launch(m){
+  if(opening||!m)return;
+  plan=m;opening=true;
+  try{
+   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+   document.querySelectorAll('.modal-backdrop.active').forEach(d=>d.classList.remove('active'));
+   await enter(m);
+  }catch(e){screen('lobby');notify('连接中断，请点击返回对局重试')}
+  finally{opening=false}
+ }
+ function receive(data){
+  if(data.notice)notify(data.notice);
+  if(data.members){
+   const started=!search&&data.search;
+   members=data.members;search=data.search;locked=data.locked;received=performance.now();
+   if(!locked)plan=null;
+   render();
+   if(started&&!follower())screen('lobby');
+  }
+  if(data.match){
+   const retry=plan?.room===data.match.room;
+   plan=data.match;
+   if(!retry)void launch(plan);
+  }
+  if(data.visit)void visit(data.visit);
+ }
+ async function connect(){
+  const next=safeToken();
+  if(next!==token){
+   token=next;const prev=socket;socket=null;prev?.leave();
+   plan=search=null;locked=false;members=[];render();
+  }
+  if(socket||connecting||next===null||(!getCurrentAccount()&&state.currentScreen!=='lobby'&&token===undefined))return;
+  connecting=true;
+  try{
+   const link=await connectDispatch(next);
+   if(next!==safeToken()){link.leave();return}
+   socket=link;
+   link.onMessage('dispatch',d=>{if(socket===link)receive(d)});
+   link.onLeave(()=>{if(socket===link){socket=null;search=null;render();notify('大厅连接已断开，正在恢复')}});
+   link.send('command',{action:'sync'});
+  }catch{ /* 下次心跳恢复 */ }finally{connecting=false}
+ }
+ el('btn-open-modes').addEventListener('click',e=>{
+  if(!locked&&!search&&!follower())return;
+  e.stopImmediatePropagation();
+  if(locked){if(plan)void launch(plan);else socket?.send('command',{action:'sync'})}
+  else if(follower())allowed();
+  else socket?.send('command',{action:'cancel'});
+ },true);
+ window.addEventListener('ma:character-ready',connect);
+ window.addEventListener('storage',connect);
+ window.addEventListener('ma:profile-synced',connect);
+ window.addEventListener('pagehide',()=>socket?.leave());
+ window.addEventListener('pageshow',connect);
+ setInterval(connect,1200);setInterval(tick,500);
+ void connect();
+}

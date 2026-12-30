@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {legacyRooms} from './legacy.js';
 import colyseus from 'colyseus';
 import {presence,current} from './sessions.js';
 import {listFriends} from './friends.js';
@@ -13,14 +14,18 @@ export function chatParty(uid){
  const g=groups.get(uid);
  return g&&(g.chat??=randomUUID());
 }
+export const groupFor=uid=>groups.get(uid);
+export const queueEvents={};
 function reset(g){
  g.version=randomUUID();
  for(const m of g.members)m.ready=false;
+ queueEvents.changed?.(g);
 }
 function drop(g,uid){
+ const removed=g.members.find(m=>m.uid===uid);
  groups.delete(uid);delete g.chat;
  g.members=g.members.filter(m=>m.uid!==uid);
- reset(g);
+ reset(g);queueEvents.changed?.(g,removed);
 }
 function ticket(uid){
  const t=invitations.get(uid);
@@ -112,10 +117,12 @@ export async function party(session,b){
  if(!limit||now-limit.start>=60000)limits.set(uid,limit={start:now,n:0});
  check(++limit.n<=40,'组队操作过于频繁');
  const {action,target,version,mode}=b;
+ if(['mode','ready','start'].includes(action))check(legacyRooms,'请从大厅开始匹配');
  const g=groups.get(uid),member={uid,name,ready:false};
  check(presence(uid)==='LOBBY','请返回大厅组队');
+ if(!g)check(!queueEvents.busy?.(uid),'请先取消匹配');
  if(action==='create'){
-  check(!g);const next={mode:'tdm',members:[member]};reset(next);groups.set(uid,next);
+  check(!g);const next={mode:'tdm',members:[member]};reset(next);groups.set(uid,next);queueEvents.changed?.(next);
   invitations.delete(uid);
  }else if(action==='join'||action==='decline'){
   const t=ticket(uid);
@@ -123,13 +130,14 @@ export async function party(session,b){
   if(action==='join'){
    const friends=await listFriends(session);
    guard();
-   check(ticket(uid)===t&&presence(uid)==='LOBBY'&&t.g.members.length<5&&friends.some(x=>x.uid===t.from&&x.state==='friend'&&x.presence==='LOBBY'),'邀请已失效或队伍已满');
+   check(!queueEvents.busy?.(t.from)&&!queueEvents.busy?.(uid)&&ticket(uid)===t&&presence(uid)==='LOBBY'&&t.g.members.length<5&&friends.some(x=>x.uid===t.from&&x.state==='friend'&&x.presence==='LOBBY'),'邀请已失效或队伍已满');
    delete t.g.chat;t.g.members.push(member);groups.set(uid,t.g);reset(t.g);
   }
   invitations.delete(uid);
  }else{
   check(g&&version===g.version&&!g.run);
   const leader=g.members[0].uid===uid;
+  if(queueEvents.busy?.(uid))check(['leave','kick','disband'].includes(action),'匹配中无法修改队伍');
   const other=g.members.find(m=>m.uid===target&&target!==uid);
   if(action==='leave')drop(g,uid);
   else if(action==='ready'){

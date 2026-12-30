@@ -26,7 +26,11 @@ export function checkProgress(old,data){
     requireValid([r.kills,r.deaths,r.assists,r.xpGained,r.creditsGained].every(integer));
     if(r.humanKills!==undefined||r.botKills!==undefined){
       requireValid(integer(r.humanKills)&&integer(r.botKills)&&r.humanKills+r.botKills===r.kills);
-      if(r.queueType==='bot')requireValid(r.humanKills===0);
+      if(r.queueType==='bot'&&!r.id.startsWith('srv_'))requireValid(r.humanKills===0);
+    }
+    if(r.offline===true){
+      requireValid(r.id.startsWith('srv_')&&r.xpGained===0&&r.creditsGained===0);
+      continue;
     }
     const minXp=xp[r.result]+r.kills*xp.kill+r.assists*xp.assist;
     requireValid(r.xpGained>=minXp&&r.xpGained<=minXp+r.kills*xp.headshot);

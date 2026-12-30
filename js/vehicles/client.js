@@ -59,20 +59,21 @@ function stop(){
  session++;closeGame?.();closeGame=null;setVehicleOnline(false);
 }
 // 部署、训练选科均由主界面持有。只在实际开局或改装时打开载具层。
-function enter(onExit){
+function enter(onExit,defer=false){
  stop();
  records=courseRecords(getSavedAccount()?.uid);
  root.onclose=()=>{stop();root.replaceChildren();onExit(root.returnValue)};
  root.returnValue='';
- if(!root.open)root.showModal();
+ if(!defer&&!root.open)root.showModal();
 }
 function menu(course,error=''){
  stop();
- root.close(course?'training':'mode');
+ if(root.open)root.close(course?'training':'mode');
+ else{root.returnValue='mode';root.onclose()}
  if(error)alert(error);
 }
 export function deploy(level,preferred,online,options,onExit){
- enter(onExit);
+ enter(onExit,online);
  arena=level;choice=preferred;
  root.oncancel=e=>{e.preventDefault();menu(false)};
  return start(null,online,options);
@@ -132,11 +133,12 @@ async function start(i,online=false,opts={}){
    const accountToken=endpoint===API_BASE&&!new URLSearchParams(location.search).has('server')?roomToken():'';
    accountBound=!!accountToken;
    const identity=getSavedAccount()||getProfile();
-   const login={partyKey:opts.party?.key,avatarId:identity?.avatarId,avatarUrl:identity?.avatarUrl,arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,provider:accountToken?'account':'guest',accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
+   const login={visit:opts.visit,seatKey:opts.plan?.key,avatarId:identity?.avatarId,avatarUrl:identity?.avatarUrl,arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,provider:accountToken?'account':'guest',accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
    matching(true);
-   try{room=opts.party?await client.joinById(opts.party.id,login):opts.formalBot?await client.create('combined_bot',{...login,difficulty:opts.difficulty}):opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login)}finally{matching(false)}
+   try{room=opts.plan?await client.joinById(opts.plan.room,login):opts.formalBot?await client.create('combined_bot',{...login,difficulty:opts.difficulty}):opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login)}finally{matching(false)}
    if(opts.code&&room.name!=='combined_private'){room.leave();throw Error('房间类型错误')}
    if(token!==session){room.leave();return}
+   if(opts.plan){room.sessionId=opts.plan.sid;room.plan=opts.plan}
    id=room.sessionId;
    waiting=opts.wait(root,room,()=>menu(false));
    query('.vh-stage').hidden=true;
@@ -149,7 +151,7 @@ async function start(i,online=false,opts={}){
    const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    function attach(link){
     link.accountBound=accountBound;
-    window.dispatchEvent(new CustomEvent('ma:radio',{detail:{room:link,root,phase:()=>
+    window.dispatchEvent(new CustomEvent('ma:radio',{detail:{room:link,root:waiting?document.body:root,phase:()=>
      token!==session||link!==room||done||recovering||ui?.blocked?'':waiting?'room':'team'}}));
     link.onMessage('latency',t=>{ping=Math.round(performance.now()-t)});
     link.onMessage('frame',packet=>{
@@ -160,7 +162,7 @@ async function start(i,online=false,opts={}){
       menu(false,'载具后端版本不匹配，请刷新并更新服务器');return;
      }
      if(waiting){
-      waiting.dispose();waiting=null;query('.vh-stage').hidden=false;
+      waiting.dispose();waiting=null;query('.vh-stage').hidden=false;if(!root.open)root.showModal();root.append(document.getElementById('radio-dock'));
      }
      if(data.arena!==level){arena=level=data.arena;back=background(arenas[level])}
      if(recovering){recovering=false;prev=performance.now();held.clear();input=clean();trails.paths.clear()}
@@ -317,7 +319,7 @@ async function start(i,online=false,opts={}){
    ui.finish(winner,{...reward,humanKills:stats.humanKills,botKills:stats.botKills},custom);return;
   }
   note.hidden=false;note.innerHTML='<h2>'+title+'</h2><p>'+info+'</p><button data-home>返回</button> <button data-redo>重玩</button>'+(training&&i<4?' <button class="vh-gold" data-next>下一科 ›</button>':'');
-  query('[data-home]').onclick=()=>menu(training);query('[data-redo]').onclick=()=>opts.party||opts.code||opts.create?menu(false):start(i,online,opts);
+  query('[data-home]').onclick=()=>menu(training);query('[data-redo]').onclick=()=>opts.plan||opts.code||opts.create?menu(false):start(i,online,opts);
   if(!skip&&captureCourse){
    const status=document.createElement('p');note.append(status);
    status.textContent='正在核验并同步本科进度…';
@@ -331,7 +333,7 @@ async function start(i,online=false,opts={}){
  for(const type of ['keydown','keyup'])listen(window,type,e=>{
   if(document.getElementById('settings')?.open)return;
   if(document.getElementById('friends')?.open)return;
-  if(waiting&&e.code!=='Escape')return;
+  if(waiting&&(opts.plan||e.code!=='Escape'))return;
   e.stopImmediatePropagation();e.preventDefault();
   const down=type==='keydown',k=e.code;
   if(e.repeat)return;

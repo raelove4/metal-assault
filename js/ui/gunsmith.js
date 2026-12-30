@@ -1,5 +1,7 @@
 import {initChat} from './chat.js';
-import {joinPartyRoom} from '../net/network.js';
+import {queues,vehicles} from '../config/queues.js';
+import {initQueue,allowed,squadSize,startQueue} from './queue.js';
+import {joinLocked} from '../net/network.js';
 import {initFriends,inviteFriends,closeFriends} from './friends.js';
 import {openShop,closeShop} from './shop.js';
 import {kitNames} from '../render/assets/wardrobeLabels.js';
@@ -90,7 +92,7 @@ async function vehicleLayer(show){
 }
 let playTab = 'pvp_match'; // 'pvp_match' | 'bot_practice' | 'custom_room' | 'pve'
 let selectedMapChoice = 'random'; // 'random' | mapId
-let matchFillBots = MATCHMAKING.defaultFillBots;
+let armorOnly=false;
 
 export function setPaused(paused) {
   state.isPaused = paused;
@@ -117,6 +119,7 @@ export function setScreen(scr,shopSelection=null) {
   window.dispatchEvent(new Event('clear-game-input'));
   if(scr!=='lobby') leaveCloset();
   if(scr!=='game'&&state.tutorial)stopCourse();
+  if(scr!=='wait')waitEl.classList.remove('success');
   if(scr==='lobby'){leaveRange(state);window.dispatchEvent(new Event('world-lobby'));}
   state.currentScreen = scr;
   refreshTuningScope();
@@ -229,47 +232,6 @@ function renderLobby() {
     }
     badgeEl.onclick=()=>window.openProfileDrawer?.('overview');
   }
-  const slots=document.getElementById('lobby-slots');
-  if(!slots.children.length){
-    state.presets.forEach((_,idx)=>{
-      const btn=document.createElement('button');
-      btn.textContent=String(idx+1).padStart(2,'0');
-      btn.onclick=()=>{
-        if(!selectLobbySlot(state,idx))return;
-        renderLobby();
-      };
-      slots.append(btn);
-    });
-  }
-  Array.from(slots.children).forEach((btn,i)=>{
-    btn.title=state.presets[i].name+' · 快捷键 '+(i+1);
-    btn.setAttribute('aria-label',btn.title);
-    btn.setAttribute('aria-pressed',i===state.activePresetIdx);
-  });
-
-  const p = sanitizePreset(state.presets[state.activePresetIdx]);
-  const prim = WEAPONS_DB[p.primaryId];
-  const prim2 = p.primary2Id ? WEAPONS_DB[p.primary2Id] : null;
-  const sec = WEAPONS_DB[p.secondaryId];
-  const arm = ARMORS_DB[p.armorId];
-  const gad = GADGETS_DB[p.gadgetId] || GADGETS_DB.stim;
-  const pMods = computePerksModifiers(p.perks);
-  const attNames = ATTACHMENT_SLOTS.filter(s => s.active).map(s => {
-    const a = findWeaponAttachment(p.primaryId, s.key, p.attachments[s.key]);
-    return (a && a.id !== 'none') ? a.name : null;
-  }).filter(Boolean);
-
-  const details=document.getElementById('primary-details');
-  details.innerHTML='<strong></strong><small></small>';
-  details.querySelector('strong').textContent=prim.name;
-  const attachments=attNames.join(' / ')||'原厂配置';
-  details.querySelector('small').textContent=attachments;
-  details.title=p.name+' · '+attachments;
-  document.getElementById('lobby-loadout-summary').innerHTML = `
-    <div><span>主武器 Ⅱ</span>${prim2?.name||'未装备'}</div><div><span>副武器</span>${sec.name}</div>
-    <div><span>护甲</span>${arm.name}</div><div><span>道具 Q</span>${gad.name}</div>
-    <section>${pMods.activeNames.map(x=>`<span><i style="background:${x.color}"></i>${x.name}</span>`).join('')}</section>`;
-
   renderDailyTasks(prof);
 }
 
@@ -431,24 +393,29 @@ function renderModeSelection() {
   }
 
   const curMode=combined?{teamSize:5,timeLimitSec:vehicleRules.seconds}:GAME_MODES[state.currentModeId];
-  const pool=combined?vehiclePool:getMapPool(curMode);
+  const modeKey=combined?(armorOnly?'armor':'combined'):curMode.id;
+  const pool=combined?queues[modeKey].modeMapPool.map(m=>m.id):getMapPool(curMode);
+  const visibleMaps=playTab==='custom_room'?pool:queues[modeKey].modeMapPool.filter(m=>m.optional===true).map(m=>m.id);
+  if(!visibleMaps.includes(vehicleMap))vehicleMap='random';
+  if(!visibleMaps.includes(selectedMapChoice))selectedMapChoice='random';
   if(!combined&&!pool.includes(selectedMapChoice))selectedMapChoice='random';
   const selection=combined?vehicleMap:selectedMapChoice;
   const chosen=combined?arenas[selection]:MAPS_DB[selection];
-  const summary=combined?(chosen?.only?'纯载具':chosen?'联合战场':'载具作战')+' · 目标 '+vehicleRules.score+' 杀':curMode.short+' · '+modeGoal(curMode);
+  const summary=combined?(armorOnly?'纯载具':'人载联合')+' · 目标 '+vehicleRules.score+' 杀':curMode.short+' · '+modeGoal(curMode);
   const sec=curMode.timeLimitSec;
   box.innerHTML=`
     <main class="op-select">
       <h3>作战模式</h3>
       <div class="op-modes">${selectableModes.map(m=>`
-        <button data-mode="${m.id}" aria-pressed="${curMode===m}">
+        <button data-mode="${m.id}" aria-disabled="${m.teamSize<squadSize()}" aria-pressed="${curMode===m}">
           <svg viewBox="0 0 24 24"><path d="${modeGlyph[m.id]||modeGlyph.tdm}"/></svg>
           <span>${m.name}<small>${m.teamSize}v${m.teamSize}　·　${modeGoal(m)}</small></span>
         </button>`).join('')}
-        <button data-combined aria-pressed="${combined}"><svg viewBox="0 0 24 24"><path d="M2 13h20l-3 6H5zM5 13l2-5h8l2 5M15 9l8-4M8 16h8"/></svg>
-        <span>载具作战<small>联合 / 纯载具</small></span></button></div>
+        <button data-combined aria-pressed="${combined&&!armorOnly}"><svg viewBox="0 0 24 24"><path d="M2 13h20l-3 6H5zM5 13l2-5h8l2 5M15 9l8-4M8 16h8"/></svg>
+        <span>人载联合<small>5v5 · 联合作战</small></span></button>
+        <button data-armor aria-pressed="${combined&&armorOnly}"><span>纯载具<small>5v5 · 装甲作战</small></span></button></div>
       <h3>选择战场<small>${pool.length} 张地图</small></h3>
-      <div class="op-maps">${['random',...pool].map((id,i)=>`
+      <div class="op-maps">${['random',...visibleMaps].map((id,i)=>`
         <button data-map="${esc(id)}" aria-pressed="${selection===id}">
           ${mapArt(id,pool)}<small>${i?String(i).padStart(2,'0'):'RND'}</small>
           <b>${esc(mapName(id))}</b>
@@ -479,9 +446,10 @@ function renderModeSelection() {
     for(const [id,v] of saved)if(v&&document.getElementById(id))document.getElementById(id).value=v;
     box.querySelector('[data-'+key+'][aria-pressed=true]')?.focus({preventScroll:true});
   }
-  for(const btn of box.querySelectorAll('[data-mode]'))btn.onclick=()=>pick('mode',btn.dataset.mode);
+  for(const btn of box.querySelectorAll('[data-mode]'))btn.onclick=()=>{if(allowed(GAME_MODES[btn.dataset.mode].teamSize))pick('mode',btn.dataset.mode)};
   for(const btn of box.querySelectorAll('[data-map]'))btn.onclick=()=>pick('map',btn.dataset.map);
-  box.querySelector('[data-combined]').onclick=()=>{combined=true;renderModeSelection()};
+  box.querySelector('[data-combined]').onclick=()=>{combined=true;armorOnly=false;renderModeSelection()};
+  box.querySelector('[data-armor]').onclick=()=>{combined=true;armorOnly=true;renderModeSelection()};
   for(const btn of box.querySelectorAll('[data-priority]'))btn.onclick=()=>{
     preference=btn.dataset.priority;
     for(const other of box.querySelectorAll('[data-priority]'))other.setAttribute('aria-pressed',other===btn);
@@ -490,40 +458,20 @@ function renderModeSelection() {
     const level=selection==='random'?pool[Math.floor(Math.random()*pool.length)]:selection;
     const formalBot=playTab==='bot_practice'&&!isGuestSession()&&!options.practice;
     const online=formalBot||playTab!=='bot_practice';
-    const opts={formalBot,wait:vehicleWaiting,difficulty:state.botDifficulty,fillBots:matchFillBots,...options};
+    if(online&&!allowed())return;
+    const opts={formalBot,wait:vehicleWaiting,difficulty:state.botDifficulty,fillBots:false,...options};
     return vehicleLayer(hub=>hub.deploy(level,preference,online,opts,setScreen));
   }
   const actionSec=document.getElementById('op-action');
 
   if (playTab === 'pvp_match') {
-    actionSec.innerHTML = `
-      <label><input type="checkbox" id="chk-fill-bots" ${matchFillBots?'checked':''}> 超时补充人机</label>
-      <p id="fill-note"></p>
-      <button class="btn-primary" id="btn-start-pvp-match">开始在线匹配　›</button>
-    `;
-    if (curMode.teamSize === 1) {
-      document.getElementById('chk-fill-bots').closest('label').textContent = '匹配到一名真人对手后立即开局，不填充人机。';
-    } else {
-      const fill=document.getElementById('chk-fill-bots');
-      fill.onchange=()=>{
-        matchFillBots=fill.checked;
-        document.getElementById('fill-note').textContent=matchFillBots?
-          '双方都有真人后，等待 '+MATCHMAKING.fillDelaySec+' 秒补齐空位。新玩家加入会重新计时。':'仅匹配真人，双方满员后开局。';
-      };
-      fill.onchange();
-    }
-    document.getElementById('btn-start-pvp-match').onclick = async () => {
-      try {
-        if(combined)return deploy();
-        const room = await quickMatch(state.currentModeId, selectedMapChoice, matchFillBots, '战士');
-        enterWaitRoom(room);
-      } catch (e) { console.error(e); alert('匹配失败：' + (e.message || e)); }
-    };
+    actionSec.innerHTML='<button class="btn-primary" id="btn-start-pvp-match">开始在线匹配　›</button>';
+    document.getElementById('btn-start-pvp-match').onclick=()=>startQueue(modeKey,selection);
   } else if (playTab === 'bot_practice') {
     actionSec.innerHTML = `
       <h3>人机难度</h3>
       <div id="bot-diff-row"></div>
-      <button class="btn-primary" id="btn-start-bot-match">${isGuestSession()?'开始人机对战':'正式人机 · 联机结算'}　›</button>
+      <button class="btn-primary" id="btn-start-bot-match">${isGuestSession()?'本机练习 · 无收益':'开始人机匹配'}　›</button>
       ${isGuestSession()?'':'<button id="btn-local-bot">本机练习 · 无收益</button>'}
     `;
     const diffRow = document.getElementById('bot-diff-row');
@@ -539,9 +487,7 @@ function renderModeSelection() {
     });
     document.getElementById('btn-start-bot-match').onclick = async () => {
       if(isGuestSession())return practice();
-      if(combined)return deploy();
-      try{enterWaitRoom(await botMatch(state.currentModeId,selectedMapChoice,state.botDifficulty))}
-      catch(e){alert('正式人机连接失败，请检查登录和版本，或选择本机练习。')}
+      startQueue(modeKey,selection,state.botDifficulty);
     };
     const local=document.getElementById('btn-local-bot');
     if(local)local.onclick=practice;
@@ -559,12 +505,14 @@ function renderModeSelection() {
     `;
     if(combined)document.getElementById('private-fill').onchange=e=>{privateFill=e.target.checked};
     document.getElementById('btn-create-custom').onclick = async () => {
+      if(!allowed(curMode.teamSize))return;
       const pwd = document.getElementById('input-create-pwd').value;
       if(combined)return deploy({password:pwd,create:true,fillBots:privateFill});
       try { enterWaitRoom(await createPrivateRoom(state.currentModeId, selectedMapChoice, pwd, '房主')); }
       catch (e) { console.error(e); alert('创建失败：' + (e.message || e)); }
     };
     document.getElementById('btn-join-custom').onclick = async () => {
+      if(!allowed(curMode.teamSize))return;
       const rid = document.getElementById('input-join-id').value;
       if (!rid.trim()) return alert('请输入房号');
       if(combined)return deploy({code:rid.trim(),password:document.getElementById('input-create-pwd').value});
@@ -674,7 +622,7 @@ function paintWaiting(room,st,vehicle=false){
             if (!p.isBot) {
               const tag=document.createElement('small');
               tag.style.cssText='color:#a9bfd0;white-space:nowrap;margin-left:6px';
-              tag.textContent=info.source==='missing'?'外观未同步':
+              tag.textContent=p.level===0?'游客':p.level?rankLabel(p.level):info.source==='missing'?'外观未同步':
                 kitNames[info.look.preset]+(info.source==='legacy'?' · 兼容':'');
               row.appendChild(tag);
             }
@@ -715,11 +663,9 @@ function paintWaiting(room,st,vehicle=false){
 }
 
 export function vehicleWaiting(root,room,leave){
-  const mark=document.createComment('wait-screen'),buttons=[...waitEl.querySelectorAll('button[id]')];
+  const buttons=[...waitEl.querySelectorAll('button[id]')];
   const previous=buttons.map(b=>b.onclick);
-  waitEl.replaceWith(mark);
-  const frame=document.createElement('div');frame.className='vehicle-wait';
-  root.append(frame);frame.append(waitEl);
+  if(!room.plan)setScreen('wait');
   const bind=(key,fn)=>document.getElementById('btn-wait-'+key).onclick=fn;
   bind('leave',leave);
   bind('switch',()=>room.send('switch'));
@@ -749,24 +695,42 @@ export function vehicleWaiting(root,room,leave){
       if(!active)return;
       active=false;closeFriends();
       buttons.forEach((b,i)=>b.onclick=previous[i]);
-      waitEl.classList.remove('active');mark.replaceWith(waitEl);frame.remove();
+      waitEl.classList.remove('active','success');
     }
   };
 }
 
 export function initUI() {
   initChat();
-  initFriends(invite=>{
-    combined=invite.vehicle;playTab='custom_room';setScreen('mode');
-    document.getElementById('input-join-id').value=invite.id;
-    document.getElementById(invite.locked?'input-create-pwd':'btn-join-custom').focus();
-  },avatarMark,async party=>{
-    combined=['bridge','runway','armor'].includes(party.mode);
-    playTab='pvp_match';
-    if(combined)return vehicleLayer(hub=>hub.deploy(party.mode,preference,true,{party,wait:vehicleWaiting,fillBots:true},setScreen));
-    state.currentModeId=party.mode;
-    enterWaitRoom(await joinPartyRoom(party));
-  });
+  async function visit(invite){
+    combined=invite.vehicle;playTab='custom_room';
+    closeFriends();
+    try{
+      if(combined)return await vehicleLayer(hub=>hub.deploy(invite.map||'bridge',preference,true,{code:invite.id,visit:invite.visit,wait:vehicleWaiting},setScreen));
+      enterWaitRoom(await joinRoomById(invite.id,'挑战者','',invite.visit));
+    }catch{alert('邀请已失效、房间已满或已开局')}
+  }
+  initFriends(visit,avatarMark);
+  initQueue(setScreen,async plan=>{
+    combined=vehicles(plan.mode);armorOnly=plan.mode==='armor';
+    if(!combined)state.currentModeId=plan.mode;
+    setScreen('wait');
+    waitEl.classList.add('success');
+    const until=performance.now()+plan.left;
+    const st={mapId:plan.map,modeId:plan.mode,teamSize:queues[plan.mode].teamSize,damageFeed:2,
+     players:new Map(plan.players.map(p=>[p.id,p]))};
+    paintWaiting({sessionId:plan.sid},st,combined);
+    document.getElementById('wait-title').textContent='匹配成功';
+    const tick=()=>{
+      if(!waitEl.classList.contains('success'))return;
+      const left=Math.max(0,Math.ceil((until-performance.now())/1000));
+      document.getElementById('wait-sub').textContent='即将开始游戏，倒计时'+left+'秒';
+      if(left)setTimeout(tick,150);
+    };
+    tick();
+    if(combined)return vehicleLayer(hub=>hub.deploy(plan.map,preference,true,{plan,wait:vehicleWaiting},setScreen));
+    enterWaitRoom(await joinLocked(plan));
+  },visit);
   document.getElementById('btn-course').onclick=()=>setScreen('training');
   initCloset();
   document.getElementById('btn-open-shop').onclick=()=>setScreen('shop');
@@ -781,13 +745,12 @@ export function initUI() {
       openMapEditor(id=>{state.currentMapId=id;launchMatch()});
       return;
     }
-    if(/^[1-5]$/.test(e.key))document.getElementById('lobby-slots').children[Number(e.key)-1]?.click();
+    if(/^[1-5]$/.test(e.key)&&selectLobbySlot(state,Number(e.key)-1))renderLobby();
   });
   lobbyEl.querySelectorAll('[data-play]').forEach(btn=>{
-    btn.onclick=()=>{combined=false;playTab=btn.dataset.play;setScreen('mode');};
+    btn.onclick=()=>{if(!allowed())return;combined=false;playTab=btn.dataset.play;setScreen('mode');};
   });
   document.getElementById('btn-mode-back').onclick = () => setScreen('lobby');
-  document.getElementById('lobby-edit').onclick =
   document.getElementById('btn-open-loadout').onclick = () => {
     state.editingPresetIdx=state.activePresetIdx;
     setScreen('loadout');
@@ -852,7 +815,7 @@ export function initUI() {
       if(st.protocol!==PROTOCOL)return incompatible();
       if (st.matchState === 'countdown' || st.matchState === 'playing') return start();
       if (state.currentScreen !== 'wait') return;
-      paintWaiting(room,st);
+      if(!room.plan)paintWaiting(room,st);
     };
 
     room.onStateChange(renderWait);

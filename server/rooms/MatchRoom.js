@@ -1,3 +1,5 @@
+import {legacyRooms} from '../services/legacy.js';
+import {setup,claim,complete,lostSeat,privateTeam,reserved,assertFree} from '../services/queue.js';
 import {roomChat} from '../services/chat.js';
 import {assembling,reserve,admit,arrived,departed,deployed} from '../services/party.js';
 import * as foot from '../game/footSimulation.js';
@@ -95,6 +97,8 @@ defineTypes(MatchState, {
 
 export class MatchRoom extends Room {
   onCreate(options) {
+    setup(this,options.batchKey);
+    if(this.listing&&!this.batch&&(this.botMatch||!options.isPrivate)&&!legacyRooms)throw Error('请从大厅匹配');
     reserve(this,options.assembly);
     this.setState(new MatchState());
     const sync = NETWORK_CONFIG.sync;
@@ -200,6 +204,7 @@ export class MatchRoom extends Room {
     });
 
     this.onMessage('add_bot', (client, data) => {
+      if(reserved(this))return;
       if (!this.state.isPrivate || client.sessionId !== this.state.hostId || this.state.matchState !== 'waiting') return;
       const team = data?.team === 'red' ? 'red' : 'blue';
       if (this.getTeamCount(team) >= this.state.teamSize) return;
@@ -219,6 +224,7 @@ export class MatchRoom extends Room {
     });
 
     this.onMessage('switch_team', (client) => {
+      if(reserved(this))return;
       if (!this.state.isPrivate || this.state.matchState !== 'waiting') return;
       const p = this.state.players.get(client.sessionId);
       if (!p) return;
@@ -230,6 +236,7 @@ export class MatchRoom extends Room {
     });
 
     this.onMessage('start_private', (client) => {
+      if(reserved(this))return;
       if (!this.state.isPrivate || client.sessionId !== this.state.hostId || this.state.matchState !== 'waiting') return;
       if (!bothTeamsPresent(this.state.players)) return;
       this.startMatch(false);
@@ -506,8 +513,8 @@ export class MatchRoom extends Room {
 
   onAuth(client, options) {
     if(options.protocol!==PROTOCOL)throw new Error('游戏版本不一致，请刷新后再加入');
-    if (this.state.matchState !== 'waiting' || this.state.players.size >= this.maxClients) throw new Error('ROOM_FULL');
-    if (this.state.isPrivate && this.roomPassword && this.clients.length > 0) {
+    if (!this.batch&&(this.state.matchState !== 'waiting' || this.state.players.size >= this.maxClients)) throw new Error('ROOM_FULL');
+    if (this.state.isPrivate && this.roomPassword && !options.visit && this.clients.length > 0) {
       if (!options.password) throw new Error('PASSWORD_REQUIRED');
       if (options.password !== this.roomPassword) throw new Error('WRONG_PASSWORD');
     }
@@ -525,10 +532,21 @@ export class MatchRoom extends Room {
   }
 
   onJoin(client, options,auth) {
-    if (this.state.matchState !== 'waiting' || this.state.players.size >= this.maxClients) throw new Error('ROOM_FULL');
-    const grouped=admit(this,auth,options.partyKey);
-    bind(this,client,auth);
-    if(grouped)arrived(this,auth.identity.uid);
+    let grouped;
+    if(this.batch){
+      grouped=claim(this,client,options,auth).team;
+      if(this.state.players.has(client.sessionId)){
+        const m=this.getMeta(client.sessionId);
+        m.allowedGuns=auth.allowedGuns;m.levels=auth.levels;m.gunPaints=auth.paints||{};
+        return;
+      }
+    }else{
+      if(this.state.matchState!=='waiting'||this.state.players.size>=this.maxClients)throw Error('ROOM_FULL');
+      assertFree(auth.identity.uid);
+      grouped=this.state.isPrivate?privateTeam(this,options,auth,!this.state.players.size,this.state.teamSize):admit(this,auth,options.partyKey);
+      bind(this,client,auth);
+      if(grouped&&!this.state.isPrivate)arrived(this,auth.identity.uid);
+    }
     if (!this.state.hostId || !this.state.players.has(this.state.hostId)) {
       this.state.hostId = client.sessionId;
     }
@@ -558,12 +576,23 @@ export class MatchRoom extends Room {
     p.y = 520;
     this.state.players.set(client.sessionId, p);
 
-    if (!this.state.isPrivate && this.state.matchState === 'waiting') {
+    if (!this.batch&&!this.state.isPrivate && this.state.matchState === 'waiting') {
       if(this.botMatch){
         this.spawnBot('red',this.botLevel);
         this.startMatch(true);
       }else this.checkQuickMatchStart(true);
     }
+  }
+
+  deployBatch(){
+    for(const s of this.batch.seats){
+      if(this.state.players.has(s.sid))continue;
+      const p=new PlayerState();
+      Object.assign(p,{id:s.sid,team:s.team,name:s.name||'游客',isBot:false});
+      this.state.players.set(p.id,p);this.getMeta(p.id);
+    }
+    for(const b of this.batch.roster)if(b.isBot)this.spawnBot(b.team,this.batch.bot||MATCHMAKING.botDifficulty);
+    this.startMatch(false);
   }
 
   getTeamCount(team) {
@@ -673,9 +702,9 @@ export class MatchRoom extends Room {
       p.ap = meta.maxAp || 50;
     });
 
-    this.beginCountdown(GAMEPLAY_CONFIG.match.countdownSec);
+    this.beginCountdown(this.batch?0:GAMEPLAY_CONFIG.match.countdownSec);
 
-    this.lock();
+    if(!this.batch)this.lock();
     this.broadcastPatch();
     this.broadcast('match_start', { mapId: this.state.resolvedMapId, modeId: this.state.modeId });
 
@@ -758,11 +787,16 @@ export class MatchRoom extends Room {
     });
     this.finalResult={winner,reason,matchId:this.matchId,period:this.period,split,
       teamScore:{blue:this.state.blueScore,red:this.state.redScore}};
-    finishGame(this,winner);
+    finishGame(this,winner);complete(this);
     this.broadcast('match_ended',this.finalResult);
   }
 
   async onLeave(client,consented) {
+    if(this.batch){
+      const m=this.playerMeta.get(client.sessionId);
+      if(m){m.input=null;m.jumpPending=false}
+      return lostSeat(this,client,consented,()=>{});
+    }
     departed(this,client);
     const m=this.playerMeta.get(client.sessionId);
     if(m){m.input=null;m.jumpPending=false}

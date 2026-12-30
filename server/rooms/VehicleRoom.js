@@ -1,3 +1,5 @@
+import {legacyRooms} from '../services/legacy.js';
+import {setup,claim,complete,lostSeat,privateTeam,reserved,assertFree} from '../services/queue.js';
 import {roomChat} from '../services/chat.js';
 import {assembling,reserve,admit,arrived,departed,deployed} from '../services/party.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
@@ -14,7 +16,9 @@ import {capture,encode} from '../../js/vehicles/snapshot.js';
 import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
 
 export class VehicleRoom extends colyseus.Room{
- onCreate({arena,password,fillBots,difficulty,assembly}){
+ onCreate({arena,password,fillBots,difficulty,assembly,batchKey}){
+  setup(this,batchKey);
+  if(this.roomName&&!this.batch&&this.roomName!=='combined_private'&&!legacyRooms)throw Error('请从大厅匹配');
   reserve(this,assembly);
   if(!['bridge','runway','armor'].includes(arena))throw Error('战场无效');
   this.botMatch=this.roomName==='combined_bot';
@@ -24,7 +28,7 @@ export class VehicleRoom extends colyseus.Room{
   this.password=this.custom?String(password||'').slice(0,32):'';
   this.fillBots=this.botMatch||fillBots!==false;
   const game=this.game=new Battle(arena);
-  if(this.botMatch)game.veteran=difficulty==='veteran';
+  if(this.botMatch||this.batch)game.veteran=difficulty==='veteran';
   this.seq=0;guardMessages(this);roomChat(this);
   this.onMessage('sync',client=>{
    const p=game.people[client.sessionId];
@@ -38,6 +42,7 @@ export class VehicleRoom extends colyseus.Room{
    if(this.custom&&!this.started&&client.sessionId===this.host&&typeof value==='string')this.password=value.slice(0,32);
   });
   this.onMessage('switch',client=>{
+   if(reserved(this))return;
    const p=game.people[client.sessionId];
    if(!this.custom||this.started||!p)return;
    const team=p.team==='red'?'blue':'red';
@@ -45,6 +50,7 @@ export class VehicleRoom extends colyseus.Room{
    game.leave(p,true);p.team=team;game.reset(p);
   });
   this.onMessage('bot',(client,o)=>{
+   if(reserved(this))return;
    if(!this.custom||this.started||client.sessionId!==this.host||!o)return;
    const p=typeof o.id==='string'?game.people[o.id]:null;
    if(o.action==='add'&&['red','blue'].includes(o.team)){
@@ -55,6 +61,7 @@ export class VehicleRoom extends colyseus.Room{
    }
   });
   this.onMessage('start',client=>{
+   if(reserved(this))return;
    if(this.custom&&client.sessionId===this.host&&(this.fillBots||new Set(Object.values(game.people).map(p=>p.team)).size===2))this.begin();
   });
   this.onMessage('preset',(client,index)=>{
@@ -82,6 +89,7 @@ export class VehicleRoom extends colyseus.Room{
   this.setSimulationInterval(ms=>{
    if(!this.last.size||game.over)return;
    if(!this.started){
+    if(this.batch)return;
     if(!assembling(this)&&!this.custom&&this.last.size>=2&&this.fillBots&&(!this.squad||Object.values(game.people).some(p=>p.team==='red')))this.countdown-=ms/1000;
     if(!assembling(this)&&!this.custom&&(this.last.size===10||this.countdown<=0))this.begin();
     else{
@@ -101,7 +109,7 @@ export class VehicleRoom extends colyseus.Room{
    if(game.over){
     const {blue,red}=game.score;
     game.winner=blue===red?'draw':blue>red?'blue':'red';
-    finishGame(this,game.winner);
+    finishGame(this,game.winner);complete(this);
    }
    if(++frames%2&&!game.over)return;
    const current=capture(game,this.custom);
@@ -113,11 +121,30 @@ export class VehicleRoom extends colyseus.Room{
   // 单播与后续差分须共用同一个基准帧。重连/离线改变全局状态时统一刷新。
   client.send('frame',{seq:this.seq,full:this.previous??capture(this.game,this.custom)});
  }
+ deployBatch(){
+  const g=this.game;
+  for(const s of this.batch.seats){
+   if(g.people[s.sid])continue;
+   const kit=checkedKit({},null).kit;
+   const p=g.add(s.sid,s.name||'游客',s.team,kit,false);
+   g.configure(p,Array.from({length:5},()=>({kit,notice:''})),0);
+   p.offline=true;this.last.set(p.id,g.time);
+  }
+  let i=0;
+  for(const b of this.batch.roster)if(b.isBot)this.fill(b.team,i++);
+  this.begin();
+  g.time=0;
+  for(const s of this.batch.seats)if(!s.online){
+   const p=g.people[s.sid];
+   p.offline=true;
+   this.clock.setTimeout(()=>{if(!s.online&&p.car>=0)g.leave(p,true)},8000);
+  }
+ }
  begin(){
   if(this.started)return;
   deployed(this);startGame(this);
   this.game.matchId=this.matchId;this.game.period=this.period;
-  this.started=true;this.lock();this.game.deploy();
+  this.started=true;if(!this.batch)this.lock();this.game.deploy();
   if(this.fillBots)for(const team of ['blue','red']){
    const count=Object.values(this.game.people).filter(p=>p.team===team).length;
    for(let i=count;i<5;i++)this.fill(team,i);
@@ -125,11 +152,11 @@ export class VehicleRoom extends colyseus.Room{
  }
  async onAuth(client,o){
   if(this.botMatch&&!o.accountToken)return false;
-  if(this.started||o.protocol!==PROTOCOL||o.vehicleSync!==1||this.password&&this.password!==o.password)return false;
+  if(this.started&&!this.batch||o.protocol!==PROTOCOL||o.vehicleSync!==1||this.password&&!o.visit&&this.password!==o.password)return false;
   const session=typeof o.accountToken==='string'&&o.accountToken?await getSessionByToken(o.accountToken):null;
   if((o.accountToken||o.provider==='account')&&!session||session&&o.uid&&o.uid!==session.account.uid)return false;
   const uid=session?.account.uid;
-  if(this.started)return false;
+  if(this.started&&!this.batch)return false;
   const kits=Array.from({length:5},(_,i)=>checkedKit(o.kits?.[i]||o.kit,session));
   const preset=Number.isInteger(o.preset)&&o.preset>=0&&o.preset<5?o.preset:0;
   return {preset,identity:identity(session),kits,uid,effects:equippedEffects(session?.profile),look:allowedLook(o.look,session?.profile),gunSkins:equippedPaints(session?.profile),avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?session.account.avatarUrl:o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level,session?.profile?.rewardBook),name:session?.account.nickname,...kits[preset]};
@@ -139,11 +166,22 @@ export class VehicleRoom extends colyseus.Room{
   this.game.add(team+i,'支援 '+(i+1),team,{},true);
  }
  onJoin(client,o,auth){
-  if(this.started)throw Error('无法重复加入');
-  if(Object.keys(this.game.people).length>=10)throw Error('房间已满');
-  const grouped=admit(this,auth,o.partyKey);
-    bind(this,client,auth);
-    if(grouped)arrived(this,auth.identity.uid);
+  let grouped;
+  if(this.batch){
+   grouped=claim(this,client,o,auth).team;
+   const old=this.game.people[client.sessionId];
+   if(old){
+    old.offline=false;this.last.set(old.id,this.game.time);this.previous=null;
+    if(this.started)this.sendFull(client);
+    return;
+   }
+  }else{
+   if(this.started||Object.keys(this.game.people).length>=10)throw Error('房间已满');
+   assertFree(auth.identity.uid);
+   grouped=this.custom?privateTeam(this,o,auth,!this.last.size,5):admit(this,auth,o.partyKey);
+   bind(this,client,auth);
+   if(grouped&&!this.custom)arrived(this,auth.identity.uid);
+  }
   const portrait={id:client.sessionId,avatarId:auth.avatarId||'vanguard'};
   if(typeof auth.avatarUrl==='string'&&/^(https:\/\/|data:image\/(png|webp|jpeg);base64,)/i.test(auth.avatarUrl)&&auth.avatarUrl.length<=350000)portrait.url=auth.avatarUrl;
   for(const entry of this.portraits.values())if(entry.url)client.send('portrait',entry);
@@ -163,6 +201,13 @@ export class VehicleRoom extends colyseus.Room{
   if(this.botMatch)this.begin();
  }
  async onLeave(client,consented) {
+    if(this.batch){
+      const p=this.game.people[client.sessionId];
+      if(p){this.game.inputs.delete(p.id);p.offline=true;p.held=p.throwing=false;p.cast=0;p.target=-1;this.previous=null}
+      return lostSeat(this,client,consented,next=>{
+       if(p){p.offline=false;this.last.set(p.id,this.game.time);this.previous=null;if(this.started)this.sendFull(next)}
+      });
+    }
     departed(this,client);
   const g=this.game,p=g.people[client.sessionId];if(!p){release(this,client);return}
   g.inputs.delete(p.id);

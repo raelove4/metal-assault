@@ -1,3 +1,5 @@
+import {issue,available} from './services/queue.js';
+import {Dispatch as QueueRoom} from './services/queue.js';
 import {socialChat} from './services/chat.js';
 import {party,partyBadge} from './services/party.js';
 import {friendBadge,listFriends,changeFriend} from './services/friends.js';
@@ -56,13 +58,14 @@ app.get('/api/world-time', (_req,res)=>{
 
 app.get('/health', (_req, res) => {
   res.set('Cache-Control','no-store');
-  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,chat:1,party:1,friends:1,careerSchema:CAREER_SCHEMA,vehicleAuthority:1,botAuthority:1,footSimulation:1,infantryActions:1,matchSettlement:1,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
+  res.json({ ok: true, build:BUILD,protocol:PROTOCOL,queue:1,chat:1,party:1,friends:1,careerSchema:CAREER_SCHEMA,vehicleAuthority:1,botAuthority:1,footSimulation:1,infantryActions:1,matchSettlement:1,sessionIdentity:1,profileRevision:1,coinPurchase:1,time: Date.now(), appearanceApi: 1, roomAppearance: 1, damageFloat: 1, combatSync: 2, playerMotion: 1, weaponModels: 1, movementFix: 1, armory: 1, vehicles: 1, vehicleSkins: 1, vehiclePhysics: 1, vehicleFx: 1, vehicleCombat: 1, vehicleSync: 1, vehicleBots: 1, vehicleTraining: 1, vehicleMods: 1, vehicleCareer: 1, vehicleFlow: 1 });
 });
 
 const httpServer = http.createServer(app);
 const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer,
   pingInterval: net.heartbeatIntervalMs, pingMaxRetries: net.heartbeatMaxRetries }) });
 
+gameServer.define('dispatch', QueueRoom);
 gameServer.define('combined_bot', VehicleRoom);
 gameServer.define('match_bot', class BotMatchRoom extends MatchRoom {get botMatch(){return true}});
 gameServer.define('combined', VehicleRoom).filterBy(['arena','fillBots']);
@@ -124,6 +127,14 @@ app.get('/api/friends',requireAuth,route(async(req,res)=>{
   res.json({ok:true,players,party:await party(req.session),count:partyBadge(req.session.account.uid)+players.filter(p=>p.state==='incoming'||p.invite).length});
 }));
 app.post('/api/friends',requireAuth,route(async(req,res)=>{
+  if(req.body?.action==='enter'){
+    const uid=req.session.account.uid;
+    if(!available(uid)||presence(uid)!=='LOBBY')return res.status(409).json({ok:false,error:'请先结束匹配或退出小队'});
+    const invite=(await listFriends(req.session)).find(p=>p.uid===req.body.target)?.invite;
+    if(!invite||invite.ticket!==req.body.ticket)return res.status(409).json({ok:false,error:'邀请已失效'});
+    await changeFriend(req.session,{...req.body,action:'dismiss'});
+    return res.set('Cache-Control','no-store').json({ok:true,visit:issue(uid,invite.id)});
+  }
   await changeFriend(req.session,req.body);
   res.set('Cache-Control','no-store').json({ok:true});
 }));

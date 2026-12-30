@@ -13,7 +13,7 @@ heartbeat('u','page_abc','OFFLINE',160);
 assert.equal(presence('u',170),'LOBBY');
 const port=process.env.MA_TEST_MONGO_PORT;
 if(port)assert(/^\d{4,5}$/.test(port));
-const env={...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:port?'mongodb':'memory',
+const env={...process.env,MA_ROOM_FIXTURE:'1',PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:port?'mongodb':'memory',
  MONGODB_URI:port?'mongodb://127.0.0.1:'+port:'',MONGODB_DB:'ma_session_test_'+process.pid+'_'+Date.now()};
 const child=spawn(process.execPath,[new URL('../server/index.js',import.meta.url).pathname],{env,stdio:['ignore','pipe','inherit']});
 let url,db;

@@ -80,6 +80,7 @@ export function settleRewards(old,data,now=Date.now()){
  for(const r of data.records||[]){
   const id='match:'+r.id;
   if(wasPaid(p,id))invalid('重复战报');
+  if(r.offline){grant(p,id,{xp:0,credits:0},'direct',now);continue}
   const {xp}=rules.settlement;
   const heads=xp.headshot?(r.xpGained-xp[r.result]-r.kills*xp.kill-r.assists*xp.assist)/xp.headshot:r.headshots??0;
   if(r.enemyVehicles!==undefined&&(!Number.isSafeInteger(r.enemyVehicles)||r.enemyVehicles<0||r.enemyVehicles>1000))invalid('摧毁数量无效');

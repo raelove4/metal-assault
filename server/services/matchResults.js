@@ -20,6 +20,10 @@ export function startGame(room){
   room.period=matchPeriod(id);
   room.participants=new Map();
   if(room.custom||room.state?.isPrivate)return;
+  if(room.batch){
+    for(const seat of room.batch.seats)if(!seat.guest)room.participants.set(seat.sid,seat.uid);
+    return;
+  }
   for(const client of room.clients){
     const who=client.auth?.identity;
     if(who&&!who.guest)room.participants.set(client.sessionId,who.uid);
@@ -46,7 +50,7 @@ export function finalGame(room,winner){
     const meta=game?null:room.getMeta(sid);
     const stats=game?p.stats:meta.summary??{};
     const kills=game?p.score:p.kills,botKills=(game?stats.botKills:meta.botKills)||0;
-    const record=price({id:room.matchId,period:room.period,playedAt:endedAt,queueType:room.botMatch?'bot':'match',
+    const record=price({id:room.matchId,period:room.period,playedAt:endedAt,queueType:room.botMatch||room.batch?.ai?'bot':'match',
       mode:game?(game.map.only?'纯载具':'联合战场'):s.modeId,mapId:game?game.id:s.resolvedMapId,
       result:winner==='draw'?'draw':winner===p.team?'win':'loss',team:p.team,
       scoreBlue:score.blue,scoreRed:score.red,kills,botKills,humanKills:kills-botKills,
@@ -55,6 +59,9 @@ export function finalGame(room,winner){
       gunStats:structuredClone(stats.weaponStats||{}),
       seconds:Math.max(0,Math.floor(game?game.time:(endedAt-room.period.startedAt)/1000)),
       ...(game?{vehicles:vehicleReport(stats),enemyVehicles:stats.enemyVehicles||0}:{})});
+    if(room.batch&&!room.clients.some(c=>c.sessionId===sid&&c.auth?.identity.uid===uid)){
+      record.offline=true;record.xpGained=record.creditsGained=0;
+    }
     players.push({uid,record});
   }
   if(players.length)return {_id:room.matchId,endedAt,winner,players,pending:players.map(p=>p.uid)};

@@ -6,7 +6,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {Client} from '../server/node_modules/colyseus.js/build/esm/index.mjs';
 import {PROTOCOL} from '../js/shared/version.js';
 const child=spawn(process.execPath,[fileURLToPath(new URL('../server/index.js',import.meta.url))],
- {env:{...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit']});
+ {env:{...process.env,MA_ROOM_FIXTURE:'1',PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit']});
 const rooms=[],frames=[];
 try{
  let url;

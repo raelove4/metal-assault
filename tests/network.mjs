@@ -173,7 +173,7 @@ if (process.argv[2] === '--client') {
     import {getMapData} from './js/config/maps.js';
     getMapData('port_s').spawns={blue:[{x:65,y:544}],red:[{x:190,y:544}]};
     await import('./server/index.js');`],
-    {cwd:new URL('../',import.meta.url),env:{...process.env,BIND_HOST:'127.0.0.1',PORT:'0',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit']});
+    {cwd:new URL('../',import.meta.url),env:{...process.env,BIND_HOST:'127.0.0.1',MA_ROOM_FIXTURE:'1',PORT:'0',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit']});
   const stopped=once(server,'exit');
   const children=[];
   try {

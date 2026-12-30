@@ -20,6 +20,7 @@ export function identity(session){
   return session ? {uid:session.account.uid,version:session.version,guest:false,name:session.account.nickname}
     : {uid:'guest_'+randomUUID(),guest:true,version:0};
 }
+export const occupied=uid=>rooms.has(uid);
 export function bind(room,client,auth){
   const player=auth.identity;
   if(!current(player.uid,player.version)||rooms.has(player.uid))throw Error('SESSION_BUSY_OR_EXPIRED');

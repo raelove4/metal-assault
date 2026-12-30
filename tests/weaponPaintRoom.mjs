@@ -12,7 +12,7 @@ function seed(uid,data){
  return new Promise(resolve=>{child.once('message',resolve);child.send({uid,data})});
 }
 const child=spawn(process.execPath,[fileURLToPath(new URL('./fixtures/seedServer.mjs',import.meta.url))],
- {env:{...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit','ipc']});
+ {env:{...process.env,MA_ROOM_FIXTURE:'1',PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit','ipc']});
 const rooms=[],frames=[];
 try{
  let url;
