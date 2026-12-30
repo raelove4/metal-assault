@@ -235,4 +235,11 @@ export function initFriends(join,avatarMark){
  window.addEventListener('focus',()=>refresh());
  setInterval(()=>refresh(),1000);
  reset();void refresh(true);
+ return async(action,version)=>{
+  if(!same(serial)||!token)throw Error('请重新登录');
+  const n=++serial;
+  loading=false;
+  const result=await api('',{action,version},true);
+  if(same(n)){group=result.party;lastPoll=0}
+ };
 }

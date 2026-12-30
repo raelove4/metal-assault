@@ -94,7 +94,9 @@ function adoptRoom(room){
   room.onLeave?.(code=>{
     if(currentRoom!==room)return;
     currentRoom=null;
-    if(room.resumeMatch&&room.reconnectionToken&&[1001,1005,1006,1011,1012,1013].includes(code)
+    const duel=room.state?.modeId==='solo'&&room.state.players?.size===2&&
+      [...room.state.players.values()].every(p=>!p.isBot);
+    if(!duel&&room.resumeMatch&&room.reconnectionToken&&[1001,1005,1006,1011,1012,1013].includes(code)
       &&room.canResume())return void restoreRoom(room,code);
     lost(room,code);
   });

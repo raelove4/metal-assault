@@ -57,7 +57,7 @@ if (process.argv[2] === '--client') {
   };
   async function enter(type,args) {
     lost=[];booted=0;first=null;state.isOnline=false;
-    const room=type==='public'?await net.quickMatch('solo','port_s',false,name):
+    const room=type==='public'?await net.quickMatch('tdm','port_s',false,name):
       type==='create'?await net.createPrivateRoom('tdm','port_s','',name):await net.joinRoomById(args.room,name);
     attached=room;
     const start=st=>{
@@ -170,6 +170,9 @@ if (process.argv[2] === '--client') {
   assert.equal(resolveMatchEndpoint({hostname:'example.test',search:'?server=ws%3A%2F%2F127.0.0.1%3A2999'}),'ws://127.0.0.1:2999');
   // 在隔离测试服缩短交战距离，保留真实房间、射速、飞行与伤害判定。
   const server=spawn(process.execPath,['--input-type=module','-e',`
+    // 短断重连验证使用小容量团队局，真人 SOLO 已改为退出直接判负。
+    import {GAME_MODES} from './js/config/modes.js';
+    GAME_MODES.tdm.teamSize=1;
     import {getMapData} from './js/config/maps.js';
     getMapData('port_s').spawns={blue:[{x:65,y:544}],red:[{x:190,y:544}]};
     await import('./server/index.js');`],

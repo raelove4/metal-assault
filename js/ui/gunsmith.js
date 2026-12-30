@@ -172,7 +172,7 @@ export function syncInGameUI() {
   respawnBarEl.classList.toggle('active', showRespawnUI);
   canvas.classList.toggle('in-game', !state.isPaused && !showRespawnUI && state.matchState !== 'ended');
 
-  const showDR = !covered && !state.isPaused && state.matchState === 'playing' && !state.player.alive && !!state.deathReport;
+  const showDR = !covered && !state.isPaused && ['playing','round_end'].includes(state.matchState) && !state.player.alive && !!state.deathReport;
   deathReportEl.classList.toggle('active', showDR);
   deathReportEl.classList.toggle('collapsed', state.deathReportCollapsed);
 
@@ -572,7 +572,7 @@ function paintWaiting(room,st,vehicle=false){
         ? '自定义房间　'+room.roomId+(st.hasPassword?' · 已加密':''):'正在匹配';
       const subEl = document.getElementById('wait-sub');
       if (st.isPrivate) {
-        subEl.textContent = vehicle&&st.fillBots?(isHost?'你是房主，开局时自动补齐人机':'等待房主开始游戏，空位将由人机补齐'):isHost ? '你是房主：可自由添加/移除人机、修改人机难度与房间密码，双方均有成员后即可开局' : '等待房主调整阵容并开始游戏...';
+        subEl.textContent = vehicle&&st.fillBots?(isHost?'你是房主，开局时自动补齐人机':'等待房主开始游戏，空位将由人机补齐'):isHost ? '你是房主，双方均有成员后即可开局' : '等待房主调整阵容并开始游戏...';
       } else if (!st.fillBots) {
         subEl.textContent = `纯真人匹配中（${st.players.size} / ${st.teamSize * 2}），人满自动开局...`;
       } else {
@@ -710,7 +710,7 @@ export function initUI() {
       enterWaitRoom(await joinRoomById(invite.id,'挑战者','',invite.visit));
     }catch{alert('邀请已失效、房间已满或已开局')}
   }
-  initFriends(visit,avatarMark);
+  const exitSquad=initFriends(visit,avatarMark);
   initQueue(setScreen,async plan=>{
     combined=vehicles(plan.mode);armorOnly=plan.mode==='armor';
     if(!combined)state.currentModeId=plan.mode;
@@ -730,7 +730,10 @@ export function initUI() {
     tick();
     if(combined)return vehicleLayer(hub=>hub.deploy(plan.map,preference,true,{plan,wait:vehicleWaiting},setScreen));
     enterWaitRoom(await joinLocked(plan));
-  },visit);
+  },visit,exitSquad,q=>{
+    const mode=GAME_MODES[q.mode]?.short||(q.mode==='armor'?'纯载具':'人载联合');
+    return (q.bot?'人机 · ':'')+mode+' · '+mapName(q.map||'random');
+  });
   document.getElementById('btn-course').onclick=()=>setScreen('training');
   initCloset();
   document.getElementById('btn-open-shop').onclick=()=>setScreen('shop');

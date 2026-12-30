@@ -16,7 +16,7 @@ function board(uid){
 }
 function update(uid){
  const job=jobs.get(uid);
- send(uid,{members:board(uid),search:job&&!job.seats?{at:job.at,mode:job.mode,bot:job.bot,now:Date.now()}:null,locked:!!job?.seats});
+ send(uid,{members:board(uid),partyVersion:groupFor(uid)?.version,search:job&&!job.seats?{at:job.at,mode:job.mode,map:job.map,bot:job.bot,now:Date.now()}:null,locked:!!job?.seats});
 }
 function cancel(ticket,name){
  if(!tickets.delete(ticket))return;
@@ -25,10 +25,19 @@ function cancel(ticket,name){
   if(name)send(m.uid,{notice:'玩家'+name+'离队，取消匹配。'});
  }
 }
+queueEvents.disband=members=>{
+ const job=jobs.get(members[0].uid),searching=!!job&&!job.seats;
+ if(searching)cancel(job);
+ for(const m of members){
+  update(m.uid);
+  send(m.uid,{notice:searching?'队长解散队伍，取消匹配。':'队长解散队伍。'});
+ }
+};
 queueEvents.changed=(g,removed)=>{
  if(removed){
   const job=jobs.get(removed.uid);
   if(job&&!job.seats)cancel(job,removed.name);
+  else for(const m of g.members)send(m.uid,{notice:removed.name+'玩家离队。'});
   update(removed.uid);
  }
  for(const m of g.members)update(m.uid);
@@ -51,7 +60,7 @@ function enqueue(link,o){
  for(const id of ids){jobs.set(id,t);update(id)}
 }
 function announce(job,seat){
- if(!job.room||seat.online)return;
+ if(!job.room||seat.online||seat.forfeit)return;
  send(seat.uid,{match:{room:job.room.roomId,mode:job.mode,map:job.map,key:seat.key,sid:seat.sid,
   left:Math.max(0,job.until-Date.now()),players:job.roster,bot:job.bot}});
 }
@@ -154,7 +163,16 @@ export class Dispatch extends colyseus.Room{
   if(!this.link)return;
   const {uid,name}=this.link.who;
   if(links.get(uid)!==this.link)return;
-  links.delete(uid);cancel(jobs.get(uid),name);
+  links.delete(uid);
+  const job=jobs.get(uid);
+  if(job?.seats&&job.mode==='solo'&&!job.ai){
+   const seat=job.seats.find(s=>s.uid===uid);
+   // 战斗连接已接管后，单独丢失大厅连接不判负。
+   if(!seat.online){
+    seat.forfeit=true;
+    job.room?.forfeitSolo(seat.sid);
+   }
+  }else cancel(job,name);
   for(const m of groupFor(uid)?.members||[])update(m.uid);
  }
 }
@@ -162,7 +180,7 @@ export class Dispatch extends colyseus.Room{
 // 房间实体保留稳定编号，重连仍需账号和该席位的独立凭证。
 export function claim(room,client,o,auth){
  const s=room.batch.seats.find(x=>x.key===o.seatKey);
- if(room.batch.done||!s||s.online||s.guest!==auth.identity.guest||!s.guest&&s.uid!==auth.identity.uid)fail('席位不可用');
+ if(room.batch.done||!s||s.forfeit||s.online||s.guest!==auth.identity.guest||!s.guest&&s.uid!==auth.identity.uid)fail('席位不可用');
  if(s.guest)auth.identity.uid=s.uid;
  bind(room,client,auth);
  client.sessionId=s.sid;s.online=true;

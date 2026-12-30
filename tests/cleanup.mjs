@@ -65,7 +65,7 @@ try {
   assert.equal(health.botAuthority,1);
   assert.equal(health.footSimulation,1);
   assert.equal(health.infantryActions,1);
-  assert.equal(health.build,'P03-16A');
+  assert.equal(health.build,'P03-16B');
   assert.equal(health.friends,1);
   assert.equal(health.party,1);
   assert.equal(health.queue,1);

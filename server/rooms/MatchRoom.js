@@ -593,6 +593,12 @@ export class MatchRoom extends Room {
     }
     for(const b of this.batch.roster)if(b.isBot)this.spawnBot(b.team,this.batch.bot||MATCHMAKING.botDifficulty);
     this.startMatch(false);
+    if(this.state.modeId==='solo'&&!this.batch.ai){
+      // 延迟加载但大厅连接仍然在线的玩家不算退出。
+      const missing=this.batch.seats.filter(s=>s.forfeit);
+      if(missing.length===1)this.forfeitSolo(missing[0].sid);
+      else if(missing.length===2)this.endMatch('draw','双方均未连接');
+    }
   }
 
   getTeamCount(team) {
@@ -791,7 +797,32 @@ export class MatchRoom extends Room {
     this.broadcast('match_ended',this.finalResult);
   }
 
+  // 保留双方的最终记分行，结算走原有去重和私房隔离逻辑。
+  forfeitSolo(id){
+    const p=this.state.players.get(id);
+    if(!p||p.isBot||this.state.modeId!=='solo'||this.batch?.ai||this.botMatch)return false;
+    if(!['playing','round_end','countdown'].includes(this.state.matchState))return false;
+    const opponent=[...this.state.players.values()].find(o=>o.team!==p.team&&!o.isBot);
+    if(!opponent)return false;
+    this.endMatch(opponent.team,'对手退出比赛，判定获胜');
+    return true;
+  }
+
   async onLeave(client,consented) {
+    if(this.forfeitSolo(client.sessionId)){
+      release(this,client);
+      return;
+    }
+    if(this.batch?.mode==='solo'&&!this.batch.ai&&this.state.matchState==='waiting'){
+      const seat=this.batch.seats.find(s=>s.sid===client.sessionId&&s.online);
+      if(!seat)return;
+      seat.online=false;seat.forfeit=true;release(this,client);
+      if(this.batch.seats.some(s=>s.online)){
+        clearTimeout(this.batch.timer);
+        this.deployBatch();
+      }
+      return;
+    }
     if(this.batch){
       const m=this.playerMeta.get(client.sessionId);
       if(m){m.input=null;m.jumpPending=false}

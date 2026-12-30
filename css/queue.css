@@ -16,3 +16,28 @@
 #mode-screen [aria-disabled=true]{opacity:.45;cursor:not-allowed}
 @media(max-width:800px){#mode-screen .op-modes:has([data-armor]){grid-template-columns:repeat(2,minmax(0,1fr))}}
 #wait-screen.success #wait-sub{color:white!important}
+#lobby-screen:not(.fitting) .kit-stage-title{display:none}
+#queue-label{position:relative;font-size:1.5cqw;line-height:1.22;color:#deedf6}
+#queue-time{position:absolute;bottom:calc(100% + .45cqw);left:0;font-size:1.96cqw;color:#ffc454;white-space:nowrap;font-variant-numeric:tabular-nums}
+#queue-mode{overflow-wrap:anywhere}
+#squad-exit,#squad-confirm button{background:#203547;color:#f4f8fd;border:1px solid #496075;border-radius:3px;font-weight:700;padding:.38em 1em;cursor:pointer}
+#squad-exit{font-size:max(12px,1cqw)}
+#squad-exit:hover,#squad-confirm button:hover{border-color:#ffca65}
+#squad-confirm{border:1px solid #4c6273;border-top:3px solid #ffc454;padding:22px 28px;background:#102030;color:white;text-align:center;border-radius:5px}
+#squad-confirm::backdrop{background:#000a}
+#squad-confirm h3{margin:0 0 24px}
+#squad-confirm button{min-width:96px;margin:0 5px}
+#squad-confirm button[value=ok]{background:#ffc454;color:#102030}
+#wait-screen:not(.success) .gunsmith-top{flex-wrap:nowrap;gap:.6cqw}
+#wait-screen:not(.success) .gunsmith-top>div:last-child{justify-content:flex-end;gap:.42cqw!important}
+#wait-screen:not(.success) .gunsmith-top button{white-space:nowrap;padding:.6em .75em!important}
+#wait-screen:not(.success) .gunsmith-top>div:first-child{flex:1;min-width:0}
+#wait-screen:not(.success) :is(#wait-title,#wait-sub){white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+@media(max-width:760px),(max-height:430px){
+ #queue-label{grid-column:1/-1;font-size:15px;margin-top:26px}
+ #queue-time{font-size:18px}
+}
+@media(max-width:960px){
+ #wait-screen:not(.success) .gunsmith-top{display:grid;grid-template-columns:1fr;gap:6px}
+ #wait-screen:not(.success) .gunsmith-top>div:last-child{display:grid!important;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,minmax(32px,auto))}
+}

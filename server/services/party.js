@@ -157,7 +157,10 @@ export async function party(session,b){
     if(action==='kick')drop(g,target);
     else{g.members=[other,...g.members.filter(m=>m!==other)];reset(g)}
    }else if(action==='disband'){
-    for(const m of g.members)drop(g,m.uid);
+    const former=g.members;
+    for(const m of former)groups.delete(m.uid);
+    g.members=[];delete g.chat;
+    queueEvents.disband?.(former);
    }else if(action==='start'){
     check(g.members.length>=2&&g.members.every(m=>(m.uid===uid||m.ready)&&presence(m.uid)==='LOBBY'),'至少两人且所有队员在大厅准备后才能匹配');
     const run=g.run={id:randomUUID(),g,joined:new Set()};

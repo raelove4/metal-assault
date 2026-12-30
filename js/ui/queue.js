@@ -4,7 +4,7 @@ import {connectDispatch} from '../net/network.js';
 import {state} from '../state.js';
 
 const el=id=>document.getElementById(id);
-let socket,token,search,locked=false,plan,connecting=false,opening=false,received=0,members=[];
+let partyVersion,socket,token,search,locked=false,plan,connecting=false,opening=false,received=0,members=[];
 const follower=()=>members.length&&members[0].uid!==getCurrentAccount()?.uid;
 const safeToken=()=>{try{return roomToken()}catch{return null}};
 function notify(text){
@@ -33,6 +33,7 @@ function render(){
  node.querySelector('small').textContent=locked?'REJOIN':follower()?'SQUAD':search?'CANCEL':'PLAY ONLINE';
  btn.classList.toggle('follow',!!follower()&&!locked);
  btn.classList.toggle('cancel',!!search&&!follower());
+ el('squad-exit').textContent=follower()?'退出':'解散';
  const card=el('squad-card');card.hidden=!members.length;
  card.querySelector('div').replaceChildren(...members.map((m,i)=>{
   const row=document.createElement('p'),rank=document.createElement('small'),name=document.createElement('strong');
@@ -47,10 +48,26 @@ function render(){
 function tick(){
  if(search){
   const sec=Math.floor((performance.now()-received+search.now-search.at)/1000);
-  el('queue-label').textContent='匹配中...　'+[Math.floor(sec/60),sec%60].map(n=>String(n).padStart(2,'0')).join(':');
+  el('queue-time').textContent='匹配中...　'+[Math.floor(sec/60),sec%60].map(n=>String(n).padStart(2,'0')).join(':');
  }
 }
-export function initQueue(screen,enter,visit){
+export function initQueue(screen,enter,visit,exitSquad,describe){
+ const ask=el('squad-confirm'),button=el('squad-exit');
+ let pending;
+ button.onclick=()=>{
+  if(!members.length||!partyVersion||ask.open)return;
+  pending={action:follower()?'leave':'disband',version:partyVersion};
+  el('squad-question').textContent=follower()?'是否离开队伍？':'是否解散队伍？';
+  ask.returnValue='cancel';ask.showModal();
+ };
+ ask.onclose=async()=>{
+  const choice=pending;pending=null;
+  if(!choice||ask.returnValue!=='ok'||choice.version!==partyVersion)return;
+  button.disabled=true;
+  try{await exitSquad(choice.action,choice.version)}
+  catch(e){notify(e.message||'队伍操作失败，请重试')}
+  finally{button.disabled=false}
+ };
  async function launch(m){
   if(opening||!m)return;
   plan=m;opening=true;
@@ -65,6 +82,9 @@ export function initQueue(screen,enter,visit){
   if(data.notice)notify(data.notice);
   if(data.members){
    const started=!search&&data.search;
+   partyVersion=data.partyVersion;
+   if(ask.open&&pending?.version!==partyVersion)ask.close('cancel');
+   el('queue-mode').textContent=data.search?describe(data.search):'';
    members=data.members;search=data.search;locked=data.locked;received=performance.now();
    if(!locked)plan=null;
    render();
@@ -81,6 +101,7 @@ export function initQueue(screen,enter,visit){
   const next=safeToken();
   if(next!==token){
    token=next;const prev=socket;socket=null;prev?.leave();
+   partyVersion=null;if(ask.open)ask.close("cancel");
    plan=search=null;locked=false;members=[];render();
   }
   if(socket||connecting||next===null||(!getCurrentAccount()&&state.currentScreen!=='lobby'&&token===undefined))return;

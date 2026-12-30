@@ -77,7 +77,11 @@ try{
   assert.equal(result.entry.creditsGained,round?120:80);
   assert.equal((await api(path,c.token)).status,404);
   assert.equal((await api(path,'')).status,401);
-  if(round)assert.equal((await api(path,b.token)).status,404);
+  if(mode==='solo'){
+   const loss=await wait(async()=>{const r=await api(path,b.token);return r.ok&&r.entry},'solo loss');
+   assert.equal(loss.result,'loss');assert.equal(loss.offline,true);
+   assert.equal(loss.creditsGained,0);assert.equal(loss.xpGained,0);
+  }else if(round)assert.equal((await api(path,b.token)).status,404);
   else await wait(async()=> (await api(path,b.token)).ok,'second');
   assert.equal((await api(path,a.token)).profile.revision,result.profile.revision);
   for(const data of [{careerSchema:1},{records:[result.entry]},{credits:1},{totalKills:1},{statsByMode:{}},{rewardBook:{}},{weaponStats:{}},{vehicleStats:{}}])

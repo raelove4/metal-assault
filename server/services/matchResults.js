@@ -59,7 +59,7 @@ export function finalGame(room,winner){
       gunStats:structuredClone(stats.weaponStats||{}),
       seconds:Math.max(0,Math.floor(game?game.time:(endedAt-room.period.startedAt)/1000)),
       ...(game?{vehicles:vehicleReport(stats),enemyVehicles:stats.enemyVehicles||0}:{})});
-    if(room.batch&&!room.clients.some(c=>c.sessionId===sid&&c.auth?.identity.uid===uid)){
+    if((room.batch||s?.modeId==='solo')&&!room.clients.some(c=>c.sessionId===sid&&c.auth?.identity.uid===uid)){
       record.offline=true;record.xpGained=record.creditsGained=0;
     }
     players.push({uid,record});
