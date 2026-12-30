@@ -57,7 +57,7 @@ export function drawMatch(c,s,mode,map){
   const extra=mode.id==='arms_race'?(arms?.room||(s.matchState==='ended'?'对局结束':'军备同步中')):mode.isRoundBased?'双方存活 '+alive(s,'blue')+' : '+alive(s,'red'):'配置 0'+(s.activePresetIdx+1);
   label(c,summary+'　/　'+extra,W/2,y+47,12,muted,'center',width-12);
   if(arms&&s.matchState==='playing'&&s.player.alive&&!s.player.awaitingKit){
-    const right=W-cfg.bottom.marginX,top=H-cfg.bottom.bottom-cfg.bottom.height-28;
+    const right=W/2+202,top=y+height+2;
     rect(c,right-404,top,404,26,panel,edge);
     label(c,arms.gun,right-392,top+13,12,white,'left',120);
     label(c,arms.progress,right-260,top+13,12,muted,'left',132);
@@ -102,6 +102,7 @@ export function drawRadar(c,s,map){
 function slot(c,x,y,key,caption,active,color,icon,status,w=cfg.bottom.slotSize,id){
   rect(c,x,y,w,56,active?'#393125':'#132333',active?gold:edge);
   label(c,hint(typeof key==='number'?'Digit'+key:'Key'+key),x+5,y+9,11,active?gold:muted,'left',w-10);
+  if(!icon&&typeof key==='number')return;
   if(icon){
     c.drawImage(weaponCanvas(icon),x+4,y+14,w-8,22);
     label(c,caption,x+w/2,y+46,11,active?gold:white,'center',w-4);
@@ -125,9 +126,8 @@ export function drawLoadout(c,p){
   let left=x+8;
   for(let i=0;i<count;i++,left+=step){
     const weapon=p.weapons[i]?.isMelee?null:p.weapons[i];
-    if(p.stageKit && !weapon)continue;
-    if(p.tempGuns?.[i])rect(c,left,y+1,step-slotGap,2,gold);
-    slot(c,left,y+3,i+1,weapon?.name||weapon?.short||'空',i===p.weaponIdx,muted,weapon,'',step-slotGap);
+    if(weapon&&p.tempGuns?.[i])rect(c,left,y+1,step-slotGap,2,gold);
+    slot(c,left,y+3,i+1,weapon?.name||weapon?.short||'',!!weapon&&i===p.weaponIdx,muted,weapon,'',step-slotGap);
   }
   for(const [key,name,qty,cd,color] of [
     ['G',throwable(p.throwableId).name,p.grenades,p.grenadeCd,throwable(p.throwableId).color],
@@ -205,7 +205,7 @@ export function drawBoard(c,s,mode,map,avatar){
     });
   });
   label(c,'松开 '+hint('Tab')+' 返回',x+20,y+h-20,12,muted);
-  label(c,arms?arms.pool:mode.id==='arms_race'?'军备模式':'配置 0'+(s.activePresetIdx+1)+'　 /　 '+(s.isOnline?'联机':mode.isPractice?'靶场':'人机练习'),x+w-20,y+h-20,12,gold,'right');
+  label(c,arms?arms.refresh:mode.id==='arms_race'?'军备模式':'配置 0'+(s.activePresetIdx+1)+'　 /　 '+(s.isOnline?'联机':mode.isPractice?'靶场':'人机练习'),x+w-20,y+h-20,12,gold,'right');
   c.restore();
 }
 

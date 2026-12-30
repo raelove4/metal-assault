@@ -16,7 +16,7 @@ export const GAME_MODES = {
   },
   tdm: {
     id: 'tdm', name: '团队死斗 (TDM)', short: '团队死斗',
-    teamSize: 5, isRoundBased: false, targetKills: 25, timeLimitSec: 300,
+    teamSize: 5, isRoundBased: false, targetKills: 50, timeLimitSec: 300,
     mapPool: [...standardMaps]
   },
   elimination: {

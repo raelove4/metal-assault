@@ -315,7 +315,7 @@ export function render(ctx) {
   } else if (state.goBannerTimer > 0) {
     ctx.save(); ctx.globalAlpha = Math.min(1, state.goBannerTimer * 2);
     ctx.fillStyle='#0b1927ee';
-    ctx.fillRect(VIEW_W/2-90,95,180,36);
+    if(mode.id==='arms_race')ctx.translate(0,8);ctx.fillRect(VIEW_W/2-90,95,180,36);
     ctx.textAlign='center';ctx.fillStyle='#ffca67';ctx.font='bold 17px sans-serif';
     ctx.fillText('战 斗 开 始',VIEW_W/2,119);
     ctx.restore();
@@ -327,7 +327,7 @@ export function render(ctx) {
     if(h?.ribbon?.age<.48 && (h.endAge===0||h.endAge<h.reportDelay))drawKill(ctx,h,VIEW_W/2,112);
     else drawReport(ctx,state,mode,map);
   }
-  else if(state.matchState==='playing'||state.matchState==='round_end')drawKill(ctx,state.highlights,VIEW_W/2,112);
+  else if(state.matchState==='playing'||state.matchState==='round_end')drawKill(ctx,state.highlights,VIEW_W/2,mode.id==='arms_race'?(player.alive?126:210):112);
 
   if(boardOpen(state)){
     drawBoard(ctx,state,mode,map,drawCanvasAvatar);

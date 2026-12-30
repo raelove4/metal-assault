@@ -82,11 +82,9 @@ export function drawSpectate(ctx,state,mode){
     ctx.fillText(topTip, VIEW_W / 2, by + 21);
     if(arms){
       ctx.fillStyle='#08131ef2';
-      ctx.fillRect(bx,by+boxH+2,boxW,48);
+      ctx.fillRect(bx,by+boxH+2,boxW,28);
       ctx.fillStyle='#e2e8f0';
       ctx.fillText(arms.gun+'    ·    '+arms.progress,VIEW_W/2,by+boxH+20,480);
-      ctx.fillStyle='#ffca67';
-      ctx.fillText(arms.pool,VIEW_W/2,by+boxH+40,480);
     }
 
     if (spec) {

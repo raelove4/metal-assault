@@ -1,3 +1,4 @@
+import {VISUAL_CONFIG} from '../config/visualConfig.js';
 import {drawKit} from './kitArt.js';
 import {flashTime,inside} from '../shared/tactical.js';
 // 缓存循环的热流纹理。噪声沿纵轴上卷，近景火舌与背景烟柱错相。
@@ -83,7 +84,7 @@ export function drawFields(c,zones,p){
   const {x,y,r,age:t}=z,s=throws[z.kind];
   c.globalAlpha=Math.min(1,z.left*3);
   if(z.kind==='smoke'){
-   if(p&&inside(z,p.cx??p.x,p.cy??p.y))c.globalAlpha*=.06;
+   if(p&&inside(z,p.cx??p.x,p.cy??p.y))c.globalAlpha*=VISUAL_CONFIG.smokeInsideAlpha;
    const a=r*Math.min(1,.22+t*3);
    for(let i=0;i<12;i++){
     const phase=i*2.4+t*.24,d=i===0?0:a*.58;

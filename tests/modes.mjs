@@ -38,7 +38,23 @@ assert.throws(()=>make({modeId:'practice'}),/INVALID_MODE/);
 assert.throws(()=>make({modeId:'invalid'}),/INVALID_MODE/);
 assert.throws(()=>make({mapId:'range_practice'}),/INVALID_MAP/);
 assert.equal(matchResult(practice,9999,0,0),null);
-assert.equal(matchResult(tdm,25,12,50).winner,'blue');
+for(const rule of [tdm,GAME_MODES.arms_race]){
+ assert.equal(rule.targetKills,50);
+ const room=make({modeId:rule.id});
+ let winner;
+ room.endMatch=team=>{winner=team};
+ Object.assign(room.state,{matchTimeLeft:20,blueScore:49,redScore:49});
+ assert.equal(room.checkMatchVictory(rule),false);
+ room.state.redScore++;
+ assert.equal(room.checkMatchVictory(rule),true);
+ assert.equal(winner,'red');
+ assert.equal(matchResult(rule,25,12,50),null);
+ assert.equal(matchResult(rule,49,49,1),null);
+ assert.equal(matchResult(rule,50,49,1).winner,'blue');
+ assert.equal(matchResult(rule,49,50,1).winner,'red');
+ assert.equal(matchResult(rule,49,49,0).winner,'draw');
+ assert.equal(matchResult(rule,11,12,0).winner,'red');
+}
 assert.equal(matchResult(tdm,12,13,0).winner,'red');
 assert.equal(matchResult(tdm,12,12,0).winner,'draw');
 assert.equal(roundResult(1,1,5),null);
