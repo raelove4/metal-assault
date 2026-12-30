@@ -47,6 +47,7 @@ queueEvents.busy=uid=>jobs.has(uid);
 function enqueue(link,o){
  const {uid}=link.who,group=groupFor(uid),cfg=Object.hasOwn(queues,o.mode)&&queues[o.mode];
  if(!cfg||o.map!=='random'&&!cfg.modeMapPool.some(m=>m.id===o.map&&m.optional===true))fail('模式或地图不可选');
+ if(group?.battle)fail('队伍仍在对局中');
  if(group&&group.members[0].uid!==uid)fail('当前处于队伍中，非队长无法操作！');
  const ids=group?.members.map(m=>m.uid)||[uid];
  if(ids.length>cfg.teamSize)fail('当前小队人数超过该模式允许人数');
@@ -216,10 +217,12 @@ export function privateTeam(room,o,auth,first,size){
  if(o.visit&&!validVisit(room,o,uid))fail('邀请已失效');
  const v=visits.get(o.visit);
  if(g&&!v?.team&&(!first||g.members[0].uid!==uid))fail('请先离队或由队长创建房间');
+ if(g?.battle)fail('队伍仍在对局中');
  if(first&&g&&!v){
   if(g.members.length>size)fail('当前小队人数超过该模式允许人数');
   const rest=g.members.slice(1);
   if(rest.some(m=>!links.has(m.uid)||occupied(m.uid)||jobs.has(m.uid)))fail('队员离线或正在其他房间');
+  room.waitingParty=g;
   room.followers=new Set(rest.map(m=>m.uid));
   room.followUntil=Date.now()+15000;
   for(const m of rest)send(m.uid,{visit:{id:room.roomId,vehicle:!!room.game,map:room.game?.id,visit:issue(m.uid,room.roomId,'blue')}});
@@ -227,7 +230,7 @@ export function privateTeam(room,o,auth,first,size){
  }
  if(o.visit)visits.delete(o.visit);
  if(v?.team){
-  if(!room.followers?.delete(uid)||Date.now()>room.followUntil)fail('集合已结束');
+  if(!g||room.waitingParty!==g||!room.followers?.delete(uid)||Date.now()>room.followUntil)fail('集合已结束');
   return v.team;
  }
  if(reserved(room))fail('小队集合中，请稍后再试');

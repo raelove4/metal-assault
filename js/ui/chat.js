@@ -25,6 +25,25 @@ export function initChat(){
  const lobby=()=>!room&&state.currentScreen==='lobby'&&!document.querySelector('#vehicle-hub[open]');
  const current=()=>room?(state.isPaused||state.showTacticalMap||phase()==='team'&&prefs.noRadio?'':phase()):lobby()?'social':'';
  const close=()=>{if(dialog.open)dialog.close();input.value='';fast=false};
+ // HUD 用同一批已通过频道和屏蔽校验的消息。仅在玩家能看到战场时计时。
+ let expiry,shownAt=0;
+ function refreshDock(){
+  const mode=room&&current(),combat=mode==='team';
+  dock.hidden=!mode;
+  dock.classList.toggle('combat',combat);
+  dialog.classList.toggle('combat',combat);
+  const box=dock.firstChild;
+  if(!box.childElementCount)return;
+  const now=performance.now();
+  if(shownAt)expiry-=now-shownAt;
+  shownAt=0;
+  if(expiry<=0){box.replaceChildren();return}
+  const visible=mode&&!document.hidden&&(!combat||!dialog.open);
+  if(visible)shownAt=now;
+  box.style.opacity=visible?Math.min(1,expiry/850):1;
+ }
+ document.addEventListener('visibilitychange',refreshDock);
+ dialog.addEventListener('close',refreshDock);
  function clear(){
   serial++;loading=false;close();scope='';rows=[];feed.replaceChildren();select.replaceChildren();
   dock.firstChild.replaceChildren();info.textContent='';last=0;
@@ -133,7 +152,7 @@ export function initChat(){
   get('.phrases').hidden=get('.radio-filter').hidden=!battle;
   get('footer button').hidden=!room;
   if(room)window.dispatchEvent(new Event('clear-game-input'));
-  dialog.showModal();
+  dialog.showModal();refreshDock();
   if(room){
    select.replaceChildren(new Option(mode==='room'?'等待房 · 全体':'战斗 · 同阵营',mode));
    if(battle)select.add(new Option('战斗 · 所有人','all'));
@@ -176,7 +195,7 @@ export function initChat(){
    const p=typeof text==='string'?document.createElement('p'):line(text,true);
    if(typeof text==='string')p.textContent=text;
    const box=dock.firstChild;box.append(p);if(box.children.length>3)box.firstChild.remove();
-   setTimeout(()=>p.remove(),6500);
+   shownAt=0;expiry=6500;refreshDock();
   }
   link.onMessage('radio',item=>{
    if(link!==room||!phase()||token!==auth()||phase()==='team'&&(prefs.noRadio||filter[item.side]))return;
@@ -208,11 +227,11 @@ export function initChat(){
  window.addEventListener('keyup',e=>{if(dialog.open)e.stopImmediatePropagation()},true);
  window.addEventListener('ma:character-ready',sync);
  window.addEventListener('storage',sync);
+ setInterval(()=>{if(dock.firstChild.childElementCount)refreshDock()},100);
  setInterval(()=>{
   sync();
   const mode=current();
-  dock.hidden=!room||!mode;
-  dock.classList.toggle('combat',mode==='team');
+  refreshDock();
   const hint=mode!=='team'||actionFor('KeyZ')?'Enter 通讯':'Enter 通讯 · Z 快捷';
   if(room&&dock.lastChild.textContent!==hint)dock.lastChild.textContent=hint;
   if(dialog.open&&(!mode||room&&!compatible(mode)))close();

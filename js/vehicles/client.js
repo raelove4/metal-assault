@@ -1,3 +1,4 @@
+import {followedOut} from '../ui/queue.js';
 import {setVehicleOnline} from '../core/gameplayTuning.js';
 import {localMatchPeriod} from '../core/worldClock.js';
 import {throwable} from '../shared/tactical.js';
@@ -66,10 +67,10 @@ function enter(onExit,defer=false){
  root.returnValue='';
  if(!defer&&!root.open)root.showModal();
 }
-function menu(course,error=''){
+function menu(course,error='',target=course?'training':'mode'){
  stop();
- if(root.open)root.close(course?'training':'mode');
- else{root.returnValue='mode';root.onclose()}
+ if(root.open)root.close(target);
+ else{root.returnValue=target;root.onclose()}
  if(error)alert(error);
 }
 export function deploy(level,preferred,online,options,onExit){
@@ -140,7 +141,7 @@ async function start(i,online=false,opts={}){
    if(token!==session){room.leave();return}
    if(opts.plan){room.sessionId=opts.plan.sid;room.plan=opts.plan}
    id=room.sessionId;
-   waiting=opts.wait(root,room,()=>menu(false));
+   waiting=opts.wait(root,room,grouped=>menu(false,'',grouped?'lobby':'mode'));
    query('.vh-stage').hidden=true;
    const portraits=new Map();
    room.onMessage('portrait',p=>{if(!s)portraits.set(p.id,p.url)});
@@ -170,6 +171,7 @@ async function start(i,online=false,opts={}){
     });
     link.onLeave(async code=>{
      if(token!==session||done||link!==room)return;
+     if(code===4021&&waiting){menu(false,'','lobby');followedOut();return}
      if(!s||!link.reconnectionToken||![1001,1005,1006,1011,1012,1013].includes(code)){
       menu(false,code===4015?'队伍匹配取消，请重新准备':'载具房间连接已断开');return;
      }

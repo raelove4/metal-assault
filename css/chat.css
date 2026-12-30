@@ -34,8 +34,11 @@
 #comms [hidden]{display:none!important}
 #radio-dock.combat{position:absolute;left:2.4%;bottom:11%;width:min(33%,440px);font-size:clamp(12px,1.1vw,17px);text-shadow:0 1px 3px black}
 #radio-dock.combat>button{display:none}
-#radio-dock.combat p{margin:2px 0;background:linear-gradient(90deg,#071626b8,#0a1b2b80 85%,transparent);border:0;border-radius:2px;padding:5px 10px;line-height:1.45;animation:radio-fade 6.5s both}
-@keyframes radio-fade{0%,86%{opacity:1}100%{opacity:0}}
+#radio-dock.combat p{margin:2px 0;background:linear-gradient(90deg,#071626b8,#0a1b2b80 85%,transparent);border:0;border-radius:2px;padding:5px 10px;line-height:1.45;color:#fff}
+#radio-dock.combat p.call{color:#ffce72}
+#radio-dock.combat>div{transition:opacity .1s linear}
+#comms.combat[open]{margin:2vh 2vw auto auto}
+#comms.combat::backdrop{background:#02091138}
 #profile-drawer.visiting :is(#btn-drawer-auth-action,.mid-tab:not([data-dtab=overview],[data-dtab=stats])){display:none}
 #profile-drawer.visiting .mid-tabs{display:grid;grid-template-columns:1fr 1fr}
 #profile-drawer.visiting .file-stats{grid-template-columns:repeat(3,minmax(0,1fr))}

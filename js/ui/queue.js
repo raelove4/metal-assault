@@ -14,6 +14,20 @@ function notify(text){
  bar.textContent=text;bar.hidden=false;
  clearTimeout(bar.timer);bar.timer=setTimeout(()=>bar.hidden=true,4000);
 }
+export function exitWaiting(leave){
+ if(!follower())return leave(!!members.length);
+ const ask=el('squad-confirm');
+ if(ask.open)return;
+ el('squad-question').textContent='此时退出房间会离开队伍，是否继续？';
+ ask.returnValue='cancel';
+ ask.addEventListener('close',()=>{
+  if(ask.returnValue==='ok'&&state.currentScreen==='wait')leave(true);
+ },{once:true});
+ ask.showModal();
+}
+export function followedOut(){
+ notify('跟随队伍离开房间');
+}
 export function allowed(size=5){
  if(follower()){notify('当前处于队伍中，非队长无法操作！');return false}
  if(members.length>size){notify('当前小队人数超过该模式允许人数');return false}
@@ -88,7 +102,7 @@ export function initQueue(screen,enter,visit,exitSquad,describe){
   if(data.members){
    const started=!search&&data.search;
    partyVersion=data.partyVersion;
-   if(ask.open&&pending?.version!==partyVersion)ask.close('cancel');
+   if(ask.open&&pending&&pending.version!==partyVersion)ask.close('cancel');
    el('queue-mode').textContent=data.search?describe(data.search):'';
    members=data.members;search=data.search;locked=data.locked;received=performance.now();
    if(!locked)plan=null;

@@ -1,7 +1,7 @@
 import {legacyRooms} from '../services/legacy.js';
 import {setup,claim,complete,lostSeat,privateTeam,reserved,assertFree} from '../services/queue.js';
 import {roomChat} from '../services/chat.js';
-import {assembling,reserve,admit,arrived,departed,deployed} from '../services/party.js';
+import {assembling,reserve,admit,arrived,departed,deployed,settleSquads,leaveWaitingSquad} from '../services/party.js';
 import * as foot from '../game/footSimulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {catalog,itemId,canEquip} from '../../js/shared/items.js';
@@ -545,6 +545,7 @@ export class MatchRoom extends Room {
       assertFree(auth.identity.uid);
       grouped=this.state.isPrivate?privateTeam(this,options,auth,!this.state.players.size,this.state.teamSize):admit(this,auth,options.partyKey);
       bind(this,client,auth);
+      if(grouped&&this.waitingParty)client.waitingParty=this.waitingParty;
       if(grouped&&!this.state.isPrivate)arrived(this,auth.identity.uid);
     }
     if (!this.state.hostId || !this.state.players.has(this.state.hostId)) {
@@ -794,7 +795,7 @@ export class MatchRoom extends Room {
     });
     this.finalResult={winner,reason,forfeit:!!this.forfeit,playSeconds:Math.max(0,Math.floor((Date.now()-(this.period?.startedAt??Date.now()))/1000)),matchId:this.matchId,period:this.period,split,
       teamScore:{blue:this.state.blueScore,red:this.state.redScore}};
-    finishGame(this,winner);complete(this);
+    finishGame(this,winner);settleSquads(this);complete(this);
     this.broadcast('match_ended',this.finalResult);
   }
 
@@ -810,7 +811,9 @@ export class MatchRoom extends Room {
     return true;
   }
 
+  onDispose(){settleSquads(this)}
   async onLeave(client,consented) {
+    leaveWaitingSquad(this,client,consented);
     if(this.forfeitSolo(client.sessionId)){
       release(this,client);
       return;

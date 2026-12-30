@@ -1,7 +1,7 @@
 import {legacyRooms} from '../services/legacy.js';
 import {setup,claim,complete,lostSeat,privateTeam,reserved,assertFree} from '../services/queue.js';
 import {roomChat} from '../services/chat.js';
-import {assembling,reserve,admit,arrived,departed,deployed} from '../services/party.js';
+import {assembling,reserve,admit,arrived,departed,deployed,settleSquads,leaveWaitingSquad} from '../services/party.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
 import {startGame,finishGame} from '../services/matchResults.js';
 import {equippedEffects} from '../../js/shared/items.js';
@@ -109,7 +109,7 @@ export class VehicleRoom extends colyseus.Room{
    if(game.over){
     const {blue,red}=game.score;
     game.winner=blue===red?'draw':blue>red?'blue':'red';
-    finishGame(this,game.winner);complete(this);
+    finishGame(this,game.winner);settleSquads(this);complete(this);
    }
    if(++frames%2&&!game.over)return;
    const current=capture(game,this.custom);
@@ -180,6 +180,7 @@ export class VehicleRoom extends colyseus.Room{
    assertFree(auth.identity.uid);
    grouped=this.custom?privateTeam(this,o,auth,!this.last.size,5):admit(this,auth,o.partyKey);
    bind(this,client,auth);
+   if(grouped&&this.waitingParty)client.waitingParty=this.waitingParty;
    if(grouped&&!this.custom)arrived(this,auth.identity.uid);
   }
   const portrait={id:client.sessionId,avatarId:auth.avatarId||'vanguard'};
@@ -200,7 +201,9 @@ export class VehicleRoom extends colyseus.Room{
   this.host||=p.id;this.countdown=8;this.last.set(p.id,g.time);
   if(this.botMatch)this.begin();
  }
- async onLeave(client,consented) {
+ onDispose(){settleSquads(this)}
+  async onLeave(client,consented) {
+    leaveWaitingSquad(this,client,consented);
     if(this.batch){
       const p=this.game.people[client.sessionId];
       if(p){this.game.inputs.delete(p.id);p.offline=true;p.held=p.throwing=false;p.cast=0;p.target=-1;this.previous=null}

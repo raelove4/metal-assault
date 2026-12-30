@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {legacyRooms} from './legacy.js';
 import colyseus from 'colyseus';
-import {presence,current} from './sessions.js';
+import {presence,current,connected} from './sessions.js';
 import {listFriends} from './friends.js';
 
 const groups=new Map(), invitations=new Map(), launches=new Map(), limits=new Map();
@@ -20,6 +20,36 @@ function reset(g){
  g.version=randomUUID();
  for(const m of g.members)m.ready=false;
  queueEvents.changed?.(g);
+}
+function disband(g){
+ const former=g.members;
+ for(const m of former)groups.delete(m.uid);
+ g.members=[];delete g.chat;
+ queueEvents.disband?.(former);
+}
+// 仅结算本场绑定的小队。断线预留席位、仅有大厅心跳均不算重连成功。
+export function settleSquads(room){
+ const parties=room.battleParties;
+ if(!parties)return;
+ room.battleParties=null;
+ const online=new Set(room.clients.filter(c=>connected(room,c)).map(c=>c.auth.identity.uid));
+ for(const g of parties){
+  if(g.battle!==room)continue;
+  delete g.battle;
+  if(!online.has(g.members[0]?.uid))disband(g);
+  else for(const m of g.members.slice(1))if(!online.has(m.uid))drop(g,m.uid);
+ }
+}
+export function leaveWaitingSquad(room,client,consented){
+ const g=room.waitingParty,uid=client.auth?.identity?.uid;
+ if(!g||groups.get(uid)!==g||client.waitingParty!==g)return;
+ if(uid!==g.members[0].uid){
+  if(consented)drop(g,uid);
+  return;
+ }
+ room.waitingParty=null;
+ room.followers.clear();
+ for(const c of [...room.clients])if(groups.get(c.auth?.identity?.uid)===g)c.leave(4021);
 }
 function drop(g,uid){
  const removed=g.members.find(m=>m.uid===uid);
@@ -93,13 +123,21 @@ export function departed(room,client){
 export function deployed(room){
  for(const run of sides(room))finish(run);
  room.squad=null;
+ const parties=new Set();
+ if(room.batch)for(const s of room.batch.seats){
+  const g=groups.get(s.uid);
+  if(g)parties.add(g);
+ }
+ if(room.waitingParty){parties.add(room.waitingParty);room.waitingParty=null}
+ room.battleParties=parties;
+ for(const g of parties)g.battle=room;
 }
 setInterval(()=>{
  for(const id of invitations.keys())ticket(id);
  for(const [id,t] of limits)if(Date.now()-t.start>60000)limits.delete(id);
  for(const [id,g] of groups){
   const m=g.members.find(x=>x.uid===id);
-  if(presence(id)!=='OFFLINE')delete m.since;
+  if(g.battle||presence(id)!=='OFFLINE')delete m.since;
   else if(Date.now()-(m.since??=Date.now())>60000){
    if(g.run)cancel(g.run);
    drop(g,id);
@@ -130,12 +168,12 @@ export async function party(session,b){
   if(action==='join'){
    const friends=await listFriends(session);
    guard();
-   check(!queueEvents.busy?.(t.from)&&!queueEvents.busy?.(uid)&&ticket(uid)===t&&presence(uid)==='LOBBY'&&t.g.members.length<5&&friends.some(x=>x.uid===t.from&&x.state==='friend'&&x.presence==='LOBBY'),'邀请已失效或队伍已满');
+   check(!t.g.battle&&!queueEvents.busy?.(t.from)&&!queueEvents.busy?.(uid)&&ticket(uid)===t&&presence(uid)==='LOBBY'&&t.g.members.length<5&&friends.some(x=>x.uid===t.from&&x.state==='friend'&&x.presence==='LOBBY'),'邀请已失效或队伍已满');
    delete t.g.chat;t.g.members.push(member);groups.set(uid,t.g);reset(t.g);
   }
   invitations.delete(uid);
  }else{
-  check(g&&version===g.version&&!g.run);
+  check(g&&version===g.version&&!g.run&&!g.battle);
   const leader=g.members[0].uid===uid;
   if(queueEvents.busy?.(uid))check(['leave','kick','disband'].includes(action),'匹配中无法修改队伍');
   const other=g.members.find(m=>m.uid===target&&target!==uid);
@@ -157,10 +195,7 @@ export async function party(session,b){
     if(action==='kick'){drop(g,target);queueEvents.notify?.(target,'你已被移出队伍。')}
     else{g.members=[other,...g.members.filter(m=>m!==other)];reset(g);queueEvents.notify?.(target,'你已变为队伍队长。')}
    }else if(action==='disband'){
-    const former=g.members;
-    for(const m of former)groups.delete(m.uid);
-    g.members=[];delete g.chat;
-    queueEvents.disband?.(former);
+    disband(g);
    }else if(action==='start'){
     check(g.members.length>=2&&g.members.every(m=>(m.uid===uid||m.ready)&&presence(m.uid)==='LOBBY'),'至少两人且所有队员在大厅准备后才能匹配');
     const run=g.run={id:randomUUID(),g,joined:new Set()};

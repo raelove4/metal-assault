@@ -8,7 +8,7 @@ const port=process.env.MA_TEST_MONGO_PORT;
 if(port)assert(/^\d{4,5}$/.test(port));
 const env={...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:port?'mongodb':'memory',
  MONGODB_URI:port?'mongodb://127.0.0.1:'+port:'',MONGODB_DB:'ma_pool_test_'+process.pid+'_'+Date.now()};
-const child=spawn(process.execPath,['--input-type=module','-e',`import {GAME_MODES} from './js/config/modes.js';GAME_MODES.tdm.timeLimitSec=3;import {queues} from './js/config/queues.js';for(const q of Object.values(queues)){q.maxWaitSec=2;q.successCountdownSec=1;q.botWaitSec=2;q.botGatherSec=.2;q.requiredPlayers=2}await import('./server/index.js')`],{env,stdio:['ignore','pipe','inherit']});
+const child=spawn(process.execPath,['--input-type=module','-e',`import {GAME_MODES} from './js/config/modes.js';GAME_MODES.tdm.timeLimitSec=3;import {rules} from './js/config/vehicles.js';rules.seconds=3;import {queues} from './js/config/queues.js';for(const q of Object.values(queues)){q.maxWaitSec=2;q.successCountdownSec=1;q.botWaitSec=2;q.botGatherSec=.2;q.requiredPlayers=2}await import('./server/index.js')`],{env,stdio:['ignore','pipe','inherit']});
 let url,db;
 child.stdout.on('data',b=>url=String(b).match(/ws:\/\/127.0.0.1:\d+/)?.[0]||url);
 async function wait(fn,label){
@@ -43,7 +43,7 @@ try{
  await change(b,A,'accept',(await item(b,A)).version);
  const dispatch=async token=>{
   const r=await new Client(url).create('dispatch',{protocol:PROTOCOL,accountToken:token});clients.push(r);
-  r.onMessage('dispatch',d=>{if(d.members)r.board=d;if(d.match)r.plan=d.match;if(d.notice)r.notice=d.notice});
+  r.onMessage('dispatch',d=>{if(d.visit)r.visit=d.visit;if(d.members)r.board=d;if(d.match)r.plan=d.match;if(d.notice)r.notice=d.notice});
   r.cmd=(action,mode='tdm',bot=null)=>r.send('command',{action,mode,map:'random',bot});
   r.cmd('sync');return r;
  };
@@ -125,6 +125,66 @@ try{
  assert.equal(privateEnd.winner,host.state.players.get(host.sessionId).team);
  assert.equal((await api('auth/me',a)).profile.matchHistory[0].id,result.matchId);
  await host.leave();console.log('PASS 私房 SOLO 主动退出判胜，不新增历史战绩');
+ await Promise.all([a,b,c].map(t=>beat(t)));
+ // 等待房只带走原小队，旁观的独立玩家仍可留在原房。
+ await act(a,'create');await pair();
+ for(const car of [false,true]){
+  const opts={protocol:PROTOCOL,vehicleSync:1,isPrivate:true,modeId:'tdm',mapId:'port_s',arena:'armor'};
+  async function open(){
+   y.visit=null;
+   const host=await new Client(url).create(car?'combined_private':'match',{...opts,accountToken:a});
+   clients.push(host);host.onMessage('*',()=>{});
+   await wait(()=>y.visit?.id===host.roomId,'follow');
+   const mate=await new Client(url).joinById(host.roomId,{...opts,accountToken:b,visit:y.visit.visit});
+   clients.push(mate);mate.onMessage('*',()=>{});
+   return [host,mate];
+  }
+  const [host,mate]=await open();
+  const third=await new Client(url).joinById(host.roomId,{...opts,accountToken:c});
+  clients.push(third);third.onMessage('*',()=>{});
+  let code;mate.onLeave(n=>code=n);
+  await host.leave();await wait(()=>code===4021,'follow out');
+  assert.equal((await act(a)).members.length,2);
+  assert(third.connection.isOpen);await third.leave();
+  const [owner,member]=await open();
+  x.notice=null;await member.leave();
+  await wait(()=>x.notice==='乙玩家离队。'&&x.board.members.length===1,'member out');
+  assert.deepEqual(await act(b),{});await owner.leave();
+  await pair();
+  if(car){
+   const [leader,mate]=await open();
+   let frame;leader.onMessage('frame',()=>frame=true);leader.send('start');
+   await wait(()=>frame,'vehicle game');
+   await mate.leave();assert.equal((await act(a)).members.length,2);
+   await wait(()=>x.board.members.length===1,'vehicle finish');
+   await leader.leave();await pair();
+   console.log('PASS 载具私房终局移除离线队员');
+  }
+  console.log('PASS',car?'载具':'步战','跟随离房、保留第三人、主动离队通知');
+ }
+ for(const lost of ['rejoin','member','leader']){
+  x.plan=y.plan=null;x.cmd('start');
+  await wait(()=>x.plan&&y.plan,'party game');
+  const left=await join(x,a),right=await join(y,b);
+  await wait(()=>left.state.matchState==='playing','battle');
+  let back;
+  if(lost==='rejoin'){await right.leave();back=await join(y,b)}
+  if(lost==='member')right.connection.close();
+  if(lost==='leader')await left.leave();
+  await sleep(150);
+  assert.equal((await act(a)).members.length,2);
+  await wait(()=>!x.board.locked&&!y.board.locked,'final');
+  const size=lost==='leader'?0:lost==='member'?1:2;
+  assert.equal((await act(a)).members?.length||0,size);
+  assert.equal((await act(b)).members?.length||0,size===2?2:0);
+  for(const r of [left,right,back])if(r?.connection.isOpen)await r.leave();
+  if(lost==='member'){
+   // 终局清队与原有 8 秒席位释放分别核验。
+   await wait(async()=>(await item(a,B)).presence==='LOBBY','resume window');
+   await pair();
+  }
+  console.log('PASS 终局队伍',lost);
+ }
  x.plan=null;x.cmd('start','solo','normal');await wait(()=>x.plan,'bot solo');
  assert(x.plan.players.some(p=>p.isBot));
  const ai=await join(x,a);

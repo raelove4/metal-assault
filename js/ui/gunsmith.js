@@ -2,7 +2,7 @@ import {API_BASE} from '../net/authAdapter.js';
 import {roomToken} from '../core/authClient.js';
 import {initChat} from './chat.js';
 import {queues,vehicles} from '../config/queues.js';
-import {initQueue,allowed,squadSize,startQueue} from './queue.js';
+import {initQueue,exitWaiting,followedOut,allowed,squadSize,startQueue} from './queue.js';
 import {joinLocked} from '../net/network.js';
 import {initFriends,inviteFriends,closeFriends} from './friends.js';
 import {openShop,closeShop} from './shop.js';
@@ -121,7 +121,10 @@ export function setScreen(scr,shopSelection=null) {
   window.dispatchEvent(new Event('clear-game-input'));
   if(scr!=='lobby') leaveCloset();
   if(scr!=='game'&&state.tutorial)stopCourse();
-  if(scr!=='wait')waitEl.classList.remove('success');
+  if(scr!=='wait'){
+    waitEl.classList.remove('success');
+    if(state.currentScreen==='wait')document.getElementById('squad-confirm').close('cancel');
+  }
   if(scr==='lobby'){leaveRange(state);window.dispatchEvent(new Event('world-lobby'));}
   state.currentScreen = scr;
   refreshTuningScope();
@@ -669,7 +672,7 @@ export function vehicleWaiting(root,room,leave){
   const previous=buttons.map(b=>b.onclick);
   if(!room.plan)setScreen('wait');
   const bind=(key,fn)=>document.getElementById('btn-wait-'+key).onclick=fn;
-  bind('leave',leave);
+  bind('leave',()=>exitWaiting(leave));
   bind('switch',()=>room.send('switch'));
   bind('start',()=>room.send('start'));
   bind('pwd',()=>{
@@ -695,7 +698,7 @@ export function vehicleWaiting(root,room,leave){
     },
     dispose(){
       if(!active)return;
-      active=false;closeFriends();
+      active=false;closeFriends();document.getElementById('squad-confirm').close('cancel');
       buttons.forEach((b,i)=>b.onclick=previous[i]);
       waitEl.classList.remove('active','success');
     }
@@ -852,12 +855,13 @@ export function initUI() {
     // 比赛已结算时保留结果页；其他非主动断开不再在旧房间继续更新/发包。
     if (state.currentScreen === 'game' && state.matchState === 'ended') return;
     setScreen('lobby');
+    if(e.detail.code===4021)return followedOut();
     alert(e.detail.code===4015?'队伍集合超时或队员已退出，请重新准备。':e.detail.code === NETWORK_CLOSE_CODE.duplicateUid ? '此账号已在另一连接加入房间，请重新匹配。' : '已与联机房间断开，请重新匹配。');
   });
 
   document.getElementById('btn-wait-start').onclick = () => sendStartPrivate();
   document.getElementById('btn-wait-switch').onclick = () => sendSwitchTeam();
-  document.getElementById('btn-wait-leave').onclick = async () => { await leaveRoom(); setScreen('mode'); };
+  document.getElementById('btn-wait-leave').onclick = () => exitWaiting(async grouped=>{ await leaveRoom(); setScreen(grouped?'lobby':'mode'); });
 
   const urlRoomId = new URLSearchParams(window.location.search).get('room');
   const vehicleId=new URLSearchParams(window.location.search).get('vehicleRoom');
