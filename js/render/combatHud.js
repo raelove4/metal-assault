@@ -1,3 +1,4 @@
+import {drawPointMap} from './weaponPoints.js';
 import {drawKit} from './kitArt.js';
 import {throwable} from '../shared/tactical.js';
 import {hint,presetHint} from '../core/preferences.js';
@@ -72,6 +73,7 @@ export function drawRadar(c,s,map){
   for(const d of s.doors)rect(c,x+d.x*sx,y+d.y*sy,2,d.h*sy,d.openAmount>.5?green:gold);
   rect(c,x+s.camera.x*sx,y+s.camera.y*sy,(s.camera.width||WORLD_VIEW_W)*sx,(s.camera.height||WORLD_VIEW_H)*sy,'#ffcf6612',me.isScoped?blue:'#ffd36b88');
   s.drawMapExtras?.(c,x,y,sx,sy,false);
+  drawPointMap(c,s,x,y,sx,sy,false);
   for(const f of s.fighters){
     if(f===me||!onRadar(me,f))continue;
     c.fillStyle=f.team===me.team?blue:red;
@@ -115,6 +117,7 @@ export function drawLoadout(c,p){
   for(let i=0;i<count;i++,left+=step){
     const weapon=p.weapons[i]?.isMelee?null:p.weapons[i];
     if(p.stageKit && !weapon)continue;
+    if(p.tempGuns?.[i])rect(c,left,y+1,step-slotGap,2,gold);
     slot(c,left,y+3,i+1,weapon?.name||weapon?.short||'空',i===p.weaponIdx,muted,weapon,'',step-slotGap);
   }
   for(const [key,name,qty,cd,color] of [
@@ -145,7 +148,7 @@ export function drawLoadout(c,p){
   const a=ammoInfo(p),weapon=p.weapon;
   const busy=p.reloadTimer>0||p.gadgetCastTimer>0;
   const color=busy?gold:a.low?red:white;
-  label(c,weapon.name,rx+14,y+20,15,white,'left',rw-128);
+  label(c,(p.tempGuns?.[p.weaponIdx]?'临时 · ':'')+weapon.name,rx+14,y+20,15,white,'left',rw-128);
   label(c,p.ammoHint||a.hint,rx+14,y+42,12,busy||a.low?color:muted,'left',rw-122);
   if(weapon.isMelee)label(c,'近战',rx+rw,y+29,21,blue,'right');
   else{

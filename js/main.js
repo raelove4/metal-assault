@@ -1,5 +1,6 @@
 import {startWorldClock} from './core/worldClock.js';
-import {reconnecting} from './net/network.js';
+import {nearbyWeapon} from './render/weaponPoints.js';
+import {combatAction,reconnecting} from './net/network.js';
 import {initCourse,syncCourse} from './ui/tutorial.js';
 import {actionFor,prefs} from './core/preferences.js';
 import {initSettings} from './ui/settings.js';
@@ -94,6 +95,13 @@ function press(e,physical){
       return;
     }
 
+    if(code==='KeyE'&&!state.showTacticalMap){
+      const near=nearbyWeapon(state);
+      if(near&&!near.reason){
+        const {id,generation}=near.point;
+        combatAction('take_weapon',{id,generation,life:state.player.deaths});
+      }
+    }
     if (code === 'Digit1') state.player.switchWeapon(0);
     if (code === 'Digit2') state.player.switchWeapon(1);
     if (code === 'Digit3') state.player.switchWeapon(2);

@@ -1,3 +1,6 @@
+import {WEAPONS_DB} from '../config/weapons.js';
+import {createPickup,validatePoints} from '../shared/weaponPickups.js';
+import {readMapJSON,editPoint} from './weaponPointEditor.js';
 import { VISUAL_CONFIG } from '../config/visualConfig.js';
 import { MAPS_DB } from '../config/maps.js';
 import { PROP_CATALOG } from '../render/assets/propLibrary.js';
@@ -120,6 +123,7 @@ let curLabelText = 'SECTOR 7';
 
 const editorView = VISUAL_CONFIG.editor;
 let camX = 0, camY = 0, zoom = editorView.initialZoom;
+let movingPoint=null;
 let isDragging = false, isPanning = false;
 let dragStart = null, dragCur = null, panStart = null;
 let playtestCb = null;
@@ -223,6 +227,9 @@ function buildEditorDOM() {
       <div style="margin-left:auto;display:flex;gap:6px;">
         <button id="ed-btn-save" style="background:#0284c7;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;">💾 保存</button>
         <button id="ed-btn-play" style="background:#16a34a;color:#fff;border:none;padding:5px 11px;border-radius:4px;cursor:pointer;font-weight:bold;">▶ 保存并试玩</button>
+        <button id="ed-import" style="background:#334155;color:white;border:none;border-radius:4px">导入 JSON</button>
+        <input hidden type="file" accept=".json,.txt" id="ed-file">
+        <button id="ed-json" style="background:#0369a1;color:white;border:none;border-radius:4px">导出 JSON</button>
         <button id="ed-btn-export" style="background:#2563eb;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;">📋 导出</button>
         <button id="ed-btn-close" style="background:#dc2626;color:#fff;border:none;padding:5px 10px;border-radius:4px;cursor:pointer;">✕ 退出</button>
       </div>
@@ -247,7 +254,7 @@ function buildEditorDOM() {
 
       <!-- 右侧 Item 列表与精细微调面板 -->
       <div id="ed-sidebar" style="width:276px;background:#0f172a;border-left:1px solid #334155;display:flex;flex-direction:column;font-size:12px;">
-        <div id="ed-inspector" style="padding:8px 10px;background:#1e293b;border-bottom:1px solid #334155;min-height:110px;">
+        <div id="ed-inspector" style="overflow-y:auto;max-height:55vh;flex-shrink:0;padding:8px 10px;background:#1e293b;border-bottom:1px solid #334155;min-height:110px;">
           <div style="color:#94a3b8;font-size:11px;">在画布或下方列表点击 Item 进行高亮与精细调整</div>
         </div>
         <div style="padding:6px 10px;display:flex;align-items:center;gap:6px;border-bottom:1px solid #1e293b;">
@@ -260,6 +267,7 @@ function buildEditorDOM() {
             <option value="barrels">油桶</option>
             <option value="doors">防爆门</option>
             <option value="ladders">梯子</option>
+            <option value="weaponPickups">武器拾取点</option>
             <option value="supplyPoints">补给箱</option>
             <option value="skyline">远景天际</option>
             <option value="labels">喷漆文字</option>
@@ -285,6 +293,7 @@ function buildEditorDOM() {
     { id: 'skyline',   label: '🏔️ 远景天际' },
     { id: 'label',     label: '🏷️ 喷漆文字' },
     { id: 'room',      label: '🖼️ 背景区' },
+    { id: 'weapon', label: '◆ 武器拾取点' },
     { id: 'supply',    label: '📦 补给箱' },
     { id: 'spawnBlue', label: '🔵 蓝出生点' },
     { id: 'spawnRed',  label: '🔴 红出生点' },
@@ -328,7 +337,28 @@ function buildEditorDOM() {
   document.getElementById('ed-tod').onchange = (e) => { if (curMap) { pushHistory(); curMap.timeOfDay = e.target.value; } };
   document.getElementById('ed-btn-close').onclick = closeMapEditor;
 
+  function valid(){
+    try{validatePoints(curMap);return true}catch(e){alert(e.message);return false}
+  }
+  const file=document.getElementById('ed-file');
+  document.getElementById('ed-import').onclick=()=>file.click();
+  file.onchange=async()=>{
+    const src=file.files[0];file.value='';
+    if(!src)return;
+    try{
+      const next=readMapJSON(await src.text());
+      if(confirm('载入地图会替换当前草稿，确认继续？'))loadIntoEditor(next);
+    }catch(e){alert('导入失败 · '+e.message)}
+  };
+  document.getElementById('ed-json').onclick=()=>{
+    if(!valid())return;
+    syncLegacySupply();
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(curMap,null,2)],{type:'application/json'}));
+    a.download=curMap.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
   document.getElementById('ed-btn-save').onclick = () => {
+    if(!valid())return;
     if (!curMap) return;
     syncLegacySupply();
     saveCustomMapToStorage(JSON.parse(JSON.stringify(curMap)));
@@ -337,6 +367,7 @@ function buildEditorDOM() {
   };
 
   document.getElementById('ed-btn-export').onclick = () => {
+    if(!valid())return;
     if (!curMap) return;
     syncLegacySupply();
     const code = `  ${curMap.id}: ${JSON.stringify(curMap, null, 2)}`;
@@ -345,6 +376,7 @@ function buildEditorDOM() {
   };
 
   document.getElementById('ed-btn-play').onclick = () => {
+    if(!valid())return;
     if (!curMap) return;
     if (!curMap.spawns.blue.length || !curMap.spawns.red.length) {
       return alert('请至少放置 1 个蓝队出生点和 1 个红队出生点！');
@@ -401,9 +433,13 @@ function buildEditorDOM() {
     if (e.button === 0) {
       if (curTool === 'select') {
         selectAt(wp.x, wp.y);
+        if(selectedRef?.kind==='weaponPickups'){
+          const item=getSelectedItem();
+          movingPoint={item,dx:wp.x-item.x,dy:wp.y-item.y,moved:false};
+        }
         refreshSidebar();
         drawEditor();
-      } else if (['door', 'barrel', 'prop', 'light', 'skyline', 'label', 'supply', 'spawnBlue', 'spawnRed'].includes(curTool)) {
+      } else if (['door', 'barrel', 'prop', 'light', 'skyline', 'label', 'supply', 'weapon', 'spawnBlue', 'spawnRed'].includes(curTool)) {
         placePointItem(curTool, snap(wp.x), snap(wp.y));
         refreshSidebar();
         drawEditor();
@@ -420,6 +456,16 @@ function buildEditorDOM() {
     const rect = editorCanvas.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
 
+    if(movingPoint){
+      const wp=screenToWorld(sx,sy),{item,dx,dy}=movingPoint;
+      if(!movingPoint.moved){
+        if(Math.hypot(wp.x-dx-item.x,wp.y-dy-item.y)<3)return;
+        pushHistory();movingPoint.moved=true;
+      }
+      item.x=Math.max(0,Math.min(curMap.width-item.w,snap(wp.x-dx)));
+      item.y=Math.max(0,Math.min(curMap.height-item.h,snap(wp.y-dy)));
+      drawEditor();return;
+    }
     if (isPanning && panStart) {
       camX = panStart.camX - (sx - panStart.sx) / zoom;
       camY = panStart.camY - (sy - panStart.sy) / zoom;
@@ -432,6 +478,7 @@ function buildEditorDOM() {
   });
 
   window.addEventListener('mouseup', () => {
+    if(movingPoint){movingPoint=null;refreshSidebar()}
     if (isPanning) { isPanning = false; panStart = null; }
     if (isDragging && dragStart && dragCur) {
       const x = Math.min(dragStart.x, dragCur.x);
@@ -537,6 +584,12 @@ function placePointItem(tool, x, y) {
   } else if (tool === 'label') {
     curMap.labels.push({ text: curLabelText, x, y });
     selectedRef = { kind: 'labels', index: curMap.labels.length - 1 };
+  } else if(tool==='weapon'){
+    const point=createPickup(curMap.weaponPickups,x,y);
+    point.x=Math.max(0,Math.min(x,curMap.width-point.w));
+    point.y=Math.max(0,Math.min(y,curMap.height-point.h));
+    curMap.weaponPickups.push(point);
+    selectedRef={kind:'weaponPickups',index:curMap.weaponPickups.length-1};
   } else if (tool === 'supply') {
     curMap.supplyPoints.push({ x, y, w: 36, h: 34 });
     syncLegacySupply();
@@ -554,6 +607,8 @@ function selectAt(wx, wy) {
   const hitPt = p => Math.hypot(wx - p.x, wy - p.y) <= 22;
   const hitRect = r => wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h;
 
+  const idx=curMap.weaponPickups.findLastIndex(hitRect);
+  if(idx>=0){selectedRef={kind:'weaponPickups',index:idx};return}
   const ptChecks = ['lights', 'props', 'labels', 'skyline', 'spawnBlue', 'spawnRed'];
   for (const kind of ptChecks) {
     const col = getCollection(kind);
@@ -577,7 +632,10 @@ function deleteItem(kind, index) {
   const col = getCollection(kind);
   col.splice(index, 1);
   if (kind === 'supplyPoints') syncLegacySupply();
-  if (selectedRef && selectedRef.kind === kind && selectedRef.index === index) selectedRef = null;
+  if(selectedRef?.kind===kind){
+    if(selectedRef.index===index)selectedRef=null;
+    else if(selectedRef.index>index)selectedRef.index--;
+  }
   refreshSidebar();
   drawEditor();
 }
@@ -586,6 +644,8 @@ function eraseAt(wx, wy) {
   const hitRect = r => wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h;
   const hitPt = p => Math.hypot(wx - p.x, wy - p.y) <= 24;
 
+  const point=curMap.weaponPickups.findLastIndex(hitRect);
+  if(point>=0)return deleteItem('weaponPickups',point);
   const before = JSON.stringify(curMap);
   curMap.spawns.blue = curMap.spawns.blue.filter(p => !hitPt(p));
   curMap.spawns.red = curMap.spawns.red.filter(p => !hitPt(p));
@@ -661,6 +721,20 @@ function renderInspector() {
     </div>
   `;
 
+  if(kind==='weaponPickups')editPoint(box,item,patch=>{
+    const next=curMap.weaponPickups.slice();
+    next[index]={...item,...patch};
+    try{validatePoints({...curMap,weaponPickups:next})}
+    catch(e){alert(e.message);renderInspector();return}
+    pushHistory();Object.assign(item,patch);refreshSidebar();drawEditor();
+  },()=>{
+    const copy=structuredClone(item);
+    copy.id=createPickup(curMap.weaponPickups,0,0).id;
+    copy.x=item.x+2*item.w+10<=curMap.width?item.x+item.w+10:Math.max(0,item.x-item.w-10);
+    pushHistory();curMap.weaponPickups.push(copy);
+    selectedRef={kind,index:curMap.weaponPickups.length-1};
+    refreshSidebar();drawEditor();
+  });
   box.querySelectorAll('.nudge').forEach(b => {
     b.style.cssText = 'background:#334155;color:#fff;border:none;padding:2px 5px;border-radius:3px;cursor:pointer;font-size:10px;';
     b.onclick = () => {
@@ -704,6 +778,7 @@ function describeItem(kind, item, idx) {
   if (kind === 'platforms') return item.type === 'solid' ? `🧱 实心墙 #${idx}` : `➖ 单向台 #${idx}`;
   if (kind === 'ladders') return `🪜 梯子 #${idx}`;
   if (kind === 'doors') return `🚪 防爆门 ${item.id || idx}`;
+  if(kind==='weaponPickups')return '◆ '+WEAPONS_DB[item.weaponId].short+' · '+item.id;
   if (kind === 'supplyPoints') return `📦 补给箱 #${idx}`;
   if (kind === 'labels') return `🏷️ ${item.text}`;
   if (kind === 'rooms') return `🖼️ ${ROOM_TYPES.find(r => r.id === item.type)?.label || item.type}`;
@@ -721,6 +796,7 @@ function refreshSidebarListOnly() {
     ['props', curMap.props],
     ['lights', curMap.lights],
     ['barrels', curMap.barrels],
+    ['weaponPickups',curMap.weaponPickups],
     ['supplyPoints', curMap.supplyPoints],
     ['doors', curMap.doors],
     ['ladders', curMap.ladders],
@@ -781,6 +857,7 @@ function refreshMapSelect() {
 
 function loadIntoEditor(mapObj) {
   curMap = JSON.parse(JSON.stringify(mapObj));
+  movingPoint=null;curMap.weaponPickups??=[];
   lastMapId = curMap.id;
   curMap.props = curMap.props || [];
   curMap.lights = curMap.lights || [];
@@ -916,6 +993,16 @@ function drawEditor() {
   curMap.spawns.blue.forEach(p => drawSpawn(p, '#2563eb', 'B'));
   curMap.spawns.red.forEach(p => drawSpawn(p, '#ef4444', 'R'));
 
+  for(const p of curMap.weaponPickups){
+    ectx.save();
+    ectx.fillStyle=p.enabled?'#452d0cee':'#263345';
+    ectx.strokeStyle=p.enabled?'#ffc75c':'#8397a9';
+    ectx.fillRect(p.x,p.y,p.w,p.h);ectx.strokeRect(p.x,p.y,p.w,p.h);
+    ectx.fillStyle=ectx.strokeStyle;ectx.textAlign='center';ectx.font='bold 12px sans-serif';
+    ectx.fillText(WEAPONS_DB[p.weaponId].short,p.x+p.w/2,p.y+p.h/2,p.w);
+    ectx.fillText(p.loadedAmmo+'+'+p.reserveAmmo+' · '+p.respawnSec+'s',p.x+p.w/2,p.y-5);
+    ectx.restore();
+  }
   // 选中项高亮光框
   const selItem = getSelectedItem();
   if (selItem) {

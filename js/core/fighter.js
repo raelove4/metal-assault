@@ -62,6 +62,7 @@ export class Fighter {
 
   applyLoadout(preset,stageKit=false) {
     const temporary=stageKit && state.isOnline && state.currentModeId==='arms_race';
+    this.tempGuns={};
     this.stageKit=temporary;
     this.awaitingKit=false;
 
@@ -359,8 +360,10 @@ export class Fighter {
       }
       state.floatTexts.push({ x: this.cx, y: this.y - 14, vy: -48, text: `+${gdCfg.armorPlateAp} AP 插板`, color: '#60a5fa', life: 1.0 });
     } else if (g.id === 'ammo_pack') {
-      this.ammo = this.weapons.map(w => w ? w.mag : 0);
-      this.reserveAmmo = [...this.maxReserve];
+      this.weapons.forEach((w,i)=>{
+        if(!w||this.tempGuns[i]?.allowRefill===false)return;
+        this.ammo[i]=w.mag;this.reserveAmmo[i]=this.maxReserve[i];
+      });
       this.grenades = Math.min(this.maxGrenades, this.grenades + 1);
       this.reloadTimer = 0;
       this.reloadTotal = 0;

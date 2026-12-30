@@ -1,4 +1,5 @@
 import {advanceFire} from '../shared/tactical.js';
+import {drawWeaponPoints} from './weaponPoints.js';
 import {drawFields,tacticalOverlay} from './tacticalFx.js';
 import {panorama} from './assets/frontlineArt.js';
 import {hint,prefs} from '../core/preferences.js';
@@ -138,6 +139,7 @@ export function render(ctx) {
 
   }
 
+  drawWeaponPoints(ctx,state);
   if(use3D)drawFriendlyMarkers(ctx,state);
   if(state.tutorial)drawCourseMarker(ctx,state,origin);
   // 手雷预备投掷虚线抛物线（2D/3D 模式均叠加在顶层显示）

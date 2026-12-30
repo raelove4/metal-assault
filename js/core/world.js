@@ -18,7 +18,8 @@ import { traceShot } from '../shared/hitbox.js';
 import { getMapData } from '../config/maps.js';
 import { GAME_MODES, matchResult, roundResult } from '../config/modes.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
-import { computeWeaponStats } from '../config/weapons.js';
+import {hint} from '../core/preferences.js';
+import { WEAPONS_DB,computeWeaponStats } from '../config/weapons.js';
 import { state, VIEW_W, VIEW_H, ZOOM } from '../state.js';
 import { Fighter } from './fighter.js';
 import { getBotInput } from './bot.js';
@@ -65,6 +66,7 @@ export function cycleSpectateTarget(dir = 1) {
 }
 
 export function initMatchState() {
+  state.weaponPoints=[];
   state.missionStart=performance.now();
   state.localPeriod=state.isOnline?null:localMatchPeriod();
   activeOnlineRoom = null;
@@ -166,6 +168,13 @@ export function initOnlineMatchState(room) {
     room.combatSeq=0;
     room.send('set_loadout',room.state.modeId==='arms_race'?{}:f.practiceKit);
   };
+  listen('weapon_points',rows=>{
+    const now=performance.now();
+    state.weaponPoints=rows.map(p=>({...p,until:p.left?now+p.left:0}));
+  });
+  listen('weapon_result',d=>{
+    state.player?.showToast(d.reason||('已拾取 '+WEAPONS_DB[d.id].short+' · '+hint('Digit'+(d.slot+1))+' 切换'));
+  });
   listen('combat_state',d=>{
     const f=state.player;
     if(!f||!f.alive||d.ack<(room.combatSeq||0))return;
@@ -173,6 +182,11 @@ export function initOnlineMatchState(room) {
     const stage=room.state.modeId==='arms_race';
     if(stage && f.awaitingKit && !d.kit)return;
     if(d.kit && (!stage || f.awaitingKit))f.applyLoadout(d.kit,stage);
+    for(const t of d.temporary||[]){
+      if(f.weapons[t.slot]?.id!==t.id)f.equipSlot(t.slot,t.id);
+      f.maxReserve[t.slot]=t.reserve;
+      f.tempGuns[t.slot]=t;
+    }
     Object.assign(f,{ammo:d.ammo,reserveAmmo:d.reserve,weaponIdx:d.slot,grenades:d.grenades,
       gadgetCharges:d.charges,stamina:d.stamina,boost:d.boost,grenadeCd:d.grenadeCd,gadgetCd:d.gadgetCd});
     if(!d.reload||!f.reloadTimer||d.kit)f.reloadTimer=f.reloadTotal=d.reload;

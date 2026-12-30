@@ -95,6 +95,40 @@ if (process.argv[2] === '--client') {
         assert.equal(f.grenades,2);assert.equal(f.gadgetCharges,2);
         data={weapon:w.id,parts:w.visualParts,other:state.fighters.find(p=>p.isRemote)?.weapon?.id};
       }
+      else if(cmd==='take'){
+        const point=state.weaponPoints[0];assert(point);
+        net.combatAction('take_weapon',{id:point.id,generation:point.generation,life:state.player.deaths});
+        await until(()=>state.weaponPoints[0].until>0 && attached.combatSeq>0,'争抢冷却');
+        await sleep(120);
+        const f=state.player;
+        assert.equal(f.weaponIdx,2);
+        if(f.tempGuns[0]){
+          assert.equal(f.weapons[0].id,'rpg');assert.deepEqual([f.ammo[0],f.reserveAmmo[0]],[1,1]);
+          data=true;
+        }else data=false;
+      }
+      else if(cmd==='usePickup'){
+        const f=state.player;
+        net.combatAction('switch_weapon',{slot:0});
+        await until(()=>f.weaponIdx===0,'切换 RPG');
+        await sleep(230);
+        net.sendShootEvent({angle:-Math.PI/2,weaponId:'rpg',launchId:++launchId});
+        await until(()=>f.ammo[0]===0,'发射一枚火箭弹');
+        const prev=net.currentRoom;
+        f.ammo[0]=9;f.reserveAmmo[0]=9;
+        prev.connection.close();
+        await until(()=>net.currentRoom&&net.currentRoom!==prev&&f.ammo[0]===0,'重连恢复已发射状态',8500);
+        attached=net.currentRoom;
+        attached.onMessage('player_left',()=>{});
+        assert.equal(f.weapon.id,'rpg');assert.equal(f.reserveAmmo[0],1);
+        net.combatAction('reload');
+        await until(()=>f.ammo[0]===1 && f.reserveAmmo[0]===0,'装填剩余一发');
+        console.log('PASS 临时 RPG 切换、射击扣弹、短断线恢复、装填');
+      }
+      else if(cmd==='refresh'){
+        await until(()=>state.weaponPoints[0].generation===2&&!state.weaponPoints[0].until,'服务端刷新');
+        assert.equal(state.weaponPoints[1].generation,1);
+      }
       else if(cmd==='stageDeath')attached.send('fixture_stage_death',args);
       else if(cmd==='hitTest'){
         for(let i=0;i<14;i++){
@@ -192,6 +226,8 @@ if (process.argv[2] === '--client') {
     GAME_MODES.arms_race.enabled=true;
     MatchRoom.prototype.onCreate=function(options){
       if(options.modeId!=='arms_race')return create.call(this,options);
+      // 双端测试夹具的首个点位覆盖两名出生玩家，缩短刷新时间。
+      Object.assign(getMapData('port_s').weaponPickups[0],{x:30,y:510,w:230,h:80,respawnSec:1});
       GAMEPLAY_CONFIG.match.countdownSec=.3;
       GAMEPLAY_CONFIG.fighter.respawnTime=.3;
       const result=create.call(this,options);
@@ -350,6 +386,15 @@ if (process.argv[2] === '--client') {
     const initial=await A.call('stage',{deaths:0,slot:2});
     assert(['g18','deagle'].includes(initial.weapon));
     await B.call('stage',{deaths:0,slot:2});
+    const wins=await Promise.all([A.call('take'),B.call('take')]);
+    assert.equal(wins.filter(Boolean).length,1);
+    await Promise.all([A.call('refresh'),B.call('refresh')]);
+    await (wins[0]?A:B).call('usePickup');
+    if(wins[1]){
+      await B.call('stageDeath',{advance:false});
+      await B.call('stage',{deaths:1,slot:2});
+    }
+    console.log('PASS 双端武器点唯一领取、独立刷新与临时武器同步');
     await A.call('stageDeath',{advance:false});
     const same=await A.call('stage',{deaths:1,slot:2});
     assert.equal(initial.weapon,same.weapon);

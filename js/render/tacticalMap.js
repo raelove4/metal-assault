@@ -1,3 +1,4 @@
+import {drawPointMap} from './weaponPoints.js';
 import {hint} from '../core/preferences.js';
 import { state as globalState, VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
 import { getMapData } from '../config/maps.js';
@@ -138,6 +139,7 @@ export function drawTacticalMap(ctx,state=globalState,customMap,customMode) {
 
   // 玩家、队友与暴露的敌人
   state.drawMapExtras?.(ctx,ox,oy,scale,scale,true);
+  drawPointMap(ctx,state,ox,oy,scale,scale,true);
   const me = state.player;
   const myTeam = me?.team;
   const fighters = state.fighters || [];

@@ -81,12 +81,16 @@ function select(p,m,i){
   p.hasLaser=!!w.hasLaser;p.gunSkin=m.gunPaints?.[w.id]||'stock';
 }
 function refill(c){
-  c.ammo=c.guns.map(w=>w?.mag||0);c.reserve=c.maxReserve.slice();
+  c.guns.forEach((w,i)=>{
+    if(!w||c.temporary?.some(t=>t.slot===i&&!t.allowRefill))return;
+    c.ammo[i]=w.mag;
+    c.reserve[i]=c.maxReserve[i];
+  });
   c.grenades=Math.min(gc.maxCount+c.mods.bonusGrenade,c.grenades+1);c.reload=0;
 }
 export function snapshot(client,c,kit=false){
   const now=Date.now(),left=t=>Math.max(0,t-now)/1000;
-  client.send?.('combat_state',{ack:c.ack,kit:kit?c.kit:undefined,slot:c.slot,ammo:c.ammo,reserve:c.reserve,
+  client.send?.('combat_state',{ack:c.ack,kit:kit?c.kit:undefined,temporary:c.temporary,slot:c.slot,ammo:c.ammo,reserve:c.reserve,
     grenades:c.grenades,charges:c.charges,grenadeCd:left(c.throwAt),gadgetCd:left(c.ready),
     stamina:c.stamina,boost:left(c.boost),reload:left(c.reload),cast:left(c.cast)});
 }
@@ -96,6 +100,7 @@ export function onKill(room,p,m){
   if(c.mods.quickFix)m.lastDamageAt=0;
   if(c.mods.ammoOnKill){
     const i=c.slot===2&&c.guns[0]?0:c.slot,mag=c.guns[i].mag;
+    if(c.temporary?.some(t=>t.slot===i&&!t.allowRefill))return;
     c.ammo[i]=Math.min(mag,c.ammo[i]+Math.max(1,Math.round(mag*c.mods.ammoOnKill)));
     const client=room.clients.find(x=>x.sessionId===p.id);
     if(client)snapshot(client,c);
@@ -145,6 +150,7 @@ export function install(room){
     const p=room.state.players.get(client.sessionId);
     if(!p?.alive||!data||!['countdown','playing'].includes(room.state.matchState))return;
     const m=room.getMeta(p.id);
+    room.weaponPoints?.sync(room,client);
     if(room.state.modeId==='arms_race'){
       if(m.combat)snapshot(client,m.combat,true);
       return;
@@ -167,6 +173,10 @@ export function install(room){
       snapshot(client,c);
     });
   }
+  action('take_weapon',(p,m,c,data,now,client)=>{
+    const result=room.weaponPoints?.take(room,p,c,data,now);
+    if(result)client.send('weapon_result',result);
+  });
   action('switch_weapon',(p,m,c,{slot},now)=>{
     if(!Number.isInteger(slot)||!c.guns[slot]||slot===3||slot===c.slot)return;
     // 切枪保留各枪的剩余射击间隔，不让慢速武器阻塞副武器。

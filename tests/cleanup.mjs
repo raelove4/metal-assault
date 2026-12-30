@@ -1,6 +1,6 @@
 // Node.js 24+，项目根目录执行 node tests/cleanup.mjs。
 // 使用独立进程、随机本机端口和内存数据库，不读取线上账号。
-import {BUILD} from '../js/shared/version.js';
+import {BUILD,PROTOCOL} from '../js/shared/version.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -61,7 +61,7 @@ try {
   const clock=await request('/api/world-time');
   assert.ok(clock.nextDailyReset>clock.serverTime&&clock.nextWeeklyReset>=clock.nextDailyReset);
   const health=await request('/health');
-  assert.equal(health.protocol,17);
+  assert.equal(health.protocol,PROTOCOL);
   assert.equal(health.vehicleAuthority,1);
   assert.equal(health.botAuthority,1);
   assert.equal(health.footSimulation,1);

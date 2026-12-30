@@ -5,6 +5,7 @@ import {assembling,reserve,admit,arrived,departed,deployed,settleSquads,leaveWai
 import * as foot from '../game/footSimulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {catalog,itemId,canEquip} from '../../js/shared/items.js';
+import {WeaponPoints} from '../game/weaponPoints.js';
 import {ArmsRace} from '../game/armsRace.js';
 import * as infantry from '../game/infantry.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
@@ -257,6 +258,7 @@ export class MatchRoom extends Room {
     this.onMessage('resume_fields',client=>{
       if(!this.state.players.has(client.sessionId)||!['playing','countdown'].includes(this.state.matchState))return;
       client.send('active_fields',this.fields);
+      this.weaponPoints?.sync(this,client);
       const c=this.getMeta(client.sessionId).combat;
       if(c)infantry.snapshot(client,c,true);
       for(const [idx,t] of this.supplies)if(t>Date.now())client.send('supply_taken',{idx,left:(t-Date.now())/1000});
@@ -713,6 +715,7 @@ export class MatchRoom extends Room {
 
     deployed(this);startGame(this);
     this.state.resolvedMapId = resolveMapFromPool(this.state.modeId, this.state.mapId);
+    this.weaponPoints=new WeaponPoints(getMapData(this.state.resolvedMapId),this.state.modeId);
     this.botSim.initForMatch(this.state.resolvedMapId, this.state.players);
 
     this.state.players.forEach(p => {
@@ -747,6 +750,7 @@ export class MatchRoom extends Room {
         if (this.state.countdownTimer <= 0) this.beginPlay();
       } else if (this.state.matchState === 'playing') {
         this.state.matchTimeLeft = Math.max(0, Number((this.state.matchTimeLeft - 0.1).toFixed(1)));
+        this.weaponPoints?.tick(this);
         this.arms?.advance(this.state.matchTimeLeft);
         if (this.state.matchTimeLeft <= 0) this.handleTimeUp();
       }
