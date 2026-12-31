@@ -2,7 +2,7 @@ import {API_BASE} from '../net/authAdapter.js';
 import {roomToken,getCurrentAccount} from '../core/authClient.js';
 import {state} from '../state.js';
 import {actionFor,prefs} from '../core/preferences.js';
-import {calls} from '../shared/radio.js';
+import {calls,roomCalls} from '../shared/radio.js';
 
 export function initChat(){
  const launcher=document.querySelector('#chat-open');
@@ -149,6 +149,7 @@ export function initChat(){
   if(!room&&!token){alert('请登录正式账号使用大厅通讯');return}
   const battle=mode==='team';
   fast=quick&&battle;
+  if(battle)refreshPhrases();
   get('.phrases').hidden=get('.radio-filter').hidden=!battle;
   get('footer button').hidden=!room;
   if(room)window.dispatchEvent(new Event('clear-game-input'));
@@ -173,6 +174,13 @@ export function initChat(){
    room.send('radio',{...body,channel:select.value});close();
   }else if(scope&&!loading)void fetchChat(body);
   else info.textContent='正在同步，请稍后发送';
+ }
+ let displayed;
+ function refreshPhrases(){
+  const labels=roomCalls(room?.state?.modeId,room?.state?.hardpoint?.phase);
+  if(displayed===labels)return;
+  displayed=labels;
+  [...get('.phrases').children].forEach((b,i)=>b.textContent=(i+1)+' '+labels[i]);
  }
  calls.forEach((label,call)=>{
   const b=document.createElement('button');b.textContent=(call+1)+' '+label;b.onclick=()=>send({call});get('.phrases').append(b);
@@ -234,6 +242,7 @@ export function initChat(){
   refreshDock();
   const hint=mode!=='team'||actionFor('KeyZ')?'Enter 通讯':'Enter 通讯 · Z 快捷';
   if(room&&dock.lastChild.textContent!==hint)dock.lastChild.textContent=hint;
+  if(dialog.open&&mode==='team')refreshPhrases();
   if(dialog.open&&(!mode||room&&!compatible(mode)))close();
   if(lobby()&&token&&!loading&&Date.now()-last>(dialog.open?2200:15000))void fetchChat();
  },350);

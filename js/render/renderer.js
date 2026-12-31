@@ -1,3 +1,4 @@
+import {drawZones,drawGuidance} from './hardpointHud.js';
 import {advanceFire} from '../shared/tactical.js';
 import {drawWeaponPoints} from './weaponPoints.js';
 import {drawFields,tacticalOverlay} from './tacticalFx.js';
@@ -135,10 +136,12 @@ export function render(ctx) {
       ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
       ctx.fillRect(-2.5, -1.2, 5, 2.4); ctx.restore();
     }
+    drawZones(ctx,state,map);
     for (const f of state.fighters) f.draw(ctx);
 
   }
 
+  if(use3D)drawZones(ctx,state,map);
   drawWeaponPoints(ctx,state);
   if(use3D)drawFriendlyMarkers(ctx,state);
   if(state.tutorial)drawCourseMarker(ctx,state,origin);
@@ -266,6 +269,7 @@ export function render(ctx) {
 
   // ==================== 3. 顶部比分 + 剩余时间 + 目标 ====================
   const mode = GAME_MODES[state.currentModeId] || GAME_MODES.tdm;
+  drawGuidance(ctx,state,map,origin);
   drawMatch(ctx,state,mode,map);
   const radarBottom=drawRadar(ctx,state,map);
   drawFeed(ctx,state,hud,radarBottom);
@@ -315,7 +319,7 @@ export function render(ctx) {
   } else if (state.goBannerTimer > 0) {
     ctx.save(); ctx.globalAlpha = Math.min(1, state.goBannerTimer * 2);
     ctx.fillStyle='#0b1927ee';
-    if(mode.id==='arms_race')ctx.translate(0,8);ctx.fillRect(VIEW_W/2-90,95,180,36);
+    if(mode.id==='arms_race'||mode.id==='hardpoint')ctx.translate(0,8);ctx.fillRect(VIEW_W/2-90,95,180,36);
     ctx.textAlign='center';ctx.fillStyle='#ffca67';ctx.font='bold 17px sans-serif';
     ctx.fillText('战 斗 开 始',VIEW_W/2,119);
     ctx.restore();
@@ -327,7 +331,7 @@ export function render(ctx) {
     if(!reportVisible(h))drawKill(ctx,h,VIEW_W/2,112);
     else drawReport(ctx,state,mode,map);
   }
-  else if(state.matchState==='playing'||state.matchState==='round_end')drawKill(ctx,state.highlights,VIEW_W/2,mode.id==='arms_race'?(player.alive?126:210):112);
+  else if(state.matchState==='playing'||state.matchState==='round_end')drawKill(ctx,state.highlights,VIEW_W/2,mode.id==='arms_race'?(player.alive?126:210):mode.id==='hardpoint'?(player.alive?134:216):112);
 
   if(boardOpen(state)){
     drawBoard(ctx,state,mode,map,drawCanvasAvatar);

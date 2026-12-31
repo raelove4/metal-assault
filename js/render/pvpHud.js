@@ -64,7 +64,7 @@ export function drawSpectate(ctx,state,mode){
     const boxW = 500;
     const boxH = spec ? 78 : 34;
     const bx = VIEW_W / 2 - boxW / 2;
-    const by = 74;
+    const by = mode.id==='hardpoint'?108:74;
 
     ctx.fillStyle = 'rgba(13, 17, 23, 0.88)';
     ctx.fillRect(bx, by, boxW, boxH);

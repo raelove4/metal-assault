@@ -1,3 +1,4 @@
+import {drawZones,drawStrip,objective} from './hardpointHud.js';
 import {displayMode} from '../ui/modeGoals.js';
 import {armsInfo} from './armsInfo.js';
 import {drawPointMap} from './weaponPoints.js';
@@ -36,7 +37,8 @@ export function drawMatch(c,s,mode,map){
   const {width,height,top:y,teamOffset}=cfg.score,x=(W-width)/2;
   rect(c,x,y,width,height,panel,edge);
   const practice=mode.isPractice;
-  const timer=s.matchTimeLeft<=cfg.timerWarningSec?red:gold;
+  drawStrip(c,s,map);
+  const timer=mode.id==='hardpoint'&&s.hardpoint?.phase==='overtime'?cfg.hardpoint.colors.overtime:s.matchTimeLeft<=cfg.timerWarningSec?red:gold;
   label(c,clock(s.matchTimeLeft),W/2,y+18,21,timer,'center');
   if(!practice){
     const target=mode[goalField(mode)];
@@ -47,7 +49,7 @@ export function drawMatch(c,s,mode,map){
       const len=Math.round(110*fraction(n,target));
       rect(c,start+(left?110-len:0),y+32,len,3,color);
       const mine=s.player.team===team;
-      label(c,(left?'蓝队':'红队')+(mine?' · 我方':''),start+55+(left?-15:15),y+17,12,color,'center');
+      label(c,(left?'蓝队':'红队')+(mine?' · 我方':''),start+55+(left?-15:15),y+17,12,color,'center',mode.id==='hardpoint'?52:80);
       label(c,n,W/2+(left?-teamOffset:teamOffset),y+17,22,white,'center',36);
     }
   }else{
@@ -85,6 +87,7 @@ export function drawRadar(c,s,map){
   rect(c,x+s.camera.x*sx,y+s.camera.y*sy,(s.camera.width||WORLD_VIEW_W)*sx,(s.camera.height||WORLD_VIEW_H)*sy,'#ffcf6612',me.isScoped?blue:'#ffd36b88');
   s.drawMapExtras?.(c,x,y,sx,sy,false);
   drawPointMap(c,s,x,y,sx,sy,false);
+  drawZones(c,s,map,x,y,sx,sy,'mini');
   for(const f of s.fighters){
     if(f===me||!onRadar(me,f))continue;
     c.fillStyle=f.team===me.team?blue:red;
@@ -207,6 +210,8 @@ export function drawBoard(c,s,mode,map,avatar){
       label(c,net?ping+' ms':f.isBot?'BOT':'—',left+pos[3],cy,12,net?(ping<80?green:ping<150?gold:red):muted,'center',62);
     });
   });
+  const point=objective(s,map);
+  if(point)label(c,point.summary,W/2,y+h-20,14,point.accent,'center',w-410);
   label(c,'松开 '+hint('Tab')+' 返回',x+20,y+h-20,12,muted);
   label(c,arms?arms.refresh:mode.id==='arms_race'?'军备模式':'配置 0'+(s.activePresetIdx+1)+'　 /　 '+(s.isOnline?'联机':mode.isPractice?'靶场':'人机练习'),x+w-20,y+h-20,12,gold,'right');
   c.restore();

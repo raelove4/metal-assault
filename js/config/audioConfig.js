@@ -18,7 +18,13 @@ export const AUDIO_CONFIG = {
     awp: 'awp', rpg: 'rpg', m870: 'm870', knife: 'knife'
   },
   // 同一音效的多个声层共用起始时间。未单独指定的枪械使用 rifle。
+  pointGapMs:700,pointAlertGapMs:300,
   sounds: {
+    pointControl:[tone('sine',480,650,.105,.18)],
+    pointPreview:[tone('triangle',670,950,.23,.24)],
+    pointRotate:[noise('bandpass',1100,.12,.12),tone('triangle',880,460,.18,.28)],
+    pointOvertime:[tone('triangle',190,410,.42,.34)],
+    pointAlert:[tone('square',680,470,.13,.11),tone('square',680,470,.13,.10,.16)],
     akm:[noise('lowpass',1450,.135,1.12),tone('sawtooth',185,49,.12,.86)],
     vector:[noise('bandpass',2450,.045,.68),tone('square',365,126,.035,.38)],
     svd:[noise('lowpass',1250,.215,1.22),tone('triangle',215,42,.19,1.18)],

@@ -49,6 +49,11 @@ export const VISUAL_CONFIG = {
     },
     messages: { goSec:1, roundSec:2.3, toastSec:0.85, weaponSec:0.8, emptySwapSec:0.9 },
     timerWarningSec:30,
+    hardpoint:{
+      pxPerMeter:26,layerPx:46,
+      colors:{neutral:'#c4cdd7',blue:'#66caff',red:'#ff8187',contested:'#ffb336',
+        preview:'#59efed',overtime:'#ffbd52',alert:'#ff656b'}
+    },
     score:{ width:326, height:60, top:8, teamOffset:73 },
     minimap:{ width:240, height:64, right:14, top:12, selfDot:3.6, otherDot:2.7 },
     killFeed:{ maxEntries:5, lifetimeSec:5.5, fadeSec:0.8, topGap:10, rowHeight:26, rowGap:6 },

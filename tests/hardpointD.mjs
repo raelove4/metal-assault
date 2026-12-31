@@ -86,6 +86,12 @@ try{
  host.send('start_private');
  await wait(()=>view(host)&&view(mate),'开战');
  assert.equal(view(host).next,null);
+ const radio=[];
+ host.onMessage('radio',m=>radio.push(m));
+ host.send('radio','listen');
+ host.send('radio',{channel:'team',call:7,phase:'overtime',mode:'tdm'});
+ await wait(()=>radio.length,'热点快捷');
+ assert.equal(radio[0].text,'提前转移到下一热点！');
  const first=view(host).current;
  const late=await join(host,{password:'hp',team:'red',kills:999});
  await wait(()=>view(late),'私房补位');
@@ -104,6 +110,9 @@ try{
  await wait(()=>[host,back,late].every(r=>view(r)?.period===1),'换点');
  assert.equal(view(host).current,preview);assert.equal(view(late).next,null);
  await wait(()=>view(host)?.phase==='overtime','加时');
+ host.send('radio',{channel:'team',call:7,phase:'playing'});
+ await wait(()=>radio.length===2,'最终点快捷');
+ assert.equal(radio[1].text,'守住最终热点！');
  await assert.rejects(join(host,{password:'hp'}));
  const resumed=await restore(back);
  assert.equal(view(resumed).current,preview);

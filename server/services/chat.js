@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {calls} from '../../js/shared/radio.js';
+import {calls,roomCalls} from '../../js/shared/radio.js';
 import {current,connected,presence} from './sessions.js';
 import {withChatPeers} from './friends.js';
 import {chatParty} from './party.js';
@@ -20,7 +20,7 @@ setInterval(()=>{
  for(const [uid,r] of rates)if(Date.now()-r.at>60000)rates.delete(uid);
 },60000).unref();
 
-function message(identity,body){
+function message(identity,body,phrases=calls){
  const {uid,name,guest}=identity,now=Date.now();
  const prev=rates.get(uid);
  const times=prev?.times.filter(t=>now-t<10000)||[];
@@ -28,7 +28,7 @@ function message(identity,body){
  const quick=Number.isInteger(body?.call)&&body.call>=0&&body.call<calls.length;
  check(quick||!guest,'游客仅可使用快捷通讯',403);
  check(quick?body.text===undefined:body?.call===undefined&&typeof body?.text==='string'&&body.text.length<=240);
- const text=quick?calls[body.call]:body.text.normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,' ').replace(/\s+/gu,' ').trim();
+ const text=quick?phrases[body.call]:body.text.normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,' ').replace(/\s+/gu,' ').trim();
  check(text&&Array.from(text).length<=80,'请输入 1–80 个字符');
  check(!prev||prev.text!==text||now-prev.at>=3000,'请勿重复发送',429);
  rates.set(uid,{at:now,text,times:[...times,now]});
@@ -52,7 +52,7 @@ export function roomChat(room){
    if(!waiting&&subscribed.get(client).off)return;
    check(waiting?data?.channel==='room':['team','all'].includes(data?.channel),'频道已变化，请重试',409);
    check(!waiting||data.call===undefined,'快捷发言仅限战斗');
-   const item=message(client.auth.identity,data);
+   const item=message(client.auth.identity,data,roomCalls(room.state?.modeId,room.state?.hardpoint?.phase));
    item.channel=data.channel;
    for(const other of room.clients){
     if(!subscribed.has(other)||!connected(room,other)||!player(other))continue;

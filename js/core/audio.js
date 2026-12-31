@@ -148,3 +148,26 @@ export function playRevenge() { play('feedback', 'revenge'); }
 export function playRoundEnd(win) { play('feedback', win ? 'win' : 'loss'); }
 export function playReload() { play('weapons', 'reload'); }
 export function playGadget(type) { play('feedback', type === 'sonar_pulse' ? 'sonar' : 'gadget'); }
+
+// 每次入房独立限频。初始快照和重连只建立基准，不重放断线时的事件。
+export function pointFeedback(emit=name=>play('feedback',name)){
+  let prior,last=-Infinity,urgent=-Infinity;
+  return (p,reset=false)=>{
+    const old=prior;
+    prior=p;
+    if(reset||!old||!p||p.elapsedMs<old.elapsedMs)return;
+    const key=p.graceLeftMs!=null&&old.graceLeftMs==null?'pointAlert':
+      p.phase!==old.phase?'pointOvertime':
+      p.period!==old.period?'pointRotate':
+      p.next&&p.next!==old.next?'pointPreview':
+      p.control!==old.control?'pointControl':null;
+    if(!key)return;
+    const now=p.elapsedMs;
+    if(key==='pointAlert'||key==='pointOvertime'){
+      if(now-urgent<cfg.pointAlertGapMs)return;
+      urgent=now;
+    }else if(now-last<cfg.pointGapMs)return;
+    last=now;
+    emit(key);
+  };
+}

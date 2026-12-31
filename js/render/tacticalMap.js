@@ -1,3 +1,4 @@
+import {drawZones,objective} from './hardpointHud.js';
 import {drawPointMap} from './weaponPoints.js';
 import {hint} from '../core/preferences.js';
 import { state as globalState, VIEW_W, VIEW_H, WORLD_VIEW_W, WORLD_VIEW_H } from '../state.js';
@@ -140,6 +141,7 @@ export function drawTacticalMap(ctx,state=globalState,customMap,customMode) {
   // 玩家、队友与暴露的敌人
   state.drawMapExtras?.(ctx,ox,oy,scale,scale,true);
   drawPointMap(ctx,state,ox,oy,scale,scale,true);
+  drawZones(ctx,state,mapCfg,ox,oy,scale,scale,'map');
   const me = state.player;
   const myTeam = me?.team;
   const fighters = state.fighters || [];
@@ -193,7 +195,11 @@ export function drawTacticalMap(ctx,state=globalState,customMap,customMode) {
   ctx.fillStyle = '#f97316'; ctx.fillText('■ 油桶', panelX + 312, legendY);
   ctx.fillStyle = '#facc15'; ctx.fillText('▮ 梯子', panelX + 374, legendY);
   ctx.fillStyle = '#94a3b8'; ctx.fillText('▬ 掩体/平台', panelX + 436, legendY);
-  if(state.weaponPoints?.length){
+  const point=objective(state,mapCfg);
+  if(point){
+    ctx.fillStyle=point.accent;ctx.font='bold 12px sans-serif';
+    ctx.fillText(point.summary,panelX+536,legendY,panelW-552);
+  }else if(state.weaponPoints?.length){
     ctx.fillStyle='#ffc258';ctx.fillText('◆ 武器点',panelX+538,legendY);
     ctx.fillStyle='#a7bbcd';ctx.fillText('◆ 刷新中',panelX+620,legendY);
   }

@@ -28,6 +28,7 @@ import { resetMatchStats, settleMatch, recordPlayerKill, getProfile } from './pr
 import { AUDIO_CONFIG as audio } from '../config/audioConfig.js';
 import { notifyPlayerKill } from './killFeedback.js';
 import { playExplosion, playDoor, playRoundEnd, playWeaponSound, playHit, calcDistVolume } from './audio.js';
+import {pointFeedback} from './audio.js';
 import {readPoint} from '../shared/hardpoint.js';
 import { currentRoom, sendPlayerSync, sendPing } from '../net/network.js';
 import { getCurrentAccount, isGuestSession, readSettlement } from './authClient.js';
@@ -275,7 +276,8 @@ export function initOnlineMatchState(room) {
   const showLoss = (target, amount, ap, head = false) =>
     pushDamageFloat(state.floatTexts,target,amount,ap,head);
   let waitingForStart=room.state.matchState==='waiting';
-  const syncPlayersFromState = (st) => {
+  const notifyPoint=pointFeedback();
+  const syncPlayersFromState = (st,restored=false) => {
     if (!isActiveRoom()) return;
     if (st.resolvedMapId && st.resolvedMapId !== state.currentMapId) {
       state.currentMapId = st.resolvedMapId;
@@ -294,6 +296,7 @@ export function initOnlineMatchState(room) {
     state.teamScore.blue = st.blueScore;
     state.teamScore.red = st.redScore;
     state.hardpoint=readPoint(st);
+    if(st.modeId==='hardpoint')notifyPoint(state.hardpoint,restored);
 
     if (st.matchState === 'countdown' || st.matchState === 'playing') {
       if(waitingForStart&&state.player?.id===room.sessionId){waitingForStart=false;sendLoadoutMeta(state.player)}
@@ -441,7 +444,7 @@ export function initOnlineMatchState(room) {
       if(me.alive&&(!f.alive||me.deaths>f.deaths))f.respawn();
       if(me.alive&&state.currentModeId==='arms_race')f.awaitingKit=true;
       Object.assign(f,{x:me.x,y:me.y,vx:me.vx,vy:me.vy,history:[],lastInput:null});
-      syncPlayersFromState(next.state);
+      syncPlayersFromState(next.state,true);
       if(next.state.matchState==='round_end')state.matchState='round_end';
       if(['countdown','playing'].includes(next.state.matchState))next.send('resume_fields');
       if(next.state.matchState==='ended')next.send('resume_result');
