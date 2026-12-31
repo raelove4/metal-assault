@@ -40,10 +40,10 @@ GAME_MODES.arms_race = {
   id: 'arms_race', name: '军备模式 (Arms Race)', short: '军备模式', enabled: true
 };
 
-// 关闭入口，直到完成地图、权威比赛和全链路验收。
+// 热点与其他步战模式共用正式队列及私房入口，地图仍须通过区域校验。
 GAME_MODES.hardpoint = {
   id:'hardpoint', name:'热点争夺 (Hardpoint)', short:'热点争夺',
-  enabled:false, isRoundBased:false, scoreType:'objective', mapPool:[...hardpointMaps],
+  enabled:true, isRoundBased:false, scoreType:'objective', mapPool:[...hardpointMaps],
   teamSize:HARDPOINT.teamSize, timeLimitSec:HARDPOINT.timeLimitSec, targetScore:HARDPOINT.targetScore
 };
 

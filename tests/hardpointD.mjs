@@ -1,4 +1,4 @@
-// 实际 Colyseus + 内存库。仅子进程开放模式、缩时，保留正式 5v5 与 SDK 重连。
+// 实际 Colyseus + 内存库。正式入口，仅子进程缩时，保留正式 5v5 与 SDK 重连。
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -7,7 +7,7 @@ import {PROTOCOL} from '../js/shared/version.js';
 import {readPoint} from '../js/shared/hardpoint.js';
 import {GAME_MODES} from '../js/config/modes.js';
 import {queues} from '../js/config/queues.js';
-assert(!GAME_MODES.hardpoint.enabled&&!queues.hardpoint);
+assert(GAME_MODES.hardpoint.enabled&&queues.hardpoint.requiredPlayers===10);
 const child=spawn(process.execPath,['--input-type=module','-e',`
  import {GAME_MODES} from './js/config/modes.js';
  import {HARDPOINT} from './js/config/hardpoint.js';
@@ -15,7 +15,7 @@ const child=spawn(process.execPath,['--input-type=module','-e',`
  Object.assign(HARDPOINT,{timeLimitSec:6,rotationSec:3,previewSec:2});
  HARDPOINT.overtime.limitSec=4;
  GAMEPLAY_CONFIG.match.countdownSec=.3;
- Object.assign(GAME_MODES.hardpoint,{enabled:true,timeLimitSec:6});
+ Object.assign(GAME_MODES.hardpoint,{timeLimitSec:6});
  const {queues}=await import('./js/config/queues.js');
  Object.assign(queues.hardpoint,{successCountdownSec:.5,botWaitSec:.4});
  await import('./server/index.js');

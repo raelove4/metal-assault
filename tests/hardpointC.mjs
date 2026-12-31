@@ -171,16 +171,15 @@ test('真实房间开场、模拟帧、击杀重生、预告、断线及唯一�
    setState(s){this.state=s},setPatchRate(){},setSimulationInterval(fn){room.tick=fn},
    broadcastPatch(){},lock(){},onMessage(k,h){handlers[k]=h},broadcast(k,d){sent.push([k,d])}});
  const options={modeId:'hardpoint',mapId:'port_s',isPrivate:true};
- assert.equal(GAME_MODES.hardpoint.enabled,false);
- GAME_MODES.hardpoint.enabled=true;
+ assert.equal(GAME_MODES.hardpoint.enabled,true);
  const clients=['p1','p2'].map(sessionId=>({sessionId,send(){}}));
- try{
+ {
    room.onCreate(options);
    for(const cl of clients){
      room.onJoin(cl,{},room.onAuth(cl,{protocol:PROTOCOL}));room.clients.push(cl);
    }
    handlers.start_private(clients[0]);
- }finally{GAME_MODES.hardpoint.enabled=false}
+ }
  const hp=room.hardpoint,g=hp.game,s=room.state;
  assert.equal(g.view().phase,'countdown');ms=3000;
  while(s.matchState==='countdown')room.gameTickTimer.fn();

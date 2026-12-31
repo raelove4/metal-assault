@@ -41,3 +41,15 @@
  #wait-screen:not(.success) .gunsmith-top{display:grid;grid-template-columns:1fr;gap:6px}
  #wait-screen:not(.success) .gunsmith-top>div:last-child{display:grid!important;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,minmax(32px,auto))}
 }
+
+/* 七张模式卡分成 4 + 3，保留战场缩略图的高度。 */
+@media(min-width:961px){
+ #mode-screen .op-modes:has([data-mode=hardpoint]){grid-template-columns:repeat(12,minmax(0,1fr))}
+ #mode-screen .op-modes:has([data-mode=hardpoint]) button{grid-column:span 3;padding:.65em .5em}
+ #mode-screen .op-modes:has([data-mode=hardpoint]) button:nth-child(n+5){grid-column:span 4}
+ #mode-screen .op-modes:has([data-mode=hardpoint]) svg{width:1.65em}
+}
+@media(min-width:741px){
+ .op-select:has([data-mode=hardpoint][aria-pressed=true]) .op-maps{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+ .op-select:has([data-mode=hardpoint][aria-pressed=true]) .op-maps button:only-child{grid-area:1/1/3/3}
+}

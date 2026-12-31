@@ -20,7 +20,7 @@ assert.deepEqual(hits,['btn-mode-back','btn-mode-back','btn-loadout-back','btn-w
 const child=spawn(process.execPath,['--input-type=module','-e',`
  import {GAME_MODES as modes} from './js/config/modes.js';
  import {rules} from './js/config/vehicles.js';
- modes.tdm.targetKills=61;modes.arms_race.targetKills=67;
+ modes.hardpoint.targetScore=158;modes.tdm.targetKills=61;modes.arms_race.targetKills=67;
  modes.solo.targetWins=9;modes.elimination.targetWins=7;rules.score=34;
  await import('./server/index.js');
 `],{env:{...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:'memory',MONGODB_URI:''},stdio:['ignore','pipe','inherit']});
@@ -30,13 +30,13 @@ try{
  for(let i=0;i<200&&!url;i++)await wait(50);
  assert(url);
  globalThis.window={location:{search:'?server='+url}};
- const nodes=['tdm','arms_race','elimination','solo','armor','combined'].map(goal=>({dataset:{goal}}));
+ const nodes=['tdm','arms_race','elimination','solo','armor','combined','hardpoint'].map(goal=>({dataset:{goal}}));
  globalThis.document={querySelectorAll:()=>nodes};
  await refreshGoals();
- assert.deepEqual(nodes.map(n=>n.textContent),['目标 61 杀','目标 67 杀','先得 7 分','先得 9 分','目标 34 杀','目标 34 杀']);
+ assert.deepEqual(nodes.map(n=>n.textContent),['目标 61 杀','目标 67 杀','先得 7 分','先得 9 分','目标 34 杀','目标 34 杀','目标 158 分']);
  assert.match(goalTag('arms_race'),/67 杀/);
  assert.equal(displayMode(GAME_MODES.tdm,true).targetKills,61);
  assert.equal(displayMode(GAME_MODES.tdm,false).targetKills,50);
  assert.equal(displayMode(GAME_MODES.solo,true).targetWins,9);
- console.log('PASS 五页 Esc、弹窗保护、六模式异值服务器读取及离线隔离');
+ console.log('PASS 五页 Esc、弹窗保护、七模式异值服务器读取及离线隔离');
 }finally{child.kill()}

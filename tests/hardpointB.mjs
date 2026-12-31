@@ -8,11 +8,12 @@ import {validateObjectives} from '../js/shared/hardpoint.js';
 import {renameZone,removeZone,preview,accessWarnings} from '../js/ui/objectiveEditor.js';
 const fresh=()=>structuredClone(MAPS_DB.port_s);
 
-test('仅三图注册，正式入口不可选，临时配置校验失败即排除',()=>{
+test('仅三图注册，正式入口可选，临时配置校验失败即排除',()=>{
  const mode=GAME_MODES.hardpoint;
  assert.deepEqual(hardpointMaps,['port_s','maginot_s','memory_forest']);
- assert.deepEqual(getMapPool(mode),[]);
- assert.throws(()=>resolveMapFromPool('hardpoint','port_s'));
+ assert.deepEqual(getMapPool(mode),hardpointMaps);
+ assert.equal(resolveMapFromPool('hardpoint','port_s'),'port_s');
+ assert.throws(()=>resolveMapFromPool('hardpoint','twin_towers'));
  const testMode={...mode,enabled:true};
  assert.deepEqual(getMapPool(testMode),hardpointMaps);
  const m=MAPS_DB.port_s;

@@ -1,4 +1,4 @@
-// 仅在隔离子进程临时启用，复用现有比分及终局结构，不增加客户端入口或测试消息。
+// 仅在隔离子进程缩短目标，复用现有比分及终局结构，不增加客户端入口或测试消息。
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as wait} from 'node:timers/promises';
@@ -13,7 +13,7 @@ const server=spawn(process.execPath,['--input-type=module','-e',`
  m.hardpointRoutes=m.hardpointRoutes.slice(0,1);
  m.spawns={blue:[{x:1090,y:544}],red:[{x:2170,y:544}]};
  HARDPOINT.targetScore=2;
- Object.assign(GAME_MODES.hardpoint,{enabled:true,targetScore:2});
+ Object.assign(GAME_MODES.hardpoint,{targetScore:2});
  GAMEPLAY_CONFIG.match.countdownSec=.2;
  await import('./server/index.js');
 `],{cwd:new URL('../',import.meta.url),env:{...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:'memory',MONGODB_URI:'',MA_ROOM_FIXTURE:'1'},stdio:['ignore','pipe','inherit']});

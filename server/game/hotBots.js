@@ -63,7 +63,9 @@ export class HotBots {
     bots.sort((a,b)=>cost(a)-cost(b)||a.id.localeCompare(b.id));
     const guards=Math.max(humans?0:1,cfg.maxGuards-humans);
     const occupied=side.filter(a=>!a.isBot&&a.inside).map(a=>a.x);
-    const places=Array.from({length:Math.max(bots.length,HARDPOINT.teamSize)},(_,i)=>station(this.nav,zone,i));
+    // 站位从中心向两侧展开，先守敌方来向。红蓝双方使用镜像顺序。
+    const slot=i=>team==='red'||!i?i:i%2?i+1:i-1;
+    const places=Array.from({length:Math.max(bots.length,HARDPOINT.teamSize)},(_,i)=>station(this.nav,zone,slot(i)));
     const freePlace=()=>{
       // 优先保持中心、侧翼顺序，真人已站的位置留给真人。
       const free=places.find(g=>occupied.every(x=>Math.abs(x-g.x)>=cfg.spacing*.65));
@@ -78,9 +80,11 @@ export class HotBots {
       const pin=preserve&&b.inside;
       let role,goal;
       if(!pin&&i>=bots.length-moving){
-        role='advance';goal=station(this.nav,next,early++);
+        role='advance';goal=station(this.nav,next,slot(early++));
       }else if(!pin&&i>=primary){
-        role='screen';goal=station(this.nav,zone,flank++,true);
+        role='screen';
+        const index=flank++;
+        goal=station(this.nav,zone,team==='blue'?(index^1):index,true);
       }else{
         role=ot?(lead>0?'clear':lead<0?'contest':'capture'):
           held?'guard':humans||i?'support':'attack';

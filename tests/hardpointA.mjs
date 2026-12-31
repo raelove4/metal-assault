@@ -17,9 +17,12 @@ const actor=(x=1100,y=590,stance='stand')=>({x:x-13,y:y-({stand:46,crouch:32,pro
 const ctx={now:2000,participant:true,connected:true,spectator:false,playing:true,invincible:false,invulnUntil:0,rollUntil:0};
 const a=compileHardpoint(fixture()).zones.get('A');
 
-test('关闭入口、目标单位与旧胜负隔离',()=>{
+test('正式入口、目标单位与旧胜负隔离',()=>{
  const m=modes.hardpoint;
- assert(!isMatchMode(m)&&!queues.hardpoint);assert.deepEqual(getMapPool(m),[]);
+ assert(isMatchMode(m)&&queues.hardpoint.requiredPlayers===10);
+ assert.equal(queues.hardpoint.teamSize,5);
+ assert.deepEqual(queues.hardpoint.modeMapPool,getMapPool(m).map(id=>({id,optional:false})));
+ assert(!isMatchMode({...m,enabled:false}));assert.deepEqual(getMapPool({...m,enabled:false}),[]);
  assert.equal(modeGoal(m),'目标 150 分');assert.equal(goalField(m),'targetScore');
  assert.deepEqual([m.teamSize,m.timeLimitSec,m.isRoundBased],[5,300,false]);
  for(const n of [0,50,150])assert.equal(matchResult(m,n,0,0),null);

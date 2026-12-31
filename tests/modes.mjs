@@ -36,8 +36,8 @@ for (const mode of [tdm, solo, elimination]) {
 assert.equal(resolveMapFromPool('practice','random'),'range_practice');
 assert.throws(()=>make({modeId:'practice'}),/INVALID_MODE/);
 assert.throws(()=>make({modeId:'invalid'}),/INVALID_MODE/);
-assert.throws(()=>make({modeId:'hardpoint'}),/INVALID_MODE/);
-// 仅在已初始化的测试房间注入计分类型，不能通过正式入口创建。
+assert.equal(make({modeId:'hardpoint'}).maxClients,10);
+// 在隔离房间单测击杀不触发热点判胜，完整路径见 hardpointRoom。
 {
   const room=make({modeId:'tdm',isPrivate:true});
   const host=room.join('hp1'),peer=room.join('hp2');
