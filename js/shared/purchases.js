@@ -23,17 +23,20 @@ export function settlePurchase(old,request,at=Date.now(),clock=null,config){
  const offer=offerFor(sku,old,clock,config);
  const price=offer?.price??null;
  if(price===null)fail('UNAVAILABLE','该物品不可购买');
+ if(!offer.grants.length)fail('OWNED','已持有该物品',409);
  if(offer.remaining===0)fail('LIMIT','本期限购已用完',409);
  if((request.offerKey??null)!==offer.key||expectedPrice!==price)fail('PRICE_CHANGED','价格已变化，请刷新后重新确认',409);
  if(revision!==(old.revision??0))fail('STALE','云端存档已变化，请重新登录核对',409);
- if(owns(old,sku))fail('OWNED','已持有该物品',409);
  const before=old.credits;
  if(!Number.isSafeInteger(before)||before<0)fail('BALANCE','余额异常，请重新登录');
  if(before<price)fail('FUNDS','金币不足');
  const profile=structuredClone(old);
- if(!grantLegacy(profile,sku))fail('GRANT','物品授权失败');
+ for(const id of offer.grants){
+  if(!grantLegacy(profile,id))fail('GRANT','物品授权失败');
+ }
+ if(!owns(profile,sku))fail('GRANT','组合授权不完整');
  profile.credits=before-price;
- const receipt={requestId,sku,price,before,after:profile.credits,at,revision:revision+1};
+ const receipt={requestId,sku,granted:offer.grants,base:offer.base,discount:offer.discount,price,before,after:profile.credits,at,revision:revision+1};
  if(offer.quota)receipt.quota=offer.quota;
  profile.purchases=[...history,receipt];
  return {profile,receipt,replayed:false};

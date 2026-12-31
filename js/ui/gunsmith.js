@@ -171,6 +171,7 @@ export function setScreen(scr,shopSelection=null) {
       return vehicleLayer(hub=>hub.workshop(setScreen,row.key));
     }
     setScreen('lobby');
+    if(row?.type==='avatar')return window.openProfileDrawer?.('overview');
     if(row?.type==='outfit'||row?.type==='part')fitOutfit(row,keep);
     else document.getElementById('btn-open-shop').focus();
   },shopSelection);

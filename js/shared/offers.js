@@ -1,12 +1,35 @@
-import {item} from './items.js';
-import {shopConfig} from '../config/shop.js';
+import {item,owns} from './items.js';
+import {shopConfig,memberValues,defaultPartValue} from '../config/shop.js';
 
+const types=new Set(['part','visors','weaponSkin','vehicleSkin','avatar','nameplate','badge']);
+const valid=n=>Number.isSafeInteger(n)&&n>0;
+function single(row){
+ return types.has(row?.type)&&(row.source==='shop'||row.type==='visors'&&row.source==='legacy')&&valid(row.cost);
+}
 export function basePrice(sku){
  const row=item(sku);
- return (row?.source==='shop'||row?.source==='legacy'&&['tracers','visors'].includes(row.type))&&
-  Number.isSafeInteger(row.cost)&&row.cost>0?row.cost:null;
+ return single(row)||(['outfit','bundle'].includes(row?.type)&&row.source==='shop'&&valid(row.cost))?row.cost:null;
 }
 export const wishable=id=>basePrice(id)!==null;
+
+// 仅解析服务端本地目录，禁止嵌套商品及非外观物品。客户端只提交报价标识。
+export function contentsFor(row,profile){
+ const members=[...new Set(row.members??[row.id])];
+ if(!members.length)return null;
+ let total=0,missing=0;
+ const grants=[],values=[];
+ for(const id of members){
+  const entry=item(id);
+  const value=single(entry)?entry.cost:entry?.type==='part'&&entry.source==='reward'?
+   memberValues[id]??defaultPartValue:null;
+  if(!valid(value))return null;
+  total+=value;
+  if(!valid(total))return null;
+  values.push([id,value]);
+  if(!owns(profile,id)){grants.push(id);missing+=value}
+ }
+ return {grants,total,missing,values};
+}
 const DAY=86400000;
 export function featured(clock,config=shopConfig){
  if(!clock)return {};
@@ -45,7 +68,13 @@ export function offerFor(sku,profile,clock,config=shopConfig){
    }
   }
  }
- const price=Math.max(1,Math.ceil(base*(100-discount)/100));
+ const row=item(sku),contents=contentsFor(row,profile);
+ if(!contents)return null;
+ const {grants,total,missing,values}=contents;
+ // 先扣已持有价值，再应用最优折扣，只在最终支付时向上取整。
+ const denominator=BigInt(total)*100n;
+ const amount=BigInt(base)*BigInt(missing)*BigInt(100-discount);
+ const price=grants.length?Math.max(1,Number((amount+denominator-1n)/denominator)):0;
  let quota=null,remaining=null;
  if(limit!==undefined){
   if(typeof limit!=='string'||!Object.hasOwn(config.limits,limit))return null;
@@ -55,7 +84,8 @@ export function offerFor(sku,profile,clock,config=shopConfig){
   remaining=Math.max(0,max-(profile?.purchases??[]).filter(r=>r.quota===quota).length);
  }
  if(rotation)cycle=clock[rotation+'Key'];
- const key=timed||rotation||discount||limit?JSON.stringify([sku,start,end,cycle,discount,promoEnd,quota]):null;
+ const cycleKey=timed||rotation||discount||limit?JSON.stringify([sku,start,end,cycle,discount,promoEnd,quota]):null;
+ const key=row.members?JSON.stringify([cycleKey,base,values,grants]):cycleKey;
  const expires=Math.min(end,promoEnd??Infinity);
- return {price,base,discount,remaining,quota,key,end:expires===Number.MAX_SAFE_INTEGER?null:expires};
+ return {price,base,grants,total,missing,discount,remaining,quota,key,end:expires===Number.MAX_SAFE_INTEGER?null:expires};
 }

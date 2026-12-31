@@ -119,3 +119,21 @@
 #shop-screen .sc-tile strong{font-size:.94em}
 #loadout-screen .ar-top button{padding-inline:.75cqw}
 #loadout-screen .gun-career [data-shop]{width:100%;color:#ffcf77;border-color:#ac813d;padding:.55em}
+
+.sc-stage.sc-goods{display:grid;place-items:center;overflow:auto;padding:1em}
+.sc-goods>svg{width:75%;max-height:100%}
+.sc-members{width:100%;display:grid;gap:.35em;max-height:32vh;overflow:auto}
+#shop-screen .sc-members>*{display:flex;justify-content:space-between;align-items:center;padding:.55em .9em;background:#16293b;color:#ddebf7;border:1px solid #345168}
+#shop-screen .sc-members button:hover{border-color:var(--gold)}
+.sc-members b{font-size:.9em;color:#ffcc77}
+#shop-screen dialog{max-height:92vh;overflow:auto}
+
+#ar-effects{margin:auto;padding:24px;background:#0e1d2c;color:#e3f0fe;border:1px solid #55748c;max-width:min(560px,94vw);white-space:normal}
+#ar-effects::backdrop{background:#040910cc}
+#ar-effects h4,#ar-effects p{margin:16px 0 8px;color:#afc8da}
+#ar-effects button{margin:3px;padding:8px;background:#203649;border:1px solid #46657b;color:white}
+#ar-effects button[aria-pressed=true]{color:#ffd083;border-color:#ffd083}
+
+.sc-stage.sc-goods{grid-template-rows:minmax(0,1fr) auto;gap:.6em}
+.sc-stage.sc-goods>[data-action=wish]{justify-self:end}
+.sc-info [data-action=contents]{font-size:.48em;vertical-align:middle}

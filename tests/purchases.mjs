@@ -13,7 +13,7 @@ const {loadProfile,saveProfile}=await import('../server/services/db.js');
 const credentials={username:'coin-test',password:'test-local'};
 const {account:{uid},profile}=await registerAccount(credentials);
 const req={sku:'visors:violet',expectedPrice:250,requestId:'order_0001',revision:0};
-for(const sku of ['weapon:knife','weapon:beam','weaponSkin:mp5:crown','part:mask:none','outfit:field',
+for(const sku of ['tracers:cyber','tracers:aurora','weapon:knife','weapon:beam','weaponSkin:mp5:crown','part:mask:none','outfit:field',
  'vehicleSkin:laureate','vehicleSkin:dune','title:deploy','avatar:bolt','__proto__',{},null]){
  assert.equal(quoteItem(sku),null);
  await assert.rejects(buy(uid,{...req,sku}),{status:400});
@@ -64,7 +64,7 @@ for(const change of [{credits:500},{credits:1000},{purchases:[]},{unlockedWeapon
  {credits:250,unlockedWeapons:['awp']}]){
  await assert.rejects(sync(uid,{revision:1,...change}),{status:400});
 }
-const race=await Promise.allSettled(['tracers:cyber','tracers:gold'].map((sku,i)=>
+const race=await Promise.allSettled(['visors:gold','avatar:compass'].map((sku,i)=>
  buy(uid,{sku,expectedPrice:quoteItem(sku),revision:1,requestId:'two_skus_'+i})));
 assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
 assert.equal(race.find(x=>x.status==='rejected').reason.status,409);

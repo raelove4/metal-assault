@@ -1,3 +1,5 @@
+import {COSMETICS_DB} from '../config/progressionConfig.js';
+import {isCosmeticUnlocked,buyOrEquipCosmetic} from '../core/progression.js';
 import {unlockHint} from '../shared/items.js';
 import {careerPanel} from './weaponCareer.js';
 import {paintGun,skinOwned} from '../config/weaponLevels.js';
@@ -204,6 +206,33 @@ export function openArmory(exit,selection=null){
     const [id,key]=slots[slot];
     notice='';
     const wid=page==='launcher'?draft.launcher.type:draft[id];
+    if(b.hasAttribute('data-effects')){
+      const panel=$('ar-effects');
+      panel.innerHTML='<h3>已解锁外观 · 全配置生效</h3>'+['tracers','visors'].map(type=>{
+        const active=getProfile()[type==='tracers'?'equippedTracer':'equippedVisor'];
+        return `<h4>${type==='tracers'?'曳光弹':'战斗镜片 · 需佩戴护目镜'}</h4>`+
+         COSMETICS_DB[type].filter(x=>isCosmeticUnlocked(type,x.id)).map(x=>
+          `<button data-effect="${type}" data-value="${x.id}" ${pressed(x.id===active)}>${x.name}</button>`).join('');
+      }).join('')+'<p role="status"></p><button data-close-effects>返回</button>';
+      if(!panel.open)panel.showModal();
+      return;
+    }
+    if(b.hasAttribute('data-close-effects')){$('ar-effects').close();return}
+    if(d.effect){
+      const panel=$('ar-effects');
+      if(panel.inert||!isCosmeticUnlocked(d.effect,d.value))return;
+      panel.inert=true;
+      let ok=false;
+      try{
+       ok=isGuestSession()?buyOrEquipCosmetic(d.effect,d.value):
+        await syncAccountProfileToCloud({immediate:true,effect:{type:d.effect,key:d.value}});
+      }catch{}finally{panel.inert=false}
+      if(panel.open){
+       if(ok)root.querySelector('[data-effects]').click();
+       panel.querySelector('p').textContent=ok?'已应用':'保存失败，请重新核对';
+      }
+      return;
+    }
     if(d.shop){if(leave())exit('shop',d.shop);return}
     if(d.act==='career'){career=!career;paint='';render();return}
     if(d.paint){paint=d.paint;render();return}

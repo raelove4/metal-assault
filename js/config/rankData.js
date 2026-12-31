@@ -92,7 +92,8 @@ export const AVATARS_DB = [
   { id: 'ironclad', name: '铁壁', tag: '重装防线', color: '#fbbf24' },
   { id: 'medic',    name: '医护', tag: '战地支援', color: '#4ade80' },
   { id: 'viper',    name: '蝰蛇', tag: '爆破专家', color: '#fb923c' },
-  ...rankAvatars
+  ...rankAvatars,
+  {id:'compass',name:'北境罗盘',tag:'军需商店',color:'#47d3c1',cost:600,path:'M16 4l3 9 9 3-9 3-3 9-3-9-9-3 9-3z'}
 ];
 
 

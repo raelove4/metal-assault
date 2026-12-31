@@ -18,7 +18,7 @@ export function unlockSources(p,id,{records}={}){
  }
  const result=[];
  if(source==='free')return ['free'];
- if(type==='outfit')return row.members.every(id=>owns(p,id))?['complete']:[];
+ if(row.members)return row.members.every(id=>owns(p,id))?['complete']:[];
  if(source==='shop'&&includes(p?.rewardBook?.inventory?.[type],key))return ['purchase'];
  if(field&&includes(p?.[field],key)){
   const bought=Array.isArray(p.purchases)&&p.purchases.some(entry=>entry?.sku===id);
@@ -37,7 +37,7 @@ export function unlockSources(p,id,{records}={}){
 export const owns=(p,id,context)=>unlockSources(p,id,context).length>0;
 export function canEquip(p,id,context={}){
  const row=item(id);
- if(!row||row.type==='outfit')return false;
+ if(!row||row.members)return false;
  if(row.type==='weaponSkin'&&row.weapon&&!owns(p,itemId('weapon',row.weapon)))return false;
  const {slot,weapon,vehicle,practice}=context;
  if(slot==='infantry'){
@@ -51,15 +51,9 @@ export function canEquip(p,id,context={}){
 // 复用永久授权字段。由结算逻辑在副本上调用，不接受外部指定的存档字段。
 export function grantLegacy(p,id){
  const row=item(id);
- if(row?.source==='shop'&&!owns(p,id)){
+ if(!row?.members&&(row?.source==='shop'||row?.type==='part'&&row.source==='reward')&&!owns(p,id)){
   const book=p.rewardBook??={paid:{},recent:[],pending:[],inventory:{}};
   const inventory=book.inventory??={};
-  if(row.type==='outfit'){
-   const parts=inventory.part??=[];
-   if(!Array.isArray(parts))return false;
-   for(const member of row.members)if(!owns(p,member))parts.push(item(member).key);
-   return true;
-  }
   const list=inventory[row.type]??=[];
   if(!Array.isArray(list))return false;
   list.push(row.key);
@@ -109,7 +103,7 @@ export function migrateParts(profile){
   if(row?.type==='part'&&row.source==='shop')parts.add(row.key);
  };
  for(const key of legacy)add(itemId('outfit',key));
- if(Array.isArray(profile.purchases))for(const entry of profile.purchases)add(entry?.sku);
+ if(Array.isArray(profile.purchases))for(const entry of profile.purchases)if(!entry?.granted)add(entry?.sku);
  if(!legacy.length&&parts.size===(inv?.part?.length??0))return profile;
  const inventory={...inv,part:[...parts]};
  delete inventory.outfit;

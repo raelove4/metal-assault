@@ -1,3 +1,4 @@
+import {offerFor} from '../js/shared/offers.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {options,presets,normalizeLook,allowedLook} from '../js/render/assets/wardrobe.js';
@@ -25,9 +26,11 @@ test('组合交易去重、重放、余额及无独立套装授权',()=>{
  let p={credits:20000};
  for(const [revision,key] of ['shade','specter','cinder'].entries()){
   const sku='outfit:'+key,row=item(sku);
-  const req={revision,sku,expectedPrice:row.cost,requestId:'test_parts_'+key};
+  const {key:offerKey,price}=offerFor(sku,p);
+  assert.equal(price,revision?Math.ceil(row.cost*2400/2600):row.cost);
+  const req={revision,sku,offerKey,expectedPrice:price,requestId:'test_parts_'+key};
   const result=settlePurchase({...p,revision},req);
-  assert.equal(result.profile.credits,p.credits-row.cost);
+  assert.equal(result.profile.credits,p.credits-price);
   p=result.profile;
   assert.equal(p.rewardBook.inventory.outfit,undefined);
   assert.equal(p.rewardBook.inventory.part.length,8*(revision+1)+1);

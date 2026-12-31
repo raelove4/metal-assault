@@ -21,7 +21,7 @@ globalThis.fetch=async(url,opts)=>{
  if(url.endsWith('/register')){
   data=await api.registerAccount(body);
   uid=data.account.uid;
-  data.profile.credits=1200;
+  data.profile.credits=1400;
   await saveProfile(uid,data.profile,0);
  }else if(url.endsWith('/login'))data=await api.loginAccount(body);
  else if(url.endsWith('/purchases')){
@@ -46,15 +46,15 @@ assert(!game.isCosmeticUnlocked('visors','cyan'));
 localStorage.setItem=write;
 await client.registerAccountClient(...credentials,'测试');
 assert(!game.buyWeapon('mp5'));
-assert.equal(p.credits,1200);
+assert.equal(p.credits,1400);
 drop=2;
 assert(!(await buy('visors:violet',250)).ok);
-assert.equal(p.credits,1200);
-assert.equal((await loadProfile(uid)).credits,950);
+assert.equal(p.credits,1400);
+assert.equal((await loadProfile(uid)).credits,1150);
 assert.deepEqual(orders[0],orders[1]);
 assert((await buy('visors:violet',250)).ok);
 assert.deepEqual(orders[0],orders[2]);
-assert.equal(p.credits,950);
+assert.equal(p.credits,1150);
 assert.equal(p.purchases.length,1);
 const {startGame,finalGame,settleGame}=await import('../server/services/matchResults.js');
 async function win(){
@@ -65,23 +65,23 @@ async function win(){
  return new Promise(resolve=>client.readSettlement(room.matchId,result=>resolve(!result.pending)));
 }
 hold=Promise.withResolvers();started=Promise.withResolvers();
-const request=buy('tracers:crimson',300);
+const request=buy('visors:gold',320);
 await started.promise;
 const sync=win();
 hold.resolve();hold=null;
 assert((await request).ok);
 assert(await sync);
-assert.equal(p.credits,950-300+120);
+assert.equal(p.credits,1150-320+120);
 assert.equal((await loadProfile(uid)).credits,p.credits);
 assert(await win());
-const after=await buy('tracers:gold',450);
+const after=await buy('avatar:compass',600);
 assert(after.ok);
-assert.equal(p.credits,770+120+100-450);
+assert.equal(p.credits,950+120+100-600);
 assert.equal(p.credits,(await loadProfile(uid)).credits);
 drop=2;
 assert(!(await buy('visors:crimson',200)).ok);
 assert(await client.syncAccountProfileToCloud({immediate:true}));
-assert.equal(p.credits,340);
+assert.equal(p.credits,370);
 assert.equal(p.purchases.length,4);
 hold=Promise.withResolvers();started=Promise.withResolvers();
 const delayed=buy('visors:cyan',150);
@@ -92,7 +92,7 @@ assert(!(await delayed).ok);
 assert.equal(p.credits,150);
 assert(!game.isCosmeticUnlocked('visors','cyan'));
 await client.loginAccountClient(...credentials);
-assert.equal(p.credits,190);
+assert.equal(p.credits,220);
 assert(game.isCosmeticUnlocked('visors','cyan'));
 assert.equal(p.purchases.length,5);
 console.log('PASS 游客写失败、两次丢包、同号补查、购买在途战报与升级、切换账号和重登');

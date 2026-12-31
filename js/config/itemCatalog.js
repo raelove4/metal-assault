@@ -1,3 +1,4 @@
+import {bundles,reservedGoods} from './shop.js';
 import {uniforms,separates} from './collection.js';
 // 永久键只取模块 ID，禁止按展示名、下标或价格生成。目录不表示上架。
 import {kitNames,names} from '../render/assets/wardrobeLabels.js';
@@ -47,13 +48,19 @@ for(const [key,{cost}] of Object.entries(uniforms)){
  const members=clothingSlots.map(slot=>itemId('part',slot,presets[key][slot])).filter(id=>rows[id].source!=='free');
  add('outfit',key,'shop',{name:kitNames[key],cost,members:Object.freeze(members)});
 }
-for(const {id,name} of AVATARS_DB){
+for(const {id,name,cost} of AVATARS_DB){
  const level=unlockLevel('avatar',id);
- add('avatar',id,level?'rank':'free',{level,name});
+ add('avatar',id,level?'rank':cost?'shop':'free',{level,name,cost});
 }
 for(const {id,title,stat,target} of ACHIEVEMENTS)add('title',id,'achievement',{name:title,stat,target});
 for(const [type,field] of [['tracers','unlockedTracers'],['visors','unlockedVisors']]){
  for(const {id,cost,name} of COSMETICS_DB[type])add(type,id,cost?'legacy':'free',{field,cost,name});
+}
+for(const [type,entries] of Object.entries(reservedGoods)){
+ for(const [id,{name,cost}] of Object.entries(entries))add(type,id,'shop',{name,cost});
+}
+for(const [id,{name,cost,members}] of Object.entries(bundles)){
+ add('bundle',id,'shop',{name,cost,members:Object.freeze([...new Set(members)])});
 }
 export const catalog=Object.freeze(rows);
 export const item=id=>typeof id==='string'?catalog[id]??null:null;

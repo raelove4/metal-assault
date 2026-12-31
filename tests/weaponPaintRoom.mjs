@@ -77,8 +77,8 @@ try{
  await request('/api/account/appearance',{uid,appearance:outfit},token,400);
  const earned=Array.from({length:23},(_,i)=>({...records[0],id:'collection_'+i,kills:12,
    gunStats:{m4a1:{kills:12,headshots:0}},xpGained:420,creditsGained:360}));
- let {profile}=await seed(uid,{revision:initial.profile.revision,records:bots(earned)});
- for(const sku of ['outfit:shade','part:hat:scoutcap','weaponSkin:m4a1:depot','visors:phantom','tracers:aurora','vehicleSkin:scarlet']){
+ let {profile}=await seed(uid,{revision:initial.profile.revision,legacyTracer:true,records:bots(earned)});
+ for(const sku of ['outfit:shade','part:hat:scoutcap','weaponSkin:m4a1:depot','visors:phantom','vehicleSkin:scarlet']){
   const clock=await request('/api/world-time');
   const {price,key}=offerFor(sku,profile,clock);
   const order={sku,requestId:'buy_look_'+profile.revision,expectedPrice:price,offerKey:key,revision:profile.revision};

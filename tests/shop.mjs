@@ -16,11 +16,11 @@ const look=normalizeLook({preset:'tide',hair:'crop',mark:'tape'});
 const original=packAvatar('vanguard',look,'cyan');
 const before=structuredClone(p);
 const rows=shopList('all','all',p);
-assert.equal(rows.length,33);
+assert.equal(rows.length,29);
 assert.equal(shopList('primary','new',p).length,0);
 assert.equal(shopList('secondary','new',p).length,0);
-assert.equal(shopList('outfit','owned',p).length,0);
-assert.equal(shopList('outfit','new',p).length,3);
+assert.equal(shopList('bundle','owned',p).length,0);
+assert.equal(shopList('bundle','new',p).length,6);
 assert.equal(shopList('all','owned',p).length,0);
 assert.equal(new Set(rows.map(x=>x.id)).size,rows.length);
 for(const row of rows){
@@ -53,8 +53,8 @@ const order={sku:'visors:violet',expectedPrice:250,revision:0,requestId:'shop_or
 const {profile}=settlePurchase(p,order);
 assert.equal(profile.credits,0);
 assert(owns(profile,order.sku));
-assert.equal(shopList('visors','owned',profile)[0].id,order.sku);
-assert(!shopList('visors','new',profile).some(x=>x.id===order.sku));
+assert.equal(shopList('part','owned',profile)[0].id,order.sku);
+assert(!shopList('part','new',profile).some(x=>x.id===order.sku));
 assert.equal(purchaseHistory(profile).length,1);
 assert.deepEqual(p,before);
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
