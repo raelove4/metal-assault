@@ -1,3 +1,4 @@
+import {rankNeed,normalizeRank} from '../config/rankData.js';
 import {tracksGun,uncredited} from '../shared/gunCredit.js';
 import {storageKey} from './profileStorage.js';
 import {quoteItem,settlePurchase} from '../shared/purchases.js';
@@ -66,7 +67,7 @@ function loadGuest() {
     const raw = localStorage.getItem(storageKey(STORAGE_KEY));
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { ...createDefaultProfile(), ...parsed };
+      return normalizeRank({ ...createDefaultProfile(), ...parsed });
     }
   } catch (e) {}
   return createDefaultProfile();
@@ -131,12 +132,7 @@ export function resetProfileToDefault({ clearStorage = true } = {}) {
 }
 
 export function getXpForNextLevel(lvl = profile.level) {
-  const { firstLevelXp, xpStep } = RULES.leveling;
-  const need = firstLevelXp + (lvl - 1) * xpStep;
-  if (!Number.isSafeInteger(need) || need < 1) {
-    throw new RangeError('经验阈值必须是正整数，请检查 leveling 配置和等级。');
-  }
-  return need;
+  return rankNeed(lvl);
 }
 
 export function isWeaponUnlocked(weaponId) {

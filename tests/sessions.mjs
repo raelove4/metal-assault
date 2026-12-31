@@ -54,11 +54,20 @@ try{
   for(const protocol of [undefined,PROTOCOL-1,PROTOCOL+1,String(PROTOCOL)])
     await assert.rejects(create({accountToken:token,uid,protocol}));
   if(car)await assert.rejects(create({accountToken:token,uid,vehicleSync:0}));
-  const host=track(await create({accountToken:token,uid,name:'伪昵称'}));
+  const host=track(await create({accountToken:token,uid,level:90,name:'伪昵称'}));
   assert.equal(await beat(),'IN_ROOM');
   await assert.rejects(new Client(url).create(car?'match':'combined_private',{...opts,accountToken:token,uid}));
   const other=track(await new Client(url).joinById(host.roomId,{...opts,uid,name:'乙'}));
   if(!car)await wait(()=>other.state?.players?.get(host.sessionId)?.name==='甲','authoritative nickname');
+  if(car){
+   let roster;
+   other.onMessage('lobby',s=>roster=s.players);
+   await wait(()=>roster?.some(p=>p.id===host.sessionId&&p.level===1),'vehicle rank');
+   assert.equal(roster.find(p=>p.id===other.sessionId).level,0);
+  }else{
+   assert.equal(other.state.players.get(host.sessionId).level,1);
+   assert.equal(other.state.players.get(other.sessionId).level,0);
+  }
   host.send(car?'start':'start_private');
   await wait(async()=>await beat()==='IN_BATTLE','start');
   const key=host.reconnectionToken;

@@ -1,3 +1,4 @@
+import {rankIndex,normalizeRank} from '../../js/config/rankData.js';
 import { MongoClient } from 'mongodb';
 
 // 服务端数据库适配器（支持：memory / mongodb）
@@ -34,6 +35,15 @@ async function getProfilesCollection() {
   return profilesCol;
 }
 
+// 好友及申请只批量读取公开军衔，不返回其他存档内容。
+export async function publicRanks(ids){
+  if(!ids.length)return new Map();
+  const rows=DB_PROVIDER==='mongodb'&&MONGODB_URI?
+    await (await getProfilesCollection()).find({uid:{$in:ids}},{projection:{_id:0,uid:1,level:1}}).toArray():
+    ids.map(uid=>({uid,level:memoryStore.get(uid)?.level}));
+  return new Map(rows.map(p=>[p.uid,rankIndex(p.level)]));
+}
+
 export async function loadProfile(uid) {
   if (!uid) return null;
 
@@ -42,11 +52,11 @@ export async function loadProfile(uid) {
       const col = await getProfilesCollection();
       // 隐藏 MongoDB 自带的 _id 字段，直接返回干净的存档对象
       const doc = await col.findOne({ uid }, { projection: { _id: 0 } });
-      return doc || null;
+      return normalizeRank(doc) || null;
     }
   }
 
-  return memoryStore.get(uid) || null;
+  return normalizeRank(memoryStore.get(uid)) || null;
 }
 
 export async function saveProfile(uid, profileData, expected) {

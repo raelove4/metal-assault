@@ -1,3 +1,4 @@
+import {rankNeed,rankIndex} from '../../js/config/rankData.js';
 import {hotXp,HOT_CREDIT as c} from '../../js/config/hardpoint.js';
 import {verifiedPeriod} from './worldTime.js';
 import {earned} from '../../js/shared/forfeit.js';
@@ -9,9 +10,11 @@ function requireValid(ok){
 }
 const integer=n=>Number.isSafeInteger(n)&&n>=0;
 function careerXp(profile){
-  const level=(profile.level??1)-1;
-  const {firstLevelXp,xpStep}=rules.leveling;
-  return level*firstLevelXp+level*(level-1)/2*xpStep+(profile.xp??0);
+  const n=profile.level??1,xp=profile.xp??0;
+  requireValid(rankIndex(n)===n&&integer(xp)&&xp<(rankNeed(n)||1));
+  let total=xp;
+  for(let i=1;i<n;i++)total+=rankNeed(i);
+  return total;
 }
 
 // 只拒绝不可能的成长增量。此处尚不验证客户端报告的胜负和命中归属。
@@ -59,9 +62,6 @@ export function checkProgress(old,data){
     maxXp+=r.xpGained;maxCredits+=r.creditsGained;
   }
   const next={...old,...data};
-  const {firstLevelXp,xpStep}=rules.leveling;
-  const levels=(next.level??1)-(old.level??1);
-  requireValid(levels>=0&&(next.xp??0)<firstLevelXp+((next.level??1)-1)*xpStep);
   const gain=careerXp(next)-careerXp(old);
   // 只接受战报本身的收益。悬赏与补发在服务端校验后另行入账。
   requireValid(gain>=0&&gain<=maxXp);

@@ -98,7 +98,7 @@ export class VehicleRoom extends colyseus.Room{
       this.broadcast('lobby',{arena,host:this.host,custom:this.custom,fill:this.fillBots,seconds:this.squad&&(assembling(this)||!Object.values(game.people).some(p=>p.team==='red'))?0:Math.ceil(this.countdown),
        locked:!!this.password,
        players:Object.values(game.people).map(p=>({team:p.team,name:p.name,id:p.id,isBot:p.bot,
-        look:p.appearance,avatarId:this.portraits.get(p.id)?.avatarId,difficulty:p.difficulty}))});
+        look:p.appearance,level:this.portraits.get(p.id)?.level??0,avatarId:this.portraits.get(p.id)?.avatarId,difficulty:p.difficulty}))});
      }
      return;
     }
@@ -159,7 +159,7 @@ export class VehicleRoom extends colyseus.Room{
   if(this.started&&!this.batch)return false;
   const kits=Array.from({length:5},(_,i)=>checkedKit(o.kits?.[i]||o.kit,session));
   const preset=Number.isInteger(o.preset)&&o.preset>=0&&o.preset<5?o.preset:0;
-  return {preset,identity:identity(session),kits,uid,effects:equippedEffects(session?.profile),look:allowedLook(o.look,session?.profile),gunSkins:equippedPaints(session?.profile),avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?session.account.avatarUrl:o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level,session?.profile?.rewardBook),name:session?.account.nickname,...kits[preset]};
+  return {preset,level:session?.profile?.level??0,identity:identity(session),kits,uid,effects:equippedEffects(session?.profile),look:allowedLook(o.look,session?.profile),gunSkins:equippedPaints(session?.profile),avatarId:session?.account.avatarId||(typeof o.avatarId==="string"?o.avatarId.slice(0,32):""),avatarUrl:session?session.account.avatarUrl:o.avatarUrl,owned:ownedSkins(session?.account.vehicleCourses,session?.profile?.level,session?.profile?.rewardBook),name:session?.account.nickname,...kits[preset]};
  }
  fill(team,i){
   while(this.game.people[team+i])i++;
@@ -183,7 +183,7 @@ export class VehicleRoom extends colyseus.Room{
    if(grouped&&this.waitingParty)client.waitingParty=this.waitingParty;
    if(grouped&&!this.custom)arrived(this,auth.identity.uid);
   }
-  const portrait={id:client.sessionId,avatarId:auth.avatarId||'vanguard'};
+  const portrait={level:auth.level,id:client.sessionId,avatarId:auth.avatarId||'vanguard'};
   if(typeof auth.avatarUrl==='string'&&/^(https:\/\/|data:image\/(png|webp|jpeg);base64,)/i.test(auth.avatarUrl)&&auth.avatarUrl.length<=350000)portrait.url=auth.avatarUrl;
   for(const entry of this.portraits.values())if(entry.url)client.send('portrait',entry);
   this.portraits.set(client.sessionId,portrait);

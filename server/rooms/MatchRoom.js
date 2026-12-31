@@ -42,6 +42,7 @@ class PlayerState extends Schema {
     this.name = '战术兵';
     this.appearance = '';
     this.motionFlags = 0;this.castPose=0;
+    this.level=0;
     this.avatarId = 'vanguard';
     this.avatarUrl = '';
     this.team = 'blue';
@@ -65,7 +66,7 @@ defineTypes(PlayerState, {
   aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
   hasLaser: 'boolean',
   hp: 'number', ap: 'number', maxAp: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number',
-  appearance: 'string', motionFlags:'uint8', visualParts:'uint8',castPose:'uint8',gunSkin:'string'
+  appearance: 'string', motionFlags:'uint8', visualParts:'uint8',castPose:'uint8',gunSkin:'string',level:'uint16'
 });
 
 class PointState extends Schema {}
@@ -624,7 +625,7 @@ export class MatchRoom extends Room {
     if(options.accountToken&&typeof options.accountToken!=='string')return false;
     if(typeof options.accountToken==='string'&&options.accountToken){
       return getSessionByToken(options.accountToken).then(session=>session&&(!options.uid||session.account.uid===options.uid)?
-        {identity:identity(session),avatarId:session.account.avatarId,avatarUrl:session.account.avatarUrl,tracer:canEquip(session.profile,itemId('tracers',session.profile.equippedTracer))?session.profile.equippedTracer:undefined,
+        {identity:identity(session),level:session.profile.level,avatarId:session.account.avatarId,avatarUrl:session.account.avatarUrl,tracer:canEquip(session.profile,itemId('tracers',session.profile.equippedTracer))?session.profile.equippedTracer:undefined,
          look:allowedLook(options.appearance??unpackAvatar(options.avatarId)?.look,session.profile),paints:equippedPaints(session.profile),
          levels:infantry.weaponLevels(session.profile),allowedGuns:new Set(Object.keys(WEAPONS_DB).filter(id=>canEquip(session.profile,itemId('weapon',id)))),
          visors:new Set(Object.values(catalog).filter(row=>row.type==='visors'&&canEquip(session.profile,row.id)).map(row=>row.key))}:false);
@@ -690,7 +691,7 @@ export class MatchRoom extends Room {
     this.getMeta(p.id).levels=auth?.levels;
     const packed=unpackAvatar(p.avatarId);
     if(packed)p.avatarId=packed.avatar;
-    if(!auth.identity.guest){p.avatarId=auth.avatarId;p.avatarUrl=auth.avatarUrl}
+    if(!auth.identity.guest){p.level=auth.level||1;p.avatarId=auth.avatarId;p.avatarUrl=auth.avatarUrl}
     p.appearance = encodeRoomLook(auth?.look??allowedLook(options.appearance??packed?.look,null),auth?.visors?auth.visors.has(packed?.visor)?packed.visor:undefined:['cyan','crimson','violet','gold'].includes(packed?.visor)?packed.visor:undefined,auth?.tracer);
     p.x = team === 'blue' ? 120 : 2200;
     p.y = 520;

@@ -4,15 +4,24 @@ import {queues,vehicles} from '../../js/config/queues.js';
 import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
 import {lineup} from './pool.js';
 import {identity,current,occupied,bind,release,resume} from './sessions.js';
-import {getSessionByToken} from './auth.js';
+import {rankEvents,getSessionByToken} from './auth.js';
 import {groupFor,queueEvents} from './party.js';
 
 const links=new Map(),tickets=new Set(),jobs=new Map(),launches=new Map(),visits=new Map();
 const send=(uid,data)=>links.get(uid)?.client.send('dispatch',data);
 const fail=message=>{throw Error(message)};
+function refreshRank(uid,level){
+ const link=links.get(uid);
+ if(link)link.level=level;
+ const members=groupFor(uid)?.members||[];
+ const member=members.find(m=>m.uid===uid);
+ if(member)member.level=level;
+ for(const m of members)update(m.uid);
+}
+rankEvents.promoted=refreshRank;
 function board(uid){
  const members=groupFor(uid)?.members||[];
- return members.map(m=>({uid:m.uid,name:links.get(m.uid)?.who.name||m.name,level:links.get(m.uid)?.level||1,online:links.has(m.uid)}));
+ return members.map(m=>({uid:m.uid,name:links.get(m.uid)?.who.name||m.name,level:links.get(m.uid)?.level||m.level||1,online:links.has(m.uid)}));
 }
 function update(uid){
  const job=jobs.get(uid);
@@ -159,7 +168,7 @@ export class Dispatch extends colyseus.Room{
   const {uid}=auth.who,old=links.get(uid);
   if(old&&current(uid,old.who.version))fail('已有大厅连接');
   this.link={...auth,client};links.set(uid,this.link);
-  for(const m of groupFor(uid)?.members||[])update(m.uid);
+  refreshRank(uid,auth.level);
  }
  onLeave(){
   if(!this.link)return;

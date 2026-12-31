@@ -1,18 +1,46 @@
 import {PROGRESSION_CONFIG as rules} from './progressionConfig.js';
 
-// 每项为起始等级、军衔、临时标识。最高军衔后继续积累等级。
-export const RANKS = [
- [1,'新兵','◇'],[5,'列兵','Ⅰ'],[10,'上等兵','Ⅱ'],
- [15,'下士','⌃'],[20,'中士','⌃⌃'],[25,'上士','⌃⌃⌃'],
- [30,'军士长','◆'],[35,'准尉','◆◆'],
- [40,'少尉','✦'],[45,'中尉','✦✦'],[50,'上尉','✦✦✦'],
- [55,'少校','✧'],[60,'中校','✧✧'],[65,'上校','✧✧✧'],
- [70,'准将','★'],[80,'少将','★★'],[90,'中将','★★★'],[100,'上将','★★★★']
-].map(([level,name,icon])=>({level,name,icon}));
-export const rankOf=level=>RANKS.findLast(r=>level>=r.level)||RANKS[0];
-export function rankLabel(level){
- const r=rankOf(level);
- return r.icon+' '+r.name;
+// level 仅为从 1 开始的军衔阶段索引。按大军衔顺序展开。
+export const RANK_NAMES = [['新兵', '◇'],
+ ['列兵', 'Ⅰ'],
+ ['上等兵', 'Ⅱ'],
+ ['下士', '⌃'],
+ ['中士', '⌃⌃'],
+ ['上士', '⌃⌃⌃'],
+ ['军士长', '◆'],
+ ['准尉', '◆◆'],
+ ['少尉', '✦'],
+ ['中尉', '✦✦'],
+ ['上尉', '✦✦✦'],
+ ['少校', '✧'],
+ ['中校', '✧✧'],
+ ['上校', '✧✧✧'],
+ ['准将', '★'],
+ ['少将', '★★'],
+ ['中将', '★★★'],
+ ['上将', '★★★★']];
+export const RANK_STEPS=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ'];
+export const RANKS=RANK_NAMES.flatMap(([title,icon],i)=>RANK_STEPS.map((step,j)=>({
+ level:i*RANK_STEPS.length+j+1,name:title+step,icon
+})));
+export const MAX_RANK=RANKS.length;
+export const rankIndex=n=>Number.isSafeInteger(n)?Math.max(1,Math.min(MAX_RANK,n)):1;
+export const rankOf=n=>RANKS[rankIndex(n)-1];
+export const rankLabel=n=>rankOf(n).name;
+// 当前阶段升下一阶的需求。末阶返回 0，禁止继续发晋升奖励。
+export const RANK_XP={};
+export function rankNeed(n){
+ if(n===MAX_RANK)return 0;
+ const {firstLevelXp,xpStep}=rules.leveling;
+ const need=RANK_XP[n]??(firstLevelXp+(n-1)*xpStep);
+ if(rankIndex(n)!==n||!Number.isSafeInteger(need)||need<=0)throw new RangeError('军衔经验阈值必须是正整数');
+ return need;
+}
+export function normalizeRank(p){
+ if(!p)return p;
+ const level=rankIndex(p.level);
+ const xp=level===MAX_RANK||!Number.isSafeInteger(p.xp)?0:Math.max(0,Math.min(p.xp,rankNeed(level)-1));
+ return p.level===level&&p.xp===xp?p:{...p,level,xp};
 }
 
 export const rankAvatars=[
@@ -31,13 +59,14 @@ export const LEVEL_REWARDS={
  25:[{type:'credits',amount:500}],
  50:[{type:'credits',amount:1000}],
  75:[{type:'credits',amount:1500}],
- 100:[{type:'credits',amount:2000}]
+ 90:[{type:'credits',amount:2000}]
 };
 export const rewardTypes={
  credits:'金币',avatar:'头像',vehicleSkin:'载具涂装',
  weapon:'武器',tracers:'曳光弹',visors:'护目镜',weaponSkin:'武器皮肤',nameplate:'名片',badge:'徽章'
 };
 export function rewardsBetween(from,to){
+ from=rankIndex(from);to=rankIndex(to);
  const result={credits:Math.max(0,to-from)*rules.leveling.creditsPerLevel};
  for(const key of Object.keys(rewardTypes))if(key!=='credits')result[key]=[];
  for(const [level,items] of Object.entries(LEVEL_REWARDS)){

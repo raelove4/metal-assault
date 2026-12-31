@@ -1,3 +1,4 @@
+import {rankLabel} from '../config/rankData.js';
 import {unlockLevel} from '../config/ranks.js';
 import {stock,slots,options,measures,replace} from '../config/vehicleMods.js';
 import {vehicleSkins,skinId,displayId} from '../config/vehicleSkins.js';
@@ -36,7 +37,7 @@ export function garage(root,type,key,skin,owned,saveSkin,{select,exit,message,in
  const allowed=id=>skinId(type,id,owned)===id;
  const paints=Object.keys(vehicleSkins).filter(id=>displayId(type,id)===id)
   .sort((a,b)=>Number(allowed(b))-Number(allowed(a))||Number(vehicleSkins[b].free)-Number(vehicleSkins[a].free));
- const hint=id=>allowed(id)?'仅改变外观':id==='laureate'?'完成载具五科训练':vehicleSkins[id].cost?'前往商店购买':'Lv.'+unlockLevel('vehicleSkin',id)+' 解锁';
+ const hint=id=>allowed(id)?'仅改变外观':id==='laureate'?'完成载具五科训练':vehicleSkins[id].cost?'前往商店购买':rankLabel(unlockLevel('vehicleSkin',id))+' 解锁';
  const entries=i=>i===5?paints.map(id=>[vehicleSkins[id].name,hint(id)]):options(type,i);
  const pick=i=>i===5?paints.indexOf(paint):+draft[i];
  root.innerHTML='<section class="vh-panel vm"><header><button data-leave>‹ 返回大厅</button><h2>载具改装</h2><select aria-label="选择改装车型"></select><small>按车型保存　·　驾驶员配装生效</small><button data-weapons class="vh-gold">武器配装 ›</button></header><main><nav></nav><section><canvas width="640" height="320" aria-label="载具改装预览"></canvas><div class="vm-paints" aria-label="快速选择涂装" role="group"></div><div class="vm-options"></div></section><aside><h3>性能对比</h3><small>白标为已装备值　<b class="up">提升</b>　<b class="down">降低</b></small><div data-stats></div></aside></main><footer><span role="status"></span><button data-factory>恢复原厂</button><button data-undo>撤销试装</button><button class="vh-gold" data-confirm>应用配装</button></footer></section>';

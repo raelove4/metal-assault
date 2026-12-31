@@ -1,3 +1,4 @@
+import {MAX_RANK,rankNeed} from '../../js/config/rankData.js';
 import {migrateCareer,CAREER_SCHEMA} from './careerMigration.js';
 import {countMatches,unlockSummary} from '../../js/shared/matchCareer.js';
 import {advanceSession,current} from './sessions.js';
@@ -411,6 +412,7 @@ function addRecords(existing,records){
   }
   return history.slice(0,RULES.matchHistoryLimit);
 }
+export const rankEvents={};
 async function commit(uid,old,next){
   if(old.uid)migrateCareer(old); // 拒绝未来格式或非法版本，避免回写覆盖
   const rev=old.revision??0;
@@ -418,6 +420,9 @@ async function commit(uid,old,next){
   next.periods=advancePeriods(old.periods);
   next.revision=rev+1;
   if(!await saveProfile(uid,next,rev))reject(409,'云存档已更新，请重新登录读取最新进度');
+  if(next.level!==old.level){
+    try{rankEvents.promoted?.(uid,next.level)}catch(e){console.warn('军衔通知失败',e.message)}
+  }
   return next;
 }
 // 同一个 uid 的余额、授权及消费流水共用一份带版本的存档。
@@ -471,7 +476,8 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
   if(payload.revision!==undefined&&existing.uid)checkProgress(existing,payload);
   for(const key of ['level','xp','credits','totalKills','totalDeaths','totalAssists','totalWins','totalMatches'])
     count(payload[key]);
-  if(payload.level===0||payload.level>100000)reject(400,'等级无效');
+  if(payload.level===0||payload.level>MAX_RANK)reject(400,'军衔无效');
+  if((payload.xp??existing.xp??0)>=(rankNeed(payload.level??existing.level??1)||1))reject(400,'军衔经验无效');
   if(payload.presets!==undefined&&(!Array.isArray(payload.presets)||payload.presets.length!==5))reject(400,'配装数量无效');
   if(payload.records!==undefined&&(!Array.isArray(payload.records)||payload.records.length>RULES.matchHistoryLimit))
     reject(400,'战绩数量无效');

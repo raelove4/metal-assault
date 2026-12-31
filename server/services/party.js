@@ -1,3 +1,4 @@
+import {publicRanks} from "./db.js";
 import {randomUUID} from 'node:crypto';
 import {legacyRooms} from './legacy.js';
 import colyseus from 'colyseus';
@@ -157,7 +158,9 @@ export async function party(session,b){
  check(++limit.n<=40,'组队操作过于频繁');
  const {action,target,version,mode}=b;
  if(['mode','ready','start'].includes(action))check(legacyRooms,'请从大厅开始匹配');
- const g=groups.get(uid),member={uid,name,ready:false};
+ const level=action==="create"||action==="join"?(await publicRanks([uid])).get(uid)??1:1;
+ guard();
+ const g=groups.get(uid),member={uid,name,level,ready:false};
  check(presence(uid)==='LOBBY','请返回大厅组队');
  if(!g)check(!queueEvents.busy?.(uid),'请先取消匹配');
  if(action==='create'){

@@ -1,5 +1,5 @@
 import {item,ledgerTypes,owns} from './items.js';
-import {PROGRESSION_CONFIG as rules} from '../config/progressionConfig.js';
+import {rankNeed,MAX_RANK} from '../config/rankData.js';
 import {rewardTypes,rewardsBetween} from '../config/ranks.js';
 
 const cosmetics=Object.keys(rewardTypes).filter(k=>k!=='credits');
@@ -28,14 +28,15 @@ export function grant(profile,id,items,method='direct',at=Date.now()){
  if(wasPaid(profile,id))return null;
  const from=profile.level??1;
  let level=from,xp=(profile.xp??0)+(items.xp??0);
- const {firstLevelXp,xpStep}=rules.leveling;
- while(true){
-  const need=firstLevelXp+(level-1)*xpStep;
+ requireValid(Number.isSafeInteger(level)&&level>=1&&level<=MAX_RANK&&Number.isSafeInteger(xp)&&xp>=0);
+ while(level<MAX_RANK){
+  const need=rankNeed(level);
   requireValid(Number.isSafeInteger(need)&&need>0);
   if(xp<need)break;
   xp-=need;level++;
-  requireValid(level<=100000);
+
  }
+ if(level===MAX_RANK)xp=0;
  const bonus=rewardsBetween(from,level);
  const credits=(items.credits??0)+bonus.credits,total=(profile.credits??0)+credits;
  requireValid(Number.isSafeInteger(total)&&total>=0&&total<=2147483647);

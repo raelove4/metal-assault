@@ -1,4 +1,4 @@
-import {loadProfile} from './db.js';
+import {publicRanks,loadProfile} from './db.js';
 import {randomUUID} from 'node:crypto';
 import {friendCards,friendCollection} from './auth.js';
 import {presence,current,privateLobby} from './sessions.js';
@@ -67,8 +67,10 @@ export async function listFriends(session,query){
  const records=await rows(uid,await friendCollection());
  const byId=new Map(records.map(r=>[peer(r,uid),r]));
  const cards=await friendCards(query===undefined?[...byId.keys()]:valid(query)?[query]:query);
+ const ranks=await publicRanks(cards.map(c=>c.uid));
  guard(session);
- return cards.filter(c=>c.uid!==uid).map(card=>{
+ return cards.filter(c=>c.uid!==uid).map(c=>{
+  const card={...c,level:ranks.get(c.uid)??1};
   const r=byId.get(card.uid);
   if(!r)return {...card,state:'none'};
   const state=r.accepted?'friend':r.from===uid?'outgoing':'incoming';

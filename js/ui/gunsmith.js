@@ -214,7 +214,7 @@ function renderLobby() {
   if(isGuestSession())recoverGuestMissions();
   const prof = getProfile();
   const nextXp = getXpForNextLevel(prof.level);
-  const xpPct = Math.min(100, (prof.xp / nextXp) * 100);
+  const xpPct = nextXp?Math.min(100, (prof.xp / nextXp) * 100):100;
   const acc = getCurrentAccount();
   const matchStats = getModeStats('match');
   const badgeEl = document.getElementById('lobby-profile-badge');
@@ -226,7 +226,7 @@ function renderLobby() {
       <span class="avatar-box"></span>
       <span class="pilot-data">
         <span class="pilot-name"><strong></strong>${titleBadge(prof)}</span>
-        <span class="rank-line"><em>${rankLabel(prof.level)}</em> Lv.${prof.level} <i><b style="width:${xpPct}%"></b></i> ${prof.xp} / ${nextXp} XP</span>
+        <span class="rank-line"><em>${rankLabel(prof.level)}</em> <i><b style="width:${xpPct}%"></b></i> ${nextXp?prof.xp+' / '+nextXp+' XP':'已满阶'}</span>
       </span>
       <span class="lobby-stats">匹配 KDA <b>${matchStats.kda}</b><br>胜率 <b>${matchStats.winRate}</b></span>
       <span class="balance"><i>Ｃ</i> ${prof.credits}</span>`;
@@ -306,7 +306,7 @@ export function renderDailyTasks(prof,redraw=renderLobby) {
           const xp=receipts.reduce((sum,r)=>sum+r.xp,0);
           document.getElementById('tc-status').textContent=!ok?'操作未确认，请检查时间同步与网络后重试':
             action.rerollId?'任务已替换':!receipts.length?'进度已同步，请查看领取状态':'领取成功　+'+Math.max(0,prof.credits-credits)+' 金币　+'+xp+' XP'+
-            (prof.level>previous?'　已升至 '+prof.level+' 级':'');
+            (prof.level>previous?'　已升至 '+rankLabel(prof.level):'');
         }else if(ok&&prof.level>previous&&!center.open)window.openProfileDrawer?.('ranks');
       }
     }
@@ -939,7 +939,7 @@ export function initUI() {
         <div class="file-pic" style="--ink:${av.color}">${avatarMark(av)}</div>
         <h2>${esc(p.nickname)}</h2><small>UID　${esc(p.uid)}</small>
         <strong class="relation">${p.friend?'已是好友':'非好友'}</strong>
-        <div class="file-level">${rankLabel(p.level)}　Lv. ${p.level}</div>`;
+        <div class="file-level">${rankLabel(p.level)}</div>`;
       drawerEl.querySelectorAll('.mid-tab').forEach(b=>b.classList.toggle('active',b.dataset.dtab===drawerTab));
       const cells=items=>'<div class="file-stats">'+items.map(([k,v])=>`<div><small>${k}</small><b>${esc(v)}</b></div>`).join('')+'</div>';
       content.scrollTop=0;
@@ -964,8 +964,8 @@ export function initUI() {
       <h2 id="drawer-account-title">${esc(name)}</h2>
       ${titleBadge(prof)}
       <small id="drawer-account-sub">${acc?'UID　'+esc(acc.uid):'游客 · 进度保存在本机'}</small>
-      <div class="file-level"><b>${rankLabel(prof.level)}　Lv. ${prof.level}</b><small>${prof.xp} / ${next} XP</small></div>
-      <progress value="${prof.xp}" max="${next}"></progress>
+      <div class="file-level"><b>${rankLabel(prof.level)}</b><small>${next?prof.xp+' / '+next+' XP':'已满阶'}</small></div>
+      <progress value="${next?prof.xp:1}" max="${next||1}"></progress>
       <div class="file-totals">${[['总场次',prof.totalMatches],['胜场',prof.totalWins],['总击杀',prof.totalKills]].map(([label,n])=>`<span>${label}<b>${Number(n)||0}</b></span>`).join('')}</div>
       <div class="file-gun">${thumb(paintGun(getProfile(),weaponFor(sanitizePreset(state.presets[state.activePresetIdx]),0)))}<small>当前配置　0${state.activePresetIdx+1}</small></div>`;
     if(activeAvatarUrl){
@@ -993,7 +993,7 @@ export function initUI() {
           <button class="avatar-opt" aria-pressed="${activeAvatarId===a.id&&!activeAvatarUrl}" style="--ink:${a.color}" ${canUseAvatar(a.id,prof.level,prof.rewardBook)?'':'disabled'} data-aid="${a.id}">
             <svg viewBox="0 0 32 36"><path d="M16 2l14 5v15l-14 12L2 22V7z"/>
             <path d="${['M8 21l8-9 8 9m-16 5 8-9 8 9','M16 8v18M7 17h18M16 11a6 6 0 1 0 .01 0','M9 23V12l7-3 7 3v11l-4-3-3 3-3-3zM12 15l2 1m4 0 2-1','M8 12v11h16V12l-5 3-3-4-3 4z','M13 10h6v5h5v5h-5v5h-6v-5H8v-5h5z','M10 10l12 4-12 6 12 4'][i]||a.path}"/></svg>
-            <span>${a.name}<small>${a.tag||('Lv.'+unlockLevel('avatar',a.id)+(canUseAvatar(a.id,prof.level,prof.rewardBook)?' 已解锁':' 解锁'))}</small></span>
+            <span>${a.name}<small>${a.tag||(rankLabel(unlockLevel('avatar',a.id))+(canUseAvatar(a.id,prof.level,prof.rewardBook)?' 已解锁':' 解锁'))}</small></span>
           </button>`).join('')}</div>
         <h3>自定义头像<small>自动裁剪为 160 × 160</small></h3>
         <div class="file-line"><label class="file-upload">从设备上传<input id="drawer-avatar-file" type="file" accept="image/png,image/jpeg,image/webp"></label>

@@ -104,10 +104,10 @@ export function drawReport(c,s,mode,map){
     const profile=getProfile(),next=getXpForNextLevel(profile.level);
     text('+'+r.xpGained+' XP',591,217,24,blue,'left',135);
     text('+'+r.creditsGained+' 金币',850,217,19,gold,'right',118);
-    if(r.levelsGained)text('升级奖励　'+rewardSummary(r.levelRewards),591,244,13,gold,'left',258);
-    text(rankLabel(r.newLevel)+' Lv.'+r.newLevel,591,268,15,r.levelsGained?gold:white,'left',160);
-    text(profile.xp+' / '+next,850,268,14,muted,'right');
-    box(591,289,258,6,line);box(591,289,258*enter*Math.min(1,profile.xp/next),6,blue);
+    if(r.levelsGained)text('晋升奖励　'+rewardSummary(r.levelRewards),591,244,13,gold,'left',258);
+    text(rankLabel(r.newLevel),591,268,15,r.levelsGained?gold:white,'left',160);
+    text(next?profile.xp+' / '+next:'已满阶',850,268,14,muted,'right');
+    box(591,289,258,6,line);box(591,289,258*enter*(next?Math.min(1,profile.xp/next):1),6,blue);
     text(s.matchResult.forfeit?(r.xpGained?'仅计个人表现 · 不推进任务':'对手退出 · 本局不发奖或推进任务'):r.previousDay?'跨日对局 · 按开局日结算任务':
       r.missionsCompletedNow?'完成 '+r.missionsCompletedNow+' 项每日任务 · 返回大厅领取':'每日任务进度已记录',591,329,14,'#81e6bf','left',258);
     if(['arms_race','hardpoint'].includes(mode.id)&&r.uncreditedGuns?.length){

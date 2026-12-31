@@ -38,7 +38,7 @@ try{
  await api('friends',null,undefined,401);await api('friends',null,{target:B,action:'request'},401);
  await beat(b);
  assert.deepEqual((await list(a,'乙')).map(p=>p.uid).sort(),[B,C].sort());
- assert.deepEqual(Object.keys((await list(a,B))[0]).sort(),['avatarId','nickname','state','uid']);
+ assert.deepEqual(Object.keys((await list(a,B))[0]).sort(),['avatarId','level','nickname','state','uid']);
  await api('friends?q=a&q=b',c,undefined,400);
  await api('friends',a,{uid:C,target:B,action:'request'},400);
  await change(a,A,'request',undefined,400);

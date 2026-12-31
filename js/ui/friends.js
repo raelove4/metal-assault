@@ -1,6 +1,6 @@
 import {API_BASE} from '../net/authAdapter.js';
 import {getCurrentAccount,roomToken} from '../core/authClient.js';
-import {AVATARS_DB} from '../config/rankData.js';
+import {rankLabel,AVATARS_DB} from '../config/rankData.js';
 import {state} from '../state.js';
 
 const phases={LOBBY:'在大厅',MATCHMAKING:'匹配中',IN_ROOM:'在房间',IN_BATTLE:'战斗中',RECONNECTING:'重连中',OFFLINE:'离线'};
@@ -131,7 +131,7 @@ export function initFriends(join,avatarMark){
   }
   const lead=members[0].uid===owner;
   for(const m of members){
-   const row=line(m.name,(m===members[0]?'队长':'队员')+' · '+phases[m.phase]);
+   const row=line(m.name,(m===members[0]?'队长':'队员')+' · '+rankLabel(m.level)+' · '+phases[m.phase]);
    if(lead&&m.uid!==owner&&!matching){
     partyButton(row,'转让队长','transfer',{target:m.uid});
     partyButton(row,'移出','kick',{target:m.uid});
@@ -145,7 +145,7 @@ export function initFriends(join,avatarMark){
    if(members.length<5){
     const candidates=friends.filter(f=>f.presence==='LOBBY'&&!members.some(m=>m.uid===f.uid));
     if(!candidates.length)line('邀请好友','暂无其他大厅好友');
-    for(const f of candidates)partyButton(line(f.nickname,f.uid),'邀请组队','invite',{target:f.uid});
+    for(const f of candidates)partyButton(line(f.nickname,rankLabel(f.level)+' · '+f.uid),'邀请组队','invite',{target:f.uid});
    }
   }
  }
@@ -161,7 +161,7 @@ export function initFriends(join,avatarMark){
   if(tab==='party'){drawParty(friends);return}
   if(tab==='inbox'&&group.invite)drawParty(friends);
   const lookup=new Map(records.map(p=>[p.uid,p]));
-  const rows=tab==='find'?hits.map(p=>lookup.get(p.uid)||{uid:p.uid,nickname:p.nickname,avatarId:p.avatarId,state:'none'}):
+  const rows=tab==='find'?hits.map(p=>lookup.get(p.uid)||{uid:p.uid,nickname:p.nickname,avatarId:p.avatarId,level:p.level,state:'none'}):
    tab==='inbox'?[...pending,...records.filter(p=>p.state==='outgoing')]:
    friends.sort((a,b)=>(a.presence==='OFFLINE')-(b.presence==='OFFLINE')||a.nickname.localeCompare(b.nickname,'zh'));
   if(!rows.length&&!list.childElementCount){
@@ -173,7 +173,7 @@ export function initFriends(join,avatarMark){
    const row=element('article',''),icon=element('div','','fr-icon'),info=element('div','','fr-main');
    const av=AVATARS_DB.find(a=>a.id===p.avatarId)||AVATARS_DB[0];
    icon.innerHTML=avatarMark(av);icon.style.color=av.color;
-   info.append(element('strong',p.nickname),element('code',p.uid));
+   info.append(element('strong',p.nickname),element('code',rankLabel(p.level)+' · '+p.uid));
    row.append(icon,info);
    if(p.state==='friend'){
     if(tab==='inbox'&&p.invite){
