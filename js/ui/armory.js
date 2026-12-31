@@ -1,5 +1,4 @@
-import {offerFor} from '../shared/offers.js';
-import {currentWorldTime} from '../core/worldClock.js';
+import {unlockHint} from '../shared/items.js';
 import {careerPanel} from './weaponCareer.js';
 import {paintGun,skinOwned} from '../config/weaponLevels.js';
 import {setGunSkin} from '../shared/weaponCareer.js';
@@ -12,13 +11,12 @@ import {state,savePresets} from '../state.js';
 import {WEAPONS_DB,ARMORS_DB,ATTACHMENT_SLOTS,getWeaponAttachments,computeWeaponStats} from '../config/weapons.js';
 import {PERK_SLOTS,PERKS_DB,GADGETS_DB} from '../config/perks.js';
 import {saveProfile,getProfile,getWeaponStats,sanitizePreset,isWeaponUnlocked,isAttachmentUnlocked,getAttachmentUnlockText} from '../core/progression.js';
-import {itemId} from '../shared/items.js';
-import {isGuestSession,syncAccountProfileToCloud,purchaseItem} from '../core/authClient.js';
+
+import {isGuestSession,syncAccountProfileToCloud} from '../core/authClient.js';
 import {slots,weaponFor,compareKits} from '../core/armoryStats.js';
 import {mountView,thumb} from '../render/armoryView.js';
 import {badge,partIcon} from './armoryIcons.js';
 
-const sale=id=>offerFor('weapon:'+id,getProfile(),currentWorldTime());
 const $=id=>document.getElementById(id);
 const labels={muzzle:'枪口',underbarrel:'下挂',magazine:'弹匣',ammo:'弹药'};
 const pages={attachments:'枪械改装',perks:'战斗天赋',gear:'战术装备',launcher:'反载具'};
@@ -31,7 +29,7 @@ export function openArmory(exit,selection=null){
   const weaponId=selection?.weapon||selection?.key||selection;
   const root=$('loadout-screen');
   let career=false,paint='',paintBusy=false;
-  let buying=false;
+
   let base,draft,slot,focus,page,comparison=0,notice='',gear='armorId';
   function select(i){
     state.activePresetIdx=state.pendingPresetIdx=state.editingPresetIdx=i;
@@ -52,7 +50,7 @@ export function openArmory(exit,selection=null){
     for(const [id,key,label] of slots){
       const w=draft[id];
       if(!w)continue;
-      if(!isWeaponUnlocked(w))return label+' · '+WEAPONS_DB[w].name+' 尚未解锁';
+      if(!isWeaponUnlocked(w))return label+' · '+WEAPONS_DB[w].name+' · '+unlockHint(w);
       for(const [k,v] of Object.entries(draft[key])){
         if(!isAttachmentUnlocked(w,v,k))return '未解锁 · '+label+' · '+labels[k]+'　'+getAttachmentUnlockText(w,k,v);
       }
@@ -65,7 +63,7 @@ export function openArmory(exit,selection=null){
     const mode=page==='attachments'?comparison:comparison%2;
     const baseline=mode===2?{...draft,[key]:{...draft[key],[focus]:'none'}}:
       mode===1?{...draft,[key]:{},perks:{},armorId:'standard'}:base;
-    const compare=compareKits(baseline,draft,slot);
+    const compare=compareKits(weaponFor(baseline,slot)?baseline:{...draft,[key]:{}},draft,slot);
     const order=page==='perks'||page==='gear'
       ? ['mobility','stealth','regen','criticalRegen','roll','swap','reload','emptyReload','charges','spread','bloom','ap','blast','cooldown','grenades','loot','heal','radar']
       : ['damage','rpm','mag','reload','spread','bloom','recoil','mobility','apDamage','radar','range','reserve','laser','vehicleDmgMult'];
@@ -112,17 +110,17 @@ export function openArmory(exit,selection=null){
   function weaponList(){
     const [id]=slots[slot];
     return `<div class="ar-choices weapons">`+Object.values(WEAPONS_DB).filter(w=>w.slot===(slot===2?'secondary':'primary')).map(w=>{
-      const offer=sale(w.id);
+
       const used=slot<2&&draft[slots[1-slot][0]]===w.id;
       return `<button data-weapon="${w.id}" ${pressed(w.id===draft[id])} ${used?'disabled':''}>
-        ${thumb(paintGun(getProfile(),computeWeaponStats(w.id)))}<b>${w.name}</b><small>${used?'另一主武器已装备':isWeaponUnlocked(w.id)?'已解锁':offer?offer.remaining===0?'已达限购':offer.price+' 金币':'暂未上架'}</small></button>`;
+        ${thumb(paintGun(getProfile(),computeWeaponStats(w.id)))}<b>${w.name}</b><small>${used?'另一主武器已装备':isWeaponUnlocked(w.id)?'已解锁':unlockHint(w.id)}</small></button>`;
     }).join('')+(slot<2?supplyCards(getProfile()):'')+'</div>';
   }
   function workshop(w,available){
     const a=draft[slots[slot][1]];
     const list=getWeaponAttachments(w.id,focus);
     const selected=list.find(o=>o.id===a[focus])||list[0];
-    const locked=!isWeaponUnlocked(w.id),offer=sale(w.id);
+    const locked=!isWeaponUnlocked(w.id);
     const controls=page==='weapons'?weaponList():`
       <div class="ar-rail">${available.map(s=>{
         const choices=getWeaponAttachments(w.id,s.key);
@@ -141,7 +139,7 @@ export function openArmory(exit,selection=null){
       <canvas width="1160" height="386" aria-label="${w.name}，拖动查看，双击复位"></canvas>
       <small class="ar-hint">拖动查看　·　点击圆点改装</small></div>
       <div class="ar-sub"><b>${page==='weapons'?'选择武器':'配件槽位'}</b>
-      ${locked?`<button data-act="buy" ${!offer||offer.remaining===0||getProfile().credits<offer.price?'disabled':''}>${!offer?'暂未上架':offer.remaining===0?'已达限购':'解锁 · '+offer.price+' 金币'}</button>`:''}
+      ${locked?'<span>'+unlockHint(w.id)+'</span>':''}
       <button data-act="picker">${page==='weapons'?'改装此枪 →':'更换武器 ⇄'}</button></div>${controls}`;
   }
   function perks(){
@@ -163,7 +161,9 @@ export function openArmory(exit,selection=null){
     }).join('')+'</div>';
   }
   function render(){
-    const w=weaponFor(draft,slot);
+    if(!weaponFor(draft,slot)&&page!=='weapons')slot=0;
+    const empty=!weaponFor(draft,slot);
+    const w=weaponFor(draft,slot)||weaponFor(draft,0);
     const available=ATTACHMENT_SLOTS.filter(s=>s.active&&getWeaponAttachments(w.id,s.key).length);
     if(!available.some(s=>s.key===focus))focus=available[0].key;
     const lock=lockInfo();
@@ -174,7 +174,7 @@ export function openArmory(exit,selection=null){
     $('ar-tabs').innerHTML=Object.entries(pages).map(([id,name])=>`<button id="tab-${id}" data-page="${id}" ${pressed(page===id||(id==='attachments'&&page==='weapons'))}>${name}</button>`).join('');
     const anti=page==='launcher'?launcherPanel(draft.launcher,getProfile()):null;
     const scroll=$('ar-center').querySelector('.ar-perks.gear')?.scrollTop||0;
-    $('ar-center').innerHTML=anti?anti.center:page==='perks'?perks():page==='gear'?equipmentPage():workshop(w,available);
+    $('ar-center').innerHTML=empty?'<h3>主武器 II · 未装备</h3>'+weaponList():anti?anti.center:page==='perks'?perks():page==='gear'?equipmentPage():workshop(w,available);
     if(scroll&&page==='gear')$('ar-center').querySelector('.ar-perks.gear').scrollTop=scroll;
     if(page==='weapons'){
       const list=$('ar-center').querySelector('.ar-choices.weapons');
@@ -183,10 +183,10 @@ export function openArmory(exit,selection=null){
     }
     if(page!=='attachments'&&comparison===2)comparison=0;
     const wid=anti?draft.launcher.type:w.id;
-    const visible=page!=='gear'&&page!=='perks';
+    const visible=!empty&&page!=='gear'&&page!=='perks';
     const panel=visible?careerPanel(getProfile(),wid,career,paint,paintBusy):'';
     const previousScroll=$('ar-right').scrollTop;
-    $('ar-right').innerHTML=panel+(visible&&career?weaponRecord(wid):anti?anti.right+weaponRecord(wid):details());
+    $('ar-right').innerHTML=empty?'<p>选择其他主武器查看详情，达到对应军衔后可装备。</p>':panel+(visible&&career?weaponRecord(wid):anti?anti.right+weaponRecord(wid):details());
     $('ar-right').scrollTop=career&&paint?previousScroll:0;
     $('ar-message').textContent=notice||lock||(preview?'试装中 · 确认应用后生效':'已装备 · 选择配件或天赋可试装');
     $('ar-message').className=lock?'warn':'';
@@ -199,7 +199,7 @@ export function openArmory(exit,selection=null){
   }
   root.onclick=async e=>{
     const b=e.target.closest('button');
-    if(buying||!b||b.disabled)return;
+    if(!b||b.disabled)return;
     const d=b.dataset;
     const [id,key]=slots[slot];
     notice='';
@@ -238,19 +238,7 @@ export function openArmory(exit,selection=null){
     }else if(d.perk)draft.perks[d.group]=d.perk;
     else if(d.equipment){draft[d.group]=d.equipment;gear=d.group}
     else if(d.act==='picker')page=page==='weapons'?'attachments':'weapons';
-    else if(d.act==='buy'){
-      const offer=sale(draft[id]);
-      if(!offer||offer.remaining===0){render();return}
-      if(!confirm('花费 '+offer.price+' 金币解锁 '+WEAPONS_DB[draft[id]].name+'？解锁后仍需应用配装。'))return;
-      const weapon=draft[id];
-      buying=true;b.disabled=true;b.textContent='确认交易中…';
-      let result;
-      try{result=await purchaseItem(itemId('weapon',weapon),offer.price,offer.key)}
-      finally{buying=false}
-      if(root.onclick!==handler)return;
-      notice=result.ok?'武器已解锁':result.error;
-      if(result.ok)page='attachments';
-    }else if(d.act==='base')comparison=(comparison+1)%(page==='attachments'?3:2);
+    else if(d.act==='base')comparison=(comparison+1)%(page==='attachments'?3:2);
     else if(d.act==='revert'){draft=clone(base);page=page==='weapons'?'attachments':page}
     else if(d.act==='apply'){
       if(lockInfo()||!dirty())return;

@@ -3,7 +3,7 @@ import {shopConfig} from '../config/shop.js';
 
 export function basePrice(sku){
  const row=item(sku);
- return (row?.source==='shop'||row?.source==='legacy'&&['weapon','tracers','visors'].includes(row.type))&&
+ return (row?.source==='shop'||row?.source==='legacy'&&['tracers','visors'].includes(row.type))&&
   Number.isSafeInteger(row.cost)&&row.cost>0?row.cost:null;
 }
 export const wishable=id=>basePrice(id)!==null;

@@ -131,20 +131,25 @@ try {
   const legacy = await request(legacyPath,undefined,login.token);
   assert.deepEqual(legacy.data,me.profile);
   const path='/api/purchases';
-  const order={sku:'weapon:mp5',expectedPrice:250,revision:me.profile.revision,requestId:'http_test_order'};
+  const order={sku:'visors:violet',expectedPrice:250,revision:me.profile.revision,requestId:'http_test_order'};
   await request(path,order,null,401);
+  for(const sku of ['weapon:mp5','weapon:awp','weapon:rpg']){
+   assert.equal((await request(path,{...order,sku},login.token,400)).code,'UNAVAILABLE');
+   await request('/api/shop/wishes',{sku,saved:true},login.token,400);
+  }
+  assert.deepEqual((await request(path,undefined,login.token)).purchases,[]);
   await request(path,undefined,null,401);
   const other=await request('/api/auth/register',{...account,username:'another_account'});
   const wish='/api/shop/wishes';
   await request(wish,undefined,null,401);
-  await request(wish,{sku:'weapon:mp5',saved:true},null,401);
+  await request(wish,{sku:'visors:violet',saved:true},null,401);
   for(const sku of ['__proto__','weapon:knife','outfit:polar',{},null]){
     await request(wish,{sku,saved:true},login.token,400);
   }
-  await request(wish,{sku:'weapon:g18',saved:1},login.token,400);
-  for(let i=0;i<2;i++)assert.deepEqual((await request(wish,{uid,sku:'weapon:g18',saved:true},other.token)).wishes,['weapon:g18']);
+  await request(wish,{sku:'visors:crimson',saved:1},login.token,400);
+  for(let i=0;i<2;i++)assert.deepEqual((await request(wish,{uid,sku:'visors:crimson',saved:true},other.token)).wishes,['visors:crimson']);
   assert.deepEqual((await request(wish,undefined,login.token)).wishes,[]);
-  assert.deepEqual((await request(wish,{sku:'weapon:g18',saved:false},other.token)).wishes,[]);
+  assert.deepEqual((await request(wish,{sku:'visors:crimson',saved:false},other.token)).wishes,[]);
   console.log('PASS 心愿单鉴权、非法商品、账号隔离、幂等添加与删除');
   await request(path,{...order,revision:0,uid},other.token,400);
   assert.equal((await request(path,{...order,expectedPrice:1},login.token,409)).code,'PRICE_CHANGED');

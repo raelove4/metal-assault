@@ -1,5 +1,5 @@
 import {gunProgress} from '../../js/config/weaponLevels.js';
-import {canEquip,itemId} from '../../js/shared/items.js';
+import {legalGuns} from '../../js/shared/items.js';
 import {WEAPONS_DB,findWeaponAttachment} from '../../js/config/weapons.js';
 import {normalizeLauncher,required} from '../../js/config/antiArmor.js';
 import {Battle,clean} from '../../js/vehicles/simulation.js';
@@ -7,18 +7,15 @@ import {maxTicks,unpack} from '../../js/vehicles/drillLog.js';
 
 export function checkedKit(raw,session){
  const profile=session?.profile||{},kit={},denied=[];
- const own=id=>canEquip(profile,itemId('weapon',id));
- const fields=[['primaryId','attachments','primary','m4a1'],['primary2Id','attachments2','primary',null],['secondaryId','sideAttachments','secondary','deagle']];
- for(const [field,parts,slot,fallback] of fields){
-  let id=raw?.[field];
-  if(typeof id!=='string'||!Object.hasOwn(WEAPONS_DB,id)||WEAPONS_DB[id].slot!==slot||!own(id)||id===kit.primaryId){
-   if(id)denied.push('武器');id=fallback;
-  }
-  if(field==='primary2Id'&&!id)id=kit.primaryId==='lmg'?'m4a1':'lmg';
+ const valid=legalGuns(raw,profile);
+ for(const [field,parts] of [['primaryId','attachments'],['primary2Id','attachments2'],['secondaryId','sideAttachments']]){
+  const id=valid[field];
+  if(raw?.[field]&&raw[field]!==id)denied.push('武器');
   kit[field]=id;kit[parts]={};
+  if(!id)continue;
   const level=gunProgress(profile,id).level;
   for(const k of ['muzzle','underbarrel','ammo','magazine']){
-   const value=raw?.[parts]?.[k];if(!value||value==='none')continue;
+   const value=valid[parts]?.[k];if(!value||value==='none')continue;
    const part=typeof value==='string'&&findWeaponAttachment(id,k,value);
    if(part&&level>=(part.unlock?.level||1))kit[parts][k]=value;
    else denied.push('配件');

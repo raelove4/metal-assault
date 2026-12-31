@@ -11,7 +11,7 @@ function requireValid(ok){
 export function validateReward(id,items){
  requireValid(validId(id)&&id.includes(':')&&items&&typeof items==='object'&&!Array.isArray(items));
  for(const [type,value] of Object.entries(items)){
-  requireValid(allowed.has(type));
+  requireValid(type!=='weapon'&&allowed.has(type));
   if(cosmetics.includes(type)){
    requireValid(Array.isArray(value)&&value.every(key=>validId(key)&&
     (!ledgerTypes.includes(type)||item(type+':'+key))));

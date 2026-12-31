@@ -210,7 +210,7 @@ export function initOnlineMatchState(room) {
     }
     room.combatSeq=d.ack;
     if(d.kit){
-      f.applyLoadout(d.kit,stage);
+      f.applyLoadout(d.kit,stage,true);
       if(stage)f.ap=room.state.players.get(room.sessionId).ap;
     }
     for(const t of d.temporary||[]){

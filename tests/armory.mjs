@@ -28,7 +28,7 @@ const legacy=sanitizePreset({...preset,perks:{slot1:'dead_silence'},sideAttachme
 assert.equal(legacy.perks.slot1,'ghost');
 assert.equal(legacy.sideAttachments.muzzle,'none');
 const profile=getProfile();
-profile.unlockedWeapons=Object.keys(WEAPON_ATTACHMENTS_DB);
+profile.level=25;
 let count=0;
 for(const [id,pool] of Object.entries(WEAPON_ATTACHMENTS_DB)){
   profile.weaponStats[id]={kills:120,wins:40,headshots:30};

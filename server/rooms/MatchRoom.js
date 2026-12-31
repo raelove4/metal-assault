@@ -630,7 +630,7 @@ export class MatchRoom extends Room {
          levels:infantry.weaponLevels(session.profile),allowedGuns:new Set(Object.keys(WEAPONS_DB).filter(id=>canEquip(session.profile,itemId('weapon',id)))),
          visors:new Set(Object.values(catalog).filter(row=>row.type==='visors'&&canEquip(session.profile,row.id)).map(row=>row.key))}:false);
     }
-    return {identity:identity(null)};
+    return {identity:identity(null),allowedGuns:new Set(Object.keys(WEAPONS_DB).filter(id=>canEquip({level:1},itemId('weapon',id))))};
   }
 
   onJoin(client, options,auth) {
@@ -686,6 +686,7 @@ export class MatchRoom extends Room {
     p.team = team;
     p.isBot = false;
     this.getMeta(p.id).gunPaints=auth?.paints||{};
+    this.getMeta(p.id).guestAttachments=!!auth?.identity?.guest;
     this.getMeta(p.id).allowedGuns=auth?.allowedGuns;
     if(['arms_race','hardpoint'].includes(this.state.modeId))this.getMeta(p.id).careerGuns??=new Set(auth?.allowedGuns);
     this.getMeta(p.id).levels=auth?.levels;

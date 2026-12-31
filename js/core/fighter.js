@@ -61,7 +61,7 @@ export class Fighter {
     this.respawn();
   }
 
-  applyLoadout(preset,stageKit=false) {
+  applyLoadout(preset,stageKit=false,authoritative=false) {
     const temporary=stageKit && state.isOnline && state.currentModeId==='arms_race';
     this.tempGuns={};
     this.stageKit=temporary;
@@ -76,7 +76,7 @@ export class Fighter {
     }
     
     if (temporary) preset={...preset,perks:{}};
-    else if (!this.isBot) preset = sanitizePreset(preset);
+    else if (!this.isBot && !(authoritative&&state.isOnline)) preset = sanitizePreset(preset);
     this.practiceKit={...preset,perks:{...preset.perks}};
     this.perkMods = computePerksModifiers(preset.perks || {});
 

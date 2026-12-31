@@ -25,7 +25,7 @@ export function equip(p,kit){
  const mods=computePerksModifiers(kit.perks||{});
  const armor=Object.hasOwn(ARMORS_DB,kit.armorId)?ARMORS_DB[kit.armorId]:ARMORS_DB.standard;
  const first=weapon(kit.primaryId,kit.attachments,'primary','m4a1');
- const second=weapon(kit.primary2Id,kit.attachments2,'primary','mp5');
+ const second=kit.primary2Id===null?null:weapon(kit.primary2Id,kit.attachments2,'primary','mp5');
  const guns={rifle:first||second||computeWeaponStats('m4a1'),backup:first&&second&&second.id!==first.id?second:null,side:weapon(kit.secondaryId,kit.sideAttachments,'secondary','deagle')};
  for(const w of Object.values(guns))if(w){
   w.reload*=mods.reloadMult;if(w.shellReload)w.shellReload*=mods.reloadMult;w.baseSpread*=mods.spreadMult;w.bloomPerShot*=mods.bloomMult;

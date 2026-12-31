@@ -1,3 +1,4 @@
+import {unlockHint,owns} from '../shared/items.js';
 import {paintGun} from '../config/weaponLevels.js';
 import {arms} from '../config/vehicles.js';
 import {launchers,normalizeLauncher,launcherStats} from '../config/antiArmor.js';
@@ -13,7 +14,7 @@ export function launcherPanel(raw,profile){
  const kit=normalizeLauncher(raw),{type,mod}=kit,item=launchers[type],gun=launcherStats(kit),base=launcherStats({type});
  const choices=Object.entries(launchers).map(([id,o])=>{
 
-  return `<button data-launcher="${id}" ${pressed(type===id)}>${thumb(paintGun(profile,model({type:id,mod:'stock'})))}${o.title}<small>${id==='rpg'?'主武器':'仅补给箱领取'}</small></button>`;
+  return `<button data-launcher="${id}" ${pressed(type===id)}>${thumb(paintGun(profile,model({type:id,mod:'stock'})))}${o.title}<small>${id==='rpg'?(owns(profile,'weapon:rpg')?'主武器':unlockHint(id)):'仅补给箱领取'}</small></button>`;
  }).join('');
  const mods=Object.entries({stock:{name:'原厂',hint:'标准参数'},...item.mods}).map(([id,o])=>
   `<button data-module="${id}" ${pressed(mod===id)}>${o.name}<small>${o.level?"Lv."+o.level+" · ":""}${o.hint}</small></button>`).join('');

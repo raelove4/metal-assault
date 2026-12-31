@@ -1,6 +1,7 @@
+import {WEAPONS_DB} from '../config/weapons.js';
 import {RANKS,rankOf,rankLabel,rankNeed,rankAvatars,LEVEL_REWARDS,rewardTypes} from '../config/ranks.js';
 import {vehicleSkins} from '../config/vehicleSkins.js';
-import {PROGRESSION_CONFIG} from '../config/progressionConfig.js';
+import {WEAPON_RANKS,PROGRESSION_CONFIG} from '../config/progressionConfig.js';
 
 function describe({type,id,amount}){
  if(type==='credits')return '+'+amount+' 金币';
@@ -32,9 +33,11 @@ function recentRewards(book){
 }
 export function rankPanel({level,rewardBook}){
  const current=rankOf(level),next=RANKS.find(r=>r.level>level);
- const milestones=Object.keys(LEVEL_REWARDS).map(Number);
+ const guns={};
+ for(const [id,n] of Object.entries(WEAPON_RANKS))(guns[n]??=[]).push(WEAPONS_DB[id].name);
+ const milestones=Object.keys({...LEVEL_REWARDS,...guns}).map(Number);
  const upcoming=milestones.find(n=>n>level);
- const items=n=>LEVEL_REWARDS[n].map(describe).join('　');
+ const items=n=>[...(LEVEL_REWARDS[n]||[]).map(describe),...(guns[n]||[])].join('　');
  return `<section class="rank-road">
  <header><strong>${rankLabel(level)}</strong>
  <span>${next?'下阶　'+next.name:'已达最高军衔'}</span></header>

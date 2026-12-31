@@ -21,6 +21,7 @@ function scene(kit={},account=false){
   const p=r.state.players.get('one'),m=r.getMeta(p.id);
   const send=(type,d={})=>events[type](cl,d);
   if(account)Object.assign(m,{allowedGuns:new Set(['m4a1','lmg','deagle','knife']),levels:{m4a1:1}});
+  if(kit.primaryId==='m870')m.allowedGuns=new Set(['m4a1','m870','deagle','knife']);
   send('set_loadout',kit);
   const c=m.combat;
   const tick=ms=>{now+=ms;r.tick(20)};
@@ -96,6 +97,7 @@ try{
   {
     const {r,p,m,send,fire,tick}=scene();
     r.state.matchState='countdown';
+    m.allowedGuns.add('awp');
     send('set_loadout',{armorId:'heavy',primaryId:'awp'});
     assert.equal(p.maxAp,80);assert.equal(p.primaryId,'awp');
     fire();assert.equal(m.combat.ammo[0],5);

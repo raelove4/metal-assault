@@ -63,7 +63,7 @@ export const LEVEL_REWARDS={
 };
 export const rewardTypes={
  credits:'金币',avatar:'头像',vehicleSkin:'载具涂装',
- weapon:'武器',tracers:'曳光弹',visors:'护目镜',weaponSkin:'武器皮肤',nameplate:'名片',badge:'徽章'
+ tracers:'曳光弹',visors:'护目镜',weaponSkin:'武器皮肤',nameplate:'名片',badge:'徽章'
 };
 export function rewardsBetween(from,to){
  from=rankIndex(from);to=rankIndex(to);

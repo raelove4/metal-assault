@@ -2,7 +2,7 @@
 // 只使用测试进程内的数据，不访问线上接口、账号或数据库。
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { PROGRESSION_CONFIG as rules, WEAPON_COSTS, MISSION_POOL } from '../js/config/progressionConfig.js';
+import { PROGRESSION_CONFIG as rules, WEAPON_RANKS, MISSION_POOL } from '../js/config/progressionConfig.js';
 import { WEAPONS_DB } from '../js/config/weapons.js';
 const fixture = JSON.parse(await readFile(new URL('./fixtures/task10-profile.json', import.meta.url), 'utf8'));
 const store = new Map([['ma_h5_profile_v1', JSON.stringify(fixture)]]);
@@ -41,10 +41,10 @@ for (const [winner,expected] of [['blue',[195,168]],['draw',[155,128]],['red',[1
 game.resetProfileToDefault();
 assert.equal(game.getXpForNextLevel(3),440);
 assert.equal(p.missions.length,6); assert.equal(new Set(p.missions.map(m=>m.type)).size,6);
-assert.deepEqual(Object.keys(WEAPON_COSTS).sort(),Object.keys(WEAPONS_DB).sort());
-assert(game.isWeaponUnlocked('lmg')); assert(!game.buyWeapon('mp5')); assert.equal(p.credits,150);
-p.credits=250; assert(game.buyWeapon('mp5')); assert.equal(p.credits,0);
-assert(game.buyWeapon('mp5')); assert.equal(p.credits,0);
+assert.deepEqual(Object.keys(WEAPON_RANKS).sort(),Object.keys(WEAPONS_DB).sort());
+assert(!game.isWeaponUnlocked('lmg')); assert(!game.buyWeapon('mp5')); assert.equal(p.credits,150);
+p.credits=250; assert(!game.buyWeapon('mp5')); assert.equal(p.credits,250);
+assert(!game.buyWeapon('mp5')); assert.equal(p.credits,250);
 p.credits=180; assert(game.buyOrEquipCosmetic('tracers','cyber'));
 assert(game.buyOrEquipCosmetic('tracers','cyber')); assert.equal(p.credits,0);
 
@@ -101,7 +101,7 @@ assert.deepEqual(balances(),[1,0,150]);
 await server.syncAccountProfile(uid,structuredClone(fixture));
 assert((await bootstrapAuthSession()).authenticated);
 assert.deepEqual(balances(),[2,300,0]); assert.deepEqual(p.missions,fixture.missions);
-assert(game.isWeaponUnlocked('mp5')&&game.isCosmeticUnlocked('tracers','cyber'));
+assert(!game.isWeaponUnlocked('mp5')&&game.isCosmeticUnlocked('tracers','cyber'));
 const {startGame,finalGame,settleGame}=await import('../server/services/matchResults.js');
 const room={clients:[{sessionId:'a',auth:{identity:{uid}}}],getMeta:()=>({summary:{headshots:1,weaponStats:{mp5:{kills:2,headshots:1}}}}),
  state:{modeId:'tdm',resolvedMapId:'port_s',blueScore:25,redScore:5,players:new Map([['a',player]])}};

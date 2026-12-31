@@ -1,3 +1,4 @@
+import {MAX_RANK,rankLabel} from '../config/rankData.js';
 import {catalog,item,itemId} from '../config/itemCatalog.js';
 import {gunProgress} from '../config/gunData.js';
 import {trainingSkins} from '../config/paintData.js';
@@ -6,11 +7,15 @@ export {catalog,item,itemId};
 
 const includes=(list,key)=>Array.isArray(list)&&list.includes(key);
 // 仅这些类型允许账本显式授权。称号仍由成就系统维护。
-export const ledgerTypes=Object.freeze(['weapon','weaponSkin','vehicleSkin','avatar','visors','tracers']);
+export const ledgerTypes=Object.freeze(['weaponSkin','vehicleSkin','avatar','visors','tracers']);
 export function unlockSources(p,id,{records}={}){
  const row=item(id);
  if(!row)return [];
  const {source,type,field,key,level,weapon,challenge}=row;
+ if(type==='weapon'&&source==='rank'){
+  const stage=p?.level??1;
+  return Number.isSafeInteger(stage)&&stage>=level&&stage<=MAX_RANK?['rank']:[];
+ }
  const result=[];
  if(source==='free')return ['free'];
  if(source==='bundle')return owns(p,row.bundle)?['bundle']:[];
@@ -33,7 +38,7 @@ export const owns=(p,id,context)=>unlockSources(p,id,context).length>0;
 export function canEquip(p,id,context={}){
  const row=item(id);
  if(!row)return false;
- if(row.source==='shop'&&row.weapon&&!owns(p,itemId('weapon',row.weapon)))return false;
+ if(row.type==='weaponSkin'&&row.weapon&&!owns(p,itemId('weapon',row.weapon)))return false;
  const {slot,weapon,vehicle,practice}=context;
  if(slot==='infantry'){
   if(row.type!=='weapon'||row.slot==='launcher')return false;
@@ -65,4 +70,23 @@ export function grantLegacy(p,id){
 export function equippedEffects(profile){
  const checked=(type,id)=>canEquip(profile,itemId(type,id))&&id!=='default'?id:undefined;
  return {visor:checked('visors',profile?.equippedVisor),tracer:checked('tracers',profile?.equippedTracer)};
+}
+
+export function unlockHint(id){
+ const row=item(itemId('weapon',id));
+ return row?.source==='rank'?rankLabel(row.level)+' 解锁':'专用装备';
+}
+// 靶场显式传入 practice，其余配装按军衔核验。临时拾取、军备和 Bot 不写入账号配装。
+export function legalGuns(raw,profile,practice=false){
+ const kit={...raw};
+ const allowed=(id,slot)=>canEquip(profile,itemId('weapon',id),{slot,practice});
+ const first=allowed(kit.primaryId,'primary')?kit.primaryId:'m4a1';
+ const second=kit.primary2Id!==first&&allowed(kit.primary2Id,'primary')?kit.primary2Id:
+  Object.values(catalog).find(r=>r.type==='weapon'&&r.key!==first&&allowed(r.key,'primary'))?.key??null;
+ const side=allowed(kit.secondaryId,'secondary')?kit.secondaryId:'deagle';
+ for(const [key,id,parts] of [['primaryId',first,'attachments'],['primary2Id',second,'attachments2'],['secondaryId',side,'sideAttachments']]){
+  if(!id||kit[key]!==id)kit[parts]={};
+  kit[key]=id;
+ }
+ return kit;
 }

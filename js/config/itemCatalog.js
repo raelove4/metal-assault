@@ -3,11 +3,11 @@ import {uniforms,separates} from './collection.js';
 import {kitNames,names} from '../render/assets/wardrobeLabels.js';
 import {arms} from './vehicles.js';
 import {WEAPONS_DB} from './weapons.js';
-import {DEFAULT_UNLOCKED_WEAPONS,WEAPON_COSTS,COSMETICS_DB} from './progressionConfig.js';
+import {WEAPON_RANKS,COSMETICS_DB} from './progressionConfig.js';
 import {skinCatalog} from './gunData.js';
 import {signatureSkins} from './signatureSkins.js';
 import {vehicleSkins} from './paintData.js';
-import {AVATARS_DB,unlockLevel} from './rankData.js';
+import {AVATARS_DB,unlockLevel,MAX_RANK} from './rankData.js';
 import {options,presets} from './outfits.js';
 import {ACHIEVEMENTS} from './achievements.js';
 
@@ -21,10 +21,9 @@ function add(type,key,source,extra={}){
  rows[id]=Object.freeze({id,type,key,source,...extra});
 }
 for(const [key,w] of Object.entries(WEAPONS_DB)){
- const cost=WEAPON_COSTS[key];
- if(!Number.isSafeInteger(cost)||cost<0)throw Error('缺少武器价格 '+key);
- add('weapon',key,DEFAULT_UNLOCKED_WEAPONS.includes(key)||!cost?'free':'legacy',
-  {field:'unlockedWeapons',cost,slot:w.slot,name:w.name});
+ const level=WEAPON_RANKS[key];
+ if(!Number.isSafeInteger(level)||level<1||level>MAX_RANK)throw Error('武器军衔配置无效 '+key);
+ add('weapon',key,'rank',{level,slot:w.slot,name:w.name});
 }
 for(const weapon of Object.keys(signatureSkins)){
  if(!Object.hasOwn(WEAPONS_DB,weapon))add('weapon',weapon,'free',{slot:'launcher',name:arms[weapon].name});

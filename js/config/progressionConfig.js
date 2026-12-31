@@ -13,23 +13,11 @@ export const PROGRESSION_CONFIG = {
   matchHistoryLimit: 25  // 本地与云端保留相同数量的最近战绩
 };
 
-export const DEFAULT_UNLOCKED_WEAPONS = ['m4a1', 'deagle', 'knife'];
-
-// 配件解锁门槛仍随单武器配件定义保存在 weapons.js；不创建第二份表。
-export const WEAPON_COSTS = {
-  m4a1: 0,
-  deagle: 0,
-  knife: 0,
-  lmg: 0, // Task10 未单列价格，实际一直免费。
-  g18: 200,
-  mp5: 250,
-  m870: 350,
-  akm: 350,
-  vector: 400,
-  svd: 450,
-  awp: 500,
-  rpg: 650
-};
+// 常规武器按军衔阶段动态授权，AT 发射器独立。近战扩充留至 OPT-01E。
+export const WEAPON_RANKS=Object.freeze({
+ m4a1:1,deagle:1,knife:1,mp5:3,g18:5,m870:8,akm:10,lmg:13,vector:15,svd:18,rpg:20,awp:25
+});
+export const DEFAULT_UNLOCKED_WEAPONS=Object.keys(WEAPON_RANKS).filter(id=>WEAPON_RANKS[id]===1);
 
 export const COSMETICS_DB = {
   tracers: [

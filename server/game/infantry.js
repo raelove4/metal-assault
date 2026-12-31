@@ -11,12 +11,12 @@ import {getMapData} from '../../js/config/maps.js';
 const fc=cfg.fighter, gc=cfg.grenade, {supply}=cfg.interactables;
 const own=(db,key)=>typeof key==='string'&&Object.hasOwn(db,key);
 
-// 入房时冻结账号授权。游客沿用本机解锁策略，但仍校验槽位、配件兼容和行为消耗。
+// 入房时冻结账号授权。联机游客按初始军衔处理，但仍校验槽位、配件兼容和行为消耗。
 export function equip(p,m,input={},now=Date.now()){
   const allowed=(id,slot)=>own(WEAPONS_DB,id)&&WEAPONS_DB[id].slot===slot&&(!m.allowedGuns||m.allowedGuns.has(id));
   const first=allowed(input.primaryId,'primary')?input.primaryId:'m4a1';
   const second=allowed(input.primary2Id,'primary')&&input.primary2Id!==first?input.primary2Id:
-    Object.keys(WEAPONS_DB).find(id=>id!==first&&allowed(id,'primary'));
+    Object.keys(WEAPONS_DB).find(id=>id!==first&&allowed(id,'primary'))??null;
   const side=allowed(input.secondaryId,'secondary')?input.secondaryId:'deagle';
   const perks={};
   for(const key of ['slot1','slot2','slot3']){
@@ -31,13 +31,13 @@ export function equip(p,m,input={},now=Date.now()){
   const guns=[first,second,side,'knife'].map((id,i)=>{
     if(!id)return null;
     const parts={},key=['attachments','attachments2','sideAttachments'][i];
-    if(key){
+    if(key&&input[['primaryId','primary2Id','secondaryId'][i]]===id){
       kit[key]=parts;
       for(const slot of ATTACHMENT_SLOTS){
         const part=input[key]?.[slot.key];
         if(!slot.active||typeof part!=='string')continue;
         const att=findWeaponAttachment(id,slot.key,part);
-        if(att&&(!m.allowedGuns||!att.unlock||m.levels?.[id]>=att.unlock.level))parts[slot.key]=part;
+        if(att&&(!m.allowedGuns||m.guestAttachments||!att.unlock||m.levels?.[id]>=att.unlock.level))parts[slot.key]=part;
       }
     }
     return computeWeaponStats(id,parts,'pvp');

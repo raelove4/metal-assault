@@ -1,7 +1,8 @@
+import {legalGuns} from '../shared/items.js';
 import {rankNeed,normalizeRank} from '../config/rankData.js';
 import {tracksGun,uncredited} from '../shared/gunCredit.js';
 import {storageKey} from './profileStorage.js';
-import {quoteItem,settlePurchase} from '../shared/purchases.js';
+import {settlePurchase} from '../shared/purchases.js';
 import {itemId,canEquip} from '../shared/items.js';
 import {launchers} from '../config/antiArmor.js';
 import {gunProgress,skinCatalog,skinOwned} from '../config/weaponLevels.js';
@@ -18,12 +19,12 @@ import {throwable} from '../shared/tactical.js';
 import {vehicleReport,applyVehicleRecord} from '../shared/vehicleCareer.js';
 import { WEAPONS_DB, ATTACHMENT_SLOTS, getWeaponAttachments, findWeaponAttachment } from '../config/weapons.js';
 import { state } from '../state.js';
-import { PROGRESSION_CONFIG as RULES, DEFAULT_UNLOCKED_WEAPONS, WEAPON_COSTS, COSMETICS_DB } from '../config/progressionConfig.js';
+import { PROGRESSION_CONFIG as RULES, DEFAULT_UNLOCKED_WEAPONS, WEAPON_RANKS, COSMETICS_DB } from '../config/progressionConfig.js';
 
 const STORAGE_KEY = 'ma_h5_profile_v1';
 
 // 保留原有 UI/模块导入路径。
-export { DEFAULT_UNLOCKED_WEAPONS, WEAPON_COSTS, COSMETICS_DB };
+export { DEFAULT_UNLOCKED_WEAPONS, WEAPON_RANKS, COSMETICS_DB };
 
 // 靶场模式判断（靶场下所有武器与配件默认全解锁）
 export function isPracticeMode() {
@@ -203,11 +204,8 @@ export function purchaseGuest(sku,expectedPrice,offerKey=null){
     return {ok:false,error:error.purchaseError?error.message:'游客存档写入失败'};
   }
 }
-export function buyWeapon(weaponId) {
-  if(typeof weaponId!=='string'||!Object.hasOwn(WEAPONS_DB,weaponId))return false;
-  const sku=itemId('weapon',weaponId);
-  return isWeaponUnlocked(weaponId)||purchaseGuest(sku,quoteItem(sku)).ok;
-}
+// 旧调用只返回失败，不能通过金币获得武器。
+export function buyWeapon(){return false}
 
 export function sanitizePreset(preset) {
   const safe = {
@@ -221,13 +219,7 @@ export function sanitizePreset(preset) {
   };
   if(safe.perks.slot1==='dead_silence')safe.perks.slot1='ghost';
   const practice=isPracticeMode();
-  const allowed=(key,slot)=>canEquip(profile,itemId('weapon',key),{slot,practice});
-  if (!allowed(safe.primaryId,'primary')) safe.primaryId='m4a1';
-  if (!allowed(safe.secondaryId,'secondary')) safe.secondaryId='deagle';
-  if (!allowed(safe.primary2Id,'primary')||safe.primary2Id===safe.primaryId) {
-    const alt=Object.values(WEAPONS_DB).find(w=>w.id!==safe.primaryId&&allowed(w.id,'primary'));
-    safe.primary2Id=alt?.id??null;
-  }
+  Object.assign(safe,legalGuns(safe,profile,practice));
   if(practice)return safe;
 
   for (const slot of ATTACHMENT_SLOTS) {

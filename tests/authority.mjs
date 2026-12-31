@@ -42,7 +42,7 @@ assert.equal(p.missions.find(m=>m.type==='matches').progress,1);
 assert.equal((await loadProfile(second)).credits,200);
 assert.equal((await pendingGames()).length,0);
 const two=game();
-const order={sku:'weapon:mp5',expectedPrice:250,revision:p.revision,requestId:'authority_buy'};
+const order={sku:'visors:violet',expectedPrice:250,revision:p.revision,requestId:'authority_buy'};
 const [purchase,settled]=await Promise.allSettled([purchaseForAccount(uid,order),settleGame(two)]);
 assert.equal(settled.status,'fulfilled');
 if(purchase.status==='rejected'){
@@ -51,7 +51,7 @@ if(purchase.status==='rejected'){
 }
 p=await loadProfile(uid);
 assert.equal(p.credits,336);assert.equal(p.level,2);assert.equal(p.xp,190);
-assert(p.unlockedWeapons.includes('mp5'));assert.equal(p.purchases.length,1);
+assert(p.unlockedVisors.includes('violet'));assert.equal(p.purchases.length,1);
 const oldDay=game();
 for(const item of oldDay.players)item.record.period=matchPeriod(oldDay._id,Date.now()-86400000);
 const matches=p.missions.find(m=>m.type==='matches').progress;

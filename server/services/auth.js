@@ -1,10 +1,11 @@
+import {legalGuns} from '../../js/shared/items.js';
 import {MAX_RANK,rankNeed} from '../../js/config/rankData.js';
 import {migrateCareer,CAREER_SCHEMA} from './careerMigration.js';
 import {countMatches,unlockSummary} from '../../js/shared/matchCareer.js';
 import {advanceSession,current} from './sessions.js';
 import {wishable} from '../../js/shared/offers.js';
 import {settlePurchase} from '../../js/shared/purchases.js';
-import {DEFAULT_PRESETS} from '../../js/config/weapons.js';
+
 import {canEquip,itemId,item} from '../../js/shared/items.js';
 import {addGunRecord,setGunSkin} from '../../js/shared/weaponCareer.js';
 import {achievementBook,advanceAchievements,wearTitle} from '../../js/shared/achievements.js';
@@ -537,7 +538,7 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
   }
   // 仅内部旧档导入可无 revision。HTTP 同步在入口即拒绝无版本请求。
   if(payload.revision===undefined){
-    for(const [field,type] of [['unlockedWeapons','weapon'],['unlockedTracers','tracers'],['unlockedVisors','visors']]){
+    for(const [field,type] of [['unlockedTracers','tracers'],['unlockedVisors','visors']]){
       if(Array.isArray(payload[field]))merged[field]=[...new Set([...(existing[field]||[]),
         ...payload[field].filter(key=>item(itemId(type,key)))])];
     }
@@ -545,20 +546,7 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
   for(const [field,type] of [['equippedTracer','tracers'],['equippedVisor','visors']]){
     if(payload[field]!==undefined)merged[field]=canEquip(merged,itemId(type,payload[field]))?payload[field]:'default';
   }
-  if(Array.isArray(payload.presets)){
-    merged.presets=payload.presets.map((raw,i)=>{
-      const kit={...raw};
-      for(const [key,slot,fallback] of [['primaryId','primary','m4a1'],['secondaryId','secondary','deagle'],
-          ['primary2Id','primary',kit.primaryId==='lmg'?'m4a1':'lmg']]){
-        // 旧配装和初始模板可引用未解锁武器。保存原意，出击另行校验。
-        const id=itemId('weapon',kit[key]);
-        const unchanged=kit[key]===(existing.presets?.[i]??DEFAULT_PRESETS[i])?.[key];
-        if(unchanged&&item(id)?.slot===slot)continue;
-        if(kit[key]!=null&&!canEquip(merged,id,{slot}))kit[key]=fallback;
-      }
-      return kit;
-    });
-  }
+  if(Array.isArray(merged.presets))merged.presets=merged.presets.map(raw=>legalGuns(raw,merged));
   if(payload.vehicleGarage!==undefined){
     const g=payload.vehicleGarage;
     if(!g?.mods||!g.skins||!Number.isSafeInteger(payload.revision))reject(400,'载具配装无效');

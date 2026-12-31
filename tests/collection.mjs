@@ -13,13 +13,13 @@ import {ownedSkins,skinLoadout} from '../js/config/vehicleSkins.js';
 
 const stock=Object.values(catalog).filter(r=>quoteItem(r.id)!==null);
 const fresh=[...shopConfig.daily,...shopConfig.weekly,...shopConfig.theme];
-assert.equal(stock.length,41);
+assert.equal(stock.length,33);
 assert.equal(fresh.length,24);
 assert.equal(new Set(fresh).size,24);
 assert.equal(fresh.reduce((n,k)=>n+quoteItem(k),0),31900);
-assert.equal(stock.reduce((n,r)=>n+r.cost,0),37380);
+assert.equal(stock.reduce((n,r)=>n+r.cost,0),34230);
 const old=stock.filter(r=>!fresh.includes(r.id));
-assert.equal(old.length,17);
+assert.equal(old.length,9);
 for(let i=0;i<65;i++){
  const t=worldTime(Date.UTC(2027,0,1+i)),pick=featured(t);
  for(const row of stock){
@@ -63,7 +63,7 @@ for(const key of Object.keys(uniforms)){
   assert.equal(unpackAvatar(code).visor,visor);
  }
 }
-console.log('PASS 41 件、24 件新增、总价、65 个游戏日轮换、分拆授权、外观编码及武器隔离');
+console.log('PASS 33 件、24 件新增、总价、65 个游戏日轮换、分拆授权、外观编码及武器隔离');
 const port=process.env.MA_TEST_MONGO_PORT;
 if(port)assert(/^\d{1,5}$/.test(port));
 process.env.DB_PROVIDER=port?'mongodb':'memory';
@@ -71,9 +71,9 @@ process.env.MONGODB_URI=port?'mongodb://127.0.0.1:'+port:'';
 process.env.MONGODB_DB='collection_'+crypto.randomUUID().replaceAll('-','');
 const {loadProfile,saveProfile}=await import('../server/services/db.js');
 const {registerAccount,loginAccount,purchaseForAccount:buy,syncAccountProfile:sync,updateAccountAppearance:wear,accountWishes}=await import('../server/services/auth.js');
-const creds={username:'catalog_41',password:'local_only'};
+const creds={username:'catalog_33',password:'local_only'};
 const {account:{uid},profile}=await registerAccount(creds);
-const {account:{uid:other}}=await registerAccount({...creds,username:'other_41'});
+const {account:{uid:other}}=await registerAccount({...creds,username:'other_33'});
 assert(await saveProfile(uid,{...profile,credits:50000},0));
 const outfit=normalizeLook({preset:'specter',hat:'marshal'});
 assert(!(await wear(other,outfit)).ok);
@@ -95,7 +95,7 @@ for(const {id} of stock){
 assert((await wear(uid,outfit)).ok);
 assert.deepEqual(await accountWishes(uid,{sku:'outfit:specter',saved:true}),['outfit:specter']);
 assert.deepEqual(await accountWishes(other),[]);
-assert.equal(p.purchases.length,41);
+assert.equal(p.purchases.length,33);
 const skins=Object.fromEntries(Object.keys(vehicles).map(k=>[k,'circuit']));
 assert.deepEqual(skinLoadout(skins,ownedSkins({},p.level,p.rewardBook)),skins);
 await sync(uid,{revision:p.revision,records:[],equipGunSkin:{id:'m4a1',key:'depot'},equippedTracer:'aurora',equippedVisor:'phantom',vehicleGarage:{mods:{},skins}});
@@ -107,5 +107,5 @@ assert.deepEqual(logged.profile.vehicleGarage.skins,skins);
 assert.deepEqual(equippedEffects(logged.profile),{tracer:'aurora',visor:'phantom'});
 assert(stock.every(row=>owns(logged.profile,row.id)));
 assert(!canEquip(await loadProfile(other),'part:hat:marshal'));
-console.log('PASS',process.env.DB_PROVIDER,'41 件逐件并发、伪价拒绝、重复保护、全车型、重登和账号隔离');
+console.log('PASS',process.env.DB_PROVIDER,'33 件逐件并发、伪价拒绝、重复保护、全车型、重登和账号隔离');
 if(port)process.exit(0);

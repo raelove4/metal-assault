@@ -20,7 +20,7 @@ view.receive(encode(capture(s,false),first,2),80);
 assert.ok(view.draw(u,81,.016).cars[0].x>=600);
 const kit={primaryId:'awp',attachments:{muzzle:'comp'},launcher:{type:'seeker',mod:'pack'}};
 assert.equal(checkedKit(kit,null).kit.primaryId,'m4a1');
-const approved=checkedKit(kit,{profile:{unlockedWeapons:['awp'],weaponStats:{awp:{kills:3,headshots:3},seeker:{kills:4}}},account:{vehicleCourses:{1:true,4:true}}});
+const approved=checkedKit(kit,{profile:{level:25,unlockedWeapons:['awp'],weaponStats:{awp:{kills:3,headshots:3},seeker:{kills:4}}},account:{vehicleCourses:{1:true,4:true}}});
 assert.equal(approved.kit.primaryId,'awp');assert.equal(approved.kit.attachments.muzzle,'comp');
 assert.equal(approved.kit.launcher.mod,'pack');
 assert.equal(await verifyCourse(4,[[5,0,0,0,'']]),false);

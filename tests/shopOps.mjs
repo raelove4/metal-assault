@@ -16,7 +16,7 @@ assert.equal(featured(clock).weekly,featured(worldTime(start+day*7*shopConfig.we
 assert.deepEqual(featured(null),{});
 for(const id of [...shopConfig.daily,...shopConfig.weekly,...shopConfig.theme])assert(wishable(id));
 const p={revision:0,unlockedWeapons:['knife'],credits:500};
-const sku='weapon:mp5',second='weapon:g18';
+const sku='visors:violet',second='visors:crimson';
 const config={...shopConfig,limits:{special:{period:'daily',max:1}},
  rules:{[sku]:{start,end:start+day,discount:25,limit:'special'},[second]:{limit:'special'}}};
 const query=(s,t,profile=p)=>offerFor(s,profile,t,config);

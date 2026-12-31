@@ -1,3 +1,4 @@
+import {unlockHint} from '../shared/items.js';
 import {currentWorldTime} from '../core/worldClock.js';
 import {featured,offerFor,wishable} from '../shared/offers.js';
 import {shopConfig} from '../config/shop.js';
@@ -17,12 +18,12 @@ import {COSMETICS_DB} from '../config/progressionConfig.js';
 import {finishes,grade} from '../config/collection.js';
 import {drawRound} from '../render/projectileFx.js';
 
-const tabs={all:'全部',primary:'主武器',secondary:'副武器',weaponSkin:'枪械皮肤',outfit:'作战套装',part:'独立服饰',vehicleSkin:'载具涂装',tracers:'曳光弹',visors:'护目镜'};
-const group=row=>row.type==='weapon'?row.slot:row.type;
+const tabs={all:'全部',weaponSkin:'枪械皮肤',outfit:'作战套装',part:'独立服饰',vehicleSkin:'载具涂装',tracers:'曳光弹',visors:'护目镜'};
+const group=row=>row.type;
 const stock=Object.values(catalog).filter(row=>wishable(row.id)||row.type==='outfit'&&row.source==='free')
  .sort((a,b)=>(a.cost??Infinity)-(b.cost??Infinity));
 const optic=r=>COSMETICS_DB[r.type]?.find(x=>x.id===r.key);
-const gun=r=>r.type==='weapon'||r.type==='weaponSkin';
+const gun=r=>r.type==='weaponSkin';
 const fitting=r=>['outfit','visors','part'].includes(r.type);
 const equipText=r=>optic(r)?'立即装备':fitting(r)?'前往衣柜试穿':r.type==='vehicleSkin'?'前往载具改装':'前往军械库装备';
 const needsGun=(r,p)=>r.type==='weaponSkin'&&!owns(p,'weapon:'+r.weapon);
@@ -47,7 +48,7 @@ export function shopPreview(row,current,keep){
  if(row.type==='vehicleSkin')return {...finishes[row.key],paint:[...finishes[row.key].paint]};
  if(row.type==='tracers')return {...optic(row)};
  if(row.type==='weaponSkin')return {...computeWeaponStats(row.weapon),gunSkin:'depot'};
- return computeWeaponStats(row.key);
+ return null;
 }
 function icon(row){
  if(gun(row))return thumb(shopPreview(row));
@@ -92,7 +93,7 @@ export function openShop(exit,focus){
  const identity=ownerKey(account),session=()=>token===getAuthToken()&&guest===isGuestSession()&&
   identity===ownerKey(isGuestSession()?null:getCurrentAccount());
  const events=new AbortController(),signal=events.signal;
- let tab='all',filter='all',selected=stock.find(r=>r.id===focus)||stock.find(r=>r.id==='weapon:g18'),busy=false,keep=false,view,historyVersion=0;
+ let tab='all',filter='all',selected=stock.find(r=>r.id===focus)||stock[0],busy=false,keep=false,view,historyVersion=0;
  let scope='all',wishes=[],saving=false,wishReady=false,stamp;
  const guestKey='ma_shop_wishes_v1:guest';
  const current=()=>!signal.aborted&&session();
@@ -192,15 +193,14 @@ export function openShop(exit,focus){
   const equipped=effect&&p[row.type==='tracers'?'equippedTracer':'equippedVisor']===row.key;
   const need=needsGun(row,p);
   const stats=kit&&!free?[['套装部件','8 件'],['搭配','可拆分'],['属性加成','无']]:kit?[['头饰',names[def.hat]],['上衣',names[def.shirt]],['背包',names[def.pack]]]:
-   row.type==='weapon'?[['基础伤害',def.pellets>1?def.dmg+' × '+def.pellets:def.dmg],['弹匣容量',def.mag+' 发'],def.reloadType==='shell'?['单发装填',def.shellReload+' 秒']:['换弹时间',def.reload+' 秒']]:
    [['适用',vehicle?'全车型':row.weapon?def.name:row.slot?({hat:'头部',mask:'面罩',pack:'背包'})[row.slot]:tabs[row.type]],['期限','永久'],['属性加成','无']];
   const short=price-p.credits,blocked=!offer?'已下架':offer.remaining===0?'已达限购':'';
   const wish=wishes.includes(row.id);
   const info=offer?.end?`<span data-until="${offer.end}">限时</span>`:'';
   const quota=offer?.remaining!=null?'　本期剩余 '+offer.remaining:'';
   const deal=offer?.discount?'　原价 '+offer.base+' · 省 '+(offer.base-price)+' 金币':'';
-  const rank=free?'免费':row.type==='weapon'?def.auto?'全自动':'非全自动':grade(row.cost);
-  const label=need?'需另解锁 '+def.name:kit&&!free?'含 8 件，可混搭':row.type==='visors'?'需佩戴非空眼镜':'永久解锁';
+  const rank=free?'免费':grade(row.cost);
+  const label=need?unlockHint(row.weapon)+' '+def.name:kit&&!free?'含 8 件，可混搭':row.type==='visors'?'需佩戴非空眼镜':'永久解锁';
   detail.innerHTML=`<div class="sc-stage ${outfit?'sc-fitting':''}">
    <span class="sc-tag">${outfit?'试穿':'模型预览'}</span>
    ${outfit?`<div class="sc-fallback" hidden>${icon(row)}<p>3D 预览不可用</p></div>`:'<canvas width="1200" height="470" aria-label="商品预览"></canvas>'}
@@ -214,7 +214,7 @@ export function openShop(exit,focus){
     <small>${held?effect?'全配置生效':need?label:'前往对应模块确认应用':blocked|| (short>0?'还差 '+short+' 金币':'购买后剩余 '+(p.credits-price)+' 金币')}</small></div>
     ${effect&&held?'<button data-action="resetEffect">恢复默认</button>':''}
     <button class="sc-primary" data-action="${held?'equip':'buy'}" ${held?equipped?'disabled':'':short>0||blocked?'disabled':''}>
-    ${held?equipped?'已装备':need?'查看对应武器':equipText(row):blocked|| (short>0?'金币不足':'购买解锁')}</button>
+    ${held?equipped?'已装备':need?unlockHint(row.weapon):equipText(row):blocked|| (short>0?'金币不足':'购买解锁')}</button>
    </footer>`;
   const stage=$('.sc-stage');
   if(gun(row)){mountView(stage,def,[]);return}
@@ -276,7 +276,7 @@ export function openShop(exit,focus){
   }
   filter='all';selected=row;render();
   modal('购买成功',`<p>已解锁 ${row.name}，剩余 ${getProfile().credits} 金币。</p>`,
-   `<button data-action="dismiss">继续购物</button><button data-action="equip" class="sc-primary">${needsGun(row,getProfile())?'查看对应武器':equipText(row)}</button>`);
+   `<button data-action="dismiss">继续购物</button><button data-action="equip" class="sc-primary">${needsGun(row,getProfile())?unlockHint(row.weapon):equipText(row)}</button>`);
  }
  async function equipEffect(row,reset){
   const key=reset?'default':row.key;
@@ -342,7 +342,7 @@ export function openShop(exit,focus){
     if(!selected||!owns(getProfile(),selected.id))break;
     if(optic(selected))equipEffect(selected,false);
     else if(needsGun(selected,getProfile())){
-     dialog.close();tab=scope=filter='all';selected=item('weapon:'+selected.weapon);render(true);
+     modal('武器尚未解锁','<p>'+unlockHint(selected.weapon)+'，已购皮肤会保留。</p>',dismiss);
     }else exit(selected,keep);
     break;
    case 'turn':view.left=!view.left;draw();break;

@@ -12,7 +12,7 @@ const {registerAccount,loginAccount,purchaseForAccount:buy,syncAccountProfile:sy
 const {loadProfile,saveProfile}=await import('../server/services/db.js');
 const credentials={username:'coin-test',password:'test-local'};
 const {account:{uid},profile}=await registerAccount(credentials);
-const req={sku:'weapon:mp5',expectedPrice:250,requestId:'order_0001',revision:0};
+const req={sku:'visors:violet',expectedPrice:250,requestId:'order_0001',revision:0};
 for(const sku of ['weapon:knife','weapon:beam','weaponSkin:mp5:crown','part:mask:none','outfit:field',
  'vehicleSkin:laureate','vehicleSkin:dune','title:deploy','avatar:bolt','__proto__',{},null]){
  assert.equal(quoteItem(sku),null);
@@ -29,7 +29,7 @@ const seed={...profile,credits:1000,unlockedWeapons:[...profile.unlockedWeapons,
  rewardBook:{inventory:{weapon:['akm']},paid:{'old:1':15},recent:[],pending:[]}};
 assert(await saveProfile(uid,seed,0));
 for(const sku of ['weapon:svd','weapon:akm']){
- await assert.rejects(buy(uid,{...req,sku,expectedPrice:quoteItem(sku)}),{code:'OWNED'});
+ await assert.rejects(buy(uid,{...req,sku,expectedPrice:350}),{code:'UNAVAILABLE'});
 }
 const stale=await loadProfile(uid);
 if(port){
@@ -52,19 +52,19 @@ assert(!await saveProfile(uid,stale,0));
 const first=await loadProfile(uid);
 assert.equal(first.credits,750);
 assert.equal(first.revision,1);
-assert.equal(first.unlockedWeapons.filter(id=>id==='mp5').length,1);
+assert.equal(first.unlockedVisors.filter(id=>id==='violet').length,1);
 assert.deepEqual(first.rewardBook,seed.rewardBook);
 assert.equal(first.purchases.length,1);
 assert.deepEqual(unlockSources(first,req.sku),['purchase']);
-assert.equal(checkedKit({primaryId:'mp5'},{profile:first}).kit.primaryId,'mp5');
-await assert.rejects(buy(uid,{...req,sku:'weapon:g18',expectedPrice:200}),{code:'REUSED'});
+assert.equal(checkedKit({primaryId:'mp5'},{profile:first}).kit.primaryId,'m4a1');
+await assert.rejects(buy(uid,{...req,sku:'visors:crimson',expectedPrice:200}),{code:'REUSED'});
 await assert.rejects(buy(uid,{...req,revision:1,requestId:'different'}),{code:'OWNED'});
 await assert.rejects(sync(uid,{revision:0,credits:1000}),{status:409});
 for(const change of [{credits:500},{credits:1000},{purchases:[]},{unlockedWeapons:['awp']},
  {credits:250,unlockedWeapons:['awp']}]){
  await assert.rejects(sync(uid,{revision:1,...change}),{status:400});
 }
-const race=await Promise.allSettled(['weapon:awp','weapon:rpg'].map((sku,i)=>
+const race=await Promise.allSettled(['tracers:cyber','tracers:gold'].map((sku,i)=>
  buy(uid,{sku,expectedPrice:quoteItem(sku),revision:1,requestId:'two_skus_'+i})));
 assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
 assert.equal(race.find(x=>x.status==='rejected').reason.status,409);
@@ -88,7 +88,7 @@ if(!now.purchases)await buy(other,{...retry,revision:now.revision});
 assert.equal((await loadProfile(other)).credits,0);
 assert.equal((await loadProfile(other)).purchases.length,1);
 assert.equal((await loadProfile(uid)).credits,second.credits);
-const damaged={...seed,unlockedWeapons:{}};
+const damaged={...seed,unlockedVisors:{}};
 assert.throws(()=>settlePurchase(damaged,req),{code:'GRANT'});
 assert.equal(damaged.credits,1000);
 assert.equal(damaged.purchases,undefined);
@@ -102,7 +102,7 @@ const {account:{uid:buyer}}=await registerAccount({username:'sale-test',password
 const initial=await loadProfile(buyer);
 assert(await saveProfile(buyer,{...initial,credits:1000},0));
 shopConfig.limits.special={period:'daily',max:1};
-const ids=['weapon:mp5','weapon:g18'];
+const ids=['visors:violet','visors:crimson'];
 const saleOrders=ids.map((sku,i)=>{
  shopConfig.rules[sku]={discount:20,limit:'special'};
  const {key,price}=offerFor(sku,initial,worldTime());

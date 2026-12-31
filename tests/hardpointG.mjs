@@ -8,8 +8,8 @@ import {GAME_MODES} from '../js/config/modes.js';
 import {rankedTeam} from '../js/render/combatInfo.js';
 import {activityView} from '../js/shared/activity.js';
 process.env.DB_PROVIDER='memory';
-const {registerAccount,loginAccount,syncAccountProfile,purchaseForAccount}=await import('../server/services/auth.js');
-const {loadProfile,rememberGame,pendingGames}=await import('../server/services/db.js');
+const {registerAccount,loginAccount,syncAccountProfile}=await import('../server/services/auth.js');
+const {saveProfile,loadProfile,rememberGame,pendingGames}=await import('../server/services/db.js');
 const {settleGame,startGame,finalGame,creditSource,recoverGames}=await import('../server/services/matchResults.js');
 const p=(id,team='blue')=>({id,team,x:1087,y:544,stance:'stand',alive:true,hp:100,
   isBot:false,connected:true,participant:true,spectator:false,invincible:false,invulnUntil:0,rollUntil:0,
@@ -96,7 +96,7 @@ test('正式结算、16 并发、授权双检、任务活跃成就、旧档、�
  assert.deepEqual(entry.summary.uncreditedGuns.sort(),['mp5','rpg']);
  await settleGame(d);assert.deepEqual(await loadProfile(uid),first);
  const late=doc();await rememberGame(late);
- await purchaseForAccount(uid,{sku:'weapon:mp5',expectedPrice:250,revision:first.revision,requestId:'hot_late_purchase'});
+ const promoted=await loadProfile(uid);assert(await saveProfile(uid,{...promoted,level:3,xp:0},promoted.revision));
  await recoverGames();assert.equal((await pendingGames()).length,0);
  const after=await loadProfile(uid);assert(!after.weaponStats.mp5);
  meta.careerGuns.add('mp5');meta.botKills=3;room.botMatch=true;await settleGame(doc());
