@@ -1,6 +1,6 @@
 import {obscured,blinded} from './tactical.js';
 import { GAME_MODES } from '../config/modes.js';
-import { BOT_CONFIG, BOT_STYLES, STYLE_KEYS, getBotDifficulty } from '../config/botConfig.js';
+import { HOT_BOTS, BOT_CONFIG, BOT_STYLES, STYLE_KEYS, getBotDifficulty } from '../config/botConfig.js';
 
 const { hunt, ladder, recovery } = BOT_CONFIG;
 
@@ -262,14 +262,16 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
     if (f.team === bot.team) continue;
     const d = Math.hypot(f.cx - bot.cx, f.cy - bot.cy);
     const sameFloorBonus = Math.abs(f.cy - bot.cy) < 70 ? -80 : 0;
-    const score = d + sameFloorBonus + ((f.x + bot.aiTargetSeed) % 70);
+    let score = d + sameFloorBonus + ((f.x + bot.aiTargetSeed) % 70);
     // 可见敌人优先，保留原有同层偏好。已有更优可见目标时跳过射线。
-    if (hasLOS && score >= bestScore) continue;
+    if (hasLOS && !state.clearTarget && score >= bestScore) continue;
     let visible = false;
     if (d < BOT_CONFIG.sight&&!blinded(state.fields,bot.id)&&!obscured(state.fields,bot.cx,bot.cy,f.cx,f.cy)) {
       const hit = raycastSolid(bot.cx, bot.cy, Math.atan2(f.cy - bot.cy, f.cx - bot.cx), d);
-      visible = Math.hypot(hit.x - bot.cx, hit.y - bot.cy) >= d - 24;
+      visible = Math.hypot(hit.x - bot.cx, hit.y - bot.cy) >= d - (state.currentModeId==='hardpoint'?1e-6:24);
     }
+    if(state.currentModeId==='hardpoint'&&!visible)continue;
+    if(visible&&state.clearTarget?.(f))score-=HOT_BOTS.clearBonus;
     if (visible !== hasLOS ? visible : score < bestScore) {
       hasLOS = visible;
       bestScore = score;
@@ -295,7 +297,9 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
   // ==================== 6. 定时刷新战术目标点 ====================
   bot.aiGoalTimer -= dt;
   const reachedGoal = bot.aiGoal && Math.hypot(bot.aiGoal.x - bot.cx, bot.aiGoal.y - bot.cy) < 46;
-  if (isHunting) {
+  if (state.objectiveMove) {
+    bot.aiGoal=null;
+  } else if (isHunting) {
     bot.aiGoal = { x: target.cx, y: target.cy, type: 'hunt' };
   } else if (
     !bot.aiGoal ||
@@ -323,6 +327,9 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
     }
   }
 
+  if(state.objectiveMove){
+    Object.assign(input,state.objectiveMove);
+  }else{
   // ==================== 7. 下半身移动与立体寻路 ====================
   const standingLadder = getStandingLadderMouth(bot, map);
   const wantsDown = Boolean(bot.aiGoal && (bot.aiGoal.y - bot.cy > 65));
@@ -552,6 +559,7 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
     input.jump = Boolean(bot.onLadder);
   }
 
+  }
   // ==================== 11. 上半身：瞄准、开火与受击身法 ====================
   const aimJitter = difficulty.jitter;
   if (hasLOS && target) {
@@ -567,7 +575,7 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
       input.shoot = bot.aiBurstTimer < style.burstOn;
     }
 
-    if (!input.up && !bot.aiDescending && !bot.onLadder && bot.hitFlash > 0 && bot.aiDodgeCd <= 0) {
+    if (!state.objectiveMove && !input.up && !bot.aiDescending && !bot.onLadder && bot.hitFlash > 0 && bot.aiDodgeCd <= 0) {
       const rollP = isVeteran ? style.rollChance : style.rollChance * 0.35;
       const jumpP = isVeteran ? style.dodgeChance : style.dodgeChance * 0.4;
       if (Math.random() < rollP) {

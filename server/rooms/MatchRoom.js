@@ -183,6 +183,8 @@ export class MatchRoom extends Room {
       this.botSim.fields=this.fields;
       this.botSim.hitShield=(z,n)=>this.hitShield(z,n);
       this.botSim.step(dt, this.state.matchState, this.state.players, this.state.modeId, {
+        objective:this.hardpoint?.game.active?this.hardpoint.game.view():null,
+        allies:this.hardpoint?.game.active?this.hardpoint.game.squadRows():null,
         armsRoom:this.arms?this:null,
         onShoot: (botId, x, y, angle, weaponId, suppressed) => {
           this.pendingShoots.push({

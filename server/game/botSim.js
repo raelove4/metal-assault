@@ -1,3 +1,5 @@
+import {insideZone} from '../../js/shared/objectiveZones.js';
+import {HotBots} from './hotBots.js';
 import * as armsBot from './armsBot.js';
 import {castCode} from '../../js/shared/gadgetPose.js';
 import { decideBot, resetBotAI } from '../../js/shared/botAI.js';
@@ -98,6 +100,7 @@ class ServerBot {
     this.aimAngle = this.facing > 0 ? 0 : Math.PI;
 
     this.isBot = true;
+    this.hotMotion=null;
     resetBotAI(this);
   }
 
@@ -127,6 +130,7 @@ export class BotSimulation {
   }
 
   initForMatch(mapId, playersMap) {
+    this.hot=null;
     this.map = getMapData(mapId);
     this.solids = this.map.platforms.filter(p => p.type === 'solid');
     this.bots.clear();
@@ -180,6 +184,8 @@ export class BotSimulation {
   step(dt, matchState, playersMap, modeId, callbacks) {
     if (!this.map || matchState !== 'playing') return;
 
+    const orders=modeId==='hardpoint'&&callbacks.objective?(this.hot??=new HotBots(this.map)):null;
+    if(orders)orders.update(callbacks.objective,callbacks.allies);
     const allPlayers = [];
     const fighters = [];
     playersMap.forEach(p => {
@@ -207,6 +213,9 @@ export class BotSimulation {
 
       bot.alive = p.alive;
       bot.hp = p.hp;
+      context.objectiveMove=orders?.move(bot,dt,this.solids);
+      const task=orders?.tasks.get(id);
+      context.clearTarget=task?.role==='clear'?f=>insideZone(task.goal.zone,f.player):null;
       const input = decideBot(bot, dt, context, this.map, cast);
       if(bot.trapped>0){
         bot.trapped=Math.max(0,bot.trapped-dt);bot.vx=bot.vy=0;

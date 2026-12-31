@@ -82,3 +82,12 @@ export const BOT_CONFIG = {
 export function getBotDifficulty(key) {
   return key === 'veteran' ? BOT_CONFIG.difficulty.veteran : BOT_CONFIG.difficulty.normal;
 }
+
+// 热点导航尺寸使用世界 px，反应与恢复使用秒。只作用于服务端热点房。
+export const HOT_BOTS={
+  thinkSec:.35,spacing:48,screenGap:45,maxGuards:2,maxAdvance:2,
+  previewLeadSec:8,lastPushSec:3,closeScore:5,criticalGap:12,clearBonus:300,
+  platformWidth:130,stepHeight:92,jumpGap:116,jumpRise:85,
+  stopPx:8,jumpLead:42,progressPx:15,jumpAfter:.28,stuckSec:1.05,
+  avoidSec:4,escapeSec:.33,crowdCost:210,rerouteCost:3000
+};

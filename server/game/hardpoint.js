@@ -89,6 +89,13 @@ export class Hardpoint {
     }
     this.#rows=[...unique.values()];
   }
+  // 按同一份有效采样生成友军分工输入，不把无敌或离线角色算作守点者。
+  squadRows(){
+    const zone=this.#zones.get(this.current);
+    return this.#rows.filter(r=>r.alive&&r.hp>0&&r.participant&&!r.spectator&&(r.isBot||r.connected))
+      .map(r=>({id:r.id,team:r.team,isBot:r.isBot,x:r.x+13,y:r.y,
+        inside:canOccupy(zone,r,{...r,now:this.at,playing:true})}));
+  }
   #count(){
     const zone=this.#zones.get(this.current);
     const counts={blue:0,red:0};
