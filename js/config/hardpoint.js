@@ -20,3 +20,18 @@ export function validateHardpoint(c) {
   return c;
 }
 validateHardpoint(HARDPOINT);
+
+// 个人贡献不参与团队计分。夺取的两个整数池分别分配。
+export const HOT_CREDIT=Object.freeze({
+  stableMs:2000,syncMs:1000,otKillMs:1000,control:2,contest:1,capture:10,kill:5,assist:2,target:5,
+  controlStep:5,controlXp:2,contestStep:10,contestXp:1,captureXp:3,cap:40
+});
+for(const [k,v] of Object.entries(HOT_CREDIT)){
+  if(!Number.isSafeInteger(v)||v<(['stableMs','syncMs','controlStep','contestStep'].includes(k)?1:0))
+    throw Error('热点贡献参数无效 '+k);
+}
+export function hotXp(r){
+  const c=HOT_CREDIT;
+  return Math.min(c.cap,Math.floor(r.controlMs/(1000*c.controlStep))*c.controlXp+
+    Math.floor(r.contestMs/(1000*c.contestStep))*c.contestXp+r.captureXp);
+}

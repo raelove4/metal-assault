@@ -41,6 +41,8 @@ try{
  await until(()=>results.every(a=>a.length)&&rooms.every(r=>r.state.matchState==='ended'));
  await wait(120);
  assert.deepEqual(results[0],results[1]);assert.equal(results[0].length,1);
+ const row=results[0][0].contributions.find(r=>r.id===rooms[0].sessionId);
+ assert.equal(row.controlMs,2000);assert.equal(row.points,14);assert.equal(row.captures,1);
  assert.equal(results[0][0].winner,'blue');
  assert.deepEqual(results[0][0].teamScore,{blue:2,red:0});
  for(const [i,r] of rooms.entries()){

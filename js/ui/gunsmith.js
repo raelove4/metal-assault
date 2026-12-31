@@ -1130,7 +1130,11 @@ export function initUI() {
             const cls = m.result === 'win' ? 'res-win' : (m.result === 'loss' ? 'res-loss' : 'res-draw');
             const label = m.result === 'win' ? '胜利' : (m.result === 'loss' ? '失败' : '平局');
             const t = new Date(m.playedAt).toLocaleString();
-            return `<tr><td>${t}</td><td>${m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(GAME_MODES[m.mode]?.short||m.mode)}${vehicleDetails(m)}${gunLines(m,WEAPONS_DB).map(x=>'<br><small>'+esc(x)+'</small>').join('')}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}${Number.isInteger(m.humanKills)?'<br><small>真人 '+Number(m.humanKills)+' · Bot '+Number(m.botKills)+'</small>':''}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
+            return `<tr><td>${t}</td><td>${m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(GAME_MODES[m.mode]?.short||m.mode)}${vehicleDetails(m)}${m.mode==='hardpoint'&&m.hot?'<br><small>'+esc(
+              [m.hot.reason,'用时 '+Math.floor(m.hot.elapsedMs/1000)+'s','加时 '+Math.floor(m.hot.overtimeMs/1000)+'s',
+               '控制 '+Math.floor(m.hot.controlMs/1000)+'s','争夺 '+Math.floor(m.hot.contestMs/1000)+'s',
+               '夺取 '+m.hot.captures,'进攻/防守击杀 '+m.hot.attackKills+'/'+m.hot.defenseKills,
+               '贡献 '+m.hot.points,'目标 +'+m.hot.xp+' XP',m.hot.best?'最佳目标表现':'',m.hot.clutch?'加时关键表现':''].filter(Boolean).join(' · '))+'</small>':''}${gunLines(m,WEAPONS_DB).map(x=>'<br><small>'+esc(x)+'</small>').join('')}</td><td class="${cls}">${label}</td><td>${m.kills}/${m.deaths}/${m.assists}${Number.isInteger(m.humanKills)?'<br><small>真人 '+Number(m.humanKills)+' · Bot '+Number(m.botKills)+'</small>':''}</td><td>${m.scoreBlue}:${m.scoreRed}</td><td>+${m.xpGained}XP / +${m.creditsGained}</td></tr>`;
           }).join('')
         }</tbody></table>`;
       }

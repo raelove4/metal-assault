@@ -15,7 +15,7 @@ export function setGunSkin(p,id,key){
 export function addGunRecord(p,r){
  if(r.gunStats==null)return;
  const xp=PROGRESSION_CONFIG.settlement.xp;
- const heads=xp.headshot?(r.xpGained-xp[r.result]-r.kills*xp.kill-r.assists*xp.assist)/xp.headshot:r.headshots;
+ const heads=r.mode==='hardpoint'&&r.hot?r.headshots:xp.headshot?(r.xpGained-xp[r.result]-r.kills*xp.kill-r.assists*xp.assist)/xp.headshot:r.headshots;
  let kills=0,hs=0;
  check(typeof r.gunStats==='object'&&!Array.isArray(r.gunStats));
  for(const [id,row] of Object.entries(r.gunStats)){

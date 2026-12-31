@@ -30,7 +30,7 @@ const rooms=[],protocol=PROTOCOL,mode='hardpoint';
 const client=()=>new Client(url);
 function track(r){
  rooms.push(r);r.results=[];
- r.onMessage('*',(k,v)=>{if(k==='match_ended')r.results.push(v)});
+ r.onMessage('*',(k,v)=>{if(k==='hot_credit')r.credit=v;if(k==='match_ended')r.results.push(v)});
  return r;
 }
 async function api(path,token,body){
@@ -67,6 +67,10 @@ try{
  const users=await Promise.all(['甲','乙'].map((nickname,i)=>api('auth/register',null,
   {username:'hotuser'+i,password:'session_test',nickname})));
  const [a,b]=users.map(v=>v.token),[A,B]=users.map(v=>v.account.uid);
+ const spoof=await fetch(url.replace('ws:','http:')+'/api/profile/sync',{
+   method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+a},
+   body:JSON.stringify({revision:0,records:[{mode:'hardpoint',hot:{xp:999}}]})});
+ assert.equal(spoof.status,400);
  const friend=async(t,id)=>(await api('friends',t)).players.find(v=>v.uid===id);
  const act=async(t,action,target,version)=>api('friends',t,{action,target,version});
  await act(a,'request',B);
@@ -115,6 +119,9 @@ try{
  assert.equal(radio[1].text,'守住最终热点！');
  await assert.rejects(join(host,{password:'hp'}));
  const resumed=await restore(back);
+ resumed.send('resume_fields');
+ await wait(()=>resumed.credit?.some(r=>r.id===mate.sessionId),'原席位贡献');
+ assert.deepEqual(Object.keys(resumed.credit[0]).sort(),['contestMs','controlMs','id','points']);
  assert.equal(view(resumed).current,preview);
  assert.equal(view(resumed).phase,'overtime');assert.equal(view(resumed).next,null);
  await wait(()=>[host,resumed,late].every(r=>r.results.length),'终局');
@@ -182,19 +189,24 @@ try{
  await one.leave();await wait(()=>!x.inbox.locked,'回厅');
  await wait(async()=> (await api('auth/me',b)).profile.matchHistory?.[0]?.offline,'离线记录');
  const record=(await api('auth/me',b)).profile.matchHistory[0];
- assert.equal(record.creditsGained,0);assert.equal(record.xpGained,0);
+ assert.equal(record.hot.xp,0);assert.equal(record.creditsGained,0);assert.equal(record.xpGained,0);
  console.log('PASS 真人 5v5、组队、权限、延迟入场、恢复、席位重放拒绝、离线零奖励');
  x.inbox.match=null;x.go('normal');
  await wait(()=>x.inbox.match?.bot,'正式人机');
- const ai=await enter(x,a);
+ const aiSid=x.inbox.match.sid,ai=await enter(x,a);
  await wait(()=>view(ai),'人机开战');
  assert.equal(ai.state.players.size,10);
  assert.equal(view(ai).scores.blue,0);
+ ai.send('sync',{seq:1,moveX:0,aimAngle:0,hot:{points:999999,xp:9999}});
  ai.send('set_loadout',{});
  ai.send('resume_fields');
  assert.equal([...ai.state.players.values()].filter(p=>p.isBot).length,9);
  await wait(()=>ai.results.length,'人机终局');
  await wait(async()=> (await api('auth/me',a)).profile.matchHistory?.[0]?.queueType==='bot','人机结算');
+ const receipt=(await api('matches/'+ai.results[0].matchId,a)).entry;
+ const mine=ai.results[0].contributions.find(r=>r.id===aiSid);
+ assert.equal(receipt.hot.points,mine.points);assert.equal(receipt.hot.xp,mine.xp);
+ assert(mine.points<999999&&mine.xp<=40);assert.equal(receipt.hot.elapsedMs,ai.results[0].objective.elapsedMs);
  await ai.leave();
  console.log('PASS 正式人机 1+9、战绩类别与回厅');
 }finally{

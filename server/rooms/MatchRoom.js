@@ -279,7 +279,7 @@ export class MatchRoom extends Room {
       if(!this.state.players.has(client.sessionId)||!['playing','countdown'].includes(this.state.matchState))return;
       client.send('active_fields',this.fields);
       this.weaponPoints?.sync(this,client);
-      this.arms?.sync(this,client);
+      this.arms?.sync(this,client);this.hardpoint?.sync(client);
       const c=this.getMeta(client.sessionId).combat;
       if(c)infantry.snapshot(client,c,true);
       for(const [idx,t] of this.supplies)if(t>Date.now())client.send('supply_taken',{idx,left:(t-Date.now())/1000});
@@ -393,7 +393,7 @@ export class MatchRoom extends Room {
   }
 
   applyBlast(...args) {
-    if(this.hardpoint?.game.active)return this.hardpoint.frame(()=>this.resolveBlast(...args));
+    if(this.hardpoint?.game.active)return this.hardpoint.blast(()=>this.resolveBlast(...args));
     this.resolveBlast(...args);
   }
 
@@ -498,6 +498,7 @@ export class MatchRoom extends Room {
     if (!result) return;
     victimMeta.lastDamageAt = now;
     const { hpLoss } = result;
+    if(!self&&result.hp<=0)this.hardpoint?.kill(attacker,victim);
     victim.hp = result.hp;
     victim.ap = result.ap;
     // 与本地模式一致，所有客户端在受击者头顶显示实际扣血，含 Bot 和爆炸自伤。
@@ -631,7 +632,7 @@ export class MatchRoom extends Room {
       grouped=claim(this,client,options,auth).team;
       if(this.state.players.has(client.sessionId)){
         const m=this.getMeta(client.sessionId);
-        if(this.state.modeId==='arms_race')m.careerGuns??=new Set(auth.allowedGuns);
+        if(['arms_race','hardpoint'].includes(this.state.modeId))m.careerGuns??=new Set(auth.allowedGuns);
         m.allowedGuns=auth.allowedGuns;m.levels=auth.levels;m.gunPaints=auth.paints||{};
         if(this.hardpoint&&m.pendingSeat){
           m.pendingSeat=false;
@@ -677,7 +678,7 @@ export class MatchRoom extends Room {
     p.isBot = false;
     this.getMeta(p.id).gunPaints=auth?.paints||{};
     this.getMeta(p.id).allowedGuns=auth?.allowedGuns;
-    if(this.state.modeId==='arms_race')this.getMeta(p.id).careerGuns??=new Set(auth?.allowedGuns);
+    if(['arms_race','hardpoint'].includes(this.state.modeId))this.getMeta(p.id).careerGuns??=new Set(auth?.allowedGuns);
     this.getMeta(p.id).levels=auth?.levels;
     const packed=unpackAvatar(p.avatarId);
     if(packed)p.avatarId=packed.avatar;
@@ -941,7 +942,8 @@ export class MatchRoom extends Room {
       const botKills=this.getMeta(p.id).botKills||0;
       split[p.id]={humanKills:Math.max(0,p.kills-botKills),botKills};
     });
-    this.finalResult={winner,reason,...(this.hardpoint?{objective:{
+    this.finalResult={winner,reason,...(this.hardpoint?{contributions:this.hardpoint.board(true),objective:{
+      queueType:this.state.isPrivate?'private':this.batch?.ai||this.botMatch?'bot':'match',
       elapsedMs:this.hardpoint.game.at,overtimeMs:Math.max(0,this.hardpoint.game.at-this.hardpoint.game.regulation),
       code:this.hardpoint.game.result?.code??'aborted'}}:{}),forfeit:!!this.forfeit,playSeconds:Math.max(0,Math.floor((Date.now()-(this.period?.startedAt??Date.now()))/1000)),matchId:this.matchId,period:this.period,split,
       teamScore:{blue:this.state.blueScore,red:this.state.redScore}};

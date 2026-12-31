@@ -171,6 +171,14 @@ export function initOnlineMatchState(room) {
     room.combatSeq=0;
     room.send('set_loadout',room.state.modeId==='arms_race'?{}:f.practiceKit);
   };
+  let credits=new Map();
+  function applyCredit(rows){
+    credits=new Map(rows.map(r=>[r.id,r]));
+    for(const f of state.fighters)f.hot=credits.get(f.id);
+  }
+  listen('hot_credit',rows=>{
+    if(state.currentModeId==='hardpoint'&&state.matchState!=='ended')applyCredit(rows);
+  });
   listen('arms_state',d=>{
     if(state.currentModeId!=='arms_race'||state.matchState==='ended'||d.revision<=(state.arms?.revision||0))return;
     const mine=s=>s?.players.find(p=>p.id===room.sessionId);
@@ -366,6 +374,7 @@ export function initOnlineMatchState(room) {
       if (isRemote && p.maxAp > 0) f.maxAp = p.maxAp;
       f.ap = Math.min(p.ap, f.maxAp);
       f.alive = p.alive;
+      if(st.modeId==='hardpoint')f.hot=credits.get(id);
       f.kills = p.kills; f.deaths = p.deaths;
       f.assists = p.assists || 0;
       f.isRemote = isRemote;
@@ -524,6 +533,7 @@ export function initOnlineMatchState(room) {
     if (state.matchState === 'ended') return;
     if (res.teamScore) state.teamScore = res.teamScore;
     state.matchState = 'ended';
+    if(res.contributions)applyCredit(res.contributions);
     state.matchResult = res;
     if(!state.isPrivateRoom&&!isGuestSession()){
       state.matchSettlement=room.accountBound===false?{unranked:true}:readSettlement(res.matchId,reward=>{

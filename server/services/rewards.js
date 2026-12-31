@@ -83,7 +83,7 @@ export function settleRewards(old,data,now=Date.now()){
   if(r.forfeit){grant(p,id,{xp:r.xpGained,credits:r.creditsGained},'direct',now);continue}
   if(r.offline){grant(p,id,{xp:0,credits:0},'direct',now);continue}
   const {xp}=rules.settlement;
-  const heads=xp.headshot?(r.xpGained-xp[r.result]-r.kills*xp.kill-r.assists*xp.assist)/xp.headshot:r.headshots??0;
+  const heads=r.mode==='hardpoint'&&r.hot?r.headshots:xp.headshot?(r.xpGained-xp[r.result]-r.kills*xp.kill-r.assists*xp.assist)/xp.headshot:r.headshots??0;
   if(r.enemyVehicles!==undefined&&(!Number.isSafeInteger(r.enemyVehicles)||r.enemyVehicles<0||r.enemyVehicles>1000))invalid('摧毁数量无效');
   const stats={kills:r.kills,headshots:heads,throwKills:r.throwKills??0,blastKills:r.blastKills??0,meleeKills:r.meleeKills??0};
   if(!Object.values(stats).every(n=>Number.isSafeInteger(n)&&n>=0&&n<=r.kills))invalid('击杀分类无效');

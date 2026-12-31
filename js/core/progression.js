@@ -264,7 +264,7 @@ let matchStats = {
 export function resetMatchStats() {
   settled=null;
   matchStats = { kills: 0, headshots: 0, blastKills: 0, meleeKills: 0, weaponStats: {} };
-  if(state.currentModeId==='arms_race')
+  if(['arms_race','hardpoint'].includes(state.currentModeId))
     matchStats.careerGuns=Object.keys(WEAPONS_DB).filter(id=>canEquip(profile,itemId('weapon',id)));
 }
 
@@ -311,7 +311,9 @@ export function settleMatch(result, player, context=null) {
   const isWin = result && result.winner === player.team;
   const isDraw = result && result.winner === 'draw';
   const matchResult = isWin ? 'win' : (isDraw ? 'draw' : 'loss');
-  const queueType = (vehicle?context.online:state.isOnline) ? 'match' : 'bot';
+  const hotRow=!vehicle&&state.currentModeId==='hardpoint'&&result?.contributions?.find(r=>r.id===player.id);
+  const hot=hotRow?{...hotRow,...result.objective,reason:result.reason}:null;
+  const queueType = hot?.queueType==='bot'?'bot':(vehicle?context.online:state.isOnline) ? 'match' : 'bot';
 
   const kills = Number(player?.kills || 0);
   const deaths = Number(player?.deaths || 0);
@@ -321,7 +323,7 @@ export function settleMatch(result, player, context=null) {
   const forfeit=!!result?.forfeit&&isWin;
   const award=forfeit?earned({seconds:result.playSeconds||0,humanKills:result.split?.[player.id]?.humanKills||0,
     kills,assists,headshots:summary.headshots}):null;
-  const xpGained = award?award.xpGained:xp[matchResult] + kills * xp.kill + assists * xp.assist + summary.headshots * xp.headshot;
+  const xpGained = award?award.xpGained:xp[matchResult] + kills * xp.kill + assists * xp.assist + summary.headshots * xp.headshot + (hot?.xp||0);
   const creditsGained = award?award.creditsGained:credits[matchResult] + kills * credits.kill + assists * credits.assist;
 
   const newlyUnlockedAtts = [],gunRewards=[];
@@ -408,9 +410,9 @@ export function settleMatch(result, player, context=null) {
   const receipt=grant(profile,'match:'+matchId,{credits:creditsGained,xp:xpGained});
   const levelsGained=receipt.level-receipt.from;
   const entry = {
-    id:matchId,...exclusions,...(forfeit?{forfeit:true}:{}),gunStats:structuredClone(summary.weaponStats),throwKills:summary.throwKills||0,
+    id:matchId,...(hot?{hot}:{}),...exclusions,...(forfeit?{forfeit:true}:{}),gunStats:structuredClone(summary.weaponStats),throwKills:summary.throwKills||0,
     ...(vehicle?{enemyVehicles:summary.enemyVehicles??0,seconds:context.seconds}:
-      {seconds:Math.max(0,Math.floor((performance.now()-(state.missionStart??performance.now()))/1000))}),
+      {seconds:hot?Math.floor(hot.elapsedMs/1000):Math.max(0,Math.floor((performance.now()-(state.missionStart??performance.now()))/1000))}),
     headshots:summary.headshots,blastKills:summary.blastKills||0,meleeKills:summary.meleeKills||0,
     queueType,
     ...(result?.period?{period:result.period}:{}),
@@ -447,7 +449,7 @@ export function settleMatch(result, player, context=null) {
   }
 
   const reward={
-    ...exclusions,humanKills:entry.humanKills,botKills:entry.botKills,
+    ...(hot?{hot}:{}),...exclusions,humanKills:entry.humanKills,botKills:entry.botKills,
     isCustomRoom: false,
     xpGained,
     creditsGained,

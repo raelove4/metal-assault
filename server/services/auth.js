@@ -395,6 +395,7 @@ function historyEntry(r){
       {humanKills:count(r.humanKills,10000),botKills:count(r.botKills,10000)}),
     scoreBlue:count(r.scoreBlue,10000),scoreRed:count(r.scoreRed,10000),
     xpGained:count(r.xpGained,1000000),creditsGained:count(r.creditsGained,1000000),
+    ...(r.mode==='hardpoint'&&r.hot&&period?{hot:structuredClone(r.hot)}:{}),
     ...(r.vehicles===undefined?{}:{vehicles:validateReport(r)}),
     headshots:r.headshots??0,gunStats:structuredClone(r.gunStats??{}),
     throwKills:r.throwKills??0,blastKills:r.blastKills??0,meleeKills:r.meleeKills??0,

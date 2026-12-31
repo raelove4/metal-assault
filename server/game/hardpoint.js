@@ -1,7 +1,8 @@
 // 只在服务器选线和积分。时间单位均为开战后的整数毫秒，时段左闭右开。
 import {connected} from '../services/sessions.js';
 import {randomInt} from 'node:crypto';
-import {HARDPOINT} from '../../js/config/hardpoint.js';
+import {HotCredit} from './hotCredit.js';
+import {HARDPOINT,HOT_CREDIT} from '../../js/config/hardpoint.js';
 import {compileHardpoint,routePoint,canOccupy} from '../../js/shared/hardpoint.js';
 import {NETWORK_CONFIG} from '../../js/config/networkConfig.js';
 
@@ -15,6 +16,19 @@ const reasons={
 const settleMs=NETWORK_CONFIG.sync.simulationIntervalMs;
 
 export class Hardpoint {
+  credit=new HotCredit();
+  #inside=[];
+  // 以致命伤害前的有效站位判定。跨轮换帧按命中时刻选择区域。
+  kill(attacker,victim,rows,t){
+    if(!this.active||attacker.team===victim.team)return;
+    const period=Math.min(this.steps-1,Math.floor(t/this.rotation));
+    const zone=this.#zones.get(routePoint(this.#route,period));
+    const valid=r=>canOccupy(zone,r,{...r,now:t,playing:true});
+    if(!rows.some(r=>r.id===victim.id&&valid(r)))return;
+    const defense=this.credit.period===period&&this.credit.owner===attacker.team&&
+      rows.some(r=>r.team===attacker.team&&valid(r));
+    this.credit.target(attacker.id,defense,t>=this.regulation);
+  }
   #config;
   #zones;
   #route;
@@ -98,9 +112,9 @@ export class Hardpoint {
   }
   #count(){
     const zone=this.#zones.get(this.current);
-    const counts={blue:0,red:0};
+    const counts={blue:0,red:0};this.#inside=[];
     for(const row of this.#rows){
-      if(canOccupy(zone,row,{...row,now:this.at,playing:true}))counts[row.team]++;
+      if(canOccupy(zone,row,{...row,now:this.at,playing:true})){counts[row.team]++;this.#inside.push(row.id)}
     }
     this.counts=counts;
     this.control=counts.blue?(counts.red?'contested':'blue'):(counts.red?'red':'neutral');
@@ -151,6 +165,7 @@ export class Hardpoint {
         this.time[owner]+=edge-this.at;
         this.scores[owner]=Math.floor(this.time[owner]/unit);
       }
+      this.credit.interval(this,this.#inside,edge-this.at);
       this.at=edge;
       if(this.scores.blue>=targetScore||this.scores.red>=targetScore)return this.#finish('target');
       if(this.overtime&&wasTied&&this.leader)return this.#finish('lead');
@@ -192,6 +207,26 @@ export class RoomHardpoint {
   #origin;
   #batch=false;
   #offline=new Set();
+  #lastSync=-Infinity;
+  #frameTime;
+  #blast;
+  offline(id){return this.#offline.has(id)||!this.#room.clients.some(c=>c.sessionId===id&&connected(this.#room,c))}
+  // 同一爆炸只采一次伤害前站位，避免先处理自伤时改变防守判定。
+  blast(run){
+    return this.frame(()=>{
+      const previous=this.#blast;
+      this.#blast=this.#roster(this.#frameTime);
+      try{return run()}finally{this.#blast=previous}
+    });
+  }
+  kill(attacker,victim){
+    const t=this.#frameTime??this.#elapsed();
+    this.game.kill(attacker,victim,this.#blast??this.#roster(t),t);
+  }
+  board(final=false){return this.game.credit.board(this.#room.state.players,final)}
+  sync(client){
+    if(this.game.active)client.send('hot_credit',this.board());
+  }
   constructor(room,map,clock=()=>performance.now()){
     this.#room=room;
     this.#clock=clock;
@@ -223,6 +258,10 @@ export class RoomHardpoint {
     if(s.hardpoint)Object.assign(s.hardpoint,publicPoint(g));
     s.blueScore=g.scores.blue;s.redScore=g.scores.red;
     s.matchTimeLeft=Math.max(0,g.end-g.at)/1000;
+    if(g.active&&g.at-this.#lastSync>=HOT_CREDIT.syncMs){
+      this.#lastSync=g.at;
+      room.broadcast?.('hot_credit',this.board());
+    }
     if(result&&s.matchState==='playing')room.endMatch(result.winner,result.reason);
   }
   stop(){
@@ -247,10 +286,10 @@ export class RoomHardpoint {
       const result=g.advance(t-1);
       if(result)return this.#publish(result);
     }
-    this.#batch=true;
+    this.#batch=true;this.#frameTime=t;
     try{return run()}
     finally{
-      this.#batch=false;
+      this.#batch=false;this.#frameTime=undefined;
       if(g.active)this.#publish(g.advance(t,this.#roster(t)));
     }
   }

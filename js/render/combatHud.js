@@ -194,20 +194,26 @@ export function drawBoard(c,s,mode,map,avatar){
     label(c,(i?'红队':'蓝队')+(s.player.team===team?'　·　我方':''),left+14,y+74,16,color);
     label(c,'存活 '+alive(s,team)+' / '+list.length,left+col-80,y+74,12,white,'right');
     label(c,s.teamScore[team],left+col-15,y+74,22,color,'right');
-    const pos=[col-190,col-143,col-96,col-39];
+    const hot=mode.id==='hardpoint';
+    const pos=hot?[col-300,col-266,col-232,col-185,col-135,col-83,col-32]:[col-190,col-143,col-96,col-39];
     label(c,arms?'作战人员 · 已达阶段':'作战人员',left+15,y+111,12,muted);
-    ['击杀','阵亡','助攻','延迟'].forEach((v,j)=>label(c,v,left+pos[j],y+111,12,muted,'center'));
+    (hot?['击杀','阵亡','助攻','控制','争夺','贡献','延迟']:['击杀','阵亡','助攻','延迟']).forEach((v,j)=>label(c,v,left+pos[j],y+111,12,muted,'center'));
     list.forEach((f,j)=>{
       const by=y+126+j*rh,cy=by+rh/2-2,me=f===s.player;
       rect(c,left,by,col,rh-4,me?'#392f1f':slate,me?gold:null);
       avatar(c,f,left+10,cy-12,24);
       const status=f.disconnected?'掉线':!f.alive?'阵亡':me?'本人':'';
       const row=arms&&s.arms.players.find(r=>r.id===f.id);
-      label(c,row?'[段'+row.effective+'] '+f.name:f.name,left+44,cy,14,me?gold:f.alive?white:muted,'left',col-306);
-      if(status)label(c,status,left+col-224,cy,11,me?gold:muted,'right');
+      label(c,row?'[段'+row.effective+'] '+f.name:f.name,left+44,cy,14,me?gold:f.alive?white:muted,'left',hot?col-399:col-306);
+      if(status)label(c,status,left+col-(hot?322:224),cy,11,me?gold:muted,'right');
       [f.kills,f.deaths,f.assists].forEach((v,k)=>label(c,v??0,left+pos[k],cy,15,k?muted:white,'center'));
+      if(hot){
+        const r=f.hot;
+        [Math.floor((r?.controlMs||0)/1000)+'s',Math.floor((r?.contestMs||0)/1000)+'s',r?.points||0]
+          .forEach((n,k)=>label(c,n,left+pos[k+3],cy,14,k===2?gold:white,'center',46));
+      }
       const ping=Math.round(f.ping||0),net=s.isOnline&&!f.isBot&&!f.disconnected&&ping>0;
-      label(c,net?ping+' ms':f.isBot?'BOT':'—',left+pos[3],cy,12,net?(ping<80?green:ping<150?gold:red):muted,'center',62);
+      label(c,net?ping+' ms':f.isBot?'BOT':'—',left+pos.at(-1),cy,12,net?(ping<80?green:ping<150?gold:red):muted,'center',hot?52:62);
     });
   });
   const point=objective(s,map);

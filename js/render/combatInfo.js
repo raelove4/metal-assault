@@ -13,7 +13,7 @@ export function onRadar(me,f){
     Math.hypot((f.cx??f.x)-(me.cx??me.x),(f.cy??f.y)-(me.cy??me.y))<=GAMEPLAY_CONFIG.radar.nearbyEnemyDistance;
 }
 export function rankedTeam(fighters,team){
-  return fighters.filter(f=>f.team===team).sort((a,b)=>b.kills-a.kills||a.deaths-b.deaths||b.assists-a.assists);
+  return fighters.filter(f=>f.team===team).sort((a,b)=>(b.hot?.points??0)-(a.hot?.points??0)||b.kills-a.kills||a.deaths-b.deaths||b.assists-a.assists);
 }
 export function boardOpen(s){
   return !!s.keys.Tab&&!s.showTacticalMap&&!s.isPaused;

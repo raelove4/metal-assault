@@ -12,7 +12,7 @@ import {matchPeriod} from './worldTime.js';
 
 function price(r){
   const {xp,credits}=rules.settlement;
-  return {...r,xpGained:xp[r.result]+r.kills*xp.kill+r.assists*xp.assist+r.headshots*xp.headshot,
+  return {...r,xpGained:xp[r.result]+r.kills*xp.kill+r.assists*xp.assist+r.headshots*xp.headshot+(r.hot?.xp??0),
     creditsGained:credits[r.result]+r.kills*credits.kill+r.assists*credits.assist};
 }
 export function startGame(room){
@@ -51,6 +51,7 @@ export function finalGame(room,winner){
     const meta=game?null:room.getMeta(sid);
     const stats=game?p.stats:meta.summary??{};
     const kills=game?p.score:p.kills,botKills=(game?stats.botKills:meta.botKills)||0;
+    const hot=!game&&s?.modeId==='hardpoint'&&room.finalResult?.contributions?.find(r=>r.id===sid);
     const record=price({id:room.matchId,period:room.period,playedAt:endedAt,queueType:room.botMatch||room.batch?.ai?'bot':'match',
       mode:game?(game.map.only?'纯载具':'联合战场'):s.modeId,mapId:game?game.id:s.resolvedMapId,
       result:winner==='draw'?'draw':winner===p.team?'win':'loss',team:p.team,
@@ -59,11 +60,13 @@ export function finalGame(room,winner){
       blastKills:stats.blastKills||0,meleeKills:stats.meleeKills||0,throwKills:stats.throwKills||0,
       gunStats:structuredClone(stats.weaponStats||{}),
       // 待结算文档只冻结实际产生击杀的授权枪，重启补发不重新推断。
-      ...(!game&&s.modeId==='arms_race'?{careerGuns:Object.keys(stats.weaponStats||{})
+      ...(hot?{hot:{...hot,...room.finalResult.objective,reason:room.finalResult.reason}}:{}),
+      ...(!game&&['arms_race','hardpoint'].includes(s.modeId)?{careerGuns:Object.keys(stats.weaponStats||{})
         .filter(id=>meta.careerGuns?.has(id))}:{}),
-      seconds:Math.max(0,Math.floor(game?game.time:(endedAt-room.period.startedAt)/1000)),
+      seconds:hot?Math.floor(room.finalResult.objective.elapsedMs/1000):Math.max(0,Math.floor(game?game.time:(endedAt-room.period.startedAt)/1000)),
       ...(game?{vehicles:vehicleReport(stats),enemyVehicles:stats.enemyVehicles||0}:{})});
-    if((room.batch||s?.modeId==='solo')&&!room.clients.some(c=>c.sessionId===sid&&c.auth?.identity.uid===uid)){
+    if((hot&&(meta.exited||meta.pendingSeat||room.hardpoint?.offline(sid)))||(room.batch||s?.modeId==='solo')&&!room.clients.some(c=>c.sessionId===sid&&c.auth?.identity.uid===uid)){
+      if(record.hot)record.hot.xp=0;
       record.offline=true;record.xpGained=record.creditsGained=0;
     }
     if(room.forfeit&&record.result==='win'){

@@ -62,6 +62,20 @@ export function drawReport(c,s,mode,map){
     box(x,189,122,85,'#152636');text(label,x+15,210,14,muted);
     text(n,x+14,247,31,i===0?gold:white);
   }
+  const hot=r?.hot||p.hot;
+  if(mode.id==='hardpoint'&&hot){
+    const o=s.matchResult.objective||hot;
+    const sec=ms=>Math.floor((ms??0)/1000)+' 秒';
+    const data=[['控制',sec(hot.controlMs)],['争夺',sec(hot.contestMs)],['贡献',hot.points],
+      ['夺取',hot.captures],['进攻击杀',hot.attackKills],['防守击杀',hot.defenseKills]];
+    data.forEach(([title,n],i)=>{
+      const x=30+i%3*174,y=305+Math.floor(i/3)*42;
+      text(title,x,y,14,muted);text(n,x+145,y,18,i===2?gold:white,'right',72);box(x,y+19,146,1,line);
+    });
+    text('用时 '+sec(o.elapsedMs)+'   ·   加时 '+sec(o.overtimeMs)+'   ·   加时参与 '+sec(hot.otMs)+'   ·   加时目标击杀 '+hot.otKills,30,396,15,white,'left',505);
+    text([hot.best?'最佳目标表现':'',hot.clutch?'加时关键表现':''].filter(Boolean).join('   /   ')||'目标贡献 '+hot.objective,30,435,16,gold);
+
+  }else{
   for(const [i,[label,n]] of [['爆头',r?.headshots??h?.heads],['近战',r?.meleeKills??h?.knives],['爆破',r?.blastKills??h?.blasts],['复仇',h?.revenge],['最高连杀',h?.multi],['单命最高击杀',h?.streak]].entries()){
     const x=30+(i%3)*174,y=305+Math.floor(i/3)*42;
     text(label,x,y,14,muted);text(n||0,x+145,y,19,white,'right');box(x,y+19,146,1,line);
@@ -70,8 +84,10 @@ export function drawReport(c,s,mode,map){
   text(h?.leader?h.leader.name+'   /   '+h.leader.count+' 杀':'暂无击杀',155,396,17,gold,'left',380);
   text('队内击杀最多',30,435,14,muted);
   text(team[0]?.kills?team[0].name+'   /   '+team[0].kills+' 杀':'—',155,435,16,white,'left',370);
+  }
   box(570,151,300,307,'#122330');box(570,151,3,25,gold);
   text('作战奖励',591,165,18);
+  if(r?.hot)text('含目标经验 +'+r.hot.xp+' XP',850,165,13,muted,'right');
   if(r?.unranked){
     text(r.practice?'本机练习':'访客连接',591,249,21,gold);
     text(r.practice?'本局不计战绩和奖励':'本局未连接正式账号，不计入云端',591,295,15,muted);
@@ -94,7 +110,7 @@ export function drawReport(c,s,mode,map){
     box(591,289,258,6,line);box(591,289,258*enter*Math.min(1,profile.xp/next),6,blue);
     text(s.matchResult.forfeit?(r.xpGained?'仅计个人表现 · 不推进任务':'对手退出 · 本局不发奖或推进任务'):r.previousDay?'跨日对局 · 按开局日结算任务':
       r.missionsCompletedNow?'完成 '+r.missionsCompletedNow+' 项每日任务 · 返回大厅领取':'每日任务进度已记录',591,329,14,'#81e6bf','left',258);
-    if(mode.id==='arms_race'&&r.uncreditedGuns?.length){
+    if(['arms_race','hardpoint'].includes(mode.id)&&r.uncreditedGuns?.length){
       const names=r.uncreditedGuns.map(id=>WEAPONS_DB[id]?.short||id);
       text('仅记战绩 · '+names.join(' / '),591,351,12,muted,'left',258);
     }

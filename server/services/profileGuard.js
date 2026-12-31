@@ -1,3 +1,5 @@
+import {hotXp,HOT_CREDIT as c} from '../../js/config/hardpoint.js';
+import {verifiedPeriod} from './worldTime.js';
 import {earned} from '../../js/shared/forfeit.js';
 import {rewardsBetween} from '../../js/config/ranks.js';
 import {PROGRESSION_CONFIG as rules,MISSION_POOL} from '../../js/config/progressionConfig.js';
@@ -29,6 +31,17 @@ export function checkProgress(old,data){
       requireValid(integer(r.humanKills)&&integer(r.botKills)&&r.humanKills+r.botKills===r.kills);
       if(r.queueType==='bot'&&!r.id.startsWith('srv_'))requireValid(r.humanKills===0);
     }
+    if(r.hot!==undefined){
+      const h=r.hot;
+      requireValid(r.mode==='hardpoint'&&r.id.startsWith('srv_')&&verifiedPeriod(r.id,r.period)&&!r.forfeit&&h);
+      requireValid([h.elapsedMs,h.overtimeMs,h.controlMs,h.contestMs,h.otMs,h.captures,h.captureXp,
+        h.capturePoints,h.attackKills,h.defenseKills,h.otKills,h.xp,h.points,h.objective,r.headshots].every(integer));
+      requireValid(h.controlMs+h.contestMs<=h.elapsedMs&&h.otMs<=h.overtimeMs&&h.overtimeMs<=h.elapsedMs&&
+        h.otMs<=h.controlMs+h.contestMs&&h.captures*c.stableMs<=h.elapsedMs&&h.captureXp<=h.captures*c.captureXp&&
+        h.capturePoints<=h.captures*c.capture&&h.attackKills+h.defenseKills<=r.kills&&
+        h.otKills<=h.attackKills+h.defenseKills&&r.headshots<=r.kills);
+      requireValid(h.xp===(r.offline?0:hotXp(h)));
+    }
     if(r.offline===true){
       requireValid(r.id.startsWith('srv_')&&r.xpGained===0&&r.creditsGained===0);
       continue;
@@ -40,7 +53,8 @@ export function checkProgress(old,data){
       maxXp+=award.xpGained;maxCredits+=award.creditsGained;continue;
     }
     const minXp=xp[r.result]+r.kills*xp.kill+r.assists*xp.assist;
-    requireValid(r.xpGained>=minXp&&r.xpGained<=minXp+r.kills*xp.headshot);
+    if(r.hot)requireValid(r.xpGained===minXp+r.headshots*xp.headshot+r.hot.xp);
+    else requireValid(r.xpGained>=minXp&&r.xpGained<=minXp+r.kills*xp.headshot);
     requireValid(r.creditsGained===credits[r.result]+r.kills*credits.kill+r.assists*credits.assist);
     maxXp+=r.xpGained;maxCredits+=r.creditsGained;
   }

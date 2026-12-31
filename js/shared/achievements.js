@@ -45,7 +45,7 @@ export function advanceAchievements(p,r){
  add(stats,'kills',r.kills);
  add(stats,'assists',r.assists);
  const xp=PROGRESSION_CONFIG.settlement.xp;
- const heads=xp.headshot?(r.xpGained-xp[r.result]-r.kills*xp.kill-r.assists*xp.assist)/xp.headshot:r.headshots;
+ const heads=r.mode==='hardpoint'&&r.hot?r.headshots:xp.headshot?(r.xpGained-xp[r.result]-r.kills*xp.kill-r.assists*xp.assist)/xp.headshot:r.headshots;
  add(stats,'headshots',Math.min(safe(heads),safe(r.kills)));
  if(['联合战场','纯载具'].includes(r.mode)){
   vehicles(stats,r.vehicles);
