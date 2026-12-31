@@ -37,20 +37,20 @@ export function fight(room,bot,p,input,cast){
       distance<Infinity&&bot.onGround;
     if(needs&&c.charges&&c.ready<=now)act('use_gadget',{facing:bot.facing});
     const contact=['trap','claymore'].includes(m.throwableId);
-    if(!c.cast&&c.grenades&&c.throwAt<=now&&distance<=TACTICS.throwMax&&
+    if(!input.smokeProbe&&!c.cast&&c.grenades&&c.throwAt<=now&&distance<=TACTICS.throwMax&&
        (contact?bot.onGround:distance>=TACTICS.throwMin&&cast(bot.cx,bot.cy,angle,TACTICS.throwMin).dist>=TACTICS.throwMin))
       act('grenade');
   }
   if(!c.cast&&!(bot.trapped>0)){
     // 近墙、空中、贴脸或前方有近身敌人时拒绝发射火箭。
-    const safe=distance>=TACTICS.rocketMin&&distance<Infinity&&bot.onGround&&
+    const safe=!input.smokeProbe&&distance>=TACTICS.rocketMin&&distance<Infinity&&bot.onGround&&
       cast(bot.cx,bot.cy,angle,TACTICS.rocketMin).dist>=TACTICS.rocketMin&&
       ![...room.state.players.values()].some(t=>t.alive&&t.team!==p.team&&Math.hypot(t.x-p.x,t.y-p.y)<TACTICS.rocketMin);
     const choices=c.guns.map((w,i)=>({w,i})).filter(({w,i})=>w&&!w.isMelee&&
       (!w.explosive||safe&&distance<=w.maxRange)&&(c.ammo[i]||c.reserve[i]));
     const rank=({w,i})=>(w.explosive?8:0)+(c.ammo[i]?4:0)+(w.maxRange>=distance?2:0)+(i===c.slot?1:0);
     const best=choices.sort((a,b)=>rank(b)-rank(a))[0];
-    if(input.shoot&&distance<=c.guns[3].meleeRange)act('shoot',{weaponId:'knife'});
+    if(!input.smokeProbe&&input.shoot&&distance<=c.guns[3].meleeRange)act('shoot',{weaponId:'knife'});
     else if(best){
       const {w,i}=best;
       if(i!==c.slot)act('switch_weapon',{slot:i});

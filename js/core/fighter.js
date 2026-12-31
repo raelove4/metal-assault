@@ -1,3 +1,4 @@
+import {SMOKE_BOT} from "../config/botConfig.js";
 import {ARMS_RACE} from '../config/armsRace.js';
 import {gunSkin} from '../config/weaponLevels.js';
 import {shieldAt,canPlace} from '../shared/tactical.js';
@@ -540,6 +541,13 @@ export class Fighter {
     }
 
     this.hp = result.hp; this.hitFlash = 0.12;
+    if(this.isBot&&attacker&&attacker!==this&&!isBlast&&result.hpLoss>0){
+      const unit=this;
+      if(unit){
+        if(!unit.smokeHit)unit.smokePause=0;
+        unit.smokeHit={side:Math.sign(attacker.x-unit.x)||1,left:SMOKE_BOT.hitMemory};
+      }
+    }
     applyImpact(this, knockX, knockY, isBlast);
 
     if (attacker === state.player && this !== state.player) {

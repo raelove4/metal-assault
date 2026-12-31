@@ -1,6 +1,6 @@
-import {obscured,blinded} from './tactical.js';
+import {obscured,blinded,inside} from './tactical.js';
 import { GAME_MODES } from '../config/modes.js';
-import { HOT_BOTS, BOT_CONFIG, BOT_STYLES, STYLE_KEYS, getBotDifficulty } from '../config/botConfig.js';
+import { SMOKE_BOT, HOT_BOTS, BOT_CONFIG, BOT_STYLES, STYLE_KEYS, getBotDifficulty } from '../config/botConfig.js';
 
 const { hunt, ladder, recovery } = BOT_CONFIG;
 
@@ -188,7 +188,38 @@ function pickTacticalGoal(state, bot, map, style, target, forceFar = false) {
   return { x: map.width / 2 + (bot.aiPersonalOffset || 0), y: map.groundY - 24, type: 'roam' };
 }
 
+// 只保存最后目视位置和受击方向。试射不接收敌人列表，也不改变导航。
+function probeSmoke(bot,input,fields,cast,cfg,dt){
+  const {cx:x,cy:y,weapon}=bot;
+  if(weapon.explosive||weapon.isMelee||bot.smokePause>0||bot.reloadTimer>0)return;
+  let point=null,best=SMOKE_BOT.range;
+  const hit=bot.smokeHit,seen=bot.smokeSeen;
+  for(const z of fields||[]){
+    if(z.kind!=='smoke')continue;
+    const d=Math.hypot(z.x-x,z.y-y);
+    if(d>best)continue;
+    best=d;
+    const side=hit?.side||bot.facing||1;
+    point=inside(z,x,y)?{x:x+side*78,y}:{x:z.x,y:z.y-22};
+  }
+  if(!point){bot.smokeAge=0;return}
+  if(hit&&obscured(fields,x,y,x+hit.side*SMOKE_BOT.range,y))point={x:x+hit.side*78,y};
+  else if(seen&&Math.hypot(seen.x-x,seen.y-y)<=SMOKE_BOT.range&&obscured(fields,x,y,seen.x,seen.y))point=seen;
+  const dx=point.x-x,dy=point.y-y,d=Math.hypot(dx,dy);
+  if(d>SMOKE_BOT.range||d<1)return;
+  const a=Math.atan2(dy,dx),end=cast(x,y,a,d);
+  if(Math.hypot(end.x-x,end.y-y)<d-1e-6){bot.smokeAge=0;return}
+  bot.smokeAge+=dt;
+  if(bot.smokeAge<cfg.delay)return;
+  input.aimAngle=a+(Math.random()-.5)*SMOKE_BOT.spread;
+  input.shoot=true;
+  if(bot.stageAI){input.targetDistance=d;input.smokeProbe=true}
+  if(bot.smokeAge>=cfg.delay+cfg.burst){bot.smokeAge=0;bot.smokePause=cfg.pause}
+}
+
 export function resetBotAI(bot) {
+  bot.smokeHit=bot.smokeSeen=null;
+  bot.smokePause=bot.smokeAge=0;
   bot.aiThinkTimer = 0;
   bot.aiDetourTimer = 0;
   bot.aiApproachLadder = null;
@@ -254,6 +285,11 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
   let bestScore = Infinity;
   let living = 0;
   let hasAliveHuman = false;
+  const smoke=isVeteran?SMOKE_BOT.veteran:SMOKE_BOT.normal;
+  const blind=blinded(state.fields,bot.id);
+  for(const key of ['smokeSeen','smokeHit'])if(bot[key]&&(bot[key].left-=dt)<=0)bot[key]=null;
+  bot.smokePause=Math.max(0,(bot.smokePause||0)-dt);
+  bot.smokeAge??=0;
   let hasLOS = false;
   for (const f of state.fighters) {
     if (!f.alive || f.disconnected) continue;
@@ -266,11 +302,13 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
     // 可见敌人优先，保留原有同层偏好。已有更优可见目标时跳过射线。
     if (hasLOS && !state.clearTarget && score >= bestScore) continue;
     let visible = false;
-    if (d < BOT_CONFIG.sight&&!blinded(state.fields,bot.id)&&!obscured(state.fields,bot.cx,bot.cy,f.cx,f.cy)) {
+    const haze=obscured(state.fields,bot.cx,bot.cy,f.cx,f.cy);
+    if(blind||(haze&&d>smoke.close))continue;
+    if (d < BOT_CONFIG.sight) {
       const hit = raycastSolid(bot.cx, bot.cy, Math.atan2(f.cy - bot.cy, f.cx - bot.cx), d);
-      visible = Math.hypot(hit.x - bot.cx, hit.y - bot.cy) >= d - (state.currentModeId==='hardpoint'?1e-6:24);
+      visible = Math.hypot(hit.x - bot.cx, hit.y - bot.cy) >= d - (haze||state.currentModeId==='hardpoint'?1e-6:24);
     }
-    if(state.currentModeId==='hardpoint'&&!visible)continue;
+    if((haze||state.currentModeId==='hardpoint')&&!visible)continue;
     if(visible&&state.clearTarget?.(f))score-=HOT_BOTS.clearBonus;
     if (visible !== hasLOS ? visible : score < bestScore) {
       hasLOS = visible;
@@ -563,11 +601,14 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
   // ==================== 11. 上半身：瞄准、开火与受击身法 ====================
   const aimJitter = difficulty.jitter;
   if (hasLOS && target) {
+    bot.smokeAge=0;
+    const nearSmoke=obscured(state.fields,bot.cx,bot.cy,target.cx,target.cy);
+    if(!nearSmoke)bot.smokeSeen={x:target.cx,y:target.cy,left:smoke.memory};
     if(bot.stageAI)input.targetDistance=dist;
-    input.aimAngle = rawAngle + (Math.random() - 0.5) * aimJitter;
+    input.aimAngle = rawAngle + (Math.random() - 0.5) * (nearSmoke?aimJitter+.14:aimJitter);
     if (bot.weapon.hasScope && dist > 260) input.scope = true;
 
-    if (isVeteran) {
+    if (isVeteran||nearSmoke) {
       input.shoot = true;
     } else {
       bot.aiBurstTimer += dt;
@@ -593,6 +634,8 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
     }
   } else {
     input.aimAngle = input.moveX >= 0 ? 0 : Math.PI;
+    if(blind)bot.smokeAge=0;
+    else probeSmoke(bot,input,state.fields,raycastSolid,smoke,dt);
   }
 
   return input;

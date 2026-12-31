@@ -16,7 +16,7 @@ function player(team,id=team,x=1100,floor=590){
 }
 const B=player('blue'),R=player('red'),both=[B,R],blue=[B],red=[R];
 function game(initial=blue,settings={}){
-  const g=new Hardpoint(MAPS_DB.port_s,{...HARDPOINT,timeLimitSec:10,...settings},()=>0);
+  const g=new Hardpoint({...MAPS_DB.port_s,hardpointRoutes:[{...MAPS_DB.port_s.hardpointRoutes[0],sequence:[..."ABCD"]}]},{...HARDPOINT,timeLimitSec:10,...settings},()=>0);
   g.start(initial);return g;
 }
 function chase(rows=red){
@@ -24,11 +24,11 @@ function chase(rows=red){
   g.advance(3000,[]);g.advance(10000,rows);
   return g;
 }
-for(const id of hardpointMaps)test(id+' 四条路线只抽一次、五轮与四个预告、终点固定',()=>{
+for(const id of hardpointMaps)test(id+' 同分八条路线只抽一次、五轮与四个预告、终点固定',()=>{
  const map=MAPS_DB[id];
  map.hardpointRoutes.forEach((r,i)=>{
   let draws=0;
-  const g=new Hardpoint(map,HARDPOINT,n=>{draws++;assert.equal(n,4);return i});
+  const g=new Hardpoint(map,HARDPOINT,n=>{draws++;assert.equal(n,8);return i});
   assert.equal(g.view().current,null);g.advance(300000);assert.equal(g.at,0);
   g.start([]);g.start(blue);
   for(let k=0;k<5;k++){
@@ -39,7 +39,7 @@ for(const id of hardpointMaps)test(id+' 四条路线只抽一次、五轮与四�
    assert.deepEqual(Object.keys(g.view()).sort(),['phase','elapsedMs','remainingMs','current','period','pointLeftMs','next','control','scores','graceLeftMs'].sort());
   }
   g.advance(300000);assert(g.overtime);assert.equal(g.view().next,null);
-  g.advance(359999);assert.equal(g.current,r.sequence[0]);assert.equal(g.view().pointLeftMs,0);
+  g.advance(359999);assert.equal(g.current,r.sequence.at(-1));assert.equal(g.view().pointLeftMs,0);
   assert.equal(g.advance(360000).code,'draw');assert.equal(draws,1);
  });
 });
@@ -221,7 +221,10 @@ test('真实房间开场、模拟帧、击杀重生、预告、断线及唯一�
  assert.equal(g.view().next,next);
  ms=63000;hp.refresh();assert.equal(g.current,next);
  assert.equal(g.control,'neutral');
- ms=303000;hp.refresh();assert(g.overtime);assert.equal(g.current,first);
+ ms=244000;
+ for(const p of [a,b]){p.x=1087;p.y=(first==='A'?405:590)-46;room.getMeta(p.id).body=null}
+ hp.refresh();
+ ms=303000;hp.refresh();assert(g.overtime);assert.notEqual(g.current,first);
  assert.equal(s.matchState,'playing');assert.equal(s.matchTimeLeft,60);
  ms+=100;hp.frame(()=>{a.alive=false;b.alive=false});
  assert.equal(g.view().graceLeftMs,2000);
@@ -244,7 +247,7 @@ test('房间卡顿跨越达标时间，过期动作不执行，席位和无效�
    endMatch(){ends++;this.state.matchState='ended'}};
  const hp=new RoomHardpoint(room,MAPS_DB.port_s,()=>ms);
  // 每层预置一个正常 Bot，全程只有蓝方可得分。
- for(const [i,[x,y]] of [[1100,590],[900,405],[1100,405],[1500,405]].entries()){
+ for(const [i,[x,y]] of [[1100,590],[900,405],[1100,405],[1500,405],[610,405],[1790,405]].entries()){
    const id='bot'+i;
    room.state.players.set(id,{...player('blue',id,x,y),isBot:true});
    room.playerMeta.set(id,{invulnUntil:0,rollUntil:0});

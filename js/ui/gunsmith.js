@@ -444,7 +444,7 @@ function renderModeSelection() {
       <p>${chosen?esc(combined?chosen.brief:chosen.desc):'从当前模式的 '+pool.length+' 张地图中随机抽取一张。'}</p>
       <div class="op-rule"><span>${summary}</span><span>${curMode.isRoundBased?'每回合':'时限'} ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}</span></div>
       ${combined?fleetBrief(chosen,preference):''}
-      ${hot?`<p>单方控制每 ${HARDPOINT.pointIntervalMs/1000} 秒 +1 分，双方争夺或无人时停分。每 ${HARDPOINT.rotationSec} 秒换点，提前 ${HARDPOINT.previewSec} 秒预告。常规配装与天赋，加时守住最后一点。</p>`:''}
+      ${hot?`<p>单方控制每 ${HARDPOINT.pointIntervalMs/1000} 秒 +1 分，双方争夺或无人时停分。每 ${HARDPOINT.rotationSec} 秒换点，提前 ${HARDPOINT.previewSec} 秒预告。常规配装与天赋，加时守住最后一点。首尾居中，中段分差较大时有机会优先刷新在落后方一侧。</p>`:''}
       ${arms?'<p>按团队击杀决胜。时间或击杀推动军备升级，存活时保留原枪，重生按最高阶段抽枪。刷新机会只保留一次。禁用天赋，地图可拾取普通 RPG。</p>':''}
       <section id="op-action"></section>
     </aside>`;

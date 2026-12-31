@@ -91,3 +91,10 @@ export const HOT_BOTS={
   stopPx:8,jumpLead:42,progressPx:15,jumpAfter:.28,stuckSec:1.05,
   avoidSec:4,escapeSec:.33,crowdCost:210,rerouteCost:3000
 };
+
+// 距离为世界像素，时间为秒，角散布为弧度。
+export const SMOKE_BOT={
+  range:420,spread:.32,hitMemory:.55,
+  normal:{close:52,delay:.16,memory:1,burst:.44,pause:1.55},
+  veteran:{close:68,delay:.10,memory:1.4,burst:.56,pause:1.3}
+};

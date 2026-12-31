@@ -33,7 +33,7 @@ export const VISUAL_CONFIG = {
     screenShakeDecay:38, hitMarkerSec:0.16, floatTextFadeRate:1.8,
     blastRingSec:0.38, blastFillOpacity:0.14, blastEdgeOpacity:0.85, blastWaveOpacity:0.9
   },
-  smokeInsideAlpha: 0.09, // 进入烟区后单层烟雾的不透明度倍率
+  smokeInsideAlpha: 0.32, // 进入烟区后单层烟雾的不透明度倍率
   hud: {
     announcements: {
       revenge: { title:'🔥 复仇成功 REVENGE!', sub:'成功淘汰宿敌 {name}', color:'#f97316', durationSec:2.2 },

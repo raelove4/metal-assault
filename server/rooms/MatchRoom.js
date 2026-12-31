@@ -1,3 +1,4 @@
+import {SMOKE_BOT} from "../../js/config/botConfig.js";
 import {legacyRooms} from '../services/legacy.js';
 import {setup,claim,complete,lostSeat,privateTeam,reserved,assertFree} from '../services/queue.js';
 import {roomChat} from '../services/chat.js';
@@ -497,6 +498,13 @@ export class MatchRoom extends Room {
     });
     if (!result) return;
     victimMeta.lastDamageAt = now;
+    if(victim.isBot&&!self&&!isBlast&&result.hpLoss>0){
+      const unit=this.botSim.bots.get(victim.id);
+      if(unit){
+        if(!unit.smokeHit)unit.smokePause=0;
+        unit.smokeHit={side:Math.sign(attacker.x-unit.x)||1,left:SMOKE_BOT.hitMemory};
+      }
+    }
     const { hpLoss } = result;
     if(!self&&result.hp<=0)this.hardpoint?.kill(attacker,victim);
     victim.hp = result.hp;

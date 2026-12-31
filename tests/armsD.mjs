@@ -80,3 +80,14 @@ test('Bot 投掷扣量、施法完成与冷却，正常模拟走同一处理器'
   for(let i=0;i<60;i++)r.tick(16);
   assert.equal(c.grenades,1);
 });
+test('烟团试射不切火箭筒、不投雷或挥刀',()=>{
+ const {r,p,b,a,kit:c,meta}=scene(),q=r.weaponPoints.points[0];
+ Object.assign(p,{x:q.x,y:q.y});Object.assign(b,{x:p.x,y:p.y,onGround:true,aimAngle:0});
+ a.x=p.x+320;a.y=p.y;meta.throwableId='frag';c.thinkAt=0;
+ const grenades=c.grenades;
+ for(const d of [320,40]){
+  fight(r,b,p,{targetDistance:d,shoot:true,smokeProbe:true},()=>({dist:500}));
+  assert(q.readyAt&&c.slot===2&&c.ammo[0]===1);
+  assert.equal(c.grenades,grenades);assert(!(c.slashUntil>Date.now()));
+ }
+});

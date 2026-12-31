@@ -65,7 +65,7 @@ const alpha=[];
 c.createRadialGradient=()=>({addColorStop(){}});
 c.fill=()=>alpha.push(c.globalAlpha);
 const zone={kind:'smoke',x:0,y:0,r:100,age:1,left:3};
-for(const [x,left,mult] of [[0,3,.09],[101,3,1],[0,.1,.027]]){
+for(const [x,left,mult] of [[0,3,.32],[101,3,1],[0,.1,.096]]){
  alpha.length=0;
  drawFields(c,[{...zone,left}],{x,y:0});
  assert(alpha.length===12&&alpha.every(v=>Math.abs(v-mult)<1e-6));

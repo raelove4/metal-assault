@@ -18,7 +18,7 @@ try{
    for(let i=0;i<10;i++)players.set('p'+i,{id:'p'+i,team:i<5?'blue':'red',alive:true,isBot:true,hp:100,
      participant:true,invincible:false,spectator:false,invulnUntil:1200,rollUntil:0,difficulty:i%2?'normal':'veteran'});
    sim.initForMatch(id,players);
-   const game=new Hardpoint(map,HARDPOINT,()=>route);
+   const game=new Hardpoint({...map,hardpointRoutes:[map.hardpointRoutes[route]]},HARDPOINT,()=>0);
    const counts=Array.from({length:5},()=>({blue:0,red:0}));
    game.start(players.values());
    const cb={onShoot(){shots++},onHit(){},onBlast(){}};

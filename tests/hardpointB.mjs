@@ -22,10 +22,10 @@ test('仅三图注册，正式入口可选，临时配置校验失败即排除',
 });
 for(const id of hardpointMaps)test(id+' · 预览五轮、两侧镜像、旧格式与完整 JSON 往返',()=>{
  const m=getMapData(id),res=validateObjectives(m);
- assert.equal(res.zones.size,4);assert.equal(res.routes.length,4);
+ assert.equal(res.zones.size,6);assert.equal(res.routes.length,8);
  assert.deepEqual([...res.warnings,...accessWarnings(m,res)],[]);
  assert.deepEqual(res.routes.map(r=>preview(m,r).map(s=>s.id).join('')),
-   ['ABCDA','ADCBA',...(id==='memory_forest'?['ABDCA','ADBCA']:['CBADC','CDABC'])]);
+   ['ABFEC','ADEFC','ABEFC','ADFEC','CBFEA','CDEFA','CBEFA','CDFEA']);
  for(const r of res.routes){
    const path=preview(m,r);assert.equal(path[0].pos.x,m.width/2);
    assert.equal(path.at(-1).pos.x,m.width/2);

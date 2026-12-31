@@ -45,16 +45,16 @@ const order=()=>all().find(n=>n.tag==='strong')?.textContent;
 const valid=()=>assert.match(all().find(n=>n.tag==='output').textContent,/校验通过/);
 for(const id of ['memory_forest','maginot_s','port_s']){
   get('ed-load-select').onchange({target:{value:id}});valid();
-  assert.equal(order(),'A → B → C → D → A');
+  assert.equal(order(),'A → B → F → E → C');
 }
-set('预览路线','1');assert.equal(order(),'A → D → C → B → A');
-click('复制路线');click('↑',2);assert.equal(order(),'A → C → D → B → A');
+set('预览路线','1');assert.equal(order(),'A → D → E → F → C');
+click('复制路线');click('↑',2);assert.equal(order(),'A → E → D → F → C');
 click('删除路线');valid();
 click('复制区域');assert.equal(field('区域 ID').value,'Z1');
 get('ed-btn-undo').click();get('ed-btn-redo').click();
 click('删除区域');valid();
-click('B');globalThis.confirm=()=>false;click('删除区域');assert(order().includes('B'));
-globalThis.confirm=()=>true;click('删除区域');assert(!order().includes('B'));
+click('E');globalThis.confirm=()=>false;click('删除区域');assert(order().includes('E'));
+globalThis.confirm=()=>true;click('删除区域');assert(!order().includes('E'));
 get('ed-btn-undo').click();valid();
 click('A');set('区域 ID','Center');get('ed-btn-save').click();
 assert.match(notices.at(-1),/已保存/);

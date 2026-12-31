@@ -49,7 +49,7 @@ for(const id of hardpointMaps)test(id+' 双侧出生及全部有向换点，三�
    paths++;max=Math.max(max,v.elapsedMs);
   }
  }
- assert.equal(paths,216);console.log(id,paths,'条，最慢连续达标耗时 ms',max);
+ assert.equal(paths,396);console.log(id,paths,'条，最慢连续达标耗时 ms',max);
 });
 
 test('当前点分工、站位分散、真人守点与断线补位',()=>{
@@ -110,7 +110,7 @@ test('只读公开信息，隐藏路线与敌方调动不改变己方分工',()=
  for(const t of old)assert.equal(h.tasks.get('b'+t.slot),t);
  assert(old.every(t=>t.goal.zone.id==='A'));
 });
-test('隔墙、烟雾中不射击、不追击，清点只优先可见点内目标',()=>{
+test('隔墙不射击、烟雾首帧不追射，清点只优先可见点内目标',()=>{
  const sim=new BotSimulation(),p=unit();
  sim.initForMatch('port_s',new Map([[p.id,p]]));
  const b=sim.bots.get('b');Object.assign(b,{alive:true,x:800,y:544,hp:100,difficulty:'veteran',aiTargetSeed:0});

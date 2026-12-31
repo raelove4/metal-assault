@@ -20,6 +20,8 @@ export function validateHardpoint(c) {
   return c;
 }
 validateHardpoint(HARDPOINT);
+// 分差下限降序，概率为百分数。仅作用于尚有左右镜像分支的中间轮。
+export const HOT_BALANCE=[{gap:60,percent:70},{gap:40,percent:65},{gap:20,percent:58}];
 
 // 个人贡献不参与团队计分。夺取的两个整数池分别分配。
 export const HOT_CREDIT=Object.freeze({

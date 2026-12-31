@@ -2,7 +2,7 @@
 import {connected} from '../services/sessions.js';
 import {randomInt} from 'node:crypto';
 import {HotCredit} from './hotCredit.js';
-import {HARDPOINT,HOT_CREDIT} from '../../js/config/hardpoint.js';
+import {HARDPOINT,HOT_CREDIT,HOT_BALANCE} from '../../js/config/hardpoint.js';
 import {compileHardpoint,routePoint,canOccupy} from '../../js/shared/hardpoint.js';
 import {NETWORK_CONFIG} from '../../js/config/networkConfig.js';
 
@@ -32,6 +32,27 @@ export class Hardpoint {
   #config;
   #zones;
   #route;
+  #routes;
+  #choose;
+  #width;
+  #locked=-1;
+
+  // 仅在预告边界选择已有合法分支。保留已走过的前缀和开局选定的终点。
+  #adjust(){
+    const i=this.period+1;
+    const tier=HOT_BALANCE.find(t=>Math.abs(this.scores.blue-this.scores.red)>=t.gap);
+    if(!tier||this.steps!==5||i>=4||this.#route.sequence.length!==5)return;
+    const sides={blue:[],red:[]},path=this.#route.sequence;
+    for(const r of this.#routes){
+      const s=r.sequence;
+      if(s.length!==5||s[4]!==path[4]||!path.slice(0,i).every((id,k)=>s[k]===id))continue;
+      const p=this.#zones.get(s[i]).parts[0],x=p.x+p.w/2;
+      if(x!==this.#width/2)sides[x<this.#width/2?'blue':'red'].push(r);
+    }
+    if(!sides.blue.length||!sides.red.length)return;
+    const pool=sides[this.#choose(100)<tier.percent?other(this.leader):this.leader];
+    this.#route=pool[this.#choose(pool.length)];
+  }
   #rows=[];
   #lastExit=null;
   #returned=null;
@@ -44,6 +65,9 @@ export class Hardpoint {
     this.#config=structuredClone(config);
     this.#zones=zones;
     this.#route=routes[index];
+    this.#routes=routes;
+    this.#choose=choose;
+    this.#width=map.width;
     this.steps=steps;
     this.at=0;
     this.period=0;
@@ -152,6 +176,9 @@ export class Hardpoint {
     do{
       const owner=this.control,wasTied=!this.leader;
       let edge=Math.min(to,this.end,this.overtime?Infinity:this.pointEnd,this.graceEnd??Infinity);
+      const announce=this.pointEnd-this.#config.previewSec*1000;
+      const roll=!this.overtime&&this.period+1<this.steps&&this.#locked!==this.period;
+      if(roll)edge=Math.min(edge,announce);
       // 即使长帧跨过保护结束，也从实际到期时刻恢复资格。
       for(const p of this.#rows){
         const ready=Math.max(p.invulnUntil,p.rollUntil);
@@ -170,6 +197,7 @@ export class Hardpoint {
       if(this.scores.blue>=targetScore||this.scores.red>=targetScore)return this.#finish('target');
       if(this.overtime&&wasTied&&this.leader)return this.#finish('lead');
       if(this.graceEnd!==null&&edge>=this.graceEnd)return this.#finish('cleared');
+      if(roll&&edge===announce){this.#locked=this.period;this.#adjust()}
       if(edge===to&&rows!==undefined)this.#sample(rows);
       if(edge===this.end){
         if(this.overtime)return this.#finish(this.leader?'limit':'draw');
