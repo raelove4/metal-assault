@@ -16,12 +16,12 @@ const look=normalizeLook({preset:'tide',hair:'crop',mark:'tape'});
 const original=packAvatar('vanguard',look,'cyan');
 const before=structuredClone(p);
 const rows=shopList('all','all',p);
-assert.equal(rows.length,38);
+assert.equal(rows.length,33);
 assert.equal(shopList('primary','new',p).length,0);
 assert.equal(shopList('secondary','new',p).length,0);
-assert.equal(shopList('outfit','owned',p).length,5);
+assert.equal(shopList('outfit','owned',p).length,0);
 assert.equal(shopList('outfit','new',p).length,3);
-assert.equal(shopList('all','owned',p).length,5);
+assert.equal(shopList('all','owned',p).length,0);
 assert.equal(new Set(rows.map(x=>x.id)).size,rows.length);
 for(const row of rows){
  const model=shopPreview(row,look,false);

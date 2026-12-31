@@ -192,7 +192,7 @@ export function openShop(exit,focus){
   const vehicle=row.type==='vehicleSkin',effect=optic(row),kit=row.type==='outfit',free=row.source==='free';
   const equipped=effect&&p[row.type==='tracers'?'equippedTracer':'equippedVisor']===row.key;
   const need=needsGun(row,p);
-  const stats=kit&&!free?[['套装部件','8 件'],['搭配','可拆分'],['属性加成','无']]:kit?[['头饰',names[def.hat]],['上衣',names[def.shirt]],['背包',names[def.pack]]]:
+  const stats=kit&&!free?[['套装部件',row.members.length+' 件'],['搭配','可拆分'],['属性加成','无']]:kit?[['头饰',names[def.hat]],['上衣',names[def.shirt]],['背包',names[def.pack]]]:
    [['适用',vehicle?'全车型':row.weapon?def.name:row.slot?({hat:'头部',mask:'面罩',pack:'背包'})[row.slot]:tabs[row.type]],['期限','永久'],['属性加成','无']];
   const short=price-p.credits,blocked=!offer?'已下架':offer.remaining===0?'已达限购':'';
   const wish=wishes.includes(row.id);
@@ -200,7 +200,7 @@ export function openShop(exit,focus){
   const quota=offer?.remaining!=null?'　本期剩余 '+offer.remaining:'';
   const deal=offer?.discount?'　原价 '+offer.base+' · 省 '+(offer.base-price)+' 金币':'';
   const rank=free?'免费':grade(row.cost);
-  const label=need?unlockHint(row.weapon)+' '+def.name:kit&&!free?'含 8 件，可混搭':row.type==='visors'?'需佩戴非空眼镜':'永久解锁';
+  const label=need?unlockHint(row.weapon)+' '+def.name:kit&&!free?'含 '+row.members.length+' 件，可混搭':row.type==='visors'?'需佩戴非空眼镜':'永久解锁';
   detail.innerHTML=`<div class="sc-stage ${outfit?'sc-fitting':''}">
    <span class="sc-tag">${outfit?'试穿':'模型预览'}</span>
    ${outfit?`<div class="sc-fallback" hidden>${icon(row)}<p>3D 预览不可用</p></div>`:'<canvas width="1200" height="470" aria-label="商品预览"></canvas>'}

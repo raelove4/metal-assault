@@ -1,3 +1,4 @@
+import {migrateParts} from '../../js/shared/items.js';
 import {rankIndex,normalizeRank} from '../../js/config/rankData.js';
 import { MongoClient } from 'mongodb';
 
@@ -52,11 +53,11 @@ export async function loadProfile(uid) {
       const col = await getProfilesCollection();
       // 隐藏 MongoDB 自带的 _id 字段，直接返回干净的存档对象
       const doc = await col.findOne({ uid }, { projection: { _id: 0 } });
-      return normalizeRank(doc) || null;
+      return migrateParts(normalizeRank(doc)) || null;
     }
   }
 
-  return normalizeRank(memoryStore.get(uid)) || null;
+  return migrateParts(normalizeRank(memoryStore.get(uid))) || null;
 }
 
 export async function saveProfile(uid, profileData, expected) {

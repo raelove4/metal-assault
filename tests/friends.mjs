@@ -66,8 +66,8 @@ try{
  await beat(b,'OFFLINE');assert.equal((await item(a,B)).presence,'OFFLINE');
  await beat(b);
  await change(a,B,'invite',version,409);
- await api('account/nickname',b,{nickname:'新代号'});
- assert.equal((await item(a,B)).nickname,'新代号');
+ await api('account/nickname',b,{nickname:'新代号'},403);
+ assert.equal((await item(a,B)).nickname,'乙');
  console.log('PASS 重名、隐私、伪造身份拒绝、交叉申请、撤销拒绝、版本冲突、昵称与状态');
  for(const car of [false,true]){
   const opts={protocol:PROTOCOL,isPrivate:true,modeId:process.env.MA_ARMS_TEST?'arms_race':'tdm',mapId:'port_s',arena:'bridge',vehicleSync:1,fillBots:false,password:'locked'};

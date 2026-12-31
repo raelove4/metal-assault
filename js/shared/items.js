@@ -7,7 +7,7 @@ export {catalog,item,itemId};
 
 const includes=(list,key)=>Array.isArray(list)&&list.includes(key);
 // 仅这些类型允许账本显式授权。称号仍由成就系统维护。
-export const ledgerTypes=Object.freeze(['weaponSkin','vehicleSkin','avatar','visors','tracers']);
+export const ledgerTypes=Object.freeze(['part','weaponSkin','vehicleSkin','avatar','visors','tracers']);
 export function unlockSources(p,id,{records}={}){
  const row=item(id);
  if(!row)return [];
@@ -18,7 +18,7 @@ export function unlockSources(p,id,{records}={}){
  }
  const result=[];
  if(source==='free')return ['free'];
- if(source==='bundle')return owns(p,row.bundle)?['bundle']:[];
+ if(type==='outfit')return row.members.every(id=>owns(p,id))?['complete']:[];
  if(source==='shop'&&includes(p?.rewardBook?.inventory?.[type],key))return ['purchase'];
  if(field&&includes(p?.[field],key)){
   const bought=Array.isArray(p.purchases)&&p.purchases.some(entry=>entry?.sku===id);
@@ -37,7 +37,7 @@ export function unlockSources(p,id,{records}={}){
 export const owns=(p,id,context)=>unlockSources(p,id,context).length>0;
 export function canEquip(p,id,context={}){
  const row=item(id);
- if(!row)return false;
+ if(!row||row.type==='outfit')return false;
  if(row.type==='weaponSkin'&&row.weapon&&!owns(p,itemId('weapon',row.weapon)))return false;
  const {slot,weapon,vehicle,practice}=context;
  if(slot==='infantry'){
@@ -54,6 +54,12 @@ export function grantLegacy(p,id){
  if(row?.source==='shop'&&!owns(p,id)){
   const book=p.rewardBook??={paid:{},recent:[],pending:[],inventory:{}};
   const inventory=book.inventory??={};
+  if(row.type==='outfit'){
+   const parts=inventory.part??=[];
+   if(!Array.isArray(parts))return false;
+   for(const member of row.members)if(!owns(p,member))parts.push(item(member).key);
+   return true;
+  }
   const list=inventory[row.type]??=[];
   if(!Array.isArray(list))return false;
   list.push(row.key);
@@ -89,4 +95,23 @@ export function legalGuns(raw,profile,practice=false){
   kit[key]=id;
  }
  return kit;
+}
+
+// 仅在可信存档读取边界转换旧商品记录。后续正常保存时落盘，不另写交易。
+export function migrateParts(profile){
+ if(!profile)return profile;
+ const inv=profile.rewardBook?.inventory;
+ const legacy=Array.isArray(inv?.outfit)?inv.outfit:[];
+ const parts=new Set(Array.isArray(inv?.part)?inv.part:[]);
+ const add=id=>{
+  const row=item(id);
+  if(row?.type==='outfit')for(const member of row.members)parts.add(item(member).key);
+  if(row?.type==='part'&&row.source==='shop')parts.add(row.key);
+ };
+ for(const key of legacy)add(itemId('outfit',key));
+ if(Array.isArray(profile.purchases))for(const entry of profile.purchases)add(entry?.sku);
+ if(!legacy.length&&parts.size===(inv?.part?.length??0))return profile;
+ const inventory={...inv,part:[...parts]};
+ delete inventory.outfit;
+ return {...profile,rewardBook:{paid:{},recent:[],pending:[],...profile.rewardBook,inventory}};
 }

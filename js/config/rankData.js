@@ -62,7 +62,7 @@ export const LEVEL_REWARDS={
  90:[{type:'credits',amount:2000}]
 };
 export const rewardTypes={
- credits:'金币',avatar:'头像',vehicleSkin:'载具涂装',
+ credits:'金币',part:'角色部件',avatar:'头像',vehicleSkin:'载具涂装',
  tracers:'曳光弹',visors:'护目镜',weaponSkin:'武器皮肤',nameplate:'名片',badge:'徽章'
 };
 export function rewardsBetween(from,to){

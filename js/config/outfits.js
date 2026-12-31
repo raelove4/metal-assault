@@ -35,3 +35,8 @@ export const presets = Object.freeze({
   polar:Object.freeze({...field,body:'lean',face:'round',skin:'ivory',hair:'tail',hairColor:'flax',hat:'watch',eyewear:'ice',mark:'none',shirt:'polar',pants:'polar',gloves:'sealed',pack:'medic',knees:'shell',boots:'snow'}),
   tide:Object.freeze({...field,skin:'umber',face:'sharp',hair:'crop',hairColor:'silver',hat:'comms',eyewear:'none',mask:'filter',mark:'none',shirt:'navy',pants:'navy',vest:'plate',pack:'drypack',gloves:'sealed',knees:'shell'})
 });
+
+export const initialPresets=Object.freeze(['field','ridge']);
+export const basicSlots=Object.freeze(['body','skin','face','hair','hairColor']);
+export const clothingSlots=Object.freeze(Object.keys(options).filter(slot=>!basicSlots.includes(slot)));
+export const renameEnabled=false;

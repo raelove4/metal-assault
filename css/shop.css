@@ -117,10 +117,5 @@
 #shop-screen [data-rank="传说"]{color:#ffce65}
 #shop-screen .sc-metrics strong{font-size:1.02em}
 #shop-screen .sc-tile strong{font-size:.94em}
-#closet .kit-locked:after{content:' · 商店';font-size:.79em;color:#ffcf77;white-space:nowrap}
-#closet .kit-presets{grid-template-columns:repeat(4,minmax(0,1fr))}
-#closet .kit-presets .kit-locked:after{content:' ◆';font-size:.75em}
-#closet .kit-presets .kit-locked[aria-pressed=true]:after{color:#5b371a}
-#closet #kit-choices .kit-locked{white-space:nowrap}
 #loadout-screen .ar-top button{padding-inline:.75cqw}
 #loadout-screen .gun-career [data-shop]{width:100%;color:#ffcf77;border-color:#ac813d;padding:.55em}

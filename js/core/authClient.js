@@ -1,3 +1,4 @@
+import {renameEnabled} from '../config/outfits.js';
 import {offerFor} from '../shared/offers.js';
 import {owns} from '../shared/items.js';
 
@@ -330,6 +331,7 @@ export function continueAsGuest() {
 }
 
 export async function updateNicknameClient(nickname) {
+  if(!renameEnabled)return {ok:false,error:'暂未开放修改昵称'};
   const clean = String(nickname || '').trim().slice(0, 12);
   if (!clean) return { ok: false, error: '昵称不能为空' };
   setSavedNickname(clean);

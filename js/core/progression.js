@@ -1,3 +1,4 @@
+import {migrateParts} from '../shared/items.js';
 import {legalGuns} from '../shared/items.js';
 import {rankNeed,normalizeRank} from '../config/rankData.js';
 import {tracksGun,uncredited} from '../shared/gunCredit.js';
@@ -68,7 +69,7 @@ function loadGuest() {
     const raw = localStorage.getItem(storageKey(STORAGE_KEY));
     if (raw) {
       const parsed = JSON.parse(raw);
-      return normalizeRank({ ...createDefaultProfile(), ...parsed });
+      return migrateParts(normalizeRank({ ...createDefaultProfile(), ...parsed }));
     }
   } catch (e) {}
   return createDefaultProfile();

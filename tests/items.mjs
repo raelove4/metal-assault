@@ -21,7 +21,7 @@ assert.deepEqual(before,legacy);
 assert(!owns(legacy,'weapon:mp5')&&owns(legacy,'tracers:cyber'));
 assert(owns(legacy,'weaponSkin:mp5:tide'));
 assert(!owns(legacy,'weapon:awp'));
-for(const id of Object.keys(presets))assert.equal(canEquip({},itemId('outfit',id)),['field','ridge','dune','polar','tide'].includes(id));
+for(const id of Object.keys(presets))assert.equal(canEquip({},itemId('outfit',id)),false);
 for(const [slot,[,...ids]] of Object.entries(options))for(const id of ids){
  assert.equal(canEquip({},itemId('part',slot,id),{slot}),item(itemId('part',slot,id)).source==='free');
  assert(!canEquip({},itemId('part',slot,id),{slot:'other'}));

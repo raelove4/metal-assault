@@ -1,3 +1,4 @@
+import {presets,renameEnabled} from '../../js/config/outfits.js';
 import {legalGuns} from '../../js/shared/items.js';
 import {MAX_RANK,rankNeed} from '../../js/config/rankData.js';
 import {migrateCareer,CAREER_SCHEMA} from './careerMigration.js';
@@ -17,7 +18,7 @@ import {canUseAvatar} from '../../js/config/ranks.js';
 import {applyVehicleRecord,validateReport} from '../../js/shared/vehicleCareer.js';
 import {loadouts} from '../../js/config/vehicleMods.js';
 import {skinLoadout,ownedSkins} from '../../js/config/vehicleSkins.js';
-import { normalizeLook, options } from '../../js/render/assets/wardrobe.js';
+import { allowedLook, normalizeLook, options } from '../../js/render/assets/wardrobe.js';
 import crypto from 'crypto';
 import {checkProgress} from './profileGuard.js';
 import { MongoClient } from 'mongodb';
@@ -114,12 +115,12 @@ function sanitizeAvatarUrl(rawUrl, fallback = '') {
   return fallback;
 }
 
-function sanitizeAccount(acc) {
+function sanitizeAccount(acc,profile) {
   return {
     uid: acc.uid,
     vehicleCourses: acc.vehicleCourses || {},
     username: acc.username,
-    appearance: acc.appearance ? normalizeLook(acc.appearance) : null,
+    appearance: acc.appearance ? allowedLook(acc.appearance,profile) : null,
     nickname: acc.nickname,
     avatarId: acc.avatarId || 'vanguard',
     avatarUrl: acc.avatarUrl || '',
@@ -243,7 +244,7 @@ export async function loginAccount({ username, password }) {
     advanceSession(acc.uid,updated.sessionVersion);
     acc.token = token;
     const profile = await recoverRewards(acc.uid);
-    return { ok: true, token, account: sanitizeAccount(acc), profile };
+    return { ok: true, token, account: sanitizeAccount(acc,profile), profile };
   }
 
   const acc = memoryAccounts.get(cleanUser);
@@ -255,7 +256,7 @@ export async function loginAccount({ username, password }) {
   acc.token = token;
   memoryTokens.set(token, acc.uid);
   const profile = await recoverRewards(acc.uid);
-  return { ok: true, token, account: sanitizeAccount(acc), profile };
+  return { ok: true, token, account: sanitizeAccount(acc,profile), profile };
 }
 
 export async function revokeSession(uid,token){
@@ -281,7 +282,7 @@ export async function getSessionByToken(token,light=false) {
     if (!acc) return null;
     const version=acc.sessionVersion??0;
     const profile=light?null:await accountProfile(acc.uid);
-    return current(acc.uid,version)?{account:sanitizeAccount(acc),profile,version}:null;
+    return current(acc.uid,version)?{account:sanitizeAccount(acc,profile),profile,version}:null;
   }
   const uid = memoryTokens.get(token);
   if (!uid) return null;
@@ -289,7 +290,7 @@ export async function getSessionByToken(token,light=false) {
   if (!acc) return null;
   const version=acc.sessionVersion??0;
   const profile=light?null:await accountProfile(uid);
-  return current(uid,version)?{account:sanitizeAccount(acc),profile,version}:null;
+  return current(uid,version)?{account:sanitizeAccount(acc,profile),profile,version}:null;
 }
 
 // 独立于战绩同步，避免旧客户端及结算请求覆盖衣柜。
@@ -307,11 +308,11 @@ export async function markVehicleCourse(uid,i){
 
 export async function updateAccountAppearance(uid, input) {
   const owner=await loadProfile(uid);
-  if (!input || !canEquip(owner,itemId('outfit',input.preset)) ||
+  if (!input || !owner || (input.preset!==undefined&&(typeof input.preset!=='string'||!Object.hasOwn(presets,input.preset))) ||
       Object.keys(options).some(slot => !(slot==='mask'&&input.mask===undefined)&&!canEquip(owner,itemId('part',slot,input[slot])))) {
     return { ok: false, error: '外观数据不完整或部件无效' };
   }
-  const appearance = normalizeLook(input);
+  const appearance = normalizeLook({...input,mask:input.mask??'none'});
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     const col = await getAccountsCollection();
     const result = await col.updateOne({ uid }, { $set: { appearance } });
@@ -325,6 +326,7 @@ export async function updateAccountAppearance(uid, input) {
 }
 
 export async function updateAccountNickname(uid, nickname) {
+  if(!renameEnabled)return null;
   const cleanNick = String(nickname || '').trim().slice(0, 12);
   if (!cleanNick) return null;
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
@@ -338,10 +340,10 @@ export async function updateAccountNickname(uid, nickname) {
 }
 
 export async function updateAccountAvatar(uid, { avatarId, avatarUrl } = {}) {
+  const profile=await accountProfile(uid);
   const update = {};
   if (typeof avatarId === 'string' && avatarId.trim()) {
     update.avatarId = avatarId.trim().slice(0, 32);
-    const profile=await accountProfile(uid);
     if(!canUseAvatar(update.avatarId,profile.level,profile.rewardBook))return {ok:false,error:'军衔等级不足'};
   }
   if (typeof avatarUrl === 'string') {
@@ -354,13 +356,13 @@ export async function updateAccountAvatar(uid, { avatarId, avatarUrl } = {}) {
     const col = await getAccountsCollection();
     await col.updateOne({ uid }, { $set: update });
     const acc = await col.findOne({ uid }, { projection: { passwordHash: 0 } });
-    return acc ? { ok: true, account: sanitizeAccount(acc) } : { ok: false, error: '账号不存在' };
+    return acc ? { ok: true, account: sanitizeAccount(acc,profile) } : { ok: false, error: '账号不存在' };
   }
 
   const acc = [...memoryAccounts.values()].find(a => a.uid === uid);
   if (!acc) return { ok: false, error: '账号不存在' };
   Object.assign(acc, update);
-  return { ok: true, account: sanitizeAccount(acc) };
+  return { ok: true, account: sanitizeAccount(acc,profile) };
 }
 
 // 分模式计数原本只留在浏览器。合并已知桶/字段，旧客户端未提交时不覆盖云端。

@@ -8,7 +8,7 @@ import {skinCatalog} from './gunData.js';
 import {signatureSkins} from './signatureSkins.js';
 import {vehicleSkins} from './paintData.js';
 import {AVATARS_DB,unlockLevel,MAX_RANK} from './rankData.js';
-import {options,presets} from './outfits.js';
+import {options,presets,initialPresets,basicSlots,clothingSlots} from './outfits.js';
 import {ACHIEVEMENTS} from './achievements.js';
 
 export function itemId(...parts){
@@ -37,10 +37,15 @@ for(const [key,s] of Object.entries(vehicleSkins)){
  add('vehicleSkin',key,s.cost?'shop':s.free?'free':level?'rank':key==='laureate'?'training':'reward',
   {level,cost:s.cost,name:s.name,types:s.types&&Object.freeze([...s.types])});
 }
-for(const key of Object.keys(presets))add('outfit',key,uniforms[key]?'shop':'free',{name:kitNames[key],cost:uniforms[key]?.cost});
 for(const [slot,[,...keys]] of Object.entries(options))for(const key of keys){
- const piece=separates[key],bundle=uniforms[key]?'outfit:'+key:null;
- add('part',slot+':'+key,piece?'shop':bundle?'bundle':'free',{slot,name:names[key],bundle,cost:piece?.[2]});
+ const piece=separates[key];
+ const initial=basicSlots.includes(slot)||initialPresets.some(id=>presets[id][slot]===key);
+ add('part',slot+':'+key,initial?'free':piece?'shop':'reward',{slot,name:names[key],cost:piece?.[2]});
+}
+// 商品只列出需授权的部件。免费共用部件仍参与试穿。
+for(const [key,{cost}] of Object.entries(uniforms)){
+ const members=clothingSlots.map(slot=>itemId('part',slot,presets[key][slot])).filter(id=>rows[id].source!=='free');
+ add('outfit',key,'shop',{name:kitNames[key],cost,members:Object.freeze(members)});
 }
 for(const {id,name} of AVATARS_DB){
  const level=unlockLevel('avatar',id);

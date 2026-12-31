@@ -2,7 +2,7 @@ import {options,presets} from '../../config/outfits.js';
 import {item,canEquip,itemId} from '../../shared/items.js';
 export {options,presets};
 export function normalizeLook(input) {
-  const preset = item(itemId('outfit',input?.preset))
+  const preset = typeof input?.preset==='string'&&Object.hasOwn(presets,input.preset)
     ? input.preset : 'field';
   const look={preset};
   for (const [slot] of Object.entries(options)) {
@@ -23,8 +23,12 @@ export function tryKit(preset,previous,keepIdentity){
 
 export function allowedLook(input,profile){
  const look=normalizeLook(input);
- const preset=canEquip(profile,itemId('outfit',look.preset))?look.preset:'field';
- const safe={preset};
- for(const slot of Object.keys(options))safe[slot]=canEquip(profile,itemId('part',slot,look[slot]))?look[slot]:presets[preset][slot];
+ const safe={...look};
+ for(const slot of Object.keys(options)){
+  if(!canEquip(profile,itemId('part',slot,look[slot]),{slot})){
+   safe[slot]=presets.field[slot];
+   safe.preset='field';
+  }
+ }
  return normalizeLook(safe);
 }

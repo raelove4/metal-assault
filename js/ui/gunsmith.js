@@ -1,3 +1,4 @@
+import {renameEnabled} from '../config/outfits.js';
 import {HARDPOINT} from '../config/hardpoint.js';
 import {gunLines} from '../shared/gunCredit.js';
 import {refreshGoals,goalTag} from './modeGoals.js';
@@ -9,7 +10,7 @@ import {initQueue,exitWaiting,followedOut,allowed,squadSize,startQueue} from './
 import {joinLocked} from '../net/network.js';
 import {initFriends,inviteFriends,closeFriends} from './friends.js';
 import {openShop,closeShop} from './shop.js';
-import {kitNames} from '../render/assets/wardrobeLabels.js';
+
 import {paintGun} from '../config/weaponLevels.js';
 import {catalog,titleBadge} from './achievements.js';
 import {wearTitle} from '../shared/achievements.js';
@@ -661,7 +662,7 @@ function paintWaiting(room,st,vehicle=false){
               const tag=document.createElement('small');
               tag.style.cssText='color:#a9bfd0;white-space:nowrap;margin-left:6px';
               tag.textContent=p.level===0?'游客':p.level?rankLabel(p.level):info.source==='missing'?'外观未同步':
-                kitNames[info.look.preset]+(info.source==='legacy'?' · 兼容':'');
+                '角色外观'+(info.source==='legacy'?' · 兼容':'');
               row.appendChild(tag);
             }
             if (p.isBot && st.isPrivate && isHost) {
@@ -983,11 +984,11 @@ export function initUI() {
     if (drawerTab === 'overview') {
       const boundBili = acc?.externalProviders?.bilibili?.openId;
       content.innerHTML=`
-        <h3>显示昵称</h3>
+        ${renameEnabled?`<h3>显示昵称</h3>
         <div class="file-line">
           <input aria-label="显示昵称" maxlength="12" id="drawer-nick-input" placeholder="输入昵称，最多 12 字">
           <button id="btn-drawer-save-nick">保存昵称</button>
-        </div>
+        </div>`:''}
         <h3>战术头像<small>选择后立即生效</small></h3>
         <div class="file-icons">${AVATARS_DB.map((a,i)=>`
           <button class="avatar-opt" aria-pressed="${activeAvatarId===a.id&&!activeAvatarUrl}" style="--ink:${a.color}" ${canUseAvatar(a.id,prof.level,prof.rewardBook)?'':'disabled'} data-aid="${a.id}">
@@ -1000,7 +1001,7 @@ export function initUI() {
           <button id="btn-drawer-clear-avatar">恢复内置头像</button></div>
         <div class="file-line"><input aria-label="头像链接" id="drawer-avatar-url" type="url" placeholder="https:// 头像链接"><button id="btn-drawer-save-avatar">应用链接</button></div>
         <div class="file-binding">登录账号　${esc(acc?.username||'未登录')}<span>B 站账号　${boundBili?'已绑定':'未绑定'}</span></div>`;
-      document.getElementById('drawer-nick-input').value=acc?.nickname||getSavedNickname()||'';
+      if(renameEnabled)document.getElementById('drawer-nick-input').value=acc?.nickname||getSavedNickname()||'';
       if(/^https:/i.test(activeAvatarUrl))document.getElementById('drawer-avatar-url').value=activeAvatarUrl;
       document.getElementById('drawer-avatar-file').onchange = async (e) => {
         const file = e.target.files?.[0];
@@ -1051,7 +1052,7 @@ export function initUI() {
           renderDrawer();
         }
       };
-      document.getElementById('btn-drawer-save-nick').onclick = async () => {
+      if(renameEnabled)document.getElementById('btn-drawer-save-nick').onclick = async () => {
         const val = document.getElementById('drawer-nick-input').value;
         const r = await updateNicknameClient(val);
         if (!r?.ok) alert(r?.error || '保存失败');

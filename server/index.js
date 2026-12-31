@@ -1,3 +1,4 @@
+import {renameEnabled} from '../js/config/outfits.js';
 import {issue,available} from './services/queue.js';
 import {Dispatch as QueueRoom} from './services/queue.js';
 import {socialChat} from './services/chat.js';
@@ -175,6 +176,7 @@ app.post('/api/account/appearance', requireAuth, route(async (req, res) => {
 }));
 
 app.post('/api/account/nickname', requireAuth, route(async (req, res) => {
+  if(!renameEnabled)return res.status(403).json({ok:false,error:'暂未开放修改昵称'});
   const nickname = await updateAccountNickname(req.session.account.uid, req.body?.nickname);
   if (!nickname) return res.status(400).json({ ok: false, error: '昵称不能为空' });
   res.json({ ok: true, nickname });

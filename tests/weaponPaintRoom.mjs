@@ -1,6 +1,6 @@
 import {offerFor} from '../js/shared/offers.js';
 import {packAvatar} from '../js/shared/roomLook.js';
-import {normalizeLook} from '../js/render/assets/wardrobe.js';
+import {normalizeLook,allowedLook} from '../js/render/assets/wardrobe.js';
 import {decode} from '../js/vehicles/snapshot.js';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -57,12 +57,12 @@ try{
    guest.onMessage('frame',s=>frames[0]=decode(s,frames[0]));
    host.send('start');
    await wait(()=>frames[0]?.people[host.sessionId]);
-   assert.deepEqual(frames[0].people[host.sessionId].appearance,outfit);
+   assert.deepEqual(frames[0].people[host.sessionId].appearance,allowedLook(outfit,{}));
    assert.equal(frames[0].people[host.sessionId].gunSkins.m4a1,'m4a1_anime');
   }else{
    const remote=()=>guest.state?.players?.get(host.sessionId);
    await wait(()=>remote());
-   assert.deepEqual(JSON.parse(remote().appearance),outfit);
+   assert.deepEqual(JSON.parse(remote().appearance),allowedLook(outfit,{}));
    host.send('start_private');await wait(()=>host.state.matchState==='playing');
    host.send('set_loadout',{primaryId:'m4a1'});
    await wait(()=>remote()?.gunSkin==='m4a1_anime');

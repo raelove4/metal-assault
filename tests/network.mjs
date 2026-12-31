@@ -313,9 +313,10 @@ if (process.argv[2] === '--client') {
         for(const row of snap.rows){
           const otherView=other.rows.find(r=>r.id===row.id);
           assert.deepEqual(row.look,otherView.look);
-          assert.equal(row.look.preset,row.name==='甲'?'ridge':'field');
-          assert.equal(row.look.pack,row.name==='甲'?'radio':'none');
-          assert.equal(row.look.hat,row.name==='甲'?'beret':'cap');
+          assert.equal(row.look.preset,'field');
+          assert.equal(row.look.pack,'none');
+          assert.equal(row.look.hat,row.name==='甲'?'beret':'none');
+          assert.equal(row.look.shirt,row.name==='甲'?'jacket':'tank');
           assert.equal('pending' in row.look,false);
         }
         assert.equal(snap.sid,snap.me);
