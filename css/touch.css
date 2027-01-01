@@ -42,3 +42,6 @@ body:has(.ff-touch:not([hidden])) #game-wrap:not(:has(.screen.active)){max-width
  #vehicle-hub .vh-stage{width:min(100vw,177.77dvh)}
  .pause-box{max-height:92dvh;overflow:auto}
 }
+
+.ff-meter{position:fixed;pointer-events:none;left:50%;transform:translateX(-50%);bottom:calc(12dvh + env(safe-area-inset-bottom,0px));z-index:405;font:11px/1.4 monospace;background:#07111daa;color:#d7f5ff;white-space:nowrap;padding:1px 6px;border-radius:4px}
+.ff-meter[hidden],.ff-meter:empty{display:none}

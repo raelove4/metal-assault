@@ -64,15 +64,17 @@ export class LightingRig {
     this.keyLight.position.copy(target).add(this.sunOffset);
   }
 
+  clearMap(){
+    for(const group of [this.rayGroup,this.skyGroup,this.localLightsGroup]){
+      disposeVisualTree(group);group.clear();
+    }
+  }
   apply(map) {
     const tod = this.resolveTimeOfDay(map);
     const isNight = tod === 'night';
     const isOutdoor = map?.theme === 'outdoor';
 
-    for (const group of [this.rayGroup,this.skyGroup,this.localLightsGroup]) {
-      disposeVisualTree(group);
-      group.clear();
-    }
+    this.clearMap();
     this.keyLight.castShadow = !!renderConfig.get('shadowsEnabled');
     const preset = visual.lighting[tod];
     const p = preset[isOutdoor?'outdoor':'indoor'];

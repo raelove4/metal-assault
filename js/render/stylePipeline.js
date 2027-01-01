@@ -119,7 +119,7 @@ export class StylePipeline {
     this.textures = {};
     this._rebuildAllTextures();
 
-    renderConfig.subscribe((key, value, data, changed) => {
+    this.unsubscribe=renderConfig.subscribe((key, value, data, changed) => {
       if (changed.has('hatching') || changed.has('weathering')) this._rebuildAllTextures();
       if (['shading','hatching','weathering'].some(k=>changed.has(k))) this.rebuildMaterials();
       if (changed.has('outlineEnabled') || changed.has('outlineWidth')) this.syncOutlines();
@@ -380,6 +380,21 @@ export class StylePipeline {
   }
 
   // 切图/重复调参后已退场的模型不再留在着色更新集合里。
+  prune(){
+    for(const [key,entry] of this.materials)if(!entry.meshes.size){
+      entry.mat.dispose();
+      this.materials.delete(key);
+    }
+  }
+  dispose(){
+    if(!this.unsubscribe)return;
+    this.unsubscribe();this.unsubscribe=null;
+    for(const entry of this.materials.values())entry.mat.dispose();
+    this.materials.clear();this.edges.clear();this.outlines.clear();
+    this.toonGradient.dispose();this.edgeMat.dispose();this.outlineMat.dispose();
+    for(const tex of Object.values(this.textures))tex?.dispose();
+    this.textures={};
+  }
   releaseTree(root) {
     root.traverse(obj=>{
       this.outlines.delete(obj);

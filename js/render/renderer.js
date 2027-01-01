@@ -13,6 +13,7 @@ import {drawCourseMarker,drawFriendlyMarkers,drawCountdown,drawMatch,drawBoard,d
 import {boardOpen} from './combatInfo.js';
 import { GAME_MODES } from '../config/modes.js';
 import { state, VIEW_W, VIEW_H, ZOOM } from '../state.js';
+import {tier} from './performance.js';
 import { renderConfig } from './renderConfig.js';
 import { world3d, getWorld3D } from './world3d.js';
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
@@ -206,7 +207,9 @@ export function render(ctx) {
   drawWorldFx(ctx,state,use3D);
 
   // 粒子与浮空伤害字保留在顶层（2D/3D 共用）
+ let decorative=tier().particles;
  for (const p of state.particles) {
+    if(p.type!=='blastRing'&&decorative--<=0)continue;
     if (p.type === 'blastRing') {
       const t = Math.max(0, p.life / (p.maxLife || visual.fx.blastRingSec)); // 1 -> 0 淡出
       const progress = 1 - t;                              // 0 -> 1 扩散

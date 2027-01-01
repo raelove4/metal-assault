@@ -1,4 +1,7 @@
 {
+  "startupBytes": 5000000,
+  "groups": {"code":5000000,"ui":4000000,"models":7000000,"maps":8000000,"sfx":7000000,"music":4000000,"other":3000000},
+  "lazyDirs": ["models","maps","sfx","music"],
   "warnBytes": 35000000,
   "maxBytes": 40000000,
   "entryBytes": 1000000,

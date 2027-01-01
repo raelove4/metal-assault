@@ -1,3 +1,4 @@
+import {meter,stopMeter} from '../render/performance.js';
 import {mountTouch} from '../ui/touchPad.js';
 import {gunnerOf} from './tactics.js';
 import {gunSocket} from '../config/vehicles.js';
@@ -135,7 +136,7 @@ async function start(i,online=false,opts={}){
  let pad;
  let waiting,ui,ping=0,nextPing=0;
  const cancel=root.oncancel;
- closeGame=()=>{pad?.dispose();waiting?.dispose();root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();
+ closeGame=()=>{stopMeter(root);pad?.dispose();waiting?.dispose();root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();
   if(!done&&room?.receiptId&&room.abandoned){
    if(accountBound)readSettlement(room.receiptId,()=>{},false);
    else if(online&&!training&&s?.people[id]&&isGuestSession()){
@@ -347,7 +348,7 @@ async function start(i,online=false,opts={}){
   input.slot=slots[n];send();
  });
  function end(skip=false){
-  done=true;pad?.update(null);sound.pause();playRoundEnd(!skip&&(!s.over||s.over===(s.people[id].team==='blue'?'蓝队胜利':'红队胜利')));
+  stopMeter(root);done=true;pad?.update(null);sound.pause();playRoundEnd(!skip&&(!s.over||s.over===(s.people[id].team==='blue'?'蓝队胜利':'红队胜利')));
   let title=s.over,info='';
   if(training){
    const first=!records[i]&&!skip;
@@ -402,6 +403,8 @@ async function start(i,online=false,opts={}){
   if(done||session!==token)return;
   raf=requestAnimationFrame(frame);
   dt=Math.min(.08,(now-prev)/1000);prev=now;
+  meter(root,now,!recovering&&!!s?.people[id]&&!waiting&&!ui?.paused&&!s.course?.failed&&s.time>=0,
+    models.hardware?'3D':'2D',models.stats);
   if(recovering||!s?.people[id]){pad.update(null);return}
   if(s.course?.failed){
    pad.update(null);

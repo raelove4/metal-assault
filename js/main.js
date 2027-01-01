@@ -1,3 +1,6 @@
+import {world3d} from './render/world3d.js';
+import {meter,stopMeter} from './render/performance.js';
+import {renderConfig} from './render/renderConfig.js';
 import {mountTouch} from './ui/touchPad.js';
 import {touch,assistAngle} from './core/touch.js';
 import {throwable} from './shared/tactical.js';
@@ -200,10 +203,16 @@ canvas.addEventListener('wheel', e => {
   }
 }, { passive: false });
 
+window.addEventListener('world-lobby',()=>{
+  world3d?.leave();stopMeter(document.body);
+});
 function loop(now) {
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
   pad.update(footControls());
+  const gl=renderConfig.get('renderBackend')==='3d'&&world3d;
+  meter(document.body,now,state.currentScreen==='game'&&state.matchState==='playing'&&!state.isPaused&&!reconnecting(),
+    gl?'3D':'2D',gl?.renderer?.info.render);
   if (state.currentScreen === 'game') {
     const shouldFreeze = state.isPaused && (state.isBotMatch || state.currentModeId === 'practice');
     if (!shouldFreeze&&!reconnecting()) {

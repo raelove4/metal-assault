@@ -1,4 +1,5 @@
 // 投掷物由战斗特效层统一绘制，避免 WebGL 与 HUD 重复显示。
+import {bufferScale} from './performance.js';
 import { renderIssues, reportRenderIssue } from './renderIssues.js';
 import { getEquippedCosmetics } from '../core/progression.js';
 import * as THREE from 'three';
@@ -23,7 +24,7 @@ export class World3D {
     this.currentMapRef = null;
     // 延迟创建，失败时不残留风格订阅；调用方可以回落 2D。
     this.renderer = new THREE.WebGLRenderer({antialias:settings.antialias,powerPreference:'high-performance'});
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,settings.pixelRatioCap));
+    this.renderer.setPixelRatio(Math.min(bufferScale(window.devicePixelRatio),settings.pixelRatioCap));
     this.style = new StylePipeline();
     this.scene = new THREE.Scene();
     this.camera = new THREE.OrthographicCamera(-1,1,1,-1,cam.near,cam.far);
@@ -137,7 +138,19 @@ export class World3D {
     this.renderer.domElement.style.display = visible ? 'block' : 'none';
   }
 
-  buildMap(map) {
+  leave(){
+    this.setVisible(false);
+    this.clearMap();
+    for(const [id,rig] of this.fighterMeshes)this._dropRig(id,rig);
+    for(const line of this.laserMeshes.values()){
+      this.scene.remove(line);disposeVisualTree(line);
+    }
+    this.laserMeshes.clear();
+    for(const slot of this.flashPool)slot.life=slot.light.intensity=slot.sprite.material.opacity=0;
+    this.lighting.clearMap();this.style.prune();
+    this.renderer.renderLists.dispose();
+  }
+  clearMap() {
     // 一次性清空静态地图和旧地图的门、油桶、补给箱
     this.style.releaseTree(this.mapGroup);
     this.style.releaseTree(this.mapEntityGroup);
@@ -150,6 +163,9 @@ export class World3D {
     // 构建中断后下次仍需完整重建，不能复用半成品。
     this.currentMapId = this.currentMapRef = null;
 
+  }
+  buildMap(map){
+    this.clearMap();
     const tod = this.lighting.resolveTimeOfDay(map);
     this.lighting.apply(map);
     buildStaticScene(this.mapGroup,map,this.style,tod);
@@ -170,6 +186,8 @@ export class World3D {
   syncAndRender(canvas2d, state, map, origin = visualOrigin(state.camera,state.screenShake)) {
     this.stage = '画布挂载';
     if (this.renderer.getContext().isContextLost()) throw Error('WebGL context lost');
+    const ratio=Math.min(bufferScale(window.devicePixelRatio),settings.pixelRatioCap);
+    if(this.renderer.getPixelRatio()!==ratio)this.renderer.setPixelRatio(ratio);
     this.mountBehind(canvas2d);
     this.setVisible(true);
 

@@ -1,3 +1,4 @@
+import {budget} from './budget.mjs';
 import {build} from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -134,7 +135,13 @@ async function pack(target){
     const b=fs.readFileSync(dir+'/'+name);
     return {name,bytes:b.length,sha256:hash(b)};
   });
-  put(dir,'manifest.json',JSON.stringify({target,BUILD,PROTOCOL,files},null,2)+'\n');
+  const resources=target==='server'?undefined:budget(files,limits);
+  if(resources){
+    console.log(target,JSON.stringify(resources));
+    assert(resources.startup<=limits.startupBytes,'Startup budget exceeded');
+    if(resources.over.length)console.warn('Review asset buckets',resources.over);
+  }
+  put(dir,'manifest.json',JSON.stringify({target,BUILD,PROTOCOL,resources,files},null,2)+'\n');
   const bytes=files.reduce((n,f)=>n+f.bytes,fs.statSync(dir+'/manifest.json').size);
   const name='findFlame-'+BUILD+'-'+target+'.zip';
   execFileSync(process.platform==='win32'?'python':'python3',['tools/zip.py',dir,stage+'/'+name]);

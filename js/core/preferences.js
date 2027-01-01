@@ -8,7 +8,7 @@ export const actions={
   F1:['出击配置 1'],F2:['出击配置 2'],F3:['出击配置 3'],F4:['出击配置 4'],F5:['出击配置 5']
 };
 export const colors=['#4ade80','#64dcff','#ffca65','#ff6487','#ffffff'];
-export const defaults={quality:'ultra',fps:true,noRadio:false,shake:100,color:colors[0],size:100,wheel:true,invert:false};
+export const defaults={quality:'ultra',adaptive:false,fps:true,noRadio:false,shake:100,color:colors[0],size:100,wheel:true,invert:false};
 export const defaultBindings=()=>Object.fromEntries(Object.entries(actions).map(([id,[,alt]])=>[id,[id,alt||'']]));
 export const prefs={...defaults,keys:defaultBindings()};
 const labels={Mouse0:'左键',Mouse1:'中键',Mouse2:'右键',Mouse3:'侧键1',Mouse4:'侧键2',ShiftLeft:'左Shift',ShiftRight:'右Shift',
@@ -65,7 +65,7 @@ export function restore(data){
   }
   if(['low','medium','high','ultra'].includes(data.quality))prefs.quality=data.quality;
   if(colors.includes(data.color))prefs.color=data.color;
-  for(const k of ['wheel','invert','fps','noRadio'])if(typeof data[k]==='boolean')prefs[k]=data[k];
+  for(const k of ['wheel','invert','adaptive','fps','noRadio'])if(typeof data[k]==='boolean')prefs[k]=data[k];
   for(const [k,min,max] of [['shake',0,100],['size',60,160]])
     if(Number.isFinite(data[k]))prefs[k]=Math.min(max,Math.max(min,data[k]));
 }

@@ -3,6 +3,7 @@ import {armsInfo} from './armsInfo.js';
 import {AVATARS_DB} from '../core/progression.js';
 import {hint} from '../core/preferences.js';
 import {VIEW_W,VIEW_H} from '../state.js';
+import {policy} from './performance.js';
 const avatarImgCache = new Map();
 
 export function drawCanvasAvatar(ctx, f, x, y, size) {
@@ -30,6 +31,7 @@ export function drawCanvasAvatar(ctx, f, x, y, size) {
     if (!img) {
       img = new Image();
       img.src = f.avatarUrl;
+      if(avatarImgCache.size>=policy.avatars)avatarImgCache.delete(avatarImgCache.keys().next().value);
       avatarImgCache.set(f.avatarUrl, img);
     }
     if (img.complete && img.naturalWidth > 0) {

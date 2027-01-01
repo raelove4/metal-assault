@@ -10,6 +10,7 @@ import {StylePipeline} from '../render/stylePipeline.js';
 import {createRig} from '../render/assets/fighterFactory.js';
 import {WEAPONS_DB} from '../config/weapons.js';
 import {vehicles} from '../config/vehicles.js';
+import {bufferScale} from '../render/performance.js';
 export function layer(){
  const rigs=new Map(),world=new T.Scene(),style=new StylePipeline();
  const camera=new T.OrthographicCamera(0,28.8,0,-16.2,.1,20);camera.position.z=6;
@@ -20,6 +21,7 @@ export function layer(){
  const fleet=fleetLayer(style,world);
  const release=r=>{world.remove(r.root);style.releaseTree(r.root)};
  return {
+  get stats(){return this.hardware?renderer.info.render:null},
   get hardware(){return !!renderer&&!renderer.getContext().isContextLost()},
   draw(c,s,cam,dt,width=1440,localId,profile){
    if(this.hardware)fleet.update(s.cars,cam,s.time,width);
@@ -41,8 +43,10 @@ export function layer(){
    }
    if(this.hardware){camera.position.x=cam*.02;
     if(camera.right!==width*.02){camera.right=width*.02;camera.updateProjectionMatrix()}
+    const scale=bufferScale(window.devicePixelRatio);
+    if(renderer.getPixelRatio()!==scale)renderer.setPixelRatio(scale);
     renderer.render(world,camera);c.drawImage(renderer.domElement,cam,0,width,810)}
   },
-  dispose(){fleet.dispose();for(const r of rigs.values())release(r);renderer?.dispose();renderer?.forceContextLoss()}
+  dispose(){fleet.dispose();for(const r of rigs.values())release(r);rigs.clear();style.dispose();renderer?.dispose();renderer?.forceContextLoss()}
  };
 }
