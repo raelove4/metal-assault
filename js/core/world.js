@@ -718,12 +718,12 @@ function resetEliminationRound() {
 
 function getPlayerInput() {
   const { player, mouse, keys, matchState } = state;
-  const aimAngle = Math.atan2(mouse.worldY - player.cy, mouse.worldX - player.cx);
+  const aimAngle = mouse.touchAngle ?? Math.atan2(mouse.worldY - player.cy, mouse.worldX - player.cx);
   if (matchState !== 'playing') {
     return { moveX: 0, up: false, jump: false, down: false, roll: false, aimAngle, shoot: false, scope: false, grenadeHold: false };
   }
   const moveX = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
-  const up = !!(keys['KeyW'] || keys['ArrowUp']);
+  const up = !!(keys.Climb || keys['KeyW'] || keys['ArrowUp']);
   const jump = !!(keys['KeyW'] || keys['Space'] || keys['ArrowUp']);
   const down = !!(keys['KeyS'] || keys['ArrowDown']);
   const roll = !!(keys['ShiftLeft'] || keys['ShiftRight']);

@@ -1,0 +1,44 @@
+/* Screen-space controls stay outside the zoomed game camera and the vehicle scene. */
+.ff-touch {position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);z-index:410;pointer-events:none;--unit:clamp(33px,min(6vw,11.7dvh),69px);color:#f7fbff;font:700 clamp(10px,1.55vw,15px)/1.15 system-ui;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.ff-touch[hidden],.ff-touch [hidden]{display:none!important}
+.ff-pad,.ff-rotate{position:absolute;inset:0;touch-action:none}
+.ff-pad{opacity:var(--alpha)}
+.ff-rotate{display:grid;place-items:center;pointer-events:auto;background:#07131ee0;font-size:20px;letter-spacing:3px}
+.ff-touch .ff-pad button[data-pad],#vehicle-hub .ff-pad button[data-pad]{
+ position:absolute;transform:translate(-50%,-50%);width:calc(var(--unit)*var(--size)*var(--ratio));height:calc(var(--unit)*var(--size)*var(--ratio));
+ padding:0;margin:0;pointer-events:auto;touch-action:none;border:1.3px solid #b2ccdda6;border-radius:50%;color:#f0f7fe;
+ background:radial-gradient(circle at 50% 60%,#10233488,#102231dc);box-shadow:inset 0 0 0 3px #13212a66,0 1px 4px #04091077;
+ text-shadow:0 1px 2px #000;font:inherit;display:grid;place-items:center;white-space:nowrap;outline:0
+}
+.ff-pad button span{z-index:1;pointer-events:none}
+.ff-pad [data-pad=move] i,.ff-pad [data-pad=aim] i{position:absolute;width:43%;height:43%;border-radius:50%;background:#55798dc9;border:1px solid #d9efffaa;pointer-events:none}
+.ff-touch .ff-pad button[data-pad=Mouse0],#vehicle-hub .ff-pad button[data-pad=Mouse0]{color:#ffe5a7;background:#6e491bbe;border:2px solid #ffd37c;font-size:1.15em}
+.ff-pad button:is(.held,.selected){border-color:#ffd269!important;background:#79551de3!important;color:#fff1c5!important}
+.ff-pad button.held i{background:#d8a03f}
+.ff-pad [data-pad=KeyE]{border-color:#70fff5!important;color:#91fff8!important}
+.ff-touch.editing .ff-pad{background:#07131e7a;pointer-events:auto;opacity:1}
+.ff-touch.editing .ff-pad button{outline:1px dashed #ffdf97;outline-offset:2px}
+.ff-edit{position:absolute;top:3%;left:50%;transform:translateX(-50%);display:flex;gap:9px;align-items:center;padding:5px;background:#101c28;pointer-events:auto;border-radius:6px;white-space:nowrap}
+.ff-edit button,#vehicle-hub .ff-edit button{background:#ffc655;color:#121b26;font:inherit;border:0;border-radius:4px;padding:9px 12px}
+.ff-wheel{position:absolute;transform:translate(-50%,-50%);width:min(76dvh,46vw,370px);aspect-ratio:1;border-radius:100%;background:radial-gradient(circle,#11243477 18%,#07121dea 19%);border:1px solid #97b5c8}
+.ff-wheel span{position:absolute;text-align:center;transform:translate(-50%,-50%);width:30%;padding:8px 2px;border-radius:4px}
+.ff-wheel .selected{color:#1c2126;background:#ffcd69}
+body:has(.ff-touch:not([hidden])) :is(#gameCanvas,.vh-stage>canvas){touch-action:none}
+body:has(.ff-touch:not([hidden])) :is(#ingame-back-btn,#controls-bar,#practice-hud-bar){display:none!important}
+body:has(.ff-touch:not([hidden])) #game-wrap:not(:has(.screen.active)){max-width:min(100vw,177.71dvh);flex-shrink:0}
+#settings .touch-settings label{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;border-bottom:1px solid #29404e}
+#settings .touch-settings :is(input,select){margin-left:auto;accent-color:#ffce70}
+#settings .touch-settings select{background:#122434;color:#ffe2a1;padding:6px}
+#settings .touch-settings output{min-width:46px}
+#settings .touch-settings p{line-height:1.5;margin-top:9px;color:#adbfce}
+@media (any-pointer:coarse),(max-height:500px){
+ body{height:100dvh;overscroll-behavior:none}
+ #controls-bar{display:none}
+ #settings :is(header,footer,nav){padding:6px 10px;gap:5px}
+ #settings nav button,#settings footer button{font-size:12px;padding:7px;white-space:nowrap}
+ #settings main{padding:5px 12px}
+ #settings footer span{font-size:10px}
+ #vehicle-hub{height:100dvh}
+ #vehicle-hub .vh-stage{width:min(100vw,177.77dvh)}
+ .pause-box{max-height:92dvh;overflow:auto}
+}

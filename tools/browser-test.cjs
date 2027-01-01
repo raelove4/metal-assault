@@ -35,6 +35,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.equal(await page.locator('#comms form').count(),toy?0:1);
   assert.equal(await page.locator('#auth-modal').count(),toy?0:1);
   await click('#btn-drawer-close');
+  await click('#btn-practice-range');
+  await page.locator('#gameCanvas.in-game').waitFor();
+  assert.equal(await page.locator('.ff-touch:visible').count(),0);
+  await page.keyboard.down('d');await page.mouse.move(920,460);await page.mouse.click(920,460);
+  await page.keyboard.up('d');await page.keyboard.press('3');
+  await page.keyboard.press('Escape');await click('#btn-pause-lobby');
   await click('#btn-open-modes');
   if(!toy){await page.locator('#btn-start-pvp-match').waitFor();await click('[data-tab="bot_practice"]')}
   else assert.equal(await page.locator('[data-tab="custom_room"]').isVisible(),false);

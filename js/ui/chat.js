@@ -193,6 +193,10 @@ export function initChat(){
  get('header button').onclick=close;
  get('footer button').onclick=e=>{quiet=!quiet;dock.firstChild.replaceChildren();e.target.textContent=quiet?'开启提示':'关闭提示'};
  select.onchange=()=>{if(room){input.focus();return}channel=select.value;input.value='';scope='';rows=[];feed.replaceChildren();void fetchChat()};
+ window.addEventListener('ff-radio',({detail:call})=>{
+  if(room&&current()==='team'&&!dialog.open&&Number.isInteger(call)&&call>=0&&call<calls.length)
+   room.send('radio',{channel:'team',call});
+ });
  launcher.onclick=()=>open();dock.lastChild.onclick=()=>open();
  window.addEventListener('ma:whisper',e=>open(false,e.detail));
  window.addEventListener('ma:radio',({detail})=>{

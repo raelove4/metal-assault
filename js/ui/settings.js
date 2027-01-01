@@ -3,6 +3,7 @@ import {getAudioMix,setAudioLevel,setSoundEnabled} from '../core/audio.js';
 import {renderConfig} from '../render/renderConfig.js';
 import {state} from '../state.js';
 
+import {touchSettings,saveTouch} from '../core/touch.js';
 const storage='ma_settings_v1';
 function hints(){
   const rows=[
@@ -36,7 +37,7 @@ export function initSettings(clear){
   let tab='keys',listening=null,conflict=null;
   panel.innerHTML=`
     <header><h2 id="settings-title">游戏设置</h2><small>SETTINGS</small><button data-close>关闭　×</button></header>
-    <nav><button data-page="keys">按键绑定</button><button data-page="visual">画面与准星</button><button data-page="sound">声音</button></nav>
+    <nav><button data-page="keys">按键绑定</button><button data-page="visual">画面与准星</button><button data-page="touch">触屏</button><button data-page="sound">声音</button></nav>
     <main></main>
     <footer><span role="status"></span><button data-swap hidden>交换按键</button><button data-cancel hidden>取消</button><button data-reset>恢复本页默认</button><button data-done>完成</button></footer>`;
   const body=q('main');
@@ -111,6 +112,7 @@ export function initSettings(clear){
     for(const b of panel.querySelectorAll('[data-page]'))b.setAttribute('aria-pressed',b.dataset.page===tab);
     body.hidden=tab==='sound';q('.sound').hidden=tab!=='sound';
     if(tab==='keys')paintKeys();
+    if(tab==='touch')touchSettings(body);
     if(tab==='visual')visual();
     if(tab==='sound')body.replaceChildren();
   }
@@ -176,6 +178,7 @@ export function initSettings(clear){
     if(d.quality){prefs.quality=d.quality;apply();visual();save()}
     if(d.color){prefs.color=d.color;visual();save()}
     if('reset' in d){
+      if(tab==='touch'){saveTouch(true);page(tab);return}
       if(tab==='keys'){setBindings(defaultBindings());prefs.wheel=true;prefs.invert=false;hints()}
       if(tab==='visual'){
         for(const k of ['quality','fps','shake','color','size','noRadio'])prefs[k]=defaults[k];

@@ -1,3 +1,7 @@
+import {mountTouch} from '../ui/touchPad.js';
+import {gunnerOf} from './tactics.js';
+import {gunSocket} from '../config/vehicles.js';
+import {depotAt,depotWait} from './simulation.js';
 import {reclaim,wireExit,requestExit} from '../shared/recovery.js';
 import {followedOut} from '../ui/queue.js';
 import {setVehicleOnline} from '../core/gameplayTuning.js';
@@ -128,9 +132,10 @@ async function start(i,online=false,opts={}){
  const sound=vehicleSound();
  listen(document,'visibilitychange',()=>{if(document.hidden)sound.pause()});
  const trails=makeTrails(),cam=view();
+ let pad;
  let waiting,ui,ping=0,nextPing=0;
  const cancel=root.oncancel;
- closeGame=()=>{waiting?.dispose();root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();
+ closeGame=()=>{pad?.dispose();waiting?.dispose();root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();
   if(!done&&room?.receiptId&&room.abandoned){
    if(accountBound)readSettlement(room.receiptId,()=>{},false);
    else if(online&&!training&&s?.people[id]&&isGuestSession()){
@@ -240,7 +245,7 @@ async function start(i,online=false,opts={}){
   room.send('drive',cmd);
   for(const k of ['use','seat','jump','flare','frag','slot','reload','roll','gadget','melee'])input[k]=false;
  };
- const move=e=>{const r=canvas.getBoundingClientRect();mx=(e.clientX-r.left)*1440/r.width;my=(e.clientY-r.top)*810/r.height;cam.aim(input,mx,my)};
+ const move=e=>{if(e.pointerType==='touch'&&pad?.enabled)return;pad?.mouse();const r=canvas.getBoundingClientRect();mx=(e.clientX-r.left)*1440/r.width;my=(e.clientY-r.top)*810/r.height;cam.aim(input,mx,my)};
  listen(canvas,'pointermove',move);
  let pointer=-1;const held=new Set();
  function release(){
@@ -261,13 +266,13 @@ async function start(i,online=false,opts={}){
   root.oncancel=e=>{e.preventDefault();ui.pause()};
  }
  function press(code,down){
-  const k=actionFor(code);
+  const k=code.startsWith('@')?code.slice(1):actionFor(code);
   if(recovering||!s?.people[id]||document.getElementById('settings')?.open)return;
   if(ui&&ui.key(k||code,down,s,s.people[id]))return;
   if(!k||done)return;
   const firstPress=down&&!held.has(code);
   if(down)held.add(code);else held.delete(code);
-  const on=down||[...held].some(key=>actionFor(key)===k);
+  const on=down||[...held].some(key=>(key.startsWith('@')?key.slice(1):actionFor(key))===k);
   if(training&&down&&k==='KeyT'){start(i);return}
   if(training&&down&&k==='KeyN'){end(true);return}
   if(k==='Space')input.brake=on;
@@ -292,7 +297,41 @@ async function start(i,online=false,opts={}){
   }
   send();
  }
- listen(canvas,'pointerdown',e=>{move(e);if(done)return e.button===0&&ui?.click(mx,my);pointer=e.pointerId;canvas.setPointerCapture(pointer);press('Mouse'+e.button,true)});
+ pad=mountTouch(root,{
+  key:(k,on)=>press('@'+k,on),clear(){if(ui)ui.board=false;release()},
+  forward:()=>s.people[id].team==="blue"?0:Math.PI,
+  pause:()=>ui?ui.pause():quit(()=>menu(training)),
+  aim(a,power){
+   const p=s.people[id],v=s.cars[p.car],o=v?gunSocket(v):{x:0,y:0};
+   const reach=v?.type==='gun'?1400*power:!v&&['beam','seeker'].includes(p.slot)?900*power:360;
+   mx=cam.x((v||p).x+o.x+Math.cos(a)*reach);
+   my=cam.y((v||p).y+o.y+Math.sin(a)*reach);
+   cam.aim(input,mx,my);
+  }
+ });
+ function controls(p){
+  if(!pad.enabled||recovering||waiting||done||!root.open||ui?.paused||s.course?.failed||
+     document.querySelector('dialog[open]:not(#vehicle-hub)'))return null;
+  if(ui?.map)return {group:'map',map:true};
+  if(!p.hp||p.waiting||s.time<0&&!training)return {group:'spectate',dead:true,combined:true};
+  const v=s.cars[p.car],shared={training,radio:online&&!prefs.noRadio,combined:true};
+  if(!v){
+   const slots=carried(p),i=depotAt(s.map,p),at=i>=0&&!depotWait(p,i,s.time);
+   const labels=slots.map((k,n)=>k?['主一','主二','副枪','追光','猎空','近战'][n]:null);
+   if(at){labels[2]='领追光';labels[3]='领猎空'}
+   return {...shared,group:'combined',move:true,vertical:true,gun:true,
+     use:nearby(s,p)?'登乘':null,slots:labels,selected:'Digit'+(slots.indexOf(p.slot)+1),
+     alt:p.slot==='beam'?'制导':null,throwLabel:throwable(p.throwableId).short};
+  }
+  const cfg=V[v.type],driver=v.crew[0]===id,gun=gunnerOf(v,s.people)===id&&cfg.guns.length>0;
+  const mobile=driver&&cfg.speed>0;
+  return {...shared,group:v.type+'-'+v.crew.indexOf(id),car:true,move:mobile,vertical:cfg.air,
+   flight:cfg.air,brake:mobile,defense:driver&&cfg.defense?(cfg.air?'热诱':'烟幕'):null,
+   gun,artillery:v.type==='gun',seat:!s.map.only&&v.crew.length>1,exit:!s.map.only,
+   autoGun:driver&&cfg.guns.length&&!cfg.door&&s.people[v.crew[1]]?.bot,
+   alt:cfg.guns.length>1?(cfg.air?'火箭':'副炮'):null};
+ }
+ listen(canvas,'pointerdown',e=>{if(!done&&e.pointerType==='touch'&&pad.enabled)return;move(e);if(done)return e.button===0&&ui?.click(mx,my);pointer=e.pointerId;canvas.setPointerCapture(pointer);press('Mouse'+e.button,true)});
  listen(window,'mouseup',e=>press('Mouse'+e.button,false));
  listen(canvas,'contextmenu',e=>e.preventDefault());
  listen(window,'clear-game-input',()=>{if(!waiting&&s&&!done)release()});
@@ -308,7 +347,7 @@ async function start(i,online=false,opts={}){
   input.slot=slots[n];send();
  });
  function end(skip=false){
-  done=true;sound.pause();playRoundEnd(!skip&&(!s.over||s.over===(s.people[id].team==='blue'?'蓝队胜利':'红队胜利')));
+  done=true;pad?.update(null);sound.pause();playRoundEnd(!skip&&(!s.over||s.over===(s.people[id].team==='blue'?'蓝队胜利':'红队胜利')));
   let title=s.over,info='';
   if(training){
    const first=!records[i]&&!skip;
@@ -363,8 +402,9 @@ async function start(i,online=false,opts={}){
   if(done||session!==token)return;
   raf=requestAnimationFrame(frame);
   dt=Math.min(.08,(now-prev)/1000);prev=now;
-  if(recovering||!s?.people[id])return;
+  if(recovering||!s?.people[id]){pad.update(null);return}
   if(s.course?.failed){
+   pad.update(null);
    if(!restartAt){sound.pause();restartAt=now+2000}
    note.hidden=false;
    note.textContent=s.course.failed+' · '+Math.ceil((restartAt-now)/1000)+' 秒后重练本科';
@@ -374,12 +414,14 @@ async function start(i,online=false,opts={}){
   if(online)s=wire.draw(input,now,dt);
   note.hidden=true;const p=s.people[id];
   if(!training&&!ui)mount();
+  pad.update(controls(p));
   if(ui?.paused&&!online){sound.pause();return}
   if(online){
    if(now>nextPing){nextPing=now+2500;room.send('latency',now)}
    if(p.hp&&!p.waiting&&now-lastSend>=33)send()
   }
   else{acc+=dt;s.inputs.set(id,input);while(acc>=1/60){if(captureCourse&&++ticks<=maxTicks){Object.assign(input,clean(input));record(log,input)}s.step();acc-=1/60;if(s.course?.done||s.course?.failed)break}}
+  if(online||acc<dt)pad.sampled();
   const v=s.cars[p.car];
   const focus=ui?ui.follow(s,p):p;
   cam.step(focus,s.cars[focus.car],ui?.blocked||!p.hp?720:mx,dt,s.map.width);cam.aim(input,mx,my);
@@ -390,10 +432,10 @@ async function start(i,online=false,opts={}){
   c.save();
   c.clearRect(0,0,canvas.width,canvas.height);
   c.translate(0,cam.top);c.scale(cam.z,cam.z);
-  const pad=cam.top/cam.z;
-  if(pad){
-   c.drawImage(back,offset,0,cam.width,1,0,-pad,cam.width,pad+1);
-   c.drawImage(back,offset,809,cam.width,1,0,809,cam.width,pad+1);
+  const padding=cam.top/cam.z;
+  if(padding){
+   c.drawImage(back,offset,0,cam.width,1,0,-padding,cam.width,padding+1);
+   c.drawImage(back,offset,809,cam.width,1,0,809,cam.width,padding+1);
   }
   scene(c,s,offset,back,()=>models.draw(c,s,offset,dt,cam.width,id,getProfile()),models.hardware,trails);
   c.translate(-offset,0);drawFields(c,s.fields,focus);
