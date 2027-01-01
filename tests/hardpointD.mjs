@@ -10,6 +10,7 @@ import {queues} from '../js/config/queues.js';
 assert(GAME_MODES.hardpoint.enabled&&queues.hardpoint.requiredPlayers===10);
 const child=spawn(process.execPath,['--input-type=module','-e',`
  import {GAME_MODES} from './js/config/modes.js';
+ import {recoveryPolicy} from './js/shared/recovery.js';recoveryPolicy.hold.hardpoint=8;
  import {HARDPOINT} from './js/config/hardpoint.js';
  import {GAMEPLAY_CONFIG} from './js/config/gameplay.js';
  Object.assign(HARDPOINT,{timeLimitSec:6,rotationSec:3,previewSec:2});

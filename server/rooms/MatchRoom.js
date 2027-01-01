@@ -12,14 +12,14 @@ import {RoomHardpoint,publicPoint} from '../game/hardpoint.js';
 import {ArmsRace} from '../game/armsRace.js';
 import * as infantry from '../game/infantry.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
-import {identity,guardMessages,bind,release,resume} from '../services/sessions.js';
+import {identity,guardMessages,bind,release,drop} from '../services/sessions.js';
 import {getSessionByToken} from '../services/auth.js';
 import {startGame,finishGame,creditSource,recordExit} from '../services/matchResults.js';
 import {groundFire,closeTrap,floorAt} from '../../js/shared/tactical.js';
 import {throws,contactTarget} from '../../js/shared/tactical.js';
 import {field,inside,advanceFields} from '../../js/shared/tactical.js';
 import {randomUUID} from 'node:crypto';
-import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
+import {PROTOCOL} from '../../js/shared/version.js';
 import { NETWORK_CONFIG } from '../../js/config/networkConfig.js';
 import { encodeRoomLook, unpackAvatar } from '../../js/shared/roomLook.js';
 import { killSource } from '../../js/shared/killSource.js';
@@ -167,6 +167,13 @@ export class MatchRoom extends Room {
         if(this.state.modeId!=='arms_race'&&!m.combat&&m.equipUntil&&now>=m.equipUntil)infantry.snapshot(client,infantry.equip(p,m,m.previousKit),true);
         infantry.advance(this,client,p,m,now);
       }
+      for(const id of this.holds.keys()){
+        const p=this.state.players.get(id);
+        if(!p?.alive)continue;
+        const m=this.getMeta(id);
+        if(!this.arms&&!m.combat&&m.equipUntil&&now>=m.equipUntil)infantry.equip(p,m,m.previousKit);
+        infantry.advance(this,null,p,m,now);
+      }
       foot.simulate(this,dt,now);
       if(this.state.matchState!=='playing')return;
       this.checkDevices();
@@ -280,7 +287,10 @@ export class MatchRoom extends Room {
     });
 
     this.onMessage('resume_fields',client=>{
-      if(!this.state.players.has(client.sessionId)||!['playing','countdown'].includes(this.state.matchState))return;
+      if(!this.state.players.has(client.sessionId)||!['playing','countdown','round_end'].includes(this.state.matchState))return;
+      const m=this.getMeta(client.sessionId),now=Date.now(),left=t=>Math.max(0,(t||0)-now)/1000;
+      client.send('restore_progress',{launch:m.lastLaunchId,ack:this.state.players.get(client.sessionId).inputAck,
+        respawn:left(m.reviveAt),invuln:left(m.invulnUntil),roll:left(m.rollUntil)});
       client.send('active_fields',this.fields);
       this.weaponPoints?.sync(this,client);
       this.arms?.sync(this,client);this.hardpoint?.sync(client);
@@ -514,7 +524,8 @@ export class MatchRoom extends Room {
       }
     }
     const { hpLoss } = result;
-    if(!self&&result.hp<=0)this.hardpoint?.kill(attacker,victim);
+    const credited=!self&&!this.holds?.has(attacker.id)&&!this.getMeta(attacker.id).exited;
+    if(credited&&result.hp<=0)this.hardpoint?.kill(attacker,victim);
     victim.hp = result.hp;
     victim.ap = result.ap;
     // 与本地模式一致，所有客户端在受击者头顶显示实际扣血，含 Bot 和爆炸自伤。
@@ -545,7 +556,7 @@ export class MatchRoom extends Room {
       victim.alive = false;
       victim.deaths++;
       const deadLife = this.arms?.die(victim.id);
-      if(!self){
+      if(credited){
         attacker.kills++;
         const meta=this.getMeta(attacker.id);
         if(!attacker.isBot)infantry.onKill(this,attacker,meta);
@@ -555,14 +566,14 @@ export class MatchRoom extends Room {
       for (const [aid, ts] of victimMeta.assistTimers.entries()) {
         if (!self && aid !== attacker.id && now - ts <= combatCfg.assistWindowMs) {
           const helper = this.state.players.get(aid);
-          if (helper && helper.team === attacker.team) helper.assists++;
+          if (helper && !this.holds?.has(aid) && helper.team === attacker.team) helper.assists++;
         }
       }
       victimMeta.assistTimers.clear();
 
       const rule = GAME_MODES[this.state.modeId];
       const source = killSource(weaponId, isBlast, weaponShort);
-      if(!self&&!attacker.isBot)creditSource(this.getMeta(attacker.id),source.id,isHeadshot,isBlast);
+      if(credited&&!attacker.isBot)creditSource(this.getMeta(attacker.id),source.id,isHeadshot,isBlast);
       this.broadcast('kill', {
         self, isBlast, killerId: self ? null : attacker.id,
         killerName: self ? '意外阵亡' : attacker.name, killerTeam: self ? 'neutral' : attacker.team,
@@ -577,16 +588,17 @@ export class MatchRoom extends Room {
         if (!self && scoreType(rule)==='kills') {
           if (attacker.team === 'blue') this.state.blueScore++;
           else this.state.redScore++;
-          this.arms?.credit(attacker.id,this.state.matchTimeLeft);
+          if(credited)this.arms?.credit(attacker.id,this.state.matchTimeLeft);
         }
 
         this.hardpoint?.refresh();
         if (this.state.matchState!=='playing'||(!isBlast && this.checkMatchVictory(rule))) return;
 
+        victimMeta.reviveAt=now+fighterCfg.respawnTime*1000;
         this.clock.setTimeout(() => {
           if (this.state.matchState !== 'playing' || !this.state.players.has(victim.id)) return;
           const meta = this.getMeta(victim.id);
-          if(this.hardpoint&&meta.exited)return;
+          if(meta.exited||!this.state.players.has(victim.id))return;
           if (this.arms && !this.arms.deploy(victim,meta,deadLife,this.state.matchTimeLeft)) return;
           victim.hp = fighterCfg.maxHp;
           victim.ap = meta.maxAp || 50;
@@ -660,6 +672,7 @@ export class MatchRoom extends Room {
     }else{
       if(!this.canEnter())throw Error('ROOM_FULL');
       slot=this.hotSeat();
+      if(this.departures?.has(auth.identity.uid))throw Error("本局席位已释放");
       assertFree(auth.identity.uid);
       grouped=this.state.isPrivate?privateTeam(this,options,auth,!this.state.players.size,this.state.teamSize):admit(this,auth,options.partyKey);
       bind(this,client,auth);
@@ -919,6 +932,7 @@ export class MatchRoom extends Room {
       this.supplies = new Map();this.barrelHp = new Map();
       this.state.players.forEach(p => {
         const meta = this.getMeta(p.id);
+        if(meta.exited)return;
         p.hp = GAMEPLAY_CONFIG.fighter.maxHp;
         p.ap = meta.maxAp || 50;
         p.alive = true;
@@ -984,43 +998,18 @@ export class MatchRoom extends Room {
   }
 
   onDispose(){this.hardpoint?.game.stop();this.arms?.finish();settleSquads(this)}
-  async onLeave(client,consented) {
-    if(consented)recordExit(this,client.sessionId,true);
+  onLeave(client,consented){return drop(this,client,consented)}
+  depart(client,consented) {
+    if(this.resultsClosed){release(this,client);return}
+    if(this.matchId)recordExit(this,client.sessionId,consented);
     this.hardpoint?.connection(client.sessionId,false);
     leaveWaitingSquad(this,client,consented);
-    if(consented&&this.forfeitSolo(client.sessionId)){
-      release(this,client);
-      return;
-    }
-    if(this.batch?.mode==='solo'&&!this.batch.ai&&this.state.matchState==='waiting'){
-      const seat=this.batch.seats.find(s=>s.sid===client.sessionId&&s.online);
-      if(!seat)return;
-      seat.online=false;seat.forfeit=true;release(this,client);
-      if(this.batch.seats.some(s=>s.online)){
-        clearTimeout(this.batch.timer);
-        this.deployBatch();
-      }
-      return;
-    }
-    if(this.batch){
-      const m=this.playerMeta.get(client.sessionId);
-      if(m){m.input=null;m.jumpPending=false}
-      return lostSeat(this,client,consented,()=>this.hardpoint?.connection(client.sessionId,true));
-    }
+    if(this.batch)return lostSeat(this,client);
     departed(this,client);
     const m=this.playerMeta.get(client.sessionId);
     if(m){m.input=null;m.jumpPending=false}
-    if(consented===false&&this.state.players.has(client.sessionId)&&
-        ['countdown','playing','round_end'].includes(this.state.matchState)){
-      try{
-        await resume(this,client,REJOIN_SECONDS);
-        this.hardpoint?.connection(client.sessionId,true);
-        return;
-      }catch{ /* 预留超时，继续执行原离场规则 */ }
-    }
-    if(!consented)recordExit(this,client.sessionId,false);
     release(this,client);
-    if(!consented&&this.forfeitSolo(client.sessionId))return;
+    if(this.forfeitSolo(client.sessionId))return;
     this.arms?.players.delete(client.sessionId);
     this.playerMeta.delete(client.sessionId);
 
@@ -1028,7 +1017,7 @@ export class MatchRoom extends Room {
     if(leavingPlayer)this.state.players.delete(client.sessionId);
 
     if (this.state.hostId === client.sessionId) {
-      this.state.hostId = this.clients[0]?.sessionId || '';
+      this.state.hostId = this.clients.find(c=>c!==client)?.sessionId || '';
     }
     if (leavingPlayer) {
       this.broadcast('player_left', { name: leavingPlayer.name, team: leavingPlayer.team });

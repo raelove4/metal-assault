@@ -4,7 +4,7 @@ import {legalGuns} from '../../js/shared/items.js';
 import {MAX_RANK,rankNeed} from '../../js/config/rankData.js';
 import {migrateCareer,CAREER_SCHEMA} from './careerMigration.js';
 import {countMatches,unlockSummary} from '../../js/shared/matchCareer.js';
-import {advanceSession,current} from './sessions.js';
+import {advanceSession,current,playing,rotateLogin} from './sessions.js';
 import {wishable} from '../../js/shared/offers.js';
 import {settlePurchase} from '../../js/shared/purchases.js';
 
@@ -239,10 +239,15 @@ export async function loginAccount({ username, password }) {
     if (!acc || !verifyPassword(password, acc.passwordHash)) {
       return { ok: false, error: '账号或密码错误' };
     }
-    const updated=await col.findOneAndUpdate({uid:acc.uid},
-      {$set:{token,lastLoginAt:Date.now()},$inc:{sessionVersion:1}},
-      {returnDocument:'after',projection:{sessionVersion:1}});
-    advanceSession(acc.uid,updated.sessionVersion);
+    if(playing(acc.uid))return {ok:false,error:'账号正在对局，请先在原设备离开或等待连接断开'};
+    const changed=await rotateLogin(acc.uid,async()=>{
+      const updated=await col.findOneAndUpdate({uid:acc.uid},
+        {$set:{token,lastLoginAt:Date.now()},$inc:{sessionVersion:1}},
+        {returnDocument:'after',projection:{sessionVersion:1}});
+      advanceSession(acc.uid,updated.sessionVersion);
+      return true;
+    });
+    if(!changed)return {ok:false,error:'账号正在对局或登录中，请稍后重试'};
     acc.token = token;
     const profile = await recoverRewards(acc.uid);
     return { ok: true, token, account: sanitizeAccount(acc,profile), profile };
@@ -252,6 +257,7 @@ export async function loginAccount({ username, password }) {
   if (!acc || !verifyPassword(password, acc.passwordHash)) {
     return { ok: false, error: '账号或密码错误' };
   }
+  if(playing(acc.uid))return {ok:false,error:'账号正在对局，请先在原设备离开或等待连接断开'};
   if (acc.token) memoryTokens.delete(acc.token);
   advanceSession(acc.uid,acc.sessionVersion=(acc.sessionVersion??0)+1);
   acc.token = token;

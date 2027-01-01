@@ -1,3 +1,4 @@
+import {abandon} from './seatClient.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -8,7 +9,7 @@ const port=process.env.MA_TEST_MONGO_PORT;
 if(port)assert(/^\d{4,5}$/.test(port));
 const env={...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:port?'mongodb':'memory',
  MONGODB_URI:port?'mongodb://127.0.0.1:'+port:'',MONGODB_DB:'ma_pool_test_'+process.pid+'_'+Date.now()};
-const child=spawn(process.execPath,['--input-type=module','-e',`import {GAME_MODES} from './js/config/modes.js';GAME_MODES.arms_race.timeLimitSec=GAME_MODES.tdm.timeLimitSec=3;import {rules} from './js/config/vehicles.js';rules.seconds=3;import {queues} from './js/config/queues.js';for(const q of Object.values(queues)){q.maxWaitSec=2;q.successCountdownSec=1;q.botWaitSec=2;q.botGatherSec=.2;q.requiredPlayers=2}await import('./server/index.js')`],{env,stdio:['ignore','pipe','inherit']});
+const child=spawn(process.execPath,['--input-type=module','-e',`import {GAME_MODES} from './js/config/modes.js';import {recoveryPolicy} from './js/shared/recovery.js';recoveryPolicy.hold.solo=2;GAME_MODES.arms_race.timeLimitSec=GAME_MODES.tdm.timeLimitSec=3;import {rules} from './js/config/vehicles.js';rules.seconds=3;import {queues} from './js/config/queues.js';for(const q of Object.values(queues)){q.maxWaitSec=2;q.successCountdownSec=1;q.botWaitSec=2;q.botGatherSec=.2;q.requiredPlayers=2}await import('./server/index.js')`],{env,stdio:['ignore','pipe','inherit']});
 let url,db;
 child.stdout.on('data',b=>url=String(b).match(/ws:\/\/127.0.0.1:\d+/)?.[0]||url);
 async function wait(fn,label){
@@ -96,7 +97,7 @@ try{
  const token=next.reconnectionToken;next.connection.close();await sleep(200);
  const back=await new Client(url).reconnect(token);back.onMessage("*",()=>{});await wait(()=>back.state.players?.has(y.plan.sid),'return');
  assert.equal(back.state.players.size,2);
- await back.leave();let history;await wait(async()=>history=(await api('auth/me',b)).profile.matchHistory?.[0],'offline history');
+ await abandon(back);let history;await wait(async()=>history=(await api('auth/me',b)).profile.matchHistory?.[0],'offline history');
  assert.equal(history.result,'quit');assert.equal(history.reconnects,1);assert(history.offline);await wait(async()=>((await api('auth/me',a)).profile.matchHistory?.[0]?.xpGained||0)>0,'online rewards');
  assert.equal(history.xpGained,0);assert.equal(history.creditsGained,0);assert.equal(history.queueType,'match');console.log('PASS 离线战绩、零经验金币');
  console.log('PASS 分队、队长权限、离队取消、锁定、离线实体和恢复');
@@ -109,7 +110,7 @@ try{
  const duelKey=other.reconnectionToken;other.connection.close();await sleep(200);assert(!result);
  const returned=await new Client(url).reconnect(duelKey);returned.onMessage('*',()=>{});clients.push(returned);
  await wait(()=>returned.state.matchState==='playing','solo resume');
- const leftAt=Date.now();await returned.leave();
+ const leftAt=Date.now();await abandon(returned);
  await wait(()=>result,'solo ended');
  assert(Date.now()-leftAt<2500);assert.equal(result.winner,duel.state.players.get(x.plan.sid).team);
  await wait(async()=>[a,b].length===(await Promise.all([a,b].map(async(t,i)=>{
@@ -120,6 +121,20 @@ try{
  assert(receipt.entry.forfeit);assert.equal(receipt.entry.creditsGained,0);assert.equal(receipt.entry.xpGained,0);
  assert.equal(receipt.entry.summary.missionsCompletedNow,0);
  await duel.leave();console.log('PASS SOLO 主动退出判胜、双方仅结算一次');
+ x.plan=y.plan=null;x.cmd('start','solo');y.cmd('start','solo');
+ await wait(()=>x.plan&&y.plan,'solo timeout');
+ const survivor=await join(x,a),lostPeer=await join(y,b);
+ let timeout;
+ survivor.onMessage('match_ended',r=>timeout=r);
+ await wait(()=>survivor.state.matchState==='playing','solo timeout playing');
+ const oldKey=lostPeer.reconnectionToken;
+ lostPeer.connection.close();await sleep(500);assert(!timeout);
+ await wait(()=>timeout,'solo timeout ended');
+ assert.equal(timeout.winner,survivor.state.players.get(x.plan.sid).team);
+ await assert.rejects(new Client(url).reconnect(oldKey));
+ await wait(async()=> (await api('auth/me',b)).profile.matchHistory.some(r=>r.id===timeout.matchId&&r.result==='disconnect'&&!r.xpGained&&!r.creditsGained),'solo disconnect');
+ assert.equal((await api('matches/'+timeout.matchId,a)).entry.creditsGained,0);
+ await survivor.leave();console.log('PASS SOLO 意外断线延后判胜、超时断线、防刷和旧票拒绝');
  const pc=new Client(url),opts={protocol:PROTOCOL,isPrivate:true,modeId:'solo',mapId:'port_s'};
  const host=await pc.create('match',{...opts,accountToken:a});
  host.onMessage('*',()=>{});clients.push(host);
@@ -128,12 +143,12 @@ try{
  let privateEnd;host.onMessage('match_ended',r=>privateEnd=r);
  await wait(()=>host.state.players?.size===2,'private');
  host.send('start_private');await wait(()=>host.state.matchState==='countdown','countdown');
- await visitor.leave();await wait(()=>privateEnd,'private end');
+ await abandon(visitor);await wait(()=>privateEnd,'private end');
  assert.equal(privateEnd.winner,host.state.players.get(host.sessionId).team);
  await wait(async()=> (await api('auth/me',a)).profile.matchHistory[0].id===privateEnd.matchId,'私房回执');
  const saved=(await api('auth/me',a)).profile;
  assert.equal(saved.matchHistory[0].queueType,'custom');assert.equal(saved.matchHistory[0].xpGained,0);
- assert.equal(saved.totalMatches,receipt.profile.totalMatches);
+ assert.equal(saved.totalMatches,receipt.profile.totalMatches+1); // 新增一场正式 SOLO，私房不增加
  await host.leave();console.log('PASS 私房 SOLO 主动退出判胜，仅留历史');
  await Promise.all([a,b,c].map(t=>beat(t)));
  // 等待房只带走原小队，旁观的独立玩家仍可留在原房。
@@ -165,7 +180,7 @@ try{
    const [leader,mate]=await open();
    let frame;leader.onMessage('frame',()=>frame=true);leader.send('start');
    await wait(()=>frame,'vehicle game');
-   await mate.leave();assert.equal((await act(a)).members.length,2);
+   await abandon(mate);assert.equal((await act(a)).members.length,2);
    await wait(()=>x.board.members.length===1,'vehicle finish');
    await leader.leave();await pair();
    console.log('PASS 载具私房终局移除离线队员');
@@ -183,7 +198,7 @@ try{
    back=await new Client(url).reconnect(key);clients.push(back);back.onMessage('*',()=>{});
   }
   if(lost==='member')right.connection.close();
-  if(lost==='leader')await left.leave();
+  if(lost==='leader')await abandon(left);
   await sleep(150);
   assert.equal((await act(a)).members.length,2);
   await wait(()=>!x.board.locked&&!y.board.locked,'final');
@@ -192,7 +207,7 @@ try{
   assert.equal((await act(b)).members?.length||0,size===2?2:0);
   for(const r of [left,right,back])if(r?.connection.isOpen)await r.leave();
   if(lost==='member'){
-   // 终局清队与原有 8 秒席位释放分别核验。
+   // 终局清队、席位同步释放。
    await wait(async()=>(await item(a,B)).presence==='LOBBY','resume window');
    await pair();
   }

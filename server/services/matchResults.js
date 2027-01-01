@@ -1,3 +1,4 @@
+import {closeHolds} from './sessions.js';
 import {eligibility} from '../../js/shared/matchEligibility.js';
 import {isMelee} from '../../js/config/melee.js';
 import {earned} from '../../js/shared/forfeit.js';
@@ -91,7 +92,12 @@ export function finalGame(room,winner,only){
       seconds:hot?Math.floor(final.objective.elapsedMs/1000):Math.max(0,Math.floor(game?game.time:(endedAt-room.period.startedAt)/1000)),
       ...(game?{vehicles:vehicleReport(stats),enemyVehicles:stats.enemyVehicles||0}:{})});
     const absent=room.batch?.seats.some(seat=>seat.sid===sid&&seat.online===false);
-    const exit=room.departures?.get(uid)??(meta?.exited||meta?.pendingSeat||absent?'disconnect':null);
+    if(!only&&(absent||meta?.pendingSeat))continue;
+    const hold=room.holds?.get(sid);
+    if(!only&&hold?.played===false)continue; // 仅倒计时出现、从未在线进入战斗
+    const idle=(room.idleMs?.get(sid)||0)+(hold?endedAt-hold.lostAt:0);
+    if(idle>0)record.seconds=Math.max(0,record.seconds-Math.floor(idle/1000));
+    const exit=room.departures?.get(uid)??(meta?.exited?'disconnect':null);
     if(exit){record.result=exit;record.offline=true}
     const a=eligibility(record);
     if(!a.rank){record.xpGained=0;if(record.hot)record.hot.xp=0}
@@ -142,6 +148,7 @@ export function finishGame(room,winner){
   if(room.resultsClosed)return;
   room.resultsClosed=true;
   const doc=finalGame(room,winner);
+  closeHolds(room);
   if(doc)settleGame(doc).catch(warn);
 }
 let scanning=false;

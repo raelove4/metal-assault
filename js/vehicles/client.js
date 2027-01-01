@@ -1,3 +1,4 @@
+import {reclaim,wireExit,requestExit} from '../shared/recovery.js';
 import {followedOut} from '../ui/queue.js';
 import {setVehicleOnline} from '../core/gameplayTuning.js';
 import {localMatchPeriod} from '../core/worldClock.js';
@@ -118,7 +119,8 @@ async function start(i,online=false,opts={}){
  let id='me',s,room,raf,done=false,dt=0,prev=performance.now(),lastSend=0,acc=0;
  const ctrl=new AbortController(),listen=(el,t,fn)=>el.addEventListener(t,fn,{capture:true,signal:ctrl.signal});
  root.innerHTML='<div class="vh-stage"><canvas width="1440" height="810"></canvas><button class="vh-quit">Esc　返回</button><div class="vh-note">准备战场…</div></div>';
- query('.vh-quit').onclick=()=>menu(training);
+ const quit=async action=>{if((!online||done||await requestExit(room))&&token===session)action()};
+ query('.vh-quit').onclick=()=>quit(()=>menu(training));
  const canvas=query('canvas'),c=canvas.getContext('2d'),note=query('.vh-note');
  let back,models,wire,recovering=false,requested=-Infinity;
  const log=[],captureCourse=training&&getAuthToken();
@@ -129,11 +131,11 @@ async function start(i,online=false,opts={}){
  let waiting,ui,ping=0,nextPing=0;
  const cancel=root.oncancel;
  closeGame=()=>{waiting?.dispose();root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();
-  if(!done&&room?.receiptId){
+  if(!done&&room?.receiptId&&room.abandoned){
    if(accountBound)readSettlement(room.receiptId,()=>{},false);
    else if(online&&!training&&s?.people[id]&&isGuestSession()){
     const p=s.people[id];
-    settleMatch({matchId:room.receiptId,exit:recovering?'disconnect':'quit'},{...p,kills:p.score},
+    settleMatch({matchId:room.receiptId,exit:'quit'},{...p,kills:p.score},
      {custom:s.custom,online,stats:p.stats||{},mode:s.map.only?'纯载具':'联合战场',mapId:level,score:s.score});
    }
   }
@@ -147,7 +149,7 @@ async function start(i,online=false,opts={}){
    const identity=getSavedAccount()||getProfile();
    const login={visit:opts.visit,seatKey:opts.plan?.key,avatarId:identity?.avatarId,avatarUrl:identity?.avatarUrl,arena,choice,kits,preset:state.activePresetIdx,vehicleSync:1,provider:accountToken?'account':'guest',accountToken,mods:readMods(modKey()),skins:readSkins(),protocol:PROTOCOL,name,kit,look,password:opts.password,fillBots:opts.fillBots};
    matching(true);
-   try{room=opts.plan?await client.joinById(opts.plan.room,login):opts.formalBot?await client.create('combined_bot',{...login,difficulty:opts.difficulty}):opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login)}finally{matching(false)}
+   try{room=opts.plan?.rejoin?await reclaim(client,opts.plan):opts.plan?await client.joinById(opts.plan.room,login):opts.formalBot?await client.create('combined_bot',{...login,difficulty:opts.difficulty}):opts.code?await client.joinById(opts.code,login):opts.create?await client.create('combined_private',login):await client.joinOrCreate('combined',login)}finally{matching(false)}
    if(opts.code&&room.name!=='combined_private'){room.leave();throw Error('房间类型错误')}
    if(token!==session){room.leave();return}
    if(opts.plan){room.sessionId=opts.plan.sid;room.plan=opts.plan}
@@ -162,6 +164,7 @@ async function start(i,online=false,opts={}){
    wire=networkView(id,arenas);
    const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    function attach(link){
+    wireExit(link);
     link.accountBound=accountBound;
     window.dispatchEvent(new CustomEvent('ma:radio',{detail:{room:link,root:waiting?document.body:root,phase:()=>
      token!==session||link!==room||done||recovering||ui?.blocked?'':waiting?'room':'team'}}));
@@ -190,7 +193,7 @@ async function start(i,online=false,opts={}){
      recovering=true;sound.pause();wire.reset();held.clear();input=clean();
      note.hidden=false;note.textContent='连接中断 · 正在返回原对局…';
      const until=performance.now()+REJOIN_SECONDS*1000;
-     for(const wait of [180,380,650,1050,1350,1700,1900]){
+     for(const wait of [180,380,650,1050,1350,1700,1900,1300,1200,300]){
       await delay(wait);
       if(token!==session||done||link!==room)return;
       if(performance.now()>=until)break;
@@ -200,15 +203,15 @@ async function start(i,online=false,opts={}){
        if(!next){pending.then(r=>r.leave()).catch(()=>{});break}
        if(token!==session||done||link!==room){next.leave();return}
        if(next.sessionId!==id||next.roomId!==link.roomId){next.leave();break}
-       room=next;attach(next);next.send('sync');
+       room=next;next.receiptId=link.receiptId;attach(next);next.send('sync');
        setTimeout(()=>{if(token===session&&room===next&&recovering&&!done)menu(false,'未收到恢复快照')},3500);
        return;
       }catch{}
      }
-     if(token===session&&link===room)menu(false,'重连超时，已离开载具对局');
+     if(token===session&&link===room)menu(false,'自动重连结束，登录账号可在有效期内返回对局','lobby');
     });
    }
-   attach(room);
+   attach(room);if(room.returning)room.send('sync');
   }catch{if(token===session)menu(false,opts.code?'加入失败，请检查房间号、密码和开局状态':'连接失败，请检查登录状态和服务器版本');return}
  }else{
   s=new Battle(level,i);
@@ -252,7 +255,7 @@ async function start(i,online=false,opts={}){
   query('.vh-quit').hidden=true;
   const skins=readSkins();
   ui=battleUI(query('.vh-stage'),c,online,kits,s.map,(el,type)=>drawCard(el,type,skins[type]),{
-   select,release,again:()=>start(i,false,opts),garage:()=>menu(false),home:()=>{stop();root.close('lobby')}
+   select,release,again:()=>start(i,false,opts),garage:()=>quit(()=>menu(false)),home:()=>quit(()=>{stop();root.close('lobby')})
   });
   root.oncancel=e=>{e.preventDefault();ui.pause()};
  }
@@ -351,7 +354,7 @@ async function start(i,online=false,opts={}){
   e.stopImmediatePropagation();e.preventDefault();
   const down=type==='keydown',k=e.code;
   if(e.repeat)return;
-  if(down&&k==='Escape'){if(ui)ui.pause();else menu(training);return}
+  if(down&&k==='Escape'){if(ui)ui.pause();else void quit(()=>menu(training));return}
   if(done&&!ui)return;
   press(k,down);
  });

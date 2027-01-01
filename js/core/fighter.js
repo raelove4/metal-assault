@@ -15,6 +15,7 @@ import {pushDamageFloat} from './damageFloats.js';
 import { blastResistance, resolveDamage } from '../shared/damage.js';
 
 let launchSeq = 0;
+export function restoreLaunchSeq(n){if(Number.isSafeInteger(n))launchSeq=Math.max(launchSeq,n)}
 import { getHeadBox, muzzlePoint } from '../shared/hitbox.js';
 import { stepLadder, accelerate, jump, applyGravity, moveBody, applyImpact } from '../shared/movement.js';
 import { getMapData } from '../config/maps.js';

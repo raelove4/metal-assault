@@ -149,7 +149,7 @@ export function advance(room,client,p,m,now){
     c.reload=shell&&c.ammo[i]<w.mag&&c.reserve[i]?now+(w.shellReload||.42)*c.mods.reloadMult*1000:0;
     changed=true;
   }
-  if(changed)snapshot(client,c);
+  if(changed&&client)snapshot(client,c);
 }
 export function install(room){
   room.onMessage('set_loadout',(client,data)=>{

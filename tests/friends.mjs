@@ -1,3 +1,4 @@
+import {abandon} from './seatClient.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -98,7 +99,15 @@ try{
   const back=await new Client(url).reconnect(reconnect);
   clients.push(back);back.onMessage('*',()=>{});
   await wait(async()=> (await item(b,A)).presence==='IN_BATTLE','恢复状态');
-  await Promise.all([back.leave(),other.leave()]);
+  await abandon(back);
+  if(car)await abandon(other);
+  else {
+   const denied=new Promise(resolve=>other.onMessage('abandon_result',resolve));
+   other.onMessage('seat_status',data=>other.send('abandon',data));
+   other.send('seat_status',{});
+   assert.equal((await denied).ok,false);
+   await other.leave();
+  }
   await wait(async()=> (await item(a,B)).presence==='LOBBY','返回大厅');
   console.log('PASS',car?'载具':'步战','邀请、密码、开局失效、重连状态');
  }

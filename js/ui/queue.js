@@ -1,3 +1,6 @@
+import {abandonWarning} from '../shared/recovery.js';
+import {readSettlement} from '../core/authClient.js';
+let recovery;
 import {rankLabel} from '../config/rankData.js';
 import {roomToken,getCurrentAccount} from '../core/authClient.js';
 import {connectDispatch} from '../net/network.js';
@@ -42,6 +45,7 @@ export function startQueue(mode,map,bot){
 }
 function render(){
  const btn=el('btn-open-modes'),node=btn.querySelector('span');
+ el('btn-give-up').hidden=!recovery;
  const label=locked?'返回对局':follower()?'跟随队伍':search?'取消匹配':'开始游戏';
  node.firstChild.textContent=label;
  node.querySelector('small').textContent=locked?'REJOIN':follower()?'SQUAD':search?'CANCEL':'PLAY ONLINE';
@@ -65,6 +69,11 @@ function render(){
  tick();
 }
 function tick(){
+ if(recovery){
+  const left=Math.max(0,Math.ceil((received+recovery.left-performance.now())/1000));
+  el('btn-open-modes').querySelector('small').textContent='原席位保留 · '+left+' 秒';
+  if(!left&&!recovery.expired){recovery.expired=true;socket?.send('command',{action:'sync'})}
+ }
  if(search){
   const sec=Math.floor((performance.now()-received+search.now-search.at)/1000);
   el('queue-time').textContent='匹配中...　'+[Math.floor(sec/60),sec%60].map(n=>String(n).padStart(2,'0')).join(':');
@@ -98,6 +107,7 @@ export function initQueue(screen,enter,visit,exitSquad,describe){
   finally{opening=false}
  }
  function receive(data){
+  if(data.settlement)readSettlement(data.settlement,()=>{});
   if(data.notice)notify(data.notice);
   if(data.members){
    const started=!search&&data.search;
@@ -105,14 +115,15 @@ export function initQueue(screen,enter,visit,exitSquad,describe){
    if(ask.open&&pending&&pending.version!==partyVersion)ask.close('cancel');
    el('queue-mode').textContent=data.search?describe(data.search):'';
    members=data.members;search=data.search;locked=data.locked;received=performance.now();
-   if(!locked)plan=null;
+   recovery=data.recovery;
+   if(!locked||recovery||plan?.rejoin)plan=null;
    render();
    if(started&&!follower())screen('lobby');
   }
   if(data.match){
    const retry=plan?.room===data.match.room;
    plan=data.match;
-   if(!retry)void launch(plan);
+   if(!retry||plan.rejoin)void launch(plan);
   }
   if(data.visit)void visit(data.visit);
  }
@@ -121,7 +132,7 @@ export function initQueue(screen,enter,visit,exitSquad,describe){
   if(next!==token){
    token=next;const prev=socket;socket=null;prev?.leave();
    partyVersion=null;if(ask.open)ask.close("cancel");
-   plan=search=null;locked=false;members=[];render();
+   recovery=plan=search=null;locked=false;members=[];render();
   }
   if(socket||connecting||next===null||(!getCurrentAccount()&&state.currentScreen!=='lobby'&&token===undefined))return;
   connecting=true;
@@ -134,9 +145,14 @@ export function initQueue(screen,enter,visit,exitSquad,describe){
    link.send('command',{action:'sync'});
   }catch{ /* 下次心跳恢复 */ }finally{connecting=false}
  }
+ el('btn-give-up').onclick=()=>{
+  const seat=recovery;
+  if(seat&&socket&&confirm(abandonWarning))socket.send('command',{action:'abandon',matchId:seat.matchId});
+ };
  el('btn-open-modes').addEventListener('click',e=>{
   if(!locked&&!search&&!follower())return;
   e.stopImmediatePropagation();
+  if(recovery){socket?.send('command',{action:'return',matchId:recovery.matchId});return}
   if(locked){if(plan)void launch(plan);else socket?.send('command',{action:'sync'})}
   else if(follower())allowed();
   else socket?.send('command',{action:'cancel'});

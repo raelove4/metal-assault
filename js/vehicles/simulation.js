@@ -494,7 +494,7 @@ export class Battle{
   const loss=resolveDamage({self,hp:p.hp,ap:p.ap,baseDmg:dmg,isBlast:blast,blastResist:p.resist,isHeadshot:head,headshotMult:b.headMult,apDmgMult:b.ap});
   if(!loss)return;
   p.hp=loss.hp;p.ap=loss.ap;p.recovery=4;
-  const sourceRow=self?null:duty(this.people[b.owner],b.model);
+  const sourceRow=self||this.people[b.owner]?.offline?null:duty(this.people[b.owner],b.model);
   if(sourceRow)sourceRow.damage+=loss.hpLoss+loss.apLoss;
   if(!self&&this.people[b.owner]){
    p.hits[b.owner]=this.time;
@@ -506,7 +506,7 @@ export class Battle{
    if(sourceRow)sourceRow.kills++;
    const victimRow=duty(p,this.cars[p.car]?.type);
    if(victimRow)victimRow.deaths++;
-   const killer=self?null:this.people[b.owner],vehicle=this.cars[killer?.car];
+   const killer=self||this.people[b.owner]?.offline?null:this.people[b.owner],vehicle=this.cars[killer?.car];
    const source=throws[b.type]?.contact?throws[b.type].name:b.type==='fire'?'燃烧弹':b.type==='wreck'?'载具殉爆':b.type==='fuel'?'油桶爆炸':!b.type?'载具撞击':A[b.type]?.name||WEAPONS_DB[b.gun||b.type]?.name||'环境伤害';
    const weapon=(V[b.model]?.name?V[b.model].name+' · ':'')+source+(b.cause?'（'+b.cause+'）':'');
    p.report={killerName:self?'自己':killer?.name||'环境',killerTeam:killer?.team||'neutral',weaponName:weapon,
@@ -524,7 +524,7 @@ export class Battle{
    this.leave(p,true);p.respawn=cfg.fighter.respawnTime;p.deaths++;
    if(!self)this.score[b.team]++;
    if(killer){killer.score++;credit(killer,p,b,blast,head)}
-   for(const [id,t] of Object.entries(p.hits))if(id!==b.owner&&this.time-t<=8&&this.people[id]){
+   for(const [id,t] of Object.entries(p.hits))if(id!==b.owner&&this.time-t<=8&&this.people[id]&&!this.people[id].offline){
     this.people[id].assists++;
     const row=duty(this.people[id],p.hitModels?.[id]);
     if(row)row.assists++;
@@ -548,7 +548,7 @@ export class Battle{
   const zone=this.course||b.type==='wreck'||!(dx||dy)?{mult:1,name:''}:armorZone(v,dir);
   const n=base*(1-cfg.armor*(1-(g.pen||0)))*(cfg.air?g.vsAir||1:1)*zone.mult*(g.vehicleDmgMult??1);
   if(!(n>0))return;
-  const source=this.people[b.owner];
+  const source=this.people[b.owner]?.offline?null:this.people[b.owner];
   if(n>=v.hp&&source?.stats&&source.team!==v.team)
    source.stats.enemyVehicles=(source.stats.enemyVehicles||0)+1;
   const row=duty(source,b.model);
@@ -701,9 +701,17 @@ export class Battle{
    v.cd=v.cd.map(t=>Math.max(0,t-dt));v.recoil=Math.max(0,(v.recoil||0)-dt*4);
   }
   for(const p of Object.values(this.people).sort((a,b)=>Number(a.bot)-Number(b.bot))){
+   if(p.retired)continue;
    if(!p.hp){if((p.respawn-=dt)<=0)this.reset(p);continue}
    for(const k of ['cd','frag','immune'])p[k]=Math.max(0,p[k]-dt);
-   if(p.offline)continue;
+   if(p.offline){
+    if(!p.waiting){
+     const idle=clean();
+     if(p.car<0&&!this.map.only)this.input(p,idle);
+     else tickSoldier(p,idle,()=>{});
+    }
+    continue;
+   }
    const u=p.bot?this.bot(p):this.inputs.get(p.id)||clean();
    this.input(p,u);
    const aboard=this.cars[p.car];

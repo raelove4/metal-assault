@@ -8,7 +8,7 @@ const port=process.env.MA_TEST_MONGO_PORT;
 if(port)assert(/^\d{4,5}$/.test(port));
 const env={...process.env,MA_ROOM_FIXTURE:'1',PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:port?'mongodb':'memory',
  MONGODB_URI:port?'mongodb://127.0.0.1:'+port:'',MONGODB_DB:'ma_friend_test_'+process.pid+'_'+Date.now()};
-const child=spawn(process.execPath,[new URL('../server/index.js',import.meta.url).pathname],{env,stdio:['ignore','pipe','inherit']});
+const child=spawn(process.execPath,['--input-type=module','-e',`import {GAME_MODES} from './js/config/modes.js';GAME_MODES.tdm.timeLimitSec=1;await import('./server/index.js')`],{env,stdio:['ignore','pipe','inherit']});
 let url,db;
 child.stdout.on('data',b=>url=String(b).match(/ws:\/\/127.0.0.1:\d+/)?.[0]||url);
 async function wait(fn,label){
@@ -124,6 +124,7 @@ try{
  assert.equal(play[0].state.players.size,10);
  assert.equal(play[0].state.players.get(play[1].sessionId).team,'blue');
  assert(!(await act(a)).matching);
+ await wait(()=>play.every(r=>r.state.matchState==='ended'),'队伍在线终局');
  for(const r of play)await r.leave();
  await Promise.all([a,b,c].map(t=>beat(t)));
  version=(await act(a)).version;

@@ -165,7 +165,7 @@ const duel=make({modeId:'solo',fillBots:false});
 duel.join('a');
 const b=duel.join('b');
 assert.equal(duel.state.matchState,'countdown');
-duel.onLeave(b);
+b.abandoned=true;duel.onLeave(b);
 assert.equal(duel.sent.at(-1).payload.winner,'blue');
 console.log('PASS modes, map pools, countdown, matchmaking, private rooms and settlement');
 

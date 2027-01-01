@@ -9,11 +9,11 @@ import {ownedSkins} from '../../js/config/vehicleSkins.js';
 import colyseus from 'colyseus';
 import {Battle,clean} from '../../js/vehicles/simulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
-import {identity,guardMessages,bind,release,resume} from '../services/sessions.js';
+import {identity,guardMessages,bind,release,drop} from '../services/sessions.js';
 import {getSessionByToken} from '../services/auth.js';
 import {checkedKit} from '../services/vehicleRules.js';
 import {capture,encode} from '../../js/vehicles/snapshot.js';
-import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
+import {PROTOCOL} from '../../js/shared/version.js';
 
 export class VehicleRoom extends colyseus.Room{
  onCreate({arena,password,fillBots,difficulty,assembly,batchKey}){
@@ -137,7 +137,7 @@ export class VehicleRoom extends colyseus.Room{
   for(const s of this.batch.seats)if(!s.online){
    const p=g.people[s.sid];
    p.offline=true;
-   this.clock.setTimeout(()=>{if(!s.online&&p.car>=0)g.leave(p,true)},8000);
+
   }
  }
  begin(){
@@ -202,28 +202,15 @@ export class VehicleRoom extends colyseus.Room{
   if(this.botMatch)this.begin();
  }
  onDispose(){settleSquads(this)}
-  async onLeave(client,consented) {
+  onLeave(client,consented){return drop(this,client,consented)}
+  depart(client,consented) {
+    if(this.resultsClosed){release(this,client);return}
+    if(this.matchId)recordExit(this,client.sessionId,consented);
     leaveWaitingSquad(this,client,consented);
-    if(this.batch){
-      const p=this.game.people[client.sessionId];
-      if(p){this.game.inputs.delete(p.id);p.offline=true;p.held=p.throwing=false;p.cast=0;p.target=-1;this.previous=null}
-      return lostSeat(this,client,consented,next=>{
-       if(p){p.offline=false;this.last.set(p.id,this.game.time);this.previous=null;if(this.started)this.sendFull(next)}
-      });
-    }
+    if(this.batch)return lostSeat(this,client);
     departed(this,client);
   const g=this.game,p=g.people[client.sessionId];if(!p){release(this,client);return}
   g.inputs.delete(p.id);
-  if(!consented&&this.started&&!g.over){
-   p.offline=true;p.held=p.throwing=false;p.cast=0;p.lock=0;p.target=-1;g.transfer(p);this.previous=null;
-   try{
-    const next=await resume(this,client,REJOIN_SECONDS);
-    p.offline=false;this.last.set(p.id,g.time);delete p.nextSync;
-    this.previous=null;
-    this.sendFull(next);return;
-   }catch{}
-  }
-  recordExit(this,client.sessionId,consented);
   release(this,client);
   this.portraits.delete(p.id);g.remove(p.id);this.last.delete(p.id);
   if(this.host===p.id)this.host=this.last.keys().next().value;

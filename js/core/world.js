@@ -21,7 +21,7 @@ import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import {hint} from '../core/preferences.js';
 import { WEAPONS_DB,computeWeaponStats } from '../config/weapons.js';
 import { state, VIEW_W, VIEW_H, ZOOM } from '../state.js';
-import { Fighter } from './fighter.js';
+import { Fighter,restoreLaunchSeq } from './fighter.js';
 import { getBotInput } from './bot.js';
 import { getActiveSolidRects } from './physics.js';
 import { resetMatchStats, settleMatch, recordPlayerKill, getProfile } from './progression.js';
@@ -197,6 +197,13 @@ export function initOnlineMatchState(room) {
   listen('weapon_result',d=>{
     state.player?.showToast(d.reason||('已拾取 '+WEAPONS_DB[d.id].short+' · '+hint('Digit'+(d.slot+1))+' 切换'));
   });
+  listen('restore_progress',d=>{
+    const f=state.player;if(!f)return;
+    restoreLaunchSeq(d.launch);
+    f.inputSeq=Math.max(f.inputSeq||0,d.ack||0);
+    f.invulnTimer=d.invuln;f.rollTimer=d.roll;
+    if(!f.alive)f.respawnTimer=d.respawn;
+  });
   listen('combat_state',d=>{
     if(d.matchId)room.receiptId=d.matchId;
     const f=state.player;
@@ -207,12 +214,13 @@ export function initOnlineMatchState(room) {
       if(f.awaitingKit&&!d.kit)return;
       room.armsEpoch=d.epoch;
       room.armsVersion=d.version;
-      if(d.kit){f.fireTimer=Math.max(d.fire,d.swap);f.meleeCooldown=d.melee}
+
     }
     room.combatSeq=d.ack;
     if(d.kit){
       f.applyLoadout(d.kit,stage,true);
-      if(stage)f.ap=room.state.players.get(room.sessionId).ap;
+      f.fireTimer=Math.max(d.fire,d.swap);f.meleeCooldown=d.melee;
+      f.ap=room.state.players.get(room.sessionId).ap;
     }
     for(const t of d.temporary||[]){
       if(f.weapons[t.slot]?.id!==t.id)f.equipSlot(t.slot,t.id);
@@ -341,8 +349,8 @@ export function initOnlineMatchState(room) {
         } else if (isMe) {
           f.appearance = equippedLook(ownerKey(isGuestSession()?null:getCurrentAccount()),getProfile());
           state.player = f;
-          sendLoadoutMeta(f);
-          sendPlayerSync(f);
+          if(room.returning)Object.assign(f,{vx:p.vx,vy:p.vy,inputSeq:p.inputAck||0,invulnTimer:0});
+          else {sendLoadoutMeta(f);sendPlayerSync(f)}
         }
         state.fighters.push(f);
       }
@@ -437,7 +445,8 @@ export function initOnlineMatchState(room) {
   };
 
   syncPlayersFromState(room.state);
-  if(['arms_race','hardpoint'].includes(state.currentModeId)&&room.state.matchState==='playing')room.send('resume_fields');
+  if(room.state.matchState==='round_end')state.matchState='round_end';
+  if(room.returning||['arms_race','hardpoint'].includes(state.currentModeId)&&room.state.matchState==='playing')room.send('resume_fields');
   // 第二位入场者同样从自己的真实出生点开始镜头跟随。
   Object.assign(state.camera, cameraTarget(getMapData(state.currentMapId), state.player.cx, state.player.cy));
   function watch(target){
@@ -455,10 +464,10 @@ export function initOnlineMatchState(room) {
       const f=state.player;
       if(me.alive&&(!f.alive||me.deaths>f.deaths))f.respawn();
       if(me.alive&&state.currentModeId==='arms_race')f.awaitingKit=true;
-      Object.assign(f,{x:me.x,y:me.y,vx:me.vx,vy:me.vy,history:[],lastInput:null});
+      Object.assign(f,{inputSeq:me.inputAck||0,x:me.x,y:me.y,vx:me.vx,vy:me.vy,history:[],lastInput:null});
       syncPlayersFromState(next.state,true);
       if(next.state.matchState==='round_end')state.matchState='round_end';
-      if(['countdown','playing'].includes(next.state.matchState))next.send('resume_fields');
+      if(['countdown','playing','round_end'].includes(next.state.matchState))next.send('resume_fields');
       if(next.state.matchState==='ended')next.send('resume_result');
       return true;
     };

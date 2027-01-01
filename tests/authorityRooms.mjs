@@ -1,3 +1,4 @@
+import {abandon} from './seatClient.mjs';
 // 隔离进程缩短计时和队列，回合制人机注入红方淘汰。服务器入口和客户端 SDK 使用真实 HTTP、WS。
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -69,7 +70,7 @@ try{
   assert.equal(host.roomId,other.roomId);
   if(round){
    await wait(()=>host.state?.matchState==='playing','playing');
-   await other.leave();
+   await abandon(other);
   }
   await wait(()=>end,mode);
   assert.match(end.matchId,/^srv_/);
@@ -107,27 +108,21 @@ try{
   await assert.rejects(new Client(url).create(name,opts));
   await assert.rejects(new Client(url).create(name,{...opts,accountToken:latest.token,protocol:PROTOCOL-1}));
   const r=await new Client(url).create(name,{...opts,accountToken:latest.token});
-  let end,first;
+  let end,first,live=false;
   r.onMessage('*',(type,data)=>{
    if(type==='match_ended')end=data;
+   if(type==='frame'&&(data.full?.time??data.time)>=0)live=true;
    if(type==='frame'&&data.full){first??=data.full;if(data.full.over)end=data.full}
   });
   await assert.rejects(new Client(url).joinById(r.roomId,{...opts,accountToken:b.token}));
   if(mode==='armor'||mode==='tdm'){
-   await wait(()=>car?first:r.state?.matchState==='playing','断线前');
+   await wait(()=>car?live:r.state?.matchState==='playing','断线前');
    const reconnect=r.reconnectionToken;
    r.connection.close(4101);
    await sleep(1600);
-   const back=await new Client(url).reconnect(reconnect);
-   assert.equal(back.sessionId,r.sessionId);
-   back.onMessage('*',(type,data)=>{
-    if(type==='match_ended')end=data;
-    if(type==='frame'&&data.full?.over)end=data.full;
-   });
-   back.send(car?'sync':'resume_result');
-   await wait(()=>end,'断线跨终局恢复 '+mode);
-   if(car)assert.equal(end.people[r.sessionId].offline,false);
-   await back.leave();
+   await assert.rejects(new Client(url).reconnect(reconnect));
+   const receipt=await wait(async()=>{const row=(await api('auth/me',latest.token)).profile.matchHistory[0];return row?.mode===(car?'纯载具':mode)&&row},'离线终局');
+   end={matchId:receipt.id};
   }
   await wait(()=>end,'正式人机 '+mode);
   if(car)assert.equal(Object.keys(first.people).length,10);

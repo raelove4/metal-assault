@@ -196,3 +196,5 @@
  #task-center .tc-foot{flex-wrap:wrap}
  #task-center #tc-all{width:100%}
 }
+
+#lobby-screen #btn-give-up[hidden]{display:none}

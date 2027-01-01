@@ -181,6 +181,11 @@ if (process.argv[2] === '--client') {
         data={prev,v:f.x,target:f.netX};
       } else if(cmd==='ping')net.sendPing(Date.now()-30,73);
       else if(cmd==='leave'){
+        if(['playing','countdown','round_end'].includes(net.currentRoom?.state?.matchState)){
+          const {requestExit}=await import('../js/shared/recovery.js');
+          globalThis.confirm=()=>true;
+          assert(await requestExit(net.currentRoom));
+        }
         await net.leaveRoom();state.isOnline=false;
       } else if(cmd==='recover'){
         const previous=net.currentRoom;
@@ -234,7 +239,9 @@ if (process.argv[2] === '--client') {
   assert.equal(resolveMatchEndpoint({hostname:'example.test',search:'?server=ws%3A%2F%2F127.0.0.1%3A2999'}),'ws://127.0.0.1:2999');
   // 在隔离测试服缩短交战距离，保留真实房间、射速、飞行与伤害判定。
   const server=spawn(process.execPath,['--input-type=module','-e',`
-    // 短断重连验证使用小容量团队局，真人 SOLO 已改为退出直接判负。
+    // 仅缩短测试房间总保留时间。
+    import {recoveryPolicy} from './js/shared/recovery.js';
+    recoveryPolicy.hold.tdm=3;
     import {GAME_MODES} from './js/config/modes.js';
     GAME_MODES.tdm.teamSize=1;
     // 仅本机测试子进程启用，生产房间不注册测试消息。

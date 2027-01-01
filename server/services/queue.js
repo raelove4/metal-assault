@@ -1,15 +1,15 @@
-import {recordExit} from './matchResults.js';
+import {holdSeconds} from '../../js/shared/recovery.js';
 import colyseus from 'colyseus';
 import {randomUUID} from 'node:crypto';
 import {queues,vehicles} from '../../js/config/queues.js';
-import {PROTOCOL,REJOIN_SECONDS} from '../../js/shared/version.js';
+import {PROTOCOL} from '../../js/shared/version.js';
 import {lineup} from './pool.js';
-import {identity,current,occupied,bind,release,resume} from './sessions.js';
+import {identity,current,occupied,bind,release,seatEvents,returnInfo,issueReturn,giveUp} from './sessions.js';
 import {rankEvents,getSessionByToken} from './auth.js';
 import {groupFor,queueEvents} from './party.js';
 
 const links=new Map(),tickets=new Set(),jobs=new Map(),launches=new Map(),visits=new Map();
-const send=(uid,data)=>links.get(uid)?.client.send('dispatch',data);
+const send=(uid,data)=>{const l=links.get(uid);if(l&&current(uid,l.who.version))l.client.send('dispatch',data)};
 const fail=message=>{throw Error(message)};
 function refreshRank(uid,level){
  const link=links.get(uid);
@@ -26,7 +26,7 @@ function board(uid){
 }
 function update(uid){
  const job=jobs.get(uid);
- send(uid,{members:board(uid),partyVersion:groupFor(uid)?.version,search:job&&!job.seats?{at:job.at,mode:job.mode,map:job.map,bot:job.bot,now:Date.now()}:null,locked:!!job?.seats});
+ send(uid,{members:board(uid),partyVersion:groupFor(uid)?.version,search:job&&!job.seats?{at:job.at,mode:job.mode,map:job.map,bot:job.bot,now:Date.now()}:null,locked:!!job?.seats||!!returnInfo(uid),recovery:returnInfo(uid)});
 }
 function cancel(ticket,name){
  if(!tickets.delete(ticket))return;
@@ -81,6 +81,7 @@ function unlock(job){
  for(const s of job.seats){
   if(jobs.get(s.uid)===job){jobs.delete(s.uid);update(s.uid)}
  }
+ for(const s of job.seats)clearTimeout(s.timer);
  if(job.room){job.room.autoDispose=true;if(!job.room.clients.length)setTimeout(()=>job.room.disconnect(),100)}
 }
 export function complete(room){
@@ -118,7 +119,18 @@ async function lock(first,plan){
   job.until=Date.now()+cfg.successCountdownSec*1000;
   for(const seat of seats){update(seat.uid);announce(job,seat)}
   job.timer=setTimeout(()=>{
-   try{job.room.deployBatch()}catch(e){abort(e)}
+   try{
+    job.room.deployBatch();
+    for(const seat of seats)if(!seat.online&&!job.done){
+     seat.until=Date.now()+holdSeconds(job.room)*1000;
+     seat.timer=setTimeout(()=>{
+      if(job.done||seat.online||seat.forfeit)return;
+      job.room.participants?.delete(seat.sid);
+      retire(job.room,seat);
+      seatEvents.changed(seat.uid,job.room,true);
+     },holdSeconds(job.room)*1000);
+    }
+   }catch(e){abort(e)}
   },cfg.successCountdownSec*1000);
  }catch(e){abort(e)}finally{launches.delete(key)}
  function abort(e){
@@ -146,7 +158,9 @@ export class Dispatch extends colyseus.Room{
    if(!link||links.get(link.who.uid)!==link||!current(link.who.uid,link.who.version))return;
    const id=link.who.uid,job=jobs.get(id);
    try{
-    if(o?.action==='start')enqueue(link,o);
+    if(o?.action==='return')client.send('dispatch',{match:issueReturn(link.who,o.matchId)});
+    else if(o?.action==='abandon')giveUp(link.who,o.matchId);
+    else if(o?.action==='start')enqueue(link,o);
     else if(o?.action==='cancel'){
      if(!job||job.seats||job.members[0].uid!==id)fail('当前无法取消匹配');
      cancel(job);
@@ -177,14 +191,7 @@ export class Dispatch extends colyseus.Room{
   if(links.get(uid)!==this.link)return;
   links.delete(uid);
   const job=jobs.get(uid);
-  if(job?.seats&&job.mode==='solo'&&!job.ai){
-   const seat=job.seats.find(s=>s.uid===uid);
-   // 战斗连接已接管后，单独丢失大厅连接不判负。
-   if(!seat.online){
-    seat.forfeit=true;
-    job.room?.forfeitSolo(seat.sid);
-   }
-  }else cancel(job,name);
+  if(!job?.seats)cancel(job,name);
   for(const m of groupFor(uid)?.members||[])update(m.uid);
  }
 }
@@ -192,41 +199,41 @@ export class Dispatch extends colyseus.Room{
 // 房间实体保留稳定编号，重连仍需账号和该席位的独立凭证。
 export function claim(room,client,o,auth){
  const s=room.batch.seats.find(x=>x.key===o.seatKey);
- if(room.batch.done||!s||s.forfeit||s.online||s.guest!==auth.identity.guest||!s.guest&&s.uid!==auth.identity.uid)fail('席位不可用');
+ if(room.batch.done||!s||s.forfeit||s.online||s.until<=Date.now()||s.guest!==auth.identity.guest||!s.guest&&s.uid!==auth.identity.uid)fail('席位不可用');
  if(s.guest)auth.identity.uid=s.uid;
  bind(room,client,auth);
- client.sessionId=s.sid;s.online=true;
+ client.sessionId=s.sid;s.online=true;clearTimeout(s.timer);s.until=undefined;
  return s;
 }
-export async function lostSeat(room,client,consented,restore){
+seatEvents.changed=(uid,r,ended)=>{
+ if(ended&&jobs.get(uid)?.room===r)jobs.delete(uid);
+ update(uid);
+ if(ended&&r.matchId&&(r.departures?.has(uid)||[...r.participants?.values()||[]].includes(uid)))send(uid,{settlement:r.matchId});
+};
+export function lostSeat(room,client){
  const s=room.batch.seats.find(x=>x.sid===client.sessionId&&x.uid===client.auth?.identity?.uid);
  if(!s||!s.online)return;
- if(!consented&&!room.batch.done){
-  try{const next=await resume(room,client,REJOIN_SECONDS);restore(next);return}catch{}
- }
- if(!room.batch.done&&room.matchId){
-  recordExit(room,s.sid,consented);
-  s.forfeit=true;
-  if(room.batch.mode==='solo'&&!room.batch.ai)room.forfeitSolo(s.sid);
- }
  release(room,client);s.online=false;
- if(room.batch.mode==='hardpoint'){
-  // 仅 SDK 在保留期内接管原连接，离场或超时后禁止用排队凭证二次认领。
-  s.forfeit=true;
-  const p=room.state.players.get(s.sid);
-  if(p)p.alive=false;
-  room.getMeta(s.sid).exited=true;
-  if(room.batch.done)return;
-  if(room.batch.seats.every(x=>x.forfeit)){
-   room.endMatch('draw','所有参战玩家已离场');
-  }
-  return;
- }
+ if(!room.matchId){announce(room.batch,s);return}
+ retire(room,s);
+}
+function retire(room,s){
+ s.forfeit=true;
  if(room.game){
   const p=room.game.people[s.sid];
   if(p?.car>=0)room.game.leave(p,true);
+  if(p){p.offline=true;p.waiting=true;p.retired=true}
+  if(room.batch.seats.every(x=>x.forfeit)&&!room.batch.done){
+   room.game.over='平局';room.game.winner='draw';room.resultsClosed=true;
+   complete(room);
+  }
+ }else{
+  if(room.batch.mode==='solo'&&!room.batch.ai&&room.forfeitSolo(s.sid))return;
+  const p=room.state.players.get(s.sid);
+  if(p)p.alive=false;
+  room.getMeta(s.sid).exited=true;
+  if(room.batch.seats.every(x=>x.forfeit)&&!room.batch.done)room.endMatch('draw','所有参战玩家已离场');
  }
- if(!room.batch.done)announce(room.batch,s);
 }
 
 // 私房凭证只对一个账号和一间房间生效。

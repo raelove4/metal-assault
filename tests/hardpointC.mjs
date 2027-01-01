@@ -200,7 +200,7 @@ test('真实房间开场、模拟帧、击杀重生、预告、断线及唯一�
  // 席位保留期即使旧连接暂时仍在 clients 中，也不得参与。
  let resume;
  room.allowReconnection=(_,seconds)=>{
-   assert.equal(seconds,8);
+   assert.equal(seconds,60);
    return new Promise(resolve=>resume=resolve);
  };
  const leaving=room.onLeave(clients[1],false);

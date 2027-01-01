@@ -1,3 +1,4 @@
+import {reclaim,wireExit} from '../shared/recovery.js';
 import {state} from '../state.js';
 import {PROTOCOL,REJOIN_SECONDS} from '../shared/version.js';
 import { GAME_MODES, MATCHMAKING } from '../config/modes.js';
@@ -52,7 +53,7 @@ async function restoreRoom(previous,code){
   const deadline=Date.now()+REJOIN_SECONDS*1000;
   status('连接中断，正在返回原对局…');
   window.dispatchEvent(new CustomEvent('clear-game-input'));
-  for(const wait of [250,500,900,1400,1700,1800]){
+  for(const wait of [250,500,900,1400,1700,1800,1600,1400,450]){
     await delay(wait);
     if(recovery!==attempt)return;
     if(Date.now()>=deadline)break;
@@ -81,7 +82,7 @@ async function restoreRoom(previous,code){
   }
   if(recovery!==attempt)return;
   recovery=null;status('');
-  leaveReceipt(previous,'disconnect');
+  if(!previous.accountBound)leaveReceipt(previous,'disconnect');
   lost(previous,code);
 }
 function leaveReceipt(room,exit){
@@ -94,6 +95,7 @@ function lost(room,code){
   window.dispatchEvent(new CustomEvent('ma:room-disconnected',{detail:{room,code}}));
 }
 function adoptRoom(room){
+  wireExit(room);
   room.accountBound=!!getCurrentAccount()&&resolveMatchEndpoint(window.location)===API_BASE&&!new URLSearchParams(window.location.search).has('server');
   currentRoom=room;
   window.dispatchEvent(new CustomEvent('ma:radio',{detail:{room,phase:()=>{
@@ -140,7 +142,7 @@ export async function joinLocked(plan){
  return withConnectLock(async()=>{
   await leaveRoom();
   const user=await getUserIdentity('战士');
-  const room=await getClient().joinById(plan.room,{...getJoinVisuals(user),name:user.name,seatKey:plan.key});
+  const room=plan.rejoin?await reclaim(getClient(),plan):await getClient().joinById(plan.room,{...getJoinVisuals(user),name:user.name,seatKey:plan.key});
   room.sessionId=plan.sid;room.plan=plan;
   return adoptRoom(room);
  });
@@ -204,7 +206,7 @@ export async function leaveRoom() {
   currentRoom = null; // 在等待关闭前解除绑定，防止旧 onLeave 清空后续房间
   if (leavingRoom && leavingRoom.connection?.isOpen !== false) {
     const closing = Promise.resolve().then(() => leavingRoom.leave());
-    leaveReceipt(leavingRoom,'quit');
+    if(leavingRoom.abandoned)leaveReceipt(leavingRoom,'quit');
     pendingLeave = closing;
     try { await closing; }
     finally { if (pendingLeave === closing) pendingLeave = null; }

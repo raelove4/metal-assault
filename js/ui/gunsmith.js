@@ -1,3 +1,4 @@
+import {requestExit} from '../shared/recovery.js';
 import {resultLabel,eligibility} from '../shared/matchEligibility.js';
 import {renameEnabled} from '../config/outfits.js';
 import {HARDPOINT} from '../config/hardpoint.js';
@@ -757,6 +758,7 @@ export function initUI() {
     combined=vehicles(plan.mode);armorOnly=plan.mode==='armor';
     if(!combined)state.currentModeId=plan.mode;
     setScreen('wait');
+    if(!plan.rejoin){
     waitEl.classList.add('success');
     const until=performance.now()+plan.left;
     const st={mapId:plan.map,modeId:plan.mode,teamSize:queues[plan.mode].teamSize,damageFeed:2,
@@ -770,6 +772,7 @@ export function initUI() {
       if(left)setTimeout(tick,150);
     };
     tick();
+    }
     if(combined)return vehicleLayer(hub=>hub.deploy(plan.map,preference,true,{plan,wait:vehicleWaiting},setScreen));
     enterWaitRoom(await joinLocked(plan));
   },visit,exitSquad,q=>{
@@ -804,7 +807,7 @@ export function initUI() {
   backBtnEl.onclick = () => togglePause();
   document.getElementById('btn-pause-resume').onclick = () => setPaused(false);
   document.getElementById('btn-pause-restart').onclick = () => launchMatch();
-  document.getElementById('btn-pause-lobby').onclick = () => setScreen('lobby');
+  document.getElementById('btn-pause-lobby').onclick = async () => {if(await requestExit(currentRoom))setScreen('lobby')};
 
   const soundBtn = document.getElementById('btn-pause-sound');
   initAudioControls(soundBtn);
@@ -858,7 +861,7 @@ export function initUI() {
     const renderWait = (st) => {
       if (currentRoom !== room || !st.players?.has(room.sessionId)) return;
       if(st.protocol!==PROTOCOL)return incompatible();
-      if (st.matchState === 'countdown' || st.matchState === 'playing') return start();
+      if (st.matchState === 'countdown' || st.matchState === 'playing'||st.matchState==='round_end') return start();
       if (state.currentScreen !== 'wait') return;
       if(!room.plan)paintWaiting(room,st);
     };
@@ -893,7 +896,7 @@ export function initUI() {
     if (state.currentScreen === 'game' && state.matchState === 'ended') return;
     setScreen('lobby');
     if(e.detail.code===4021)return followedOut();
-    alert(e.detail.code===4015?'队伍集合超时或队员已退出，请重新准备。':e.detail.code === NETWORK_CLOSE_CODE.duplicateUid ? '此账号已在另一连接加入房间，请重新匹配。' : '已与联机房间断开，请重新匹配。');
+    alert(e.detail.code===4015?'队伍集合超时或队员已退出，请重新准备。':e.detail.code === NETWORK_CLOSE_CODE.duplicateUid ? '此账号已在另一连接加入房间，请重新匹配。' : e.detail.room?.accountBound?'连接已断开。如仍有保留席位，可在大厅返回对局。':'连接已断开，游客仅支持原页面自动恢复。');
   });
 
   document.getElementById('btn-wait-start').onclick = () => sendStartPrivate();
