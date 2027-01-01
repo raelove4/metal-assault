@@ -13,9 +13,9 @@ export const PROGRESSION_CONFIG = {
   matchHistoryLimit: 25  // 本地与云端保留相同数量的最近战绩
 };
 
-// 常规武器按军衔阶段动态授权，AT 发射器独立。近战扩充留至 OPT-01E。
+// 常规武器按军衔阶段动态授权，AT 发射器独立。近战仅按军衔授权。
 export const WEAPON_RANKS=Object.freeze({
- m4a1:1,deagle:1,knife:1,mp5:3,g18:5,m870:8,akm:10,lmg:13,vector:15,svd:18,rpg:20,awp:25
+ m4a1:1,deagle:1,knife:1,baton:4,axe:7,saber:12,hammer:16,mp5:3,g18:5,m870:8,akm:10,lmg:13,vector:15,svd:18,rpg:20,awp:25
 });
 export const DEFAULT_UNLOCKED_WEAPONS=Object.keys(WEAPON_RANKS).filter(id=>WEAPON_RANKS[id]===1);
 
@@ -46,5 +46,5 @@ export const MISSION_POOL = [
   { type: 'headshots', title: '精准点射', desc: '累计爆头击杀 {target} 名敌人',   target: 2,  xp: 160, credits: 200 },
   { type: 'wins',      title: '战术胜利', desc: '赢得 {target} 场对局胜利',       target: 1,  xp: 150, credits: 180 },
   { type: 'blast',     title: '爆破专家', desc: '用手雷/油桶/RPG 击杀 {target} 人', target: 2, xp: 150, credits: 180 },
-  { type: 'melee',     title: '近身搏杀', desc: '用战术匕首击杀 {target} 名敌人', target: 1,  xp: 180, credits: 220 }
+  { type: 'melee',     title: '近身搏杀', desc: '用近战武器击杀 {target} 名敌人', target: 1,  xp: 180, credits: 220 }
 ];

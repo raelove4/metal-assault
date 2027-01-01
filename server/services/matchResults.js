@@ -1,3 +1,4 @@
+import {isMelee} from '../../js/config/melee.js';
 import {earned} from '../../js/shared/forfeit.js';
 import {randomUUID} from 'node:crypto';
 import {PROGRESSION_CONFIG as rules} from '../../js/config/progressionConfig.js';
@@ -34,7 +35,7 @@ export function creditSource(meta,id,head,blast){
   const stats=meta.summary??={headshots:0,throwKills:0,blastKills:0,meleeKills:0,weaponStats:{}};
   if(head)stats.headshots++;
   if(blast)stats.blastKills++;
-  if(id==='knife')stats.meleeKills++;
+  if(isMelee(id))stats.meleeKills++;
   if(['grenade','fire','claymore','antiTank'].includes(id))stats.throwKills++;
   if(Object.hasOwn(WEAPONS_DB,id)){
     const row=stats.weaponStats[id]??={kills:0,headshots:0};

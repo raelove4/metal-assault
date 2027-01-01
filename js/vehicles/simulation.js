@@ -1,3 +1,5 @@
+import {swing,advanceSwing} from '../shared/melee.js';
+import {duration} from '../config/melee.js';
 import {advanceFire,groundFire,closeTrap} from '../shared/tactical.js';
 import {throws,contactTarget,immobilize,shieldAt,canPlace,burnShields} from '../shared/tactical.js';
 import {GADGETS_DB} from '../config/perks.js';
@@ -110,7 +112,7 @@ export function pitch(v,x,y){
 export function clean(o={}){
  const q={x:clamp(Number.isFinite(o.x)?o.x:0,-50,5400),y:clamp(Number.isFinite(o.y)?o.y:0,-200,820)};
  for(const k of ['a','d','w','s','fire','alt','brake','use','seat','flare','jump','frag','reload','roll','gadget','throwing','melee'])q[k]=o[k]===true;
- q.slot=slots.includes(o.slot)||/^key[1-5]$/.test(typeof o.slot==='string'?o.slot:'')?o.slot:'';
+ q.slot=slots.includes(o.slot)||/^key[1-6]$/.test(typeof o.slot==='string'?o.slot:'')?o.slot:'';
  return q;
 }
 export class Battle{
@@ -322,7 +324,7 @@ export class Battle{
     this.event('seatBusy',p.x,p.y,'座位已满或超出距离',p.id);return;
    }
    if(next){
-    this.board(p,next);
+    p.swing=null;this.board(p,next);
     if(this.people[next.crew[0]]?.offline)this.transfer(this.people[next.crew[0]]);
    }
    v=this.cars[p.car];
@@ -376,28 +378,34 @@ export class Battle{
    }
    if(k&&carried(p).includes(k))switchSlot(p,k);
   }
-  const slash=u.melee&&p.grounded&&!p.onLadder&&!p.chute&&!p.landing&&!p.rollTimer&&!p.cast&&!p.meleeCooldown&&!u.jump;
+  const blade=WEAPONS_DB[p.meleeId];
+  const slash=(u.melee||p.slot==='melee'&&u.fire)&&!p.meleeDraw&&p.grounded&&!p.onLadder&&!p.chute&&!p.landing&&!p.rollTimer&&!p.cast&&!p.meleeCooldown&&!u.jump;
   const guided=this.shots.some(b=>b.owner===p.id&&b.guide==='beam');
   p.landing=Math.max(0,(p.landing||0)-dt);
   if(p.chute)p.canopy=Math.min(1,(p.canopy||0)+dt/descent.deploy);
-  const move=this.course?1:p.armor.moveMult*p.mods.moveMult*(firearm(p.slot)?p.w.moveMult:1);
+  const move=this.course?1:p.armor.moveMult*p.mods.moveMult*(p.slot==='melee'?blade.moveMult:firearm(p.slot)?p.w.moveMult:1);
   const speed=p.chute?descent.steer:(guided?198*(equipped==='beam'?tuned:A.beam).slow:198)*move*(p.landing>0?.55:1);
   p.walkSpeed=speed;p.sneak=p.mods.stealthMoveMult;
   moveFoot(this,p,u,dt,speed,p.sneak,(x,y)=>this.event('land',x,y));
   if(slash&&p.grounded&&!p.onLadder){
-   const blade=WEAPONS_DB.knife;
    p.loading=p.recoilOffset=p.bloom=p.lock=0;p.target=-1;p.throwing=false;
-   p.cd=Math.max(p.cd,blade.fireRate);p.meleeCooldown=blade.fireRate;p.meleeSlashTimer=.29;
+   p.cd=Math.max(p.cd,blade.fireRate);p.meleeCooldown=blade.fireRate;p.meleeSlashTimer=duration(blade);
+   p.swing=swing(blade,p.aim);
    u.fire=false;p.held=false;
-   const victim=Object.values(this.people).filter(a=>a.hp&&!a.waiting&&a.team!==p.team&&a.car<0&&dist(p,a)<blade.meleeRange+12&&Math.cos(angle(p,a)-p.aim)>.2&&!laserStop(this,p,a)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
-   const shield=this.walls.find(r=>r.kind==='shield'&&r.hp&&dist(p,{x:r.x+7,y:r.y+28})<blade.meleeRange+12&&Math.cos(angle(p,{x:r.x+7,y:r.y+28})-p.aim)>.2);
-   if(shield)shield.hp=Math.max(0,shield.hp-blade.dmg);
-   else if(victim)this.hurt(victim,blade.dmg,{type:'knife',owner:p.id,team:p.team,x:p.x},blade.knockback);
-   return;
   }
+  if(p.rollTimer||p.onLadder)p.swing=null;
+  advanceSwing(p.swing,slash?0:dt,(w,inside)=>{
+   const shield=this.walls.find(r=>r.kind==='shield'&&r.hp&&inside(r.x+7-p.x,r.y+28-p.y)&&
+    !laserStop({...this,walls:this.walls.filter(z=>z!==r)},p,{x:r.x+7,y:r.y+28}));
+   if(shield){shield.hp=Math.max(0,shield.hp-w.dmg);return true}
+   const victim=Object.values(this.people).filter(a=>a.hp&&!a.waiting&&a.team!==p.team&&a.car<0&&
+    inside(a.x-p.x,a.y-p.y)&&!laserStop(this,p,a)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
+   if(victim)this.hurt(victim,w.dmg,{type:w.id,owner:p.id,team:p.team,x:p.x,ap:cfg.combat.meleeApDmgMult},w.knockback);
+   return !!victim;
+  });
   if(p.meleeCooldown>0)return;
   let target;
-  const w=firearm(p.slot)?p.w:p.slot===equipped?tuned:A[p.slot];
+  const w=p.slot==='melee'?blade:firearm(p.slot)?p.w:p.slot===equipped?tuned:A[p.slot];
   const previous=p.target;
   if(p.slot==='seeker'&&p.ammo.seeker){
    target=this.cars.filter(t=>t.hp&&t.team!==p.team&&!t.shield&&dist(t,u)<w.ring&&dist(t,p)<1800&&this.clear(p,t)).sort((a,b)=>dist(a,u)-dist(b,u))[0];
@@ -426,6 +434,7 @@ export class Battle{
   }
   if(!p.cast)reload(p,u);
   if(p.cast||p.rollTimer||p.throwing)return;
+  if(p.slot==='melee')return;
   const fire=u.fire&&(!p.held||w.auto);p.held=u.fire;
   if(!fire||p.cd>0||w.lockOnly&&p.lock<1)return;
   if(firearm(p.slot)){

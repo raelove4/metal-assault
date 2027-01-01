@@ -43,6 +43,7 @@ export function advanceAchievements(p,r){
   if(r.queueType==='match')add(stats,'onlineWins',1);
  }
  add(stats,'kills',r.kills);
+ add(stats,'meleeKills',Math.min(safe(r.kills),safe(r.meleeKills)));
  add(stats,'assists',r.assists);
  const xp=PROGRESSION_CONFIG.settlement.xp;
  const heads=r.mode==='hardpoint'&&r.hot?r.headshots:xp.headshot?(r.xpGained-xp[r.result]-r.kills*xp.kill-r.assists*xp.assist)/xp.headshot:r.headshots;

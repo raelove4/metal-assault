@@ -2,7 +2,7 @@ export const actions={
   KeyA:['向左 / 上个观战目标','ArrowLeft'],KeyD:['向右 / 下个观战目标','ArrowRight'],
   KeyW:['上梯 / 跳跃','ArrowUp'],KeyS:['蹲下 / 下梯','ArrowDown'],Space:['跳跃'],KeyC:['切换卧倒'],ShiftLeft:['翻滚','ShiftRight'],
   Mouse0:['射击'],Mouse2:['开镜'],KeyR:['换弹'],KeyG:['按住瞄准 · 松开投掷 / 按下布设'],KeyQ:['使用战术道具'],
-  Digit1:['主武器 I'],Digit2:['主武器 II'],Digit3:['副武器 / 箱旁领取追光'],Digit4:['追光 / 箱旁领取猎空'],KeyV:['快速近战'],
+  Digit1:['主武器 I'],Digit2:['主武器 II'],Digit3:['副武器 / 箱旁领取追光'],Digit4:['追光 / 箱旁领取猎空'],Digit6:['近战武器'],KeyV:['快速近战'],
   KeyE:['拾取武器 / 载具登乘与脱离'],KeyF:['载具 · 干扰'],Digit5:['猎空 · 软锁'],KeyN:['载具训练 · 跳过'],
   KeyM:['战术地图'],Tab:['按住查看计分板'],KeyB:['靶场改装'],KeyT:['靶场补给'],
   F1:['出击配置 1'],F2:['出击配置 2'],F3:['出击配置 3'],F4:['出击配置 4'],F5:['出击配置 5']
@@ -55,9 +55,9 @@ export function restore(data){
   if(!data||typeof data!=='object')return;
   if(data.keys){
     const keys={...data.keys};
-    delete keys.Digit6;delete keys.Digit7;
+    delete keys.Digit7;
     const used=new Set(Object.values(keys).flat());
-    for(const id of ['KeyE','KeyF','Digit5','KeyV','KeyN'])if(!keys[id]){
+    for(const id of ['KeyE','KeyF','Digit5','KeyV','KeyN','Digit6'])if(!keys[id]){
       const code=[id,...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split('').map(c=>/\d/.test(c)?'Digit'+c:'Key'+c),...Array.from({length:10},(_,i)=>'Numpad'+i)].find(k=>!used.has(k));
       keys[id]=[code,''];used.add(code);
     }

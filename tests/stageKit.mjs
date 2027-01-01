@@ -99,7 +99,7 @@ test('真实房间禁用玩家配装，空槽不可切换，旧枪不可发射�
   const c=m.combat,b=[...r.botSim.bots.values()][0];
   assert.equal(b.weaponIdx,2);assert.equal(b.maxAp,ARMORS_DB.standard.ap);
   assert.equal(out.at(-1).kit.primaryId,null);assert.equal(c.slot,2);
-  for(const slot of [0,1,3,-1,99])events.switch_weapon(cl,{slot,epoch:1,seq:c.ack+1});
+  for(const slot of [0,1,-1,99])events.switch_weapon(cl,{slot,epoch:1,seq:c.ack+1});
   assert.equal(c.slot,2);const ammo=c.ammo[2];
   events.shoot(cl,{epoch:1,seq:c.ack+1,launchId:1,weaponId:'rpg',angle:0});assert.equal(c.ammo[2],ammo);
   events.shoot(cl,{epoch:1,seq:c.ack+1,launchId:2,weaponId:a.activeWeaponId,angle:0});assert.equal(c.ammo[2],ammo-1);
@@ -108,6 +108,11 @@ test('真实房间禁用玩家配装，空槽不可切换，旧枪不可发射�
   assert.deepEqual(c.kit.perks,{});assert.equal(c.kit.armorId,'standard');
   events.shoot(cl,{epoch:1,seq:c.ack+1,launchId:3,weaponId:'knife',angle:0});assert(c.melee>0);
   assert.equal(c.ammo[2],ammo-1);assert.equal(c.slot,2);
+  c.slashUntil=0;c.melee=0;
+  events.switch_weapon(cl,{slot:3,epoch:1,seq:c.ack+1});
+  assert.equal(c.slot,3);assert.equal(a.activeWeaponId,'knife');
+  events.switch_weapon(cl,{slot:2,epoch:1,seq:c.ack+1});
+  assert.equal(c.slot,2);assert.equal(c.ammo[2],ammo-1);
 });
 test('客户端临时组合与普通授权隔离，空槽跳过，退出恢复原配置',async()=>{
   registerHooks({resolve(name,c,next){return name.startsWith('https:')?{url:'data:text/javascript,export default {}',shortCircuit:true}:next(name,c)}});
@@ -124,6 +129,7 @@ test('客户端临时组合与普通授权隔离，空槽跳过，退出恢复�
     assert.equal(f.weaponIdx,m.combat.slot);assert.equal(f.weapon.id,id);
     assert.equal(f.weapon.visualParts,a.visualParts);assert.deepEqual(f.perkMods,m.combat.mods);
     for(const slot of [0,1,2,3])f.switchWeapon(slot);
+    assert.equal(f.weapon.id,'knife');f.switchWeapon(m.combat.slot);
     assert.equal(f.weapon.id,id);assert.equal(f.weapons.filter(Boolean).length,2);
   }
   Object.assign(state,{isOnline:false,currentModeId:'tdm'});f.respawn();

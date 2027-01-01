@@ -16,7 +16,7 @@ const ids=Object.keys(WEAPONS_DB);
 const legacy={credits:9999,level:1,revision:7,unlockedWeapons:ids,purchases:[{sku:'weapon:awp',price:500,requestId:'old_purchase'}],rewardBook:{inventory:{weapon:ids}}};
 const allowedGuns=p=>new Set(ids.filter(id=>canEquip(p,'weapon:'+id)));
 test('全部军衔边界和历史授权隔离',()=>{
- assert.deepEqual(table,{m4a1:1,knife:1,deagle:1,mp5:3,g18:5,m870:8,akm:10,lmg:13,vector:15,svd:18,rpg:20,awp:25});
+ assert.deepEqual(table,{m4a1:1,knife:1,baton:4,axe:7,saber:12,hammer:16,deagle:1,mp5:3,g18:5,m870:8,akm:10,lmg:13,vector:15,svd:18,rpg:20,awp:25});
  assert.deepEqual(ids.sort(),Object.keys(table).sort());
  for(let level=1;level<=90;level++)for(const id of ids){
   const p={...legacy,level};

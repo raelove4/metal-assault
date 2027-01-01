@@ -127,12 +127,12 @@ export function drawLoadout(c,p){
     c.restore();
     return;
   }
-  const count=3,step=(slotSize+slotGap)*6/(count+2);
+  const count=p.weapons[3]?.isMelee?4:3,step=(slotSize+slotGap)*6/(count+2);
   let left=x+8;
   for(let i=0;i<count;i++,left+=step){
-    const weapon=p.weapons[i]?.isMelee?null:p.weapons[i];
+    const weapon=p.weapons[i];
     if(weapon&&p.tempGuns?.[i])rect(c,left,y+1,step-slotGap,2,gold);
-    slot(c,left,y+3,i+1,weapon?.name||weapon?.short||'',!!weapon&&i===p.weaponIdx,muted,weapon,'',step-slotGap);
+    slot(c,left,y+3,i===3?6:i+1,weapon?.name||weapon?.short||'',!!weapon&&i===p.weaponIdx,muted,weapon,'',step-slotGap);
   }
   for(const [key,name,qty,cd,color] of [
     ['G',throwable(p.throwableId).name,p.grenades,p.grenadeCd,throwable(p.throwableId).color],
@@ -278,7 +278,7 @@ export function drawCourseMarker(c,s,origin){
   if(!target)return;
   const x=Math.min(origin.x+WORLD_VIEW_W-34,Math.max(origin.x+34,target.cx));
   const y=Math.max(origin.y+60,target.y-45);
-  const title=x!==target.cx?(x>target.cx?'← 目标':'目标 →'):step==='hit'?'射击目标':dist<64?'挥刀':'靠近目标';
+  const title=x!==target.cx?(x>target.cx?'← 目标':'目标 →'):step==='hit'?'射击目标':dist<(p.weapons?.[3]?.meleeRange??54)?'近战':'靠近目标';
   c.save();
   rect(c,x-27,y-9,54,15,'#101923f2',gold);
   label(c,title,x,y-1,9,gold,'center',50);

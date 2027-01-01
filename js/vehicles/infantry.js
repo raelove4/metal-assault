@@ -1,3 +1,5 @@
+import {drawBlade} from '../render/combatFx.js';
+import {slashPose} from '../shared/meleePose.js';
 import {COSMETICS_DB} from '../config/progressionConfig.js';
 import {paintGun} from '../config/weaponLevels.js';
 import {drawCast} from '../shared/gadgetPose.js';
@@ -28,10 +30,10 @@ export function layer(){
      c.save();c.translate(p.x,p.y);c.fillStyle='#223544';c.fillRect(-11,-17,22,32);
      c.fillStyle=p.team==='blue'?'#498fff':'#e25b51';c.fillRect(-11,-21,22,9);
      c.fillStyle='#162333';c.fillRect(-10,15,8,8);c.fillRect(3,15,8,8);if(drawCast(c,p)){c.restore();continue}
-     c.rotate(p.aim);if(p.meleeSlashTimer>0){c.rotate(1.3-9*p.meleeSlashTimer);c.fillStyle="#d9eff9";c.fillRect(4,-3,39,6)}else c.fillRect(0,-4,35,8);c.restore();continue;
+     c.rotate(p.aim);if(p.meleeSlashTimer>0||p.slot==='melee'){c.rotate(-slashPose(p.meleeSlashTimer,p.meleeId).angle);drawBlade(c,p.meleeId)}else c.fillRect(0,-4,35,8);c.restore();continue;
     }
     const f={...p,reloadTimer:p.loading,stance:p.landing>0||p.crouch?'crouch':'stand',aimAngle:p.aim,onGround:p.grounded,isBot:p.bot,alive:true,
-     weapon:firearm(p.slot)?(p.w||{...WEAPONS_DB[p.key],visualParts:p.parts,hasLaser:p.laser,silentRadar:p.quiet}):p.slot==='knife'?WEAPONS_DB.knife:{...WEAPONS_DB.rpg,variant:p.slot,launcherMod:p.launcher?.type===p.slot?p.launcher.mod:null}};
+     weapon:firearm(p.slot)?(p.w||{...WEAPONS_DB[p.key],visualParts:p.parts,hasLaser:p.laser,silentRadar:p.quiet}):p.slot==='melee'?WEAPONS_DB[p.meleeId]:{...WEAPONS_DB.rpg,variant:p.slot,launcherMod:p.launcher?.type===p.slot?p.launcher.mod:null}};
     if(p.id===localId)f.weapon=paintGun(profile,f.weapon);
     else if(p.gunSkins)f.weapon={...f.weapon,gunSkin:p.gunSkins[f.weapon.variant||f.weapon.id]};
     if(!rigs.has(p.id)){const r=createRig(style,f);world.add(r.root);rigs.set(p.id,r)}

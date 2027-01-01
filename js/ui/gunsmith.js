@@ -1120,7 +1120,7 @@ export function initUI() {
       content.innerHTML=state.presets.map((pr,i)=>{
         const sp=sanitizePreset(pr);
         return `<div class="file-kit ${i===state.activePresetIdx?'current':''}"><b>0${i+1}</b>
-          ${thumb(paintGun(getProfile(),weaponFor(sp,0)))}<span>${[sp.primaryId,sp.primary2Id,sp.secondaryId].map(id=>WEAPONS_DB[id]?.name||'空').join('　/　')}
+          ${thumb(paintGun(getProfile(),weaponFor(sp,0)))}<span>${[sp.primaryId,sp.primary2Id,sp.secondaryId,sp.meleeId].map(id=>WEAPONS_DB[id]?.name||'空').join('　/　')}
           <small>${ARMORS_DB[sp.armorId]?.name||'-'}　·　${GADGETS_DB[sp.gadgetId]?.name||'-'}</small></span></div>`;
       }).join('');
     } else {

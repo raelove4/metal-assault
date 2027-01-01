@@ -604,7 +604,7 @@ export function decideBot(bot, dt, state, map, raycastSolid) {
     bot.smokeAge=0;
     const nearSmoke=obscured(state.fields,bot.cx,bot.cy,target.cx,target.cy);
     if(!nearSmoke)bot.smokeSeen={x:target.cx,y:target.cy,left:smoke.memory};
-    if(bot.stageAI)input.targetDistance=dist;
+    input.targetDistance=dist;
     input.aimAngle = rawAngle + (Math.random() - 0.5) * (nearSmoke?aimJitter+.14:aimJitter);
     if (bot.weapon.hasScope && dist > 260) input.scope = true;
 

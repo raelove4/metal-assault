@@ -80,6 +80,7 @@ export function unlockHint(id){
 export function legalGuns(raw,profile,practice=false){
  const kit={...raw};
  const allowed=(id,slot)=>canEquip(profile,itemId('weapon',id),{slot,practice});
+ kit.meleeId=allowed(kit.meleeId,"melee")?kit.meleeId:"knife";
  const first=allowed(kit.primaryId,'primary')?kit.primaryId:'m4a1';
  const second=kit.primary2Id!==first&&allowed(kit.primary2Id,'primary')?kit.primary2Id:
   Object.values(catalog).find(r=>r.type==='weapon'&&r.key!==first&&allowed(r.key,'primary'))?.key??null;

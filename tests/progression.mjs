@@ -45,8 +45,11 @@ assert.deepEqual(Object.keys(WEAPON_RANKS).sort(),Object.keys(WEAPONS_DB).sort()
 assert(!game.isWeaponUnlocked('lmg')); assert(!game.buyWeapon('mp5')); assert.equal(p.credits,150);
 p.credits=250; assert(!game.buyWeapon('mp5')); assert.equal(p.credits,250);
 assert(!game.buyWeapon('mp5')); assert.equal(p.credits,250);
-p.credits=180; assert(game.buyOrEquipCosmetic('tracers','cyber'));
-assert(game.buyOrEquipCosmetic('tracers','cyber')); assert.equal(p.credits,0);
+p.credits=180; assert(!game.buyOrEquipCosmetic('tracers','cyber'));assert.equal(p.credits,180);
+p.unlockedTracers.push('cyber');
+assert(game.buyOrEquipCosmetic('tracers','cyber'));assert.equal(p.credits,180);
+p.credits=150;assert(game.buyOrEquipCosmetic('visors','cyan'));
+assert(game.buyOrEquipCosmetic('visors','cyan'));assert.equal(p.credits,0);
 
 // 领取旧任务按任务实例的快照发放；多级升级只扣对应阈值，不重复奖励。
 p.missions[0]={...fixture.missions[0], id:'saved', progress:6, xp:600, credits:123};

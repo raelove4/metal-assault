@@ -24,6 +24,7 @@ import {panels} from './battlePanels.js';
 const gold='#ffca67',green='#68e7b4',blue='#58beff',red='#ff777a',edge='#405466',muted='#a7bbcd';
 function weaponFor(p,k){
  if(!k)return null;
+ if(k==='melee')return guns[p.meleeId];
  if(firearm(k)){
   const id={rifle:p.primary,backup:p.backup,side:p.side}[k];
   return p.slot===k?p.w||{...guns[id],visualParts:p.parts,hasLaser:p.laser,silentRadar:p.quiet}:guns[id];
@@ -32,8 +33,8 @@ function weaponFor(p,k){
   short:k==='rpg'?'RPG':arms[k].name.split(' ')[0],mag:arms[k].ammo,auto:false};
 }
 function infantry(p){
- const weapons=p.loadout.map(k=>paintGun(getProfile(),weaponFor(p,k)));
- const i=p.loadout.indexOf(p.slot),rocket=!firearm(p.slot),g=GADGETS_DB[p.gadget];
+ const weapons=[...p.loadout,'melee'].map(k=>paintGun(getProfile(),weaponFor(p,k)));
+ const i=p.slot==='melee'?3:p.loadout.indexOf(p.slot),rocket=i!==3&&!firearm(p.slot),g=GADGETS_DB[p.gadget];
  const weapon=weaponFor(p,p.slot);
  const empty=p.slot==='rpg'?'弹药耗尽':'前往 AT 补给箱';
  return {...p,weapons,weapon,weaponIdx:i,maxHp:100,stance:p.crouch?'crouch':'stand',onGround:p.grounded,

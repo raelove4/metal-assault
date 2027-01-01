@@ -1,6 +1,7 @@
 import {drawKit} from './kitArt.js';
 import {throwable} from '../shared/tactical.js';
-import {slashPose,SLASH_SECONDS} from '../shared/meleePose.js';
+import {meleeWeapons,duration} from '../config/melee.js';
+import {slashPose} from '../shared/meleePose.js';
 const tau=2*Math.PI;
 function circle(c,r){
   c.beginPath();c.arc(0,0,r,0,tau);c.stroke();
@@ -23,24 +24,39 @@ function grip(c,f){
   return Math.atan2(Math.sin(f.aimAngle),Math.abs(Math.cos(f.aimAngle)));
 }
 export function drawKnife(c,f){
-  const a=grip(c,f),pose=slashPose(f.meleeSlashTimer);
+  const a=grip(c,f),pose=slashPose(f.meleeSlashTimer,f.meleeId);
   c.translate(pose.x*50,-pose.y*50);c.rotate(a-pose.angle);
+  drawBlade(c,f.meleeId);
+}
+export function drawBlade(c,id){
   c.fillStyle='#111d26';c.fillRect(-2,-3,12,6);c.fillRect(8,-6,3,12);
+  if(id==='hammer'||id==='axe'){
+    const x=id==='axe'?25:32;
+    c.fillStyle='#a37548';c.fillRect(9,-2,x-8,4);
+    c.fillStyle='#45596a';c.fillRect(x,-8,9,16);
+    c.fillStyle='#dae5ef';
+    if(id==='axe'){c.beginPath();c.moveTo(x,2);c.lineTo(x-5,12);c.lineTo(x+9,11);c.lineTo(x+7,2);c.fill()}
+    else for(const y of [-10,8])c.fillRect(x-1,y,11,3);
+    return;
+  }
+  if(id==='baton'){c.fillStyle='#293843';c.fillRect(7,-2,30,4);c.fillRect(13,0,3,9);c.fillStyle='#66dfbf';c.fillRect(11,-2,2,4);return}
+  if(id==='saber')c.transform(2,0,0,1,-10,0);
   c.fillStyle='#ecfaff';c.beginPath();c.moveTo(11,-3);c.lineTo(26,-2);c.lineTo(20,2);c.lineTo(11,3);c.fill();
   c.fillStyle='#8ca6b9';c.fillRect(11,-2,10,2);
 }
 function trail(c,f){
-  const t=1-f.meleeSlashTimer/SLASH_SECONDS;
+  const w=meleeWeapons[f.meleeId]||meleeWeapons.knife,total=duration(w);
+  const t=1-f.meleeSlashTimer/total;
   if(t<=.19||t>=.89)return;
   c.save();c.translate(f.cx,f.cy);
   const a=grip(c,f),end=Math.min(.62,t),start=Math.max(.19,t-.38);
   c.globalAlpha*=Math.min(1,(.89-t)/.27);
   // 沿刀尖之前的轨迹逐段变窄，左右朝向共用同一姿态曲线。
-  const reach=f.stance==='prone'?20:24;
+  const reach=(f.stance==='prone'?.4:.48)*w.meleeRange;
   let lastX,lastY;
   c.lineCap='round';
   for(let i=0;i<=18;i++){
-    const u=i/18,pose=slashPose(SLASH_SECONDS*(1-start-u*(end-start)));
+    const u=i/18,pose=slashPose(total*(1-start-u*(end-start)),w.id);
     const x=50*pose.x+reach*Math.cos(a-pose.angle);
     const y=-50*pose.y+reach*Math.sin(a-pose.angle);
     if(i){

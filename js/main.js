@@ -109,6 +109,7 @@ function press(e,physical){
     if (code === 'Digit1') state.player.switchWeapon(0);
     if (code === 'Digit2') state.player.switchWeapon(1);
     if (code === 'Digit3') state.player.switchWeapon(2);
+    if (code === 'Digit6') state.player.switchWeapon(3);
     if (code === 'KeyV' && !state.showTacticalMap && state.player.quickMelee()){
       state.mouse.down=state.mouse.justPressed=state.mouse.rightDown=false;
     }
@@ -150,7 +151,7 @@ canvas.addEventListener('wheel', e => {
   const total = state.player.weapons.length || 4;
   for (let step = 1; step <= total; step++) {
     const next = (state.player.weaponIdx + dir * step + total * 4) % total;
-    if (state.player.weapons[next]&&!state.player.weapons[next].isMelee) {
+    if (state.player.weapons[next]) {
       state.player.switchWeapon(next);
       break;
     }

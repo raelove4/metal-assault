@@ -30,7 +30,7 @@ export function ammoInfo(p){
     progress=1-fraction(p.reloadTimer,p.reloadTotal);
     hint=(shell&&ammo?'装填 · '+keyHint('Mouse0')+'打断':'换弹中')+' '+p.reloadTimer.toFixed(1)+'s';
   }else if(p.isAimingGrenade)hint='松开 G 投掷';
-  else if(w.isMelee)hint='近战 · 移速 +15%';
+  else if(w.isMelee)hint='近战 · '+w.meleeRange+'px · '+w.fireRate+'s';
   else if(!ammo&&!reserve)hint='弹药耗尽 · 切换武器';
   else if(low&&reserve)hint=keyHint('KeyR')+'  换弹';
   else if(!reserve)hint='无备弹';

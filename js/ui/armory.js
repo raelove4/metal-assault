@@ -1,3 +1,4 @@
+import {meleeWeapons} from '../config/melee.js';
 import {COSMETICS_DB} from '../config/progressionConfig.js';
 import {isCosmeticUnlocked,buyOrEquipCosmetic} from '../core/progression.js';
 import {unlockHint} from '../shared/items.js';
@@ -152,10 +153,15 @@ export function openArmory(exit,selection=null){
       </button>`).join('')}</div></section>`).join('')+'</div>';
   }
   function equipmentPage(){
+    const melee=`<section style="--team:#ffb976"><h3>近战武器 <small>主动持械 / 快速近战共用</small></h3><div>${Object.values(meleeWeapons).map(w=>{
+      const ok=isWeaponUnlocked(w.id);
+      return `<button data-equipment="${w.id}" data-group="meleeId" ${pressed(draft.meleeId===w.id)} ${ok?'':'disabled'}>
+       ${thumb(w)}<b>${w.name} · ${w.role}</b><small>伤害 ${w.dmg} · ${w.meleeRange}px · ${w.fireRate}s<br>${ok?'前摇 '+w.windup+'s · '+w.arc+'° · '+getWeaponStats(w.id).kills+' 击杀':unlockHint(w.id)}</small></button>`;
+    }).join('')}</div></section>`;
     const ordnance=`<section style="--team:#ffc55d"><h3>投掷物 G <small>单选 · 投掷或原地布设</small></h3><div>${Object.values(throws).map(o=>
       `<button data-equipment="${o.id}" data-group="throwableId" style="--team:${o.color}" ${pressed(draft.throwableId===o.id)}>
        ${badge(o.id)}<b>${o.name}</b><small>${o.desc}<br>${o.radius}px · ${o.contact?'原地布设':o.duration?o.duration+'s':'瞬发'}</small></button>`).join('')}</div></section>`;
-    return `<div class="ar-perks gear">${ordnance}`+['armorId','gadgetId'].map(k=>{
+    return `<div class="ar-perks gear">${melee}${ordnance}`+['armorId','gadgetId'].map(k=>{
       const armor=k==='armorId';
       return `<section style="--team:${armor?'#88c9ea':'#90dfa9'}"><h3>${armor?'防护方案':'战术道具 Q'}</h3>
         <div>${Object.values(armor?ARMORS_DB:GADGETS_DB).map(o=>`<button data-equipment="${o.id}" data-group="${k}" ${pressed(draft[k]===o.id)}>

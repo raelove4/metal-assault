@@ -82,7 +82,7 @@ export function bindPlayerMotion({root,body,team,gun,head,torso,legs,arms,setLen
     // 枪口、双手和激光取同一个武器变换；射击仅沿枪管方向回缩。
     const item=gun.userData.weaponProfile;
     const tip=item?.tip??.9135;
-    const slash=slashPose(item?.blade&&f.meleeSlashTimer);
+    const slash=slashPose(item?.blade&&f.meleeSlashTimer,item?.id);
     const use=gadgetPose(f),aim=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)))+slash.angle;
     const angle=aim+((-.64+.56*Number(prone))-aim)*(use?.w||0);
     torso.rotation.z-=.19*slash.weight;

@@ -52,6 +52,7 @@ class PlayerState extends Schema {
     this.x = 100; this.y = 500; this.vx = 0; this.vy = 0;
     this.inputAck=this.inputTime=this.dropLeft=0;
     this.aimAngle = 0; this.stance = 'stand';
+    this.meleeId='knife';this.swingSeq=0;
     this.weaponIdx = 0; this.primaryId = 'm4a1'; this.activeWeaponId = 'm4a1';
     this.hasLaser = false; this.visualParts = 0; this.gunSkin='stock';
     this.hp = GAMEPLAY_CONFIG.fighter.maxHp; this.ap = 50; this.maxAp = 50; this.alive = true;
@@ -63,7 +64,7 @@ defineTypes(PlayerState, {
   team: 'string', isBot: 'boolean', difficulty: 'string',
   x: 'number', y: 'number', vx: 'number', vy: 'number',
   inputAck:'number', inputTime:'number', dropLeft:'number',
-  aimAngle: 'number', stance: 'string', weaponIdx: 'number', primaryId: 'string', activeWeaponId: 'string',
+  aimAngle: 'number', stance: 'string', weaponIdx: 'number', meleeId:'string', swingSeq:'number', primaryId: 'string', activeWeaponId: 'string',
   hasLaser: 'boolean',
   hp: 'number', ap: 'number', maxAp: 'number', alive: 'boolean', kills: 'number', deaths: 'number', assists: 'number', ping: 'number',
   appearance: 'string', motionFlags:'uint8', visualParts:'uint8',castPose:'uint8',gunSkin:'string',level:'uint16'
@@ -187,6 +188,7 @@ export class MatchRoom extends Room {
       this.botSim.step(dt, this.state.matchState, this.state.players, this.state.modeId, {
         objective:this.hardpoint?.game.active?this.hardpoint.game.view():null,
         allies:this.hardpoint?.game.active?this.hardpoint.game.squadRows():null,
+        meleeRoom:this,
         armsRoom:this.arms?this:null,
         onShoot: (botId, x, y, angle, weaponId, suppressed) => {
           this.pendingShoots.push({
@@ -499,6 +501,11 @@ export class MatchRoom extends Room {
     });
     if (!result) return;
     victimMeta.lastDamageAt = now;
+    const blade=WEAPONS_DB[weaponId];
+    if(blade?.isMelee){
+      const body=victim.isBot?this.botSim.bots.get(victim.id):victimMeta.body;
+      if(body){body.vx+=Math.sign(victim.x-attacker.x||1)*blade.knockback;body.vy-=80}
+    }
     if(victim.isBot&&!self&&!isBlast&&result.hpLoss>0){
       const unit=this.botSim.bots.get(victim.id);
       if(unit){
@@ -688,6 +695,7 @@ export class MatchRoom extends Room {
     this.getMeta(p.id).gunPaints=auth?.paints||{};
     this.getMeta(p.id).guestAttachments=!!auth?.identity?.guest;
     this.getMeta(p.id).allowedGuns=auth?.allowedGuns;
+    this.getMeta(p.id).meleeId=options.meleeId;
     if(['arms_race','hardpoint'].includes(this.state.modeId))this.getMeta(p.id).careerGuns??=new Set(auth?.allowedGuns);
     this.getMeta(p.id).levels=auth?.levels;
     const packed=unpackAvatar(p.avatarId);

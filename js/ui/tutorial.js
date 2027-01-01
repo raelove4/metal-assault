@@ -16,7 +16,7 @@ function prompt(id,p){
     case 'hit':return '用 '+k('Digit1')+' 切回主武器，鼠标瞄准标记的假人，按 '+k('Mouse0')+' 命中一次。任意假人均可。';
     case 'reload':return p.reloadTimer>0?'正在装填，等弹药入膛后再切枪。':
       '用 '+k('Digit1')+' 选主武器，先开几枪，再按 '+k('KeyR')+' 完成换弹。备弹不足可按 '+k('KeyT')+' 补给。';
-    case 'knife':return '靠近假人，在地面朝它按 '+k('KeyV')+' 快速挥刀。空挥不计入。';
+    case 'knife':return '靠近假人，在地面朝它按 '+k('KeyV')+' 快速近战，或按 '+k('Digit6')+' 持械后攻击。空挥不计入。';
     case 'grenade':return throwable(p.throwableId).contact&&p.grenades?'站在地面按 '+k('KeyG')+' 原地布设。':p.grenades<1?'按 '+k('KeyT')+' 补充手雷，再按住 '+k('KeyG')+' 瞄准。':
       '按住 '+k('KeyG')+' 查看抛物线，朝远处松开投掷。'+k('Mouse2')+' 取消，注意避开爆炸。';
     case 'supply':return '按 '+k('KeyT')+' 补满弹药与血甲。靶场还可以用 '+k('KeyB')+' 试装枪械，不会覆盖大厅配装。';

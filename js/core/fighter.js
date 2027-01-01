@@ -6,7 +6,8 @@ import {SONAR_ENABLED} from '../config/perks.js';
 import {field,throwable} from '../shared/tactical.js';
 import {drawCast} from '../shared/gadgetPose.js';
 import {drawKnife} from '../render/combatFx.js';
-import {SLASH_SECONDS} from '../shared/meleePose.js';
+import {duration,meleeId,isMelee} from '../config/melee.js';
+import {advanceSwing,swing,sweep} from '../shared/melee.js';
 import { VISUAL_CONFIG as visual } from '../config/visualConfig.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
 import { killSource } from '../shared/killSource.js';
@@ -88,7 +89,8 @@ export class Fighter {
     this.equipSlot(0, preset.primaryId, preset.attachments);
     this.equipSlot(1, preset.primary2Id !== preset.primaryId ? preset.primary2Id : null, preset.attachments2);
     this.equipSlot(2, preset.secondaryId, preset.sideAttachments);
-    this.equipSlot(3, 'knife');
+    this.meleeId=meleeId(preset.meleeId);
+    this.pendingSwing=null;this.equipSlot(3,this.meleeId);
     this.armor = ARMORS_DB[preset.armorId] || ARMORS_DB.standard;
     this.throwableId=throwable(preset.throwableId).id;this.boost=0;
     this.gadget = GADGETS_DB[preset.gadgetId] || GADGETS_DB.stim;
@@ -184,7 +186,7 @@ export class Fighter {
     this.stance = 'stand'; this.h = fc.height.stand; this.isScoped = false;
 
     this.rollTimer = 0; this.rollDir = 1; this.dropThroughTimer = 0;
-    this.afterimages = []; this.meleeSlashTimer = 0; this.meleeCooldown=0;
+    this.afterimages = []; this.meleeSlashTimer = 0; this.meleeCooldown=0;this.meleeDraw=0;this.pendingSwing=null;
 
     this.trapped=0;this.grenadeCd = 0;
     this.isAimingGrenade = false;
@@ -232,7 +234,7 @@ export class Fighter {
   }
 
   switchWeapon(idx) {
-    if (this.meleeSlashTimer>0 || this.weapons[idx]?.isMelee || !this.alive || idx === this.weaponIdx || idx < 0 || idx >= this.weapons.length || !this.weapons[idx]) return;
+    if (this.meleeSlashTimer>0 || !this.alive || idx === this.weaponIdx || idx < 0 || idx >= this.weapons.length || !this.weapons[idx]) return;
 
     this.cancelGrenadeAim();
 
@@ -240,7 +242,8 @@ export class Fighter {
     this.weaponIdx = idx; this.meleeSlashTimer = 0;
     this.reloadTimer = 0;
     this.reloadTotal = 0;
-    const baseSwap = idx === 2 ? 0.12 : 0.18;
+    const baseSwap = idx===3?this.weapons[3].swap:idx === 2 ? 0.12 : 0.18;
+    this.meleeDraw=idx===3?baseSwap*this.perkMods.swapMult:0;
     this.fireTimer = baseSwap * this.perkMods.swapMult;
     this.bloom = 0; this.isScoped = false;
     this.gadgetCastTimer = 0;
@@ -405,34 +408,32 @@ export class Fighter {
   strike(w) {
       const launchId=++launchSeq;
       if(state.isOnline&&this===state.player)sendShootEvent({launchId,weaponId:w.id,x:this.cx,y:this.cy,angle:this.aimAngle});
-      const combatCfg = GAMEPLAY_CONFIG.combat;
-      this.fireTimer = Math.max(this.fireTimer,w.fireRate); this.meleeSlashTimer = SLASH_SECONDS;
-      playWeaponSound(this, w);
+      this.fireTimer=Math.max(this.fireTimer,w.fireRate);
+      this.meleeCooldown=w.fireRate;
+      this.meleeSlashTimer=duration(w);
+      playWeaponSound(this,w);
       if(state.isOnline)return;
-      const rx = this.cx + Math.cos(this.aimAngle) * 32;
-      const ry = this.cy + Math.sin(this.aimAngle) * 32;
-      const cover=state.fields?.find(r=>r.kind==='shield'&&r.hp&&Math.abs(r.x+7-rx)<w.meleeRange&&Math.abs(r.y+28-ry)<w.meleeRange&&this.facing*(r.x+7-this.cx)>0);
-      if(cover){
-        cover.hp=Math.max(0,cover.hp-w.dmg);
-        return;
-      }
-      for (const f of state.fighters) {
-        if (f === this || !f.alive || f.team === this.team) continue;
-        if (Math.hypot(f.cx - rx, f.cy - ry) <= w.meleeRange) {
-            f.takeDamage(w.dmg, Math.cos(this.aimAngle) * w.knockback, -80, this, false, combatCfg.meleeApDmgMult, false, null, w.id);
-        }
-      }
+      this.pendingSwing=swing(w,this.aimAngle);
+      this.resolveSwing(0,getActiveSolidRects());
+  }
+
+  resolveSwing(dt,walls){
+    if(!this.alive||this.rollTimer>0||this.onLadder){this.pendingSwing=null;return}
+    advanceSwing(this.pendingSwing,dt,(w,inside,a)=>sweep(this.cx,this.cy,walls,inside,
+      state.fighters.filter(f=>f.alive&&f.team!==this.team),f=>f,
+      f=>f.takeDamage(w.dmg,Math.cos(a)*w.knockback,-80,this,false,GAMEPLAY_CONFIG.combat.meleeApDmgMult,false,null,w.id),
+      z=>{z.hp=Math.max(0,z.hp-w.dmg)}));
+    if(this.pendingSwing?.done)this.pendingSwing=null;
   }
 
   quickMelee() {
     if(this.awaitingKit)return false;
-    if(!this.alive||!this.onGround||this.onLadder||this.rollTimer>0||this.meleeCooldown>0||
+    if(!this.alive||!this.onGround||this.onLadder||this.rollTimer>0||this.meleeCooldown>0||this.meleeDraw>0||
        this.gadgetCastTimer>0||this.car>=0||!this.weapons[3]?.isMelee)return false;
     const w=this.weapons[3];
     this.reloadTimer=this.reloadTotal=this.recoilOffset=this.bloom=0;
     this.isScoped=false;
     this.cancelGrenadeAim();
-    this.meleeCooldown=w.fireRate;
     this.strike(w);
     return true;
   }
@@ -454,7 +455,7 @@ export class Fighter {
     }
 
     if (w.isMelee) {
-      this.strike(w);
+      this.quickMelee();
       return;
     }
 
@@ -552,7 +553,7 @@ export class Fighter {
 
     if (attacker === state.player && this !== state.player) {
       state.hitmarker.timer = visual.fx.hitMarkerSec; state.hitmarker.isHeadshot = isHeadshot;
-      if(this.isDummy&&weaponId&&!isBlast)state.tutorial?.signal(weaponId==='knife'?'knife':'hit');
+      if(this.isDummy&&weaponId&&!isBlast)state.tutorial?.signal(isMelee(weaponId)?'knife':'hit');
       playHit(isHeadshot);
     }
 
@@ -724,6 +725,8 @@ export class Fighter {
       this.multiKillTimer -= dt;
       if (this.multiKillTimer <= 0) this.multiKill = 0;
     }
+    if(this.meleeDraw>0)this.meleeDraw=Math.max(0,this.meleeDraw-dt);
+    if(this.pendingSwing)this.resolveSwing(dt,solids);
     if(this.meleeCooldown>0)this.meleeCooldown=Math.max(0,this.meleeCooldown-dt);
     if (this.fireTimer > 0) this.fireTimer -= dt;
     if (this.meleeSlashTimer > 0) this.meleeSlashTimer -= dt;
@@ -817,7 +820,10 @@ export class Fighter {
       applyGravity(this, dt);
     }
 
-    if (input.shoot) this.shoot();
+    if (input.shoot){
+      if(this.isBot&&!input.smokeProbe&&input.targetDistance<=this.weapons[3].meleeRange&&this.quickMelee())return;
+      this.shoot();
+    }
 
     if (input.scope) this.cancelGrenadeAim();
 

@@ -8,7 +8,7 @@ function check(ok){
  if(!ok)throw Object.assign(new Error('枪械战报或皮肤权限无效'),{status:400});
 }
 export function setGunSkin(p,id,key){
- check(typeof id==='string'&&known(id)&&id!=='knife'&&typeof key==='string'&&skinOwned(p,id,key));
+ check(typeof id==='string'&&known(id)&&!WEAPONS_DB[id]?.isMelee&&typeof key==='string'&&skinOwned(p,id,key));
  (p.gunSkins??={})[id]=key;
 }
 // 调用方先完成战报去重。仅向已保存的分枪记录累加本局实际归属，不采纳上报的总数。

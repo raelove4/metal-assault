@@ -133,7 +133,7 @@ export function playWeaponSound(shooter, weapon, suppressed = weapon.silentRadar
 export function playShoot(id, suppressed = false, volume = 1) {
   if (volume <= cfg.threshold.shot) return;
   const name = Object.hasOwn(cfg.weaponSounds, id) ? cfg.weaponSounds[id] : 'rifle';
-  play('weapons', suppressed && id !== 'knife' ? 'suppressed' : name, volume * cfg.shotGain);
+  play('weapons', suppressed && name !== 'knife' ? 'suppressed' : name, volume * cfg.shotGain);
 }
 export function playExplosion(volume = 1) {
   if (volume > cfg.threshold.explosion) play('scene', 'explosion', volume);

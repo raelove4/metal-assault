@@ -3,7 +3,7 @@ import {localMatchPeriod} from '../core/worldClock.js';
 import {advanceFire,groundFire,closeTrap} from '../shared/tactical.js';
 import {throws,contactTarget,immobilize,burnShields} from '../shared/tactical.js';
 import {field,inside,advanceFields,throwable} from '../shared/tactical.js';
-import {SLASH_SECONDS} from '../shared/meleePose.js';
+import {duration,meleeId} from '../config/melee.js';
 import {newHighlights,tickHighlights} from './highlights.js';
 import {pushDamageFloat} from './damageFloats.js';
 import {roomVisual} from '../shared/roomLook.js';
@@ -390,7 +390,9 @@ export function initOnlineMatchState(room) {
       }
 
       if (f.isRemote) {
-        if((p.motionFlags&128)&&!(f.motionFlags&128)) f.meleeSlashTimer=SLASH_SECONDS;
+        f.meleeId=meleeId(p.meleeId);
+        if((p.motionFlags&128)&&(!(f.motionFlags&128)||p.swingSeq!==f.swingSeq))f.meleeSlashTimer=duration(WEAPONS_DB[f.meleeId]);
+        f.swingSeq=p.swingSeq;
         f.motionFlags = p.motionFlags || 0;f.castPose=p.castPose||0;
         const nextVx = p.vx || 0;
         const nextVy = p.vy || 0;

@@ -50,7 +50,7 @@ assert.equal(contexts,0);
 a.setSoundEnabled(true);
 for(const id of Object.keys(WEAPONS_DB)) {
   assert(Object.hasOwn(cfg.weaponSounds,id));
-  assert.equal(count(()=>a.playShoot(id)), id==='knife'?1:2);
+  assert.equal(count(()=>a.playShoot(id)), WEAPONS_DB[id].isMelee?1:2);
 }
 assert.equal(buffers,1);
 const weaponBus=sources.at(-1).out.out.out;

@@ -1,6 +1,8 @@
+import {isMelee} from './melee.js';
 import {prints,grade} from './collection.js';
 import {signatureSkins,rarity} from './signatureSkins.js';
 export function skinCatalog(id){
+ if(isMelee(id))return {stock:GUN_SKINS.stock};
  return Object.hasOwn(catalogs,id)?catalogs[id]:GUN_SKINS;
 }
 // 每把枪独立累计。爆头和使用该枪取得击杀的胜场均为额外经验。
@@ -22,7 +24,7 @@ export function gunProgress(p,id){
  const kills=Math.max(0,row.kills||0,p?.weaponKills?.[id]||0);
  const headshots=Math.min(kills,Math.max(0,row.headshots||0)),wins=Math.max(0,row.wins||0);
  const {kill,headshot,win,thresholds}=GUN_XP;
- const xp=kills*kill+headshots*headshot+wins*win;
+ const xp=isMelee(id)?0:kills*kill+headshots*headshot+wins*win;
  const level=thresholds.filter(n=>xp>=n).length;
  return {level,xp,kills,headshots,wins,max:thresholds.length,next:thresholds[level]};
 }

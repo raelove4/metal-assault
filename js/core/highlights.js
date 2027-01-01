@@ -1,10 +1,11 @@
+import {isMelee} from '../config/melee.js';
 // 每场一份，跨回合保留。只消费已确认归属自己的击杀，不参与发奖。
 export function newHighlights(){
   return {heads:0,blasts:0,knives:0,revenge:0,multi:0,streak:0,weapons:new Map(),
     leader:null,flashes:[],ribbon:null,endAge:0,reportDelay:0};
 }
 export function creditKill(h,player,name,revenge,{source,headshot,victim}={}){
-  const knife=source?.id==='knife',blast=source?.blast;
+  const knife=isMelee(source?.id),blast=source?.blast;
   if(headshot)h.heads++;
   if(blast)h.blasts++;
   if(knife)h.knives++;

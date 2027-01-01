@@ -270,7 +270,7 @@ async function start(i,online=false,opts={}){
   if(down){
    const action={KeyE:'use',KeyC:'seat',KeyF:'flare',Space:'jump',KeyR:'reload',KeyQ:'gadget',ShiftLeft:'roll'}[k];
    if(action)input[action]=true;
-   if(/^Digit[1-5]$/.test(k))input.slot='key'+k[5];
+   if(/^Digit[1-6]$/.test(k))input.slot='key'+k[5];
    if(k==='KeyV'){
     input.melee=true;
     if(s.people[id].car<0)input.fire=false;

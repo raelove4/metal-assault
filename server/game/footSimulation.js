@@ -1,4 +1,5 @@
-import {SLASH_SECONDS} from '../../js/shared/meleePose.js';
+import {duration} from '../../js/config/melee.js';
+import {sweep,swing,advanceSwing} from '../../js/shared/melee.js';
 import {GAMEPLAY_CONFIG as cfg} from '../../js/config/gameplay.js';
 import {ARMORS_DB} from '../../js/config/weapons.js';
 import {getMapData} from '../../js/config/maps.js';
@@ -64,24 +65,28 @@ function walk(r,p,m,dt,walls,now){
     (c.reload?32:0)|(w.silentRadar?64:0)|(c.slashUntil>now?128:0);
   p.castPose=castCode({gadget:c.g,cast:Math.max(0,(c.cast-now)/1000)});
 }
-function melee(r,p,w,walls){
-  const {cx,cy}=center(p),x=cx+Math.cos(p.aimAngle)*32,y=cy+Math.sin(p.aimAngle)*32;
-  for(const z of walls)if(z.kind==='shield'&&Math.abs(z.x+7-x)<w.meleeRange&&Math.abs(z.y+28-y)<w.meleeRange&&
-    Math.cos(p.aimAngle)*(z.x+7-cx)>0){
-    if(!walls.some(s=>s!==z&&entry(cx,cy,z.x+7-cx,z.y+28-cy,s)<=1))r.hitShield(z,w.dmg);
-    return;
-  }
-  for(const v of r.state.players.values()){
-    if(!v.alive||v.team===p.team)continue;
-    const t=center(v);
-    if(Math.hypot(t.cx-x,t.cy-y)>w.meleeRange||walls.some(z=>entry(cx,cy,t.cx-cx,t.cy-cy,z)<=1))continue;
-    r.applyDamage(p,v,w.dmg,w.short,false,cfg.combat.meleeApDmgMult,false,null,w.id);
-  }
+export function beginSwing(r,p,c,w,angle,now,walls){
+  p.meleeId=w.id;p.swingSeq=(p.swingSeq||0)+1;
+  c.slashUntil=now+duration(w)*1000;c.bloom=0;
+  c.swing=swing(w,angle);c.swing.at=now;
+  tickSwing(r,p,c,now,walls);
+}
+function tickSwing(r,p,c,now,walls){
+  const s=c?.swing;
+  if(!s)return;
+  if(!p.alive||p.motionFlags&10){c.swing=null;return}
+  advanceSwing(s,Math.max(0,now-s.at)/1000,(w,inside)=>{
+    const {cx,cy}=center(p);
+    return sweep(cx,cy,walls,inside,[...r.state.players.values()].filter(v=>v.alive&&v.team!==p.team),center,
+      v=>r.applyDamage(p,v,w.dmg,w.short,false,cfg.combat.meleeApDmgMult,false,null,w.id),z=>r.hitShield(z,w.dmg));
+  });
+  s.at=now;
+  if(s.done)c.swing=null;
 }
 export function shoot(r,p,m,c,w,d,now,client){
   p.aimAngle=d.angle;
   const walls=solids(r);
-  if(w.isMelee){c.slashUntil=now+SLASH_SECONDS*1000;c.bloom=0;melee(r,p,w,walls);return}
+  if(w.isMelee){beginSwing(r,p,c,w,d.angle,now,walls);return}
   const {x,y}=muzzlePoint(center(p),w.len+6,walls);
   const b=m.body??bodyOf(p);
   const mult=b.onLadder?2.8:!b.onGround?4.2:Math.abs(p.vx)>40?2:p.stance==='crouch'?.5:p.stance==='prone'?.25:1;
@@ -148,6 +153,10 @@ export function simulate(r,dt,now){
     for(const p of people)if(p.alive&&!p.isBot){
       const m=r.getMeta(p.id);
       if(m.combat)walk(r,p,m,h,walls,now);
+    }
+    if(!i)for(const p of people){
+      const c=p.isBot&&!r.arms?r.botSim.bots?.get(p.id):r.getMeta(p.id).combat;
+      if(c?.swing)tickSwing(r,p,c,now,walls);
     }
     t.bullets=t.bullets.filter(b=>r.state.matchState==='playing'&&fly(r,b,h,walls,people,now));
     t.grenades=t.grenades.filter(g=>{

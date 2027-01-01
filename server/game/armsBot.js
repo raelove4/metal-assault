@@ -50,7 +50,7 @@ export function fight(room,bot,p,input,cast){
       (!w.explosive||safe&&distance<=w.maxRange)&&(c.ammo[i]||c.reserve[i]));
     const rank=({w,i})=>(w.explosive?8:0)+(c.ammo[i]?4:0)+(w.maxRange>=distance?2:0)+(i===c.slot?1:0);
     const best=choices.sort((a,b)=>rank(b)-rank(a))[0];
-    if(!input.smokeProbe&&input.shoot&&distance<=c.guns[3].meleeRange)act('shoot',{weaponId:'knife'});
+    if(!input.smokeProbe&&input.shoot&&distance<=c.guns[3].meleeRange)act('shoot',{weaponId:c.guns[3].id});
     else if(best){
       const {w,i}=best;
       if(i!==c.slot)act('switch_weapon',{slot:i});

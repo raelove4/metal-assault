@@ -1,3 +1,4 @@
+import {isMelee,meleeId} from '../config/melee.js';
 import {SONAR_ENABLED} from '../config/perks.js';
 import {throwable} from '../shared/tactical.js';
 import {WEAPONS_DB,ARMORS_DB,computeWeaponStats,findWeaponAttachment} from '../config/weapons.js';
@@ -6,9 +7,9 @@ import {GAMEPLAY_CONFIG as cfg} from '../config/gameplay.js';
 import {blastResistance} from '../shared/damage.js';
 const dt=1/60;
 export const atTypes=['beam','seeker'];
-export const slots=['rifle','backup','side','rpg',...atTypes];
+export const slots=['rifle','backup','side','rpg',...atTypes,'melee'];
 export function carried(p){
- return [...p.loadout,...atTypes.map(k=>(p.atOwned?.[k]||p.ammo[k]>0)?k:null)];
+ return [...p.loadout,...atTypes.map(k=>(p.atOwned?.[k]||p.ammo[k]>0)?k:null),'melee'];
 }
 export const firearm=k=>['rifle','backup','side'].includes(k);
 function weapon(id,parts,slot,fallback){
@@ -22,6 +23,8 @@ function weapon(id,parts,slot,fallback){
  return computeWeaponStats(id,safe);
 }
 export function equip(p,kit){
+ p.meleeId=meleeId(kit.meleeId);
+ Object.defineProperty(p,'swing',{configurable:true,writable:true,value:null});
  const mods=computePerksModifiers(kit.perks||{});
  const armor=Object.hasOwn(ARMORS_DB,kit.armorId)?ARMORS_DB[kit.armorId]:ARMORS_DB.standard;
  const first=weapon(kit.primaryId,kit.attachments,'primary','m4a1');
@@ -48,7 +51,7 @@ function select(p,slot){
 }
 export function resetSoldier(p){
  Object.assign(p,{stock:{},ap:p.maxAp,grenades:cfg.grenade.startCount+p.mods.bonusGrenade,
-  meleeCooldown:0,stamina:100,recoilOffset:0,rollTimer:0,meleeSlashTimer:0,cast:0,gcd:0,loadingTotal:0,boost:0,charges:GADGETS_DB[p.gadget].maxCharges+p.mods.extraCharges,
+  swing:null,meleeDraw:0,meleeCooldown:0,stamina:100,recoilOffset:0,rollTimer:0,meleeSlashTimer:0,cast:0,gcd:0,loadingTotal:0,boost:0,charges:GADGETS_DB[p.gadget].maxCharges+p.mods.extraCharges,
   trapped:0,repairTarget:-1,recovery:0,sonar:0,reveal:0,bloom:0,crouch:false,onLadder:false,throwing:false});
  p.w=p.guns.rifle;resupply(p);select(p,'rifle');p.slot=p.loadout[0];
 }
@@ -56,15 +59,16 @@ export function switchSlot(p,k){
  if(!k||!slots.includes(k)||p.meleeSlashTimer>0||k===p.slot||firearm(k)&&!p.guns[k])return;
  if(firearm(p.slot))p.stock[p.slot]={mag:p.mag,reserve:p.reserve};
  if(firearm(k))select(p,k);
- if(k==='backup'||k==='side'||k==='knife'||k==='rifle')p.cd=Math.max(p.cd,(k==='side'?.12:.18)*p.mods.swapMult);
+ p.meleeDraw=k==='melee'?WEAPONS_DB[p.meleeId].swap*p.mods.swapMult:0;
+ if(firearm(k))p.cd=Math.max(p.cd,(k==='side'?.12:.18)*p.mods.swapMult);
  p.slot=k;p.loading=p.cast=p.bloom=0;
 }
 export function tickSoldier(p,u,action){
  p.recoilOffset=Math.max(0,p.recoilOffset-55*dt);
  const m=p.mods,g=GADGETS_DB[p.gadget];
- for(const k of ['rollTimer','meleeCooldown','meleeSlashTimer','gcd','boost','recovery','sonar','reveal'])p[k]=Math.max(0,p[k]-dt);
+ for(const k of ['rollTimer','meleeDraw','meleeCooldown','meleeSlashTimer','gcd','boost','recovery','sonar','reveal'])p[k]=Math.max(0,p[k]-dt);
  if(m.quickFix&&!p.recovery)p.hp=Math.min(100,p.hp+6*dt);
- if(p.car>=0){p.cast=0;p.throwing=false;return}
+ if(p.car>=0){p.swing=null;p.cast=0;p.throwing=false;return}
  if(u.roll&&p.grounded&&p.stamina>=m.rollCost&&!p.rollTimer){
   p.cast=0;p.stamina-=m.rollCost;p.rollTimer=cfg.fighter.roll.duration;p.rollDir=(+u.d-+u.a)||Math.sign(u.x-p.x)||1;
  }
@@ -100,7 +104,7 @@ export function credit(killer,victim,b,blast,head){
  if(killer.mods.quickFix)killer.recovery=0;
  if(killer.mods.ammoOnKill)killer.reserve=Math.min(killer.w.maxReserve,killer.reserve+Math.ceil(killer.w.maxReserve*killer.mods.ammoOnKill));
  const id=b.type==='rifle'||(b.type==='wreck'&&atTypes.includes(b.gun))?b.gun:b.type;
- if(id==='knife')s.meleeKills++;
+ if(isMelee(id))s.meleeKills++;
  if(['frag','grenade','fire','claymore','antiTank'].includes(id))s.throwKills=(s.throwKills||0)+1;
  if(atTypes.includes(id)||Object.hasOwn(WEAPONS_DB,id)){
   const w=s.weaponStats[id]??={kills:0,headshots:0};w.kills++;if(head)w.headshots++;

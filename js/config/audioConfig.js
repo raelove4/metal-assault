@@ -15,7 +15,7 @@ export const AUDIO_CONFIG = {
   weaponSounds: {
     akm:'akm', vector:'vector', svd:'svd',
     m4a1: 'rifle', lmg: 'rifle', deagle: 'rifle', mp5: 'compact', g18: 'compact',
-    awp: 'awp', rpg: 'rpg', m870: 'm870', knife: 'knife'
+    awp: 'awp', rpg: 'rpg', m870: 'm870', knife: 'knife', hammer:'knife',axe:'knife',saber:'knife',baton:'knife'
   },
   // 同一音效的多个声层共用起始时间。未单独指定的枪械使用 rifle。
   pointGapMs:700,pointAlertGapMs:300,

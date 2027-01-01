@@ -18,7 +18,7 @@ export const DAILY_POOL=[
  ['headshots','精准射击','累计爆头击杀 {target} 名敌人',3,160,200,2],
  ['throwKills','战术专家','用投掷物击杀 {target} 人',2,150,180,2],
  ['blast','爆破专家','爆炸物累计击杀 {target} 人',2,150,180,2],
- ['melee','近身搏杀','使用战术匕首击杀 {target} 人',1,180,220,1],
+ ['melee','近身搏杀','使用近战武器击杀 {target} 人',1,180,220,1],
  ['vehicleMatches','联合作战','完成 {target} 场载具战',2,120,150,1,'vehicle'],
  ['vehicleKills','装甲突击','使用载具击杀 {target} 人',5,150,180,1,'vehicle'],
  ['vehicleDamage','钢铁洪流','使用载具造成 {target} 伤害',1500,150,180,1,'vehicle'],

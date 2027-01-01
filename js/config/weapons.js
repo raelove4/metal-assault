@@ -1,3 +1,4 @@
+import {meleeWeapons} from './melee.js';
 export const ATTACHMENT_SLOTS = [
   { key: 'muzzle',      label: '枪口 (Muzzle)',       active: true },
   { key: 'underbarrel', label: '下挂/握把 (Grip)',    active: true },
@@ -268,14 +269,7 @@ export const WEAPONS_DB = {
     baseSpread: 0.035, bloomPerShot: 0.022, maxSpread: 0.2,
     pellets: 1, auto: true, knockback: 25, shake: 1.4, color: '#cbd5e1', recoil: 2.5, len: 16, moveMult: 1.07
   },
-  knife: {
-    id: 'knife', slot: 'melee', name: '战术匕首', short: '战术刀',
-    dmg: 45, fireRate: 0.42, mag: 0, maxReserve: 0, maxRange: 0, bulletLife: 0, headshotMult: 1.5,
-    reload: 0, speed: 0,
-    baseSpread: 0, bloomPerShot: 0, maxSpread: 0,
-    pellets: 0, auto: false, knockback: 140, shake: 3, color: '#38bdf8', recoil: 0, len: 16,
-    isMelee: true, meleeRange: 54, moveMult: 1.15
-  }
+  ...meleeWeapons
 };
 
 export const ARMORS_DB = {
@@ -286,27 +280,27 @@ export const ARMORS_DB = {
 
 export const DEFAULT_PRESETS = [
   {
-    name: '配置 1 (突击)', primaryId: 'm4a1', primary2Id: 'mp5', secondaryId: 'deagle', armorId: 'standard', gadgetId: 'stim',
+    meleeId:'knife', name: '配置 1 (突击)', primaryId: 'm4a1', primary2Id: 'mp5', secondaryId: 'deagle', armorId: 'standard', gadgetId: 'stim',
     attachments: { muzzle: 'comp', underbarrel: 'grip', magazine: 'none', ammo: 'none' },
     perks: { slot1: 'marathon', slot2: 'sleight_of_hand', slot3: 'quick_fix' }
   },
   {
-    name: '配置 2 (潜行)', primaryId: 'mp5', primary2Id: 'm870', secondaryId: 'g18', armorId: 'light', gadgetId: 'stim',
+    meleeId:'knife', name: '配置 2 (潜行)', primaryId: 'mp5', primary2Id: 'm870', secondaryId: 'g18', armorId: 'light', gadgetId: 'stim',
     attachments: { muzzle: 'suppressor', underbarrel: 'laser', magazine: 'fast_mag', ammo: 'none' },
     perks: { slot1: 'ghost', slot2: 'steady_aim', slot3: 'hardline' }
   },
   {
-    name: '配置 3 (狙击)', primaryId: 'awp', primary2Id: 'mp5', secondaryId: 'g18', armorId: 'light', gadgetId: 'armor_plate',
+    meleeId:'knife', name: '配置 3 (狙击)', primaryId: 'awp', primary2Id: 'mp5', secondaryId: 'g18', armorId: 'light', gadgetId: 'armor_plate',
     attachments: { muzzle: 'none', underbarrel: 'none', magazine: 'none', ammo: 'ap_rounds' },
     perks: { slot1: 'ghost', slot2: 'sleight_of_hand', slot3: 'quick_fix' }
   },
   {
-    name: '配置 4 (破点)', primaryId: 'm870', primary2Id: 'm4a1', secondaryId: 'deagle', armorId: 'standard', gadgetId: 'stim',
+    meleeId:'knife', name: '配置 4 (破点)', primaryId: 'm870', primary2Id: 'm4a1', secondaryId: 'deagle', armorId: 'standard', gadgetId: 'stim',
     attachments: { muzzle: 'none', underbarrel: 'laser', magazine: 'ext_mag', ammo: 'none' },
     perks: { slot1: 'parkour', slot2: 'scavenger', slot3: 'flak_jacket' }
   },
   {
-    name: '配置 5 (重装)', primaryId: 'rpg', primary2Id: 'm4a1', secondaryId: 'deagle', armorId: 'heavy', gadgetId: 'ammo_pack',
+    meleeId:'knife', name: '配置 5 (重装)', primaryId: 'rpg', primary2Id: 'm4a1', secondaryId: 'deagle', armorId: 'heavy', gadgetId: 'ammo_pack',
     attachments: { muzzle: 'none', underbarrel: 'none', magazine: 'none', ammo: 'none' },
     perks: { slot1: 'marathon', slot2: 'scavenger', slot3: 'flak_jacket' }
   }

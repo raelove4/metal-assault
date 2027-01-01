@@ -43,7 +43,7 @@ export function bindPose({root,body,team,gun,head,torso,legs,arms,setLens}) {
   function update(f,dt=0,tint=null) {
     const prone=f.stance==='prone', crouch=f.stance==='crouch';
     const a=f.aimAngle, facing=Math.cos(a)>=0?1:-1;
-    const slash=slashPose(gun.userData.weaponProfile?.blade&&f.meleeSlashTimer);
+    const slash=slashPose(gun.userData.weaponProfile?.blade&&f.meleeSlashTimer,gun.userData.weaponProfile?.id);
     const use=gadgetPose(f),aim=Math.atan2(-Math.sin(a),Math.abs(Math.cos(a)))+slash.angle;
     const angle=aim+((-.64+.56*Number(prone))-aim)*(use?.w||0);
     const c=Math.cos(angle),s=Math.sin(angle);

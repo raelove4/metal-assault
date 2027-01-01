@@ -1,3 +1,4 @@
+import {state} from '../state.js';
 import {PROTOCOL,REJOIN_SECONDS} from '../shared/version.js';
 import { GAME_MODES, MATCHMAKING } from '../config/modes.js';
 import * as Colyseus from 'https://esm.sh/colyseus.js@0.15';
@@ -19,7 +20,7 @@ function getJoinVisuals(user) {
   const prof = getProfile();
   const appearance=equippedLook(ownerKey(user.provider==='account'?user:null),getProfile());
   return {
-    protocol:PROTOCOL,appearance,
+    protocol:PROTOCOL,appearance,meleeId:state.presets?.[state.activePresetIdx]?.meleeId,
     ...roomCredentials(user),
     avatarId: packAvatar(acc?.avatarId || prof?.avatarId || 'vanguard',appearance,prof?.equippedVisor),
     avatarUrl: acc ? (acc.avatarUrl || '') : (prof?.avatarUrl || '')

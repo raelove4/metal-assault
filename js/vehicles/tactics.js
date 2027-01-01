@@ -1,3 +1,4 @@
+import {meleeWeapons} from '../config/melee.js';
 import {obscured,blinded} from '../shared/tactical.js';
 import {vehicles as V,arms as A,rules,ground} from '../config/vehicles.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -76,11 +77,13 @@ function shot(s,p,v,u,t,block){
  const range=dist(p,t),heavy=!!t.type;
  const breach=block&&Math.abs(block.x-p.x)<650;
  if(!v){
+  const reach=meleeWeapons[p.meleeId]?.meleeRange??54;
+  if(!heavy&&!block&&p.grounded&&t.id!=null&&range<=reach){u.melee=true;return}
   const ready=k=>k===p.slot?p.mag+p.reserve:p.stock[k]?.mag+p.stock[k]?.reserve;
   const gun=['rifle','backup','side'].find(k=>ready(k)>0);
   u.slot=(heavy||breach)&&p.ammo.rpg?'rpg':heavy&&p.ammo.beam?'beam':gun||'';
   if(!u.slot&&t.id!=null){
-   if(range<60)u.melee=true;
+   if(!heavy&&range<=reach)u.melee=true;
    else ahead(u,t.x-p.x,6);
   }
   if(!u.slot&&p.charges&&p.gadget==='ammo_pack')u.gadget=true;

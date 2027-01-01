@@ -1,3 +1,5 @@
+import {beginSwing} from './footSimulation.js';
+import {meleeWeapons} from '../../js/config/melee.js';
 import {insideZone} from '../../js/shared/objectiveZones.js';
 import {HotBots} from './hotBots.js';
 import * as armsBot from './armsBot.js';
@@ -79,6 +81,8 @@ class ServerBot {
     this.primaryId = preset.primaryId;
     this.weapon = computeWeaponStats(preset.primaryId, preset.attachments || {}, 'pvp');
     this.ammo = this.weapon.mag;
+    this.swing=null;this.slashUntil=0;
+    this.blade=Object.values(meleeWeapons)[Math.abs([...String(this.id)].reduce((n,x)=>n+x.charCodeAt(0),0))%5];
     this.fireTimer = 0;
     this.reloadTimer = 0;
     this.weaponIdx = 0;
@@ -177,7 +181,7 @@ export class BotSimulation {
     if (p.primaryId !== bot.primaryId) p.primaryId = bot.primaryId;
     if (p.activeWeaponId !== wid) p.activeWeaponId = wid;
     p.castPose=castCode(bot);
-    p.motionFlags = bot.weapon?.silentRadar ? 64 : 0;
+    p.motionFlags = (bot.weapon?.silentRadar ? 64 : 0)|(bot.slashUntil>Date.now()?128:0);
     if (p.hasLaser !== hl) p.hasLaser = hl;
   }
 
@@ -228,7 +232,11 @@ export class BotSimulation {
         continue;
       }
       if (input.shoot && bot.fireTimer <= 0 && bot.reloadTimer <= 0) {
-        this.fireBotWeapon(bot, p, allPlayers, callbacks);
+        if(callbacks.meleeRoom&&!input.smokeProbe&&bot.onGround&&!bot.onLadder&&input.targetDistance<=bot.blade.meleeRange){
+          bot.fireTimer=bot.blade.fireRate;
+          this.syncToSchema(bot,p);
+          beginSwing(callbacks.meleeRoom,p,bot,bot.blade,bot.aimAngle,Date.now(),this.solids);
+        }else this.fireBotWeapon(bot, p, allPlayers, callbacks);
       }
 
       this.syncToSchema(bot, p);

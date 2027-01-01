@@ -48,7 +48,8 @@ s.matchSettlement={xpGained:120,creditsGained:120,newLevel:1,newlyUnlockedAtts:[
 drawReport(c,s,mode,map);check(/仅记战绩 · 火箭筒/,/暂无|无新增枪械奖励/);
 
 frames=[];positions=[];lines=[];
-const knife={isMelee:true,name:'刀'};
+const knife=(await import('../js/config/weapons.js')).WEAPONS_DB.knife;
+globalThis.document={createElement(){const canvas={getContext(){return new Proxy({canvas},{get:(o,k)=>o[k]||(()=>{})})}};return canvas}};
 let icons=0;c.drawImage=()=>icons++;
 drawLoadout(c,{stageKit:true,weapons:[null,null,null,knife],weaponIdx:3,weapon:knife,ammo:[],reserveAmmo:[],
  throwableId:'frag',grenades:1,gadget:{id:'stim',name:'急救'},gadgetCharges:1,
@@ -58,7 +59,7 @@ for(const key of ['1','2','3']){
  assert(frames.some(([a,b,w,h])=>a<x&&x<a+w&&b<y&&y<b+h&&h===55));
  assert.equal(positions.filter(([,u,v])=>u>=x-5&&u<x+75&&v>y+10).length,0);
 }
-assert.equal(icons,0);
+assert.equal(icons,1);assert(lines.includes('6')&&lines.includes(knife.name));
 assert(!lines.includes('空'));
 const {drawFields}=await import('../js/render/tacticalFx.js');
 const alpha=[];

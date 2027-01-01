@@ -26,7 +26,7 @@ export function countMatches(p,records){
 export function unlockSummary(before,after,record){
  const newlyUnlockedAtts=[],gunRewards=[];
  for(const [id,row] of Object.entries(record.gunStats||{})){
-  if(!row.kills||id==='knife'||!tracksGun(before,record,id))continue;
+  if(!row.kills||WEAPONS_DB[id]?.isMelee||!tracksGun(before,record,id))continue;
   const old=gunProgress(before,id).level,level=gunProgress(after,id).level;
   const name=WEAPONS_DB[id]?.name||launchers[id]?.title||id;
   if(level>old)gunRewards.push(name+' Lv.'+level);

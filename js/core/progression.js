@@ -1,3 +1,4 @@
+import {isMelee} from '../config/melee.js';
 import {migrateParts} from '../shared/items.js';
 import {legalGuns} from '../shared/items.js';
 import {rankNeed,normalizeRank} from '../config/rankData.js';
@@ -262,7 +263,7 @@ export function recordPlayerKill(usedWeaponId, isHeadshot, isBlast) {
   matchStats.kills++;
   if (isHeadshot) matchStats.headshots++;
   if (isBlast) matchStats.blastKills++;
-  if (usedWeaponId === 'knife') matchStats.meleeKills++;
+  if (isMelee(usedWeaponId)) matchStats.meleeKills++;
   if(['grenade','claymore','antiTank','fire'].includes(usedWeaponId))matchStats.throwKills=(matchStats.throwKills||0)+1;
 
   // 手雷、油桶和未知来源仅计入总击杀和对应任务，不借用其他武器的熟练度。
@@ -352,7 +353,7 @@ export function settleMatch(result, player, context=null) {
     };
     profile.weaponKills[wid] = profile.weaponStats[wid].kills;
 
-    if(wid!=='knife'){
+    if(!isMelee(wid)){
       const name=WEAPONS_DB[wid]?.name||({beam:'追光',seeker:'猎空'})[wid]||wid;
       const now=gunProgress(profile,wid);
       for(const part of Object.values(launchers[wid]?.mods||{})){

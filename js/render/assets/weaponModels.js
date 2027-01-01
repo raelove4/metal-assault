@@ -1,3 +1,4 @@
+import {isMelee,meleeId} from '../../config/melee.js';
 import {applyDesign} from './weaponDesign.js';
 import {skinCatalog} from '../../config/weaponLevels.js';
 import * as THREE from 'three';
@@ -17,6 +18,10 @@ export const profiles={
   rpg:{tip:1060,grip:456,y:-100,mag:453},
   deagle:{tip:471,grip:138,y:-80,mag:87},
   g18:{tip:376,grip:135,y:-82,mag:84},
+  hammer:{tip:820,grip:369,y:-14,mag:0},
+  axe:{tip:662,grip:240,y:-12,mag:0},
+  saber:{tip:996,grip:-74,y:-158,mag:0},
+  baton:{tip:738,grip:-60,y:-148,mag:0},
   knife:{tip:484,grip:-56,y:-137,mag:0}
 };
 const ink=0x131b24;
@@ -50,6 +55,39 @@ function drawModel(id,suppressed,laser,parts,variant,mod,skin){
       if(wood)b(0xe8ac69,start+96,36,49,138,11,4);
       else p(ink,48,6,[start+53,20,-47,12,-74,-10,start+53,-40]);
     };
+    if(isMelee(id)&&id!=='knife'){
+      const handle=id==='hammer'?740:id==='axe'?600:212;
+      b(ink,(handle-80)/2,-12,0,handle+80,67,65,8);
+      b(steel,(handle-80)/2,-3,34,handle+66,35,6,4);
+      b(dark,53,-12,0,240,80,80,8);rib(-47,-12,9,25,66);
+      for(const x of [-62,171])b(brass,x,-12,0,18,83,86,4);
+      if(id==='hammer'){
+        panel(716,-12,172,326,steel);
+        for(const y of [-186,162]){
+          b(ink,716,y,0,208,62,152,9);
+          b(edge,716,y,78,194,20,4);
+        }
+        panel(716,-12,104,97,dark);rib(690,-12,3,25,56,brass);
+        b(brass,449,-12,0,38,76,78,4);
+      }else if(id==='axe'){
+        p(ink,0,82,[469,99,603,107,662,-176,590,-221,366,-193,469,-87]);
+        p(steel,44,8,[482,81,596,90,650,-166,582,-203,392,-185,481,-80]);
+        p(0xe2eaf0,50,6,[425,-150,576,-171,646,-144,650,-166,582,-203,392,-185]);
+        panel(538,-10,125,92,dark);rib(511,-8,3,24,53,brass);
+      }else if(id==='saber'){
+        p(ink,0,42,[191,28,814,28,996,95,878,-35,701,-64,191,-63]);
+        p(0xa7bfca,24,8,[202,18,816,18,960,74,872,-24,691,-54,202,-53]);
+        p(0xf2fbff,30,5,[207,-34,692,-34,870,-9,960,74,872,-24,691,-54,207,-53]);
+        b(steel,479,0,32,495,10,4);panel(197,-12,33,199,brass);
+      }else{
+        b(ink,451,-12,0,538,77,75,8);
+        b(steel,450,6,40,501,12,4);
+        b(0x52cfc8,233,-12,0,28,84,83,4);
+        b(dark,715,-12,0,46,92,84,9);
+        b(ink,262,-89,0,56,144,52,9);rib(250,-93,2,23,96,steel);
+      }
+      return;
+    }
     if(id==='knife'){
       p(ink,0,54,[142,36,391,44,484,21,385,-53,144,-72]);
       p(0x9cb6c5,30,10,[154,24,386,33,470,20,374,-40,154,-58]);
@@ -312,7 +350,7 @@ export function buildWeapon(style){
   container.name='loadoutWeapon';
   let previous;
   container.equip=f=>{
-    const w=f.meleeSlashTimer>0?{id:'knife'}:f.weapon;
+    const w=f.meleeSlashTimer>0?{id:meleeId(f.meleeId??f.weapons?.[3]?.id??f.weapon?.id)}:f.weapon;
     const id=Object.hasOwn(profiles,w?.id)?w.id:'m4a1';
     const suppressed=silencers.has(id)&&
       !!(f.isRemote?f.motionFlags&64:w?.silentRadar);
@@ -342,7 +380,7 @@ export function buildWeapon(style){
     container.add(mesh);
     const profile=profiles[id];
     container.userData.profile={...profile,id,tip:(profile.tip+(suppressed?159:parts&flags.comp?101:0))/1000,
-      short:id==='deagle'||id==='g18',blade:id==='knife',suppressed,laser,parts};
+      short:id==='deagle'||id==='g18',blade:isMelee(id),suppressed,laser,parts};
     previous=key;
   };
   return container;

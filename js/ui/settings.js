@@ -8,7 +8,7 @@ function hints(){
   const rows=[
     [['KeyA','KeyD'],'移动'],[['KeyW','Space'],'跳跃 / 爬梯'],[['KeyS'],'蹲下'],[['KeyC'],'卧倒'],
     [['ShiftLeft'],'翻滚'],[['Mouse0'],'射击'],[['Mouse2'],'开镜'],[['KeyR'],'换弹'],
-    [['KeyG'],'投掷 / 布设'],[['KeyQ'],'道具'],[['Digit1','Digit2','Digit3'],'武器'],[['KeyV'],'快速近战'],
+    [['KeyG'],'投掷 / 布设'],[['KeyQ'],'道具'],[['Digit1','Digit2','Digit3'],'武器'],[['Digit6'],'近战武器'],[['KeyV'],'快速近战'],
     [['KeyM'],'战术地图'],[['Tab'],'计分板']
   ];
   document.getElementById('controls-bar').innerHTML=rows.map(([keys,text])=>

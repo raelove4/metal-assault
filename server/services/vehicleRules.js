@@ -8,6 +8,8 @@ import {maxTicks,unpack} from '../../js/vehicles/drillLog.js';
 export function checkedKit(raw,session){
  const profile=session?.profile||{},kit={},denied=[];
  const valid=legalGuns(raw,profile);
+ kit.meleeId=valid.meleeId;
+ if(raw?.meleeId&&raw.meleeId!==kit.meleeId)denied.push('近战武器');
  for(const [field,parts] of [['primaryId','attachments'],['primary2Id','attachments2'],['secondaryId','sideAttachments']]){
   const id=valid[field];
   if(raw?.[field]&&raw[field]!==id)denied.push('武器');
