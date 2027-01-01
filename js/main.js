@@ -1,3 +1,4 @@
+import {RELEASE,ONLINE,TOY} from './config/channel.js';
 import {backKey} from './ui/backKey.js';
 import {reportHit} from './render/afterAction.js';
 import {boardOpen} from './render/combatInfo.js';
@@ -13,7 +14,7 @@ import { initMatchState, updateWorld, cycleSpectateTarget } from './core/world.j
 import { render } from './render/renderer.js';
 import { drawTacticalMap } from './render/tacticalMap.js';
 import { initUI, redeployArms, setScreen, selectInGamePreset, syncInGameUI, togglePause } from './ui/gunsmith.js';
-import { bootstrapAuthSession } from './core/authClient.js';
+import { bootstrapAuthSession, continueAsGuest } from './core/authClient.js';
 import { initDevGraphicsPanel } from './render/devGraphicsPanel.js';
 import { initDevGameplayPanel } from './ui/devGameplayPanel.js';
 import { initPracticePanel } from './ui/practicePanel.js';
@@ -29,8 +30,7 @@ let lastTime = performance.now();
 
 const held=new Set();
 const syncHints=initSettings(releaseAll);
-initDevGraphicsPanel();
-initDevGameplayPanel();
+if(!RELEASE){initDevGraphicsPanel();initDevGameplayPanel();}
 initPracticePanel();
 function releaseAll(){
   held.clear();
@@ -188,8 +188,8 @@ function openRange(){
 }
 document.getElementById('btn-practice-range').addEventListener('click',openRange);
 initCourse({enter:openRange,lobby:()=>setScreen('lobby'),restart:()=>{releaseAll();initMatchState()}});
-startWorldClock();
+if(ONLINE)startWorldClock();
 initUI();
 syncHints();
-bootstrapAuthSession();
+if(TOY)continueAsGuest();else bootstrapAuthSession();
 requestAnimationFrame(loop);

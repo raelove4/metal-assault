@@ -1,3 +1,4 @@
+import {TOY} from '../config/channel.js';
 import {armsInfo} from './armsInfo.js';
 import {AVATARS_DB} from '../core/progression.js';
 import {hint} from '../core/preferences.js';
@@ -24,7 +25,7 @@ export function drawCanvasAvatar(ctx, f, x, y, size) {
 
   const av = AVATARS_DB.find(a => a.id === (f.avatarId || 'vanguard')) || AVATARS_DB[0];
   let drewImg = false;
-  if (f.avatarUrl) {
+  if (!TOY && f.avatarUrl) {
     let img = avatarImgCache.get(f.avatarUrl);
     if (!img) {
       img = new Image();

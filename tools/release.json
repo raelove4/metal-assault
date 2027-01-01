@@ -1,0 +1,7 @@
+{
+  "warnBytes": 35000000,
+  "maxBytes": 40000000,
+  "entryBytes": 1000000,
+  "fileLimit": 2000,
+  "extensions": ["html","css","js","json","webp","avif","png","jpg","jpeg","svg","ico","woff","woff2","ttf","otf","mp3","ogg","wav","m4a","glb","bin","hdr","wasm","txt"]
+}

@@ -1,3 +1,4 @@
+import {RELEASE} from '../config/channel.js';
 import {SONAR_ENABLED} from '../config/perks.js';
 import { GAMEPLAY_CONFIG } from '../config/gameplay.js';
 import { WEAPONS_DB } from '../config/weapons.js';
@@ -171,6 +172,7 @@ export function setVehicleOnline(active){
 export function tuningScope() {
   if (vehicleOnline || state.isOnline || state.currentScreen === 'wait') return 'online';
   if (state.currentScreen === 'game' && state.currentModeId === 'practice') return 'practice';
+  if(RELEASE)return 'locked';
   if (['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname)) return 'dev';
   return 'locked';
 }

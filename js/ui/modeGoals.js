@@ -1,3 +1,4 @@
+import {ONLINE} from '../config/channel.js';
 import {GAME_MODES,modeGoal,goalField} from '../config/modes.js';
 import {rules} from '../config/vehicles.js';
 import {resolveMatchEndpoint} from '../config/networkConfig.js';
@@ -15,6 +16,7 @@ function text(id){
 }
 export const goalTag=id=>`<span data-goal="${id}">${text(id)}</span>`;
 export async function refreshGoals(){
+  if(!ONLINE)return;
   const rev=++revision;
   try{
     const base=resolveMatchEndpoint(window.location).replace(/^ws/,'http');

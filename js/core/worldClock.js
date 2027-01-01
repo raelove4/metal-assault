@@ -1,3 +1,4 @@
+import {ONLINE} from '../config/channel.js';
 // 服务端给出周期及边界。浏览器只用单调时钟估算剩余时间，跨界后等待服务端确认。
 import {NETWORK_CONFIG} from '../config/networkConfig.js';
 let sample,received=0,pending,timer,started=false;
@@ -13,6 +14,7 @@ export function localMatchPeriod(){
  return {startedAt:t.serverTime,dailyKey:t.dailyKey,weeklyKey:t.weeklyKey,version:t.version,estimated:true};
 }
 export function syncWorldTime(){
+ if(!ONLINE)return Promise.resolve(null);
  if(pending)return pending;
  const start=performance.now();
  pending=(async()=>{

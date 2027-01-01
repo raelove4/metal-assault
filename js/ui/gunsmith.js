@@ -1,3 +1,4 @@
+import {TOY,ONLINE,RELEASE} from '../config/channel.js';
 import {requestExit} from '../shared/recovery.js';
 import {resultLabel,eligibility} from '../shared/matchEligibility.js';
 import {renameEnabled} from '../config/outfits.js';
@@ -66,7 +67,7 @@ import {
   AVATARS_DB, getProfile, saveProfile, getXpForNextLevel,
   sanitizePreset, claimGuestActivity, claimMission, recoverGuestMissions, replaceGuestMission, getModeStats
 } from '../core/progression.js';
-import { EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
+import { editorVisible, EDITOR_CONFIG, loadSavedCustomMaps, openMapEditor } from './mapEditor.js';
 import { BOT_DEBUG_CONFIG } from '../core/fighter.js';
 
 
@@ -98,7 +99,7 @@ async function vehicleLayer(show){
   }catch(e){console.error(e);alert('载具模块加载失败，请刷新后重试')}
   finally{opening=false}
 }
-let playTab = 'pvp_match'; // 'pvp_match' | 'bot_practice' | 'custom_room' | 'pve'
+let playTab = ONLINE?'pvp_match':'bot_practice'; // 'pvp_match' | 'bot_practice' | 'custom_room' | 'pve'
 let selectedMapChoice = 'random'; // 'random' | mapId
 let armorOnly=false;
 
@@ -224,7 +225,7 @@ function renderLobby() {
   const badgeEl = document.getElementById('lobby-profile-badge');
   if (badgeEl) {
     const activeAvatarId = acc?.avatarId || prof.avatarId || 'vanguard';
-    const activeAvatarUrl = acc ? (acc.avatarUrl || '') : (prof.avatarUrl || '');
+    const activeAvatarUrl = TOY ? '' : acc ? (acc.avatarUrl || '') : (prof.avatarUrl || '');
     const curAvatar = AVATARS_DB.find(a => a.id === activeAvatarId) || AVATARS_DB[0];
     badgeEl.innerHTML = `
       <span class="avatar-box"></span>
@@ -485,6 +486,9 @@ function renderModeSelection() {
   }
   const actionSec=document.getElementById('op-action');
 
+  if(!ONLINE && (playTab!=='bot_practice'||arms||hot)){
+    actionSec.textContent='此模式需要联机服务，当前仅开放普通步战与载具本机练习。';return;
+  }
   if (playTab === 'pvp_match') {
     actionSec.innerHTML='<button class="btn-primary" id="btn-start-pvp-match">开始在线匹配　›</button>';
     document.getElementById('btn-start-pvp-match').onclick=()=>startQueue(modeKey,selection);
@@ -656,7 +660,7 @@ function paintWaiting(room,st,vehicle=false){
             const av = AVATARS_DB.find(a => a.id === info.avatar) || AVATARS_DB[0];
             const avatarInner = p.isBot
               ? `<span style="font-size:13px;">AI</span>`
-              : (p.avatarUrl
+              : (!TOY && p.avatarUrl
                 ? `<img src="${esc(p.avatarUrl)}" alt="" style="width:100%; height:100%; object-fit:cover; display:block;">`
                 : av.path?avatarMark(av):`<span style="color:${av.color}; font-size:10px; font-weight:bold;">${av.name.slice(0, 2)}</span>`);
             const avatarBox = `<span style="width:24px; height:24px; border-radius:4px; overflow:hidden; display:inline-flex; align-items:center; justify-content:center; background:#0f172a; border:1px solid ${p.isBot ? '#475569' : av.color}; flex-shrink:0;">${avatarInner}</span>`;
@@ -754,6 +758,7 @@ export function initUI() {
       enterWaitRoom(await joinRoomById(invite.id,'挑战者','',invite.visit));
     }catch{alert('邀请已失效、房间已满或已开局')}
   }
+  if(ONLINE){
   const exitSquad=initFriends(visit,avatarMark);
   initQueue(setScreen,async plan=>{
     playTab=plan.waiting?'custom_room':plan.bot?'bot_practice':'pvp_match';
@@ -781,16 +786,18 @@ export function initUI() {
     const mode=GAME_MODES[q.mode]?.short||(q.mode==='armor'?'纯载具':'人载联合');
     return (q.bot?'人机 · ':'')+mode+' · '+mapName(q.map||'random');
   });
+  }
   document.getElementById('btn-course').onclick=()=>setScreen('training');
   initCloset();
   document.getElementById('btn-open-shop').onclick=()=>setScreen('shop');
   window.addEventListener('ma:shop',event=>{if(state.currentScreen==='lobby')setScreen('shop',event.detail)});
   window.addEventListener('keydown',e=>{
-    if(state.currentScreen!=='lobby'||document.getElementById('map-editor-overlay')?.offsetHeight||e.repeat||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||
+    if(editorVisible())return;
+    if(state.currentScreen!=='lobby'||e.repeat||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||
        lobbyEl.classList.contains('fitting')||document.querySelector('.modal-backdrop.active')||
        e.target.closest?.('input,textarea,select,[contenteditable]'))return;
     if(document.querySelector('dialog[open]'))return;
-    if(e.code==='KeyM'&&EDITOR_CONFIG.enabled){
+    if(!RELEASE&&e.code==='KeyM'&&EDITOR_CONFIG.enabled){
       e.preventDefault();
       openMapEditor(id=>{state.currentMapId=id;launchMatch()});
       return;
@@ -838,7 +845,7 @@ export function initUI() {
     deathReportEl.classList.toggle('collapsed', state.deathReportCollapsed);
   };
 
-  loadSavedCustomMaps();
+  if(!RELEASE)loadSavedCustomMaps();
   document.querySelectorAll('#play-nav-tabs .preset-tab').forEach(btn => {
     btn.onclick = () => { playTab = btn.dataset.tab; renderModeSelection(); };
   });
@@ -906,6 +913,7 @@ export function initUI() {
   document.getElementById('btn-wait-switch').onclick = () => sendSwitchTeam();
   document.getElementById('btn-wait-leave').onclick = () => exitWaiting(async grouped=>{ await leaveRoom(); setScreen(grouped?'lobby':'mode'); });
 
+  if(ONLINE){
   const urlRoomId = new URLSearchParams(window.location.search).get('room');
   const vehicleId=new URLSearchParams(window.location.search).get('vehicleRoom');
   if(vehicleId){
@@ -918,6 +926,7 @@ export function initUI() {
       .catch(e => alert('通过链接加入房间失败：' + (e.message || e)));
   }
 
+  }
   // ==================== 账户弹窗 & 个人档案抽屉 ====================
   let drawerTab = 'overview',honorFilter='全部',titleBusy=false;
   const drawerEl = document.getElementById('profile-drawer');
@@ -964,7 +973,7 @@ export function initUI() {
     const prof = getProfile();
     const name=acc?.nickname||getSavedNickname()||'游客';
     const activeAvatarId=acc?.avatarId||prof.avatarId||'vanguard';
-    const activeAvatarUrl=acc?(acc.avatarUrl||''):(prof.avatarUrl||'');
+    const activeAvatarUrl=TOY?'':acc?(acc.avatarUrl||''):(prof.avatarUrl||'');
     const avatar=AVATARS_DB.find(a=>a.id===activeAvatarId)||AVATARS_DB[0];
     const next=getXpForNextLevel(prof.level);
     const file=document.getElementById('file-id');
@@ -984,7 +993,7 @@ export function initUI() {
       img.onload=()=>{if(pic.isConnected)pic.replaceChildren(img)};
       img.src=activeAvatarUrl;
     }
-    document.getElementById('btn-drawer-auth-action').textContent = acc ? '退出登录' : '登录 / 注册';
+    if(!TOY)document.getElementById('btn-drawer-auth-action').textContent = acc ? '退出登录' : '登录 / 注册';
     document.querySelectorAll('#profile-drawer .mid-tab').forEach(b => b.classList.toggle('active', b.dataset.dtab === drawerTab));
 
     const content = document.getElementById('drawer-tab-content');
@@ -992,7 +1001,7 @@ export function initUI() {
     if (drawerTab === 'overview') {
       const boundBili = acc?.externalProviders?.bilibili?.openId;
       content.innerHTML=`
-        ${renameEnabled?`<h3>显示昵称</h3>
+        ${TOY?'':renameEnabled?`<h3>显示昵称</h3>
         <div class="file-line">
           <input aria-label="显示昵称" maxlength="12" id="drawer-nick-input" placeholder="输入昵称，最多 12 字">
           <button id="btn-drawer-save-nick">保存昵称</button>
@@ -1004,11 +1013,12 @@ export function initUI() {
             <path d="${['M8 21l8-9 8 9m-16 5 8-9 8 9','M16 8v18M7 17h18M16 11a6 6 0 1 0 .01 0','M9 23V12l7-3 7 3v11l-4-3-3 3-3-3zM12 15l2 1m4 0 2-1','M8 12v11h16V12l-5 3-3-4-3 4z','M13 10h6v5h5v5h-5v5h-6v-5H8v-5h5z','M10 10l12 4-12 6 12 4'][i]||a.path}"/></svg>
             <span>${a.name}<small>${a.tag||(rankLabel(unlockLevel('avatar',a.id))+(canUseAvatar(a.id,prof.level,prof.rewardBook)?' 已解锁':' 解锁'))}</small></span>
           </button>`).join('')}</div>
-        <h3>自定义头像<small>自动裁剪为 160 × 160</small></h3>
+        ${TOY?'':`<h3>自定义头像<small>自动裁剪为 160 × 160</small></h3>
         <div class="file-line"><label class="file-upload">从设备上传<input id="drawer-avatar-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
           <button id="btn-drawer-clear-avatar">恢复内置头像</button></div>
         <div class="file-line"><input aria-label="头像链接" id="drawer-avatar-url" type="url" placeholder="https:// 头像链接"><button id="btn-drawer-save-avatar">应用链接</button></div>
-        <div class="file-binding">登录账号　${esc(acc?.username||'未登录')}<span>B 站账号　${boundBili?'已绑定':'未绑定'}</span></div>`;
+        <div class="file-binding">登录账号　${esc(acc?.username||'未登录')}<span>B 站账号　${boundBili?'已绑定':'未绑定'}</span></div>`}`;
+      if(!TOY){
       if(renameEnabled)document.getElementById('drawer-nick-input').value=acc?.nickname||getSavedNickname()||'';
       if(/^https:/i.test(activeAvatarUrl))document.getElementById('drawer-avatar-url').value=activeAvatarUrl;
       document.getElementById('drawer-avatar-file').onchange = async (e) => {
@@ -1036,6 +1046,7 @@ export function initUI() {
         }
       };
 
+      }
       content.querySelectorAll('.avatar-opt').forEach(btn => {
         btn.onclick = async () => {
           const r = await updateAvatarClient({ avatarId: btn.dataset.aid, avatarUrl: '' });
@@ -1047,6 +1058,7 @@ export function initUI() {
         };
       });
 
+      if(!TOY){
       document.getElementById('btn-drawer-save-avatar').onclick = async () => {
         const rawUrl = document.getElementById('drawer-avatar-url').value.trim();
         if (rawUrl && !/^https:\/\//i.test(rawUrl)) {
@@ -1069,6 +1081,7 @@ export function initUI() {
           renderDrawer();
         }
       };
+      }
     } else if(drawerTab==='achievements'){
       content.innerHTML=catalog(prof,honorFilter);
       content.querySelectorAll('[data-honor-filter]').forEach(btn=>{
@@ -1178,6 +1191,7 @@ export function initUI() {
   document.querySelectorAll('#profile-drawer .mid-tab').forEach(b => {
     b.onclick = () => { drawerTab = b.dataset.dtab; renderDrawer(); };
   });
+  if(!TOY){
   document.getElementById('btn-drawer-auth-action')?.addEventListener('click', () => {
     drawerEl?.classList.remove('active');
     if(visitor)return;
@@ -1201,6 +1215,7 @@ export function initUI() {
     if (!r?.ok) errEl.textContent = r?.error || '操作失败';
   });
 
+  }
   window.reportMatchSettlement = async () => {
     if(isGuestSession())recoverGuestMissions();
   };

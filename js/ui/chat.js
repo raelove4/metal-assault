@@ -1,3 +1,4 @@
+import {TOY} from '../config/channel.js';
 import {API_BASE} from '../net/authAdapter.js';
 import {roomToken,getCurrentAccount} from '../core/authClient.js';
 import {state} from '../state.js';
@@ -13,11 +14,11 @@ export function initChat(){
  dialog.innerHTML=`<header><strong>战术通讯</strong><select aria-label="通讯频道"></select><button aria-label="关闭通讯">×</button></header>
  <div class="radio-filter" hidden><label><input type="checkbox" data-side="ally"> 屏蔽我方</label><label><input type="checkbox" data-side="enemy"> 屏蔽敌方</label></div>
  <section role="log"></section><div class="phrases"></div>
- <form><input placeholder="输入消息 · Enter 发送" aria-label="消息" autocomplete="off" maxlength="160"><button>发送</button></form>
+ ${TOY?'':'<form><input placeholder="输入消息 · Enter 发送" aria-label="消息" autocomplete="off" maxlength="160"><button>发送</button></form>'}
  <footer><span role="status"></span><button>关闭提示</button></footer>`;
  dock.innerHTML='<div></div><button>通讯</button>';
  document.body.append(dialog,dock);
- const get=q=>dialog.querySelector(q),feed=get('section'),input=get('form input'),select=get('select'),info=get('footer span');
+ const get=q=>dialog.querySelector(q),feed=get('section'),input=TOY?document.createElement('input'):get('form input'),select=get('select'),info=get('footer span');
  const filter={ally:false,enemy:false};
  const seen=new Map(),muted=new Set();
  let token='',channel='lobby',scope='',room=null,phase,rows=[],serial=0,loading=false,quiet=false,fast=false,last=0;
@@ -103,6 +104,7 @@ export function initChat(){
   feed.scrollTop=follow?feed.scrollHeight:pos;
  }
  async function fetchChat(body){
+  if(TOY)return;
   sync();
   if(!token||!lobby()||document.hidden)return;
   const n=++serial,requested=channel,summary=!dialog.open;
@@ -145,7 +147,7 @@ export function initChat(){
  function open(quick=false,target='lobby'){
   sync();
   const mode=current();
-  if(!mode||dialog.open)return;
+  if(!mode||dialog.open||(TOY&&mode!=='team'))return;
   if(!room&&!token){alert('请登录正式账号使用大厅通讯');return}
   const battle=mode==='team';
   fast=quick&&battle;
@@ -162,12 +164,14 @@ export function initChat(){
    channel=target;scope='';rows=[];select.replaceChildren();feed.replaceChildren();
    void fetchChat();
   }
-  const guest=room&&!room.accountBound;
-  get('form').hidden=!!guest;select.disabled=mode==='room';
+  const guest=TOY||room&&!room.accountBound;
+  if(!TOY)get('form').hidden=!!guest;
+  select.disabled=mode==='room';
   info.textContent=fast?'按 1–8 发送 · Esc 取消':guest?(battle?'游客可使用快捷短语':'游客等待时仅可查看') : room?'Esc 关闭':'点击其他玩家昵称查看档案';
   if(fast||guest&&battle)get('.phrases button').focus();else if(!guest)input.focus();
  }
  function send(body){
+  if(TOY&&(!room||!Number.isInteger(body.call)||body.text!==undefined))return;
   if(!dialog.open||!current()||token!==auth())return;
   if(room){
    if(!compatible(current())){close();return}
@@ -185,7 +189,7 @@ export function initChat(){
  calls.forEach((label,call)=>{
   const b=document.createElement('button');b.textContent=(call+1)+' '+label;b.onclick=()=>send({call});get('.phrases').append(b);
  });
- get('form').onsubmit=e=>{e.preventDefault();if(input.value.trim())send({text:input.value})};
+ if(!TOY)get('form').onsubmit=e=>{e.preventDefault();if(input.value.trim())send({text:input.value})};
  get('header button').onclick=close;
  get('footer button').onclick=e=>{quiet=!quiet;dock.firstChild.replaceChildren();e.target.textContent=quiet?'开启提示':'关闭提示'};
  select.onchange=()=>{if(room){input.focus();return}channel=select.value;input.value='';scope='';rows=[];feed.replaceChildren();void fetchChat()};
@@ -207,6 +211,7 @@ export function initChat(){
   }
   link.onMessage('radio',item=>{
    if(link!==room||!phase()||token!==auth()||phase()==='team'&&(prefs.noRadio||filter[item.side]))return;
+   if(TOY&&!item.quick)return;
    if(item.error){notice(item.error);return}
    if(item.channel!==phase()&&!(item.channel==='all'&&phase()==='team'))return;
    rows.push(item);if(rows.length>40)rows.shift();

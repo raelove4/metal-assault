@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node verify.mjs"},"dependencies":{"esbuild":"0.25.12","three":"0.160.0","colyseus.js":"0.15.28"}}

@@ -7,6 +7,7 @@ import { VISUAL_CONFIG } from '../config/visualConfig.js';
 import { MAPS_DB } from '../config/maps.js';
 import { PROP_CATALOG } from '../render/assets/propLibrary.js';
 
+export const editorVisible=()=>!!document.getElementById('map-editor-overlay')?.offsetHeight;
 export const EDITOR_CONFIG = {
   enabled: true,
   requirePassword: true,
