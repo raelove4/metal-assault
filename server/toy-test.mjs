@@ -4,6 +4,8 @@ import express from 'express';
 import {createLocalJWKSet,generateKeyPair,exportJWK,SignJWT} from 'jose';
 import {presets} from '../js/config/outfits.js';
 import {randomUUID} from 'node:crypto';
+const online=process.argv.includes('--online');
+process.env.TOY_ONLINE=online?'1':'0';
 const origin='https://example.test';
 Object.assign(process.env,{DB_PROVIDER:'mongodb',MONGODB_URI:'mongodb://127.0.0.1:27179',
  MONGODB_DB:'toy_test_'+randomUUID().replaceAll('-',''),TOY_ORIGIN:origin,TOY_ID:'demo'});
@@ -21,6 +23,7 @@ for(const id of ['demo','other','']){
  process.env.TOY_ID=id;
  const router=express.Router();mountToyIdentity(router,keys);app.use('/'+(id||'disabled'),router);
 }
+process.env.TOY_ID='demo';
 const server=app.listen(0,'127.0.0.1');
 await new Promise(r=>server.once('listening',r));
 const db=await accountDatabase(),accounts=db.collection('accounts');
@@ -51,7 +54,8 @@ try{
  const doc=await accounts.findOne({uid});
  assert(!doc.passwordHash&&!doc.token&&!JSON.stringify(doc).includes(a.token)&&!JSON.stringify(doc).includes('private-test-subject'));
  assert(!(await loginAccount({username:doc.username,password:'test'})).ok);
- assert.equal(await getSessionByToken(a.token),null);
+ assert.equal(a.online,online);
+ assert.equal((await getSessionByToken(a.token))?.account.uid,online?uid:undefined);
  await post('session',{},jwt,401);
  await post('appearance',{uid,appearance:{}},a.token,400);
  await post('avatar',{uid,avatarId:'vanguard',avatarUrl:'https://invalid.test'},a.token,400);
@@ -78,6 +82,7 @@ try{
  await accounts.updateOne({uid:other.account.uid},{$set:{toyUntil:new Date(0)}});
  await post('session',{},other.token,401);
  console.log('PASS ES256, claims, CORS, replay, Mongo ownership, concurrent login, session rotation, logout, expiry');
- if(process.argv.includes('--browser'))await import('../tools/toy-browser.mjs').then(m=>m.test(sign,'http://127.0.0.1:'+server.address().port+'/demo'));
+ if(online)await import('./toy-online-test.mjs').then(m=>m.test({sign,post,db,origin,loginPort:server.address().port}));
+ else if(process.argv.includes('--browser'))await import('../tools/toy-browser.mjs').then(m=>m.test(sign,'http://127.0.0.1:'+server.address().port+'/demo'));
 }catch(e){console.error(e);process.exitCode=1}
 finally{await db.dropDatabase();server.close();process.exit(process.exitCode||0)}

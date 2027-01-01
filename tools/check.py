@@ -32,7 +32,7 @@ for name in sys.argv[1:]:
             assert any(f.startswith('app/client-') for f in files)
             assert any(f.startswith('app/garage-') for f in files)
             assert 'three 0.160.0' in z.read('licenses.txt').decode()
-            assert ('colyseus.js 0.15.28' in z.read('licenses.txt').decode())==(not toy)
+            assert 'colyseus.js 0.15.28' in z.read('licenses.txt').decode()
             if toy:
                 assert all(x not in js for x in ['127.0.0.1','localhost','drawer-nick-input','/api/auth/register','输入消息 · Enter 发送'])
         print('PASS',name,len(files),'entries')

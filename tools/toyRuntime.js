@@ -1,4 +1,5 @@
 // Injected module bindings, never replace the host's globals. Keep account writes in RAM.
+import {toyPath} from '../js/shared/toyAccess.js';
 import {NETWORK_CONFIG} from '../js/config/networkConfig.js';
 const prefix='findFlame:toy:',memory=new Map();
 let active=null;
@@ -10,7 +11,7 @@ export const localStorage={
 export const api=NETWORK_CONFIG.endpoints.apiBase;
 export function session(){return active}
 export function activate(data){
-  active={token:data.token,account:data.account};
+  active={online:data.online===true,token:data.token,account:data.account};
   setTimeout(()=>location.reload(),Math.min(3600000,data.expiresAt-Date.now()));
   const check=()=>{if(!document.hidden)request('session').catch(()=>{})};
   window.addEventListener('pageshow',check);
@@ -30,6 +31,13 @@ export async function fetch(url,options){
     if(active&&url===api+'/api/account/'+action&&options?.method==='POST')
       return request(action,options.body,options.signal);
   }
-  throw Error('平台网络服务尚未开通');
+  const target=new URL(url);
+  if(!active?.online||target.origin!==api||target.username||target.password||
+    !toyPath(target.pathname))
+    throw Error('平台网络服务尚未开通');
+  const result=await globalThis.fetch(target,{...options,credentials:'omit',redirect:'error',
+    cache:'no-store',referrerPolicy:'no-referrer'});
+  if(result.status===401)location.reload();
+  return result;
 }
-export class Client {constructor(){throw Error('平台联机尚未开通')}}
+

@@ -30,7 +30,7 @@ export function initChat(){
  let expiry,shownAt=0;
  function refreshDock(){
   const mode=room&&current(),combat=mode==='team';
-  dock.hidden=!mode;
+  dock.hidden=!mode||TOY&&!combat;
   dock.classList.toggle('combat',combat);
   dialog.classList.toggle('combat',combat);
   const box=dock.firstChild;
@@ -63,7 +63,7 @@ export function initChat(){
   if(prefs.noRadio&&phase()!=='room')close();
   rows=rows.filter(r=>r.channel==='room'||!prefs.noRadio&&!filter[r.side]);
   dock.firstChild.replaceChildren();paint(true);
-  dock.hidden=!current();
+  dock.hidden=!current()||TOY&&current()!=='team';
  }
  window.addEventListener('ma:radio-options',updatePolicy);
  for(const box of dialog.querySelectorAll('[data-side]'))box.onchange=()=>{
@@ -167,7 +167,7 @@ export function initChat(){
   const guest=TOY||room&&!room.accountBound;
   if(!TOY)get('form').hidden=!!guest;
   select.disabled=mode==='room';
-  info.textContent=fast?'按 1–8 发送 · Esc 取消':guest?(battle?'游客可使用快捷短语':'游客等待时仅可查看') : room?'Esc 关闭':'点击其他玩家昵称查看档案';
+  info.textContent=TOY?'仅开放快捷通讯 · 按 1–8 发送':fast?'按 1–8 发送 · Esc 取消':guest?(battle?'游客可使用快捷短语':'游客等待时仅可查看') : room?'Esc 关闭':'点击其他玩家昵称查看档案';
   if(fast||guest&&battle)get('.phrases button').focus();else if(!guest)input.focus();
  }
  function send(body){

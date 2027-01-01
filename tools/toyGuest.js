@@ -3,8 +3,8 @@ export const API_BASE=api;
 export const getSavedAccount=()=>session()?.account??null;
 export const getSavedNickname=()=>getSavedAccount()?.nickname??'训练员';
 export const getAuthToken=()=>session()?.token??'';
-export const getAuthHeaders=()=>({});
-export const getUserIdentity=async()=>({provider:'guest',name:'训练员',token:''});
+export const getAuthHeaders=()=>session()?{Authorization:'Bearer '+session().token}:{};
+export const getUserIdentity=async()=>session()?{uid:getSavedAccount().uid,provider:'account',name:getSavedNickname(),token:getAuthToken()}:{provider:'guest',name:'训练员',token:''};
 export function setSavedNickname(){}
 export function logoutAccount(){}
 export async function loginWithAccount(){return {ok:false,error:'请使用平台登录'}}
@@ -47,7 +47,7 @@ function failure(error){
 export function chooseToyIdentity(guest,accept){
   const panel=document.createElement('dialog');
   panel.style.cssText='margin:auto;background:#18242e;color:white;border:1px solid #708495;padding:22px;width:min(92vw,400px);line-height:1.6;max-height:95vh;overflow:auto';
-  panel.innerHTML=`<h2>寻焰战区</h2><p>授权后，服务器将验证本作品的身份凭据并关联游戏角色。访客数据独立，当前仅开放本机练习，不计收益。</p>
+  panel.innerHTML=`<h2>寻焰战区</h2><p>授权后，服务器将验证本作品的身份凭据并关联游戏角色。访客仅限本机练习，无对局收益。正式联机以服务端开放状态为准。</p>
     <p role="status" id="toy-status"></p><button id="toy-login">授权登录</button> <button id="toy-guest">访客练习</button>`;
   document.body.append(panel);
   panel.oncancel=e=>e.preventDefault();

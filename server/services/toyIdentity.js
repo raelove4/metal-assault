@@ -1,8 +1,9 @@
 // Identity only. No game reward, session token, subject or public profile supplied by a
 // browser can establish ownership. The verification endpoint and algorithm are fixed.
 import {createRemoteJWKSet,jwtVerify} from 'jose';
-import {createHash,randomBytes} from 'node:crypto';
-import {accountDatabase,checkAppearance,initialProfile,createToken} from './auth.js';
+import {toyOnline,configured,digest} from './toyPolicy.js';
+import {randomBytes} from 'node:crypto';
+import {recoverRewards,accountDatabase,checkAppearance,initialProfile,createToken} from './auth.js';
 import {loadProfile} from './db.js';
 import {advanceSession,rotateLogin} from './sessions.js';
 import {canUseAvatar} from '../../js/config/ranks.js';
@@ -11,7 +12,6 @@ const issuer='https://api.bilibili.com/x/toy';
 const official=createRemoteJWKSet(new URL(issuer+'/open/identity/jwks'),{
   timeoutDuration:5000,cooldownDuration:30000,cacheMaxAge:600000
 });
-const digest=(...fields)=>createHash('sha256').update(JSON.stringify(fields)).digest('hex');
 const text=x=>typeof x==='string'&&x.length<=512&&!!x.trim();
 const deny=(status,code)=>{throw Object.assign(Error(code),{toyStatus:status,code})};
 export async function verifyIdentity(token,id,keys=official){
@@ -70,13 +70,14 @@ async function exchange({accounts,profiles,seen},{key,once,expires},id){
     }
     const profile=await loadProfile(a.uid);
     if(!profile||profile.uid!==a.uid)deny(503,'profile_unavailable');
+    const snapshot=toyOnline?await recoverRewards(a.uid):profile;
     const token=createToken(),expiresAt=Date.now()+3600000;
     const saved=await accounts.findOneAndUpdate({uid:a.uid,toyKey:key},
       {$unset:{initializing:1},$inc:{sessionVersion:1},$set:{
-        toySession:digest(token),toyUntil:new Date(expiresAt),lastLoginAt:Date.now()}},{returnDocument:'after'});
+        toyPlay:toyOnline,toySession:digest(token),toyUntil:new Date(expiresAt),lastLoginAt:Date.now()}},{returnDocument:'after'});
     if(!saved)deny(503,'account_unavailable');
     advanceSession(a.uid,saved.sessionVersion);
-    return {ok:true,token,expiresAt,account:view(saved),profile};
+    return {ok:true,online:toyOnline,token,expiresAt,account:view(saved),profile:snapshot};
   });
   if(!result)deny(409,'account_busy');
   return result;
@@ -84,8 +85,7 @@ async function exchange({accounts,profiles,seen},{key,once,expires},id){
 
 export function mountToyIdentity(app,keys=official){
   const id=process.env.TOY_ID,origin=process.env.TOY_ORIGIN;
-  const enabled=/^[A-Za-z0-9_-]{1,128}$/.test(id||'')&&process.env.DB_PROVIDER==='mongodb'&&
-    !!process.env.MONGODB_URI&&/^https:\/\/[a-z0-9.-]+(?::[0-9]{1,5})?$/.test(origin||'');
+  const enabled=configured(id,origin);
   let ready;
   app.use('/api/toy',async(req,res)=>{
     res.set('Cache-Control','no-store').vary('Origin');

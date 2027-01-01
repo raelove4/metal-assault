@@ -1,3 +1,4 @@
+import {toyOnline} from './toyPolicy.js';
 import {publicRanks,loadProfile} from './db.js';
 import {randomUUID} from 'node:crypto';
 import {friendCards,friendCollection} from './auth.js';
@@ -63,6 +64,7 @@ export async function listFriends(session,query){
   throttle(uid);
   check(typeof query==='string'&&query.trim()&&query.length<=64,'请输入完整昵称或 UID',400);
   query=query.trim();
+  if(toyOnline)check(valid(query)||/^焰兵[a-f0-9]{6}$/.test(query),'请输入完整角色名或游戏 UID',400);
  }
  const records=await rows(uid,await friendCollection());
  const byId=new Map(records.map(r=>[peer(r,uid),r]));

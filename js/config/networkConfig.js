@@ -1,4 +1,4 @@
-import {RELEASE,ONLINE} from './channel.js';
+import {RELEASE} from './channel.js';
 // Task12：集中网络连接与同步参数，客户端及服务端共同引用。
 // 下面的时间均标注单位；经济、游戏规则、渲染表现不放在这里。
 const apiBase = 'https://api.metalassault.online';
@@ -6,7 +6,7 @@ const defaultPort = 2567;
 export const NETWORK_CONFIG = {
   endpoints: {
     apiBase,                         // HTTP 账号与档案 API
-    matchBase: ONLINE ? apiBase : "",              // 正式匹配服务器（默认同源）
+    matchBase: apiBase,              // 正式匹配服务器（默认同源）
     localMatchBase: RELEASE ? null : `ws://localhost:${defaultPort}`,
     localHosts: RELEASE ? [] : ['localhost', '127.0.0.1']
   },

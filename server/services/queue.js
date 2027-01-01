@@ -1,3 +1,4 @@
+import {toyOnline} from './toyPolicy.js';
 import {holdSeconds,recoveryPolicy as timing} from '../../js/shared/recovery.js';
 import colyseus from 'colyseus';
 import {randomUUID} from 'node:crypto';
@@ -143,6 +144,9 @@ async function lock(first,plan){
 }
 setInterval(()=>{
  const now=Date.now();
+ if(toyOnline)for(const [uid,link] of links){
+  if(!current(uid,link.who.version))link.client.leave(4001);
+ }
  for(const t of tickets){
   const gone=t.members.find(m=>!current(m.uid,m.version)||!links.has(m.uid));
   if(gone){cancel(t,gone.name,true);continue}
@@ -176,6 +180,7 @@ export class Dispatch extends colyseus.Room{
   });
  }
  async onAuth(c,o){
+    if(toyOnline&&!o.accountToken)return false;
   if(o.protocol!==PROTOCOL)return false;
   const session=o.accountToken?await getSessionByToken(o.accountToken):null;
   if(o.accountToken&&!session)return false;

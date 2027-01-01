@@ -1,3 +1,4 @@
+import {toyOnline} from '../services/toyPolicy.js';
 import {legacyRooms} from '../services/legacy.js';
 import {setup,claim,complete,lostSeat,privateTeam,reserved,assertFree} from '../services/queue.js';
 import {roomChat} from '../services/chat.js';
@@ -151,6 +152,7 @@ export class VehicleRoom extends colyseus.Room{
   }
  }
  async onAuth(client,o){
+    if(toyOnline&&!o.accountToken)return false;
   if(this.botMatch&&!o.accountToken)return false;
   if(this.started&&!this.batch||o.protocol!==PROTOCOL||o.vehicleSync!==1||this.password&&!o.visit&&this.password!==o.password)return false;
   const session=typeof o.accountToken==='string'&&o.accountToken?await getSessionByToken(o.accountToken):null;

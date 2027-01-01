@@ -1,3 +1,4 @@
+import {toyOnline,digest} from './toyPolicy.js';
 import {eligibility} from '../../js/shared/matchEligibility.js';
 import {presets,renameEnabled} from '../../js/config/outfits.js';
 import {legalGuns} from '../../js/shared/items.js';
@@ -79,7 +80,9 @@ export async function friendCards(query){
   if(ids&&!query.length)return [];
   if(DB_PROVIDER==='mongodb'){
     const col=await getAccountsCollection();
-    return col.find(ids?{uid:{$in:query}}:{nickname:query},
+    const filter=ids?{uid:{$in:query}}:{nickname:query};
+    if(toyOnline)filter.toyScope=process.env.TOY_ID;
+    return col.find(filter,
       {projection:{_id:0,uid:1,nickname:1,avatarId:1}}).limit(ids?query.length:20).toArray();
   }
   const wanted=ids?new Set(query):null;
@@ -293,15 +296,33 @@ export async function revokeSession(uid,token){
   advanceSession(uid,acc.sessionVersion=(acc.sessionVersion??0)+1);
 }
 
+// A live socket must not outlast the same credential accepted by HTTP.
+const deadlines=new Map();
+function rememberDeadline(acc){
+  const uid=acc.uid,version=acc.sessionVersion;
+  const previous=deadlines.get(uid);
+  if(previous?.version>=version)return;
+  clearTimeout(previous?.timer);
+  const timer=setTimeout(()=>{
+    deadlines.delete(uid);
+    advanceSession(uid,version+1);
+  },Math.max(0,+acc.toyUntil-Date.now()));
+  timer.unref();
+  deadlines.set(uid,{timer,version});
+}
 export async function getSessionByToken(token,light=false) {
   if (typeof token!=='string'||!token) return null;
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     const col = await getAccountsCollection();
-    const acc = await col.findOne({token},{projection:light?{uid:1,sessionVersion:1,nickname:1}:{passwordHash:0}});
+    if(toyOnline&&!/^[a-f0-9]{64}$/.test(token))return null;
+    const filter=toyOnline?{toySession:digest(token),toyPlay:true,toyScope:process.env.TOY_ID,toyUntil:{$gt:new Date()}}:{token};
+    const acc = await col.findOne(filter,{projection:light?{uid:1,sessionVersion:1,nickname:1,toyUntil:1}:{passwordHash:0}});
     if (!acc) return null;
     const version=acc.sessionVersion??0;
     const profile=light?null:await accountProfile(acc.uid);
-    return current(acc.uid,version)?{account:sanitizeAccount(acc,profile),profile,version}:null;
+    if(toyOnline&&(!light&&!profile||!(acc.toyUntil>Date.now())))return null;
+    if(toyOnline)rememberDeadline(acc);
+    return current(acc.uid,version)?{account:sanitizeAccount(acc,profile),profile,version,...(toyOnline?{until:+acc.toyUntil}:{})}:null;
   }
   const uid = memoryTokens.get(token);
   if (!uid) return null;

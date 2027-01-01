@@ -1,3 +1,4 @@
+import {toyOnline} from './toyPolicy.js';
 import {randomUUID} from 'node:crypto';
 import {calls,roomCalls} from '../../js/shared/radio.js';
 import {current,connected,presence} from './sessions.js';
@@ -26,6 +27,7 @@ function message(identity,body,phrases=calls){
  const times=prev?.times.filter(t=>now-t<10000)||[];
  check(!prev||now-prev.at>=700&&times.length<6,'发送过快，请稍后再试',429);
  const quick=Number.isInteger(body?.call)&&body.call>=0&&body.call<calls.length;
+ check(!toyOnline||quick,'平台仅开放快捷通讯',403);
  check(quick||!guest,'游客仅可使用快捷通讯',403);
  check(quick?body.text===undefined:body?.call===undefined&&typeof body?.text==='string'&&body.text.length<=240);
  const text=quick?phrases[body.call]:body.text.normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,' ').replace(/\s+/gu,' ').trim();

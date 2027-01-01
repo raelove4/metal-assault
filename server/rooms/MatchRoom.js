@@ -1,3 +1,4 @@
+import {toyOnline} from '../services/toyPolicy.js';
 import {SMOKE_BOT} from "../../js/config/botConfig.js";
 import {legacyRooms} from '../services/legacy.js';
 import {setup,claim,complete,lostSeat,privateTeam,reserved,assertFree} from '../services/queue.js';
@@ -634,6 +635,7 @@ export class MatchRoom extends Room {
   }
 
   onAuth(client, options) {
+    if(toyOnline&&!options.accountToken)return false;
     if(options.protocol!==PROTOCOL)throw new Error('游戏版本不一致，请刷新后再加入');
     if (!this.batch&&!this.canEnter()) throw new Error('ROOM_FULL');
     if (this.state.isPrivate && this.roomPassword && !options.visit && (this.clients.length > 0||this.state.players.size>0)) {

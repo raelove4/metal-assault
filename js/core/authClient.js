@@ -1,4 +1,4 @@
-import {TOY} from '../config/channel.js';
+import {TOY,ONLINE,enableToyOnline} from '../config/channel.js';
 import {renameEnabled} from '../config/outfits.js';
 import {offerFor} from '../shared/offers.js';
 import {owns} from '../shared/items.js';
@@ -77,7 +77,7 @@ function startPresence(){
   pulseTimer=setInterval(()=>void pulse(),15000);
 }
 function characterReady() {
-  if(!TOY)startPresence();
+  if(ONLINE)startPresence();
   if (!isGuestSession() && currentAccount?.appearance && !pendingLook(ownerKey(currentAccount))) {
     saveLook(ownerKey(currentAccount), currentAccount.appearance);
   }
@@ -320,8 +320,10 @@ export function startToyIdentity(){
   chooseToyIdentity(continueAsGuest,data=>{
     currentAccount=data.account;
     isGuestMode=false;
+    if(data.online===true)enableToyOnline();
     applyCloudProfileToState(data.profile);
     characterReady();
+    if(ONLINE)window.dispatchEvent(new Event('toy-online'));
   });
 }
 
@@ -452,7 +454,7 @@ async function sendPurchase(active){
 
 // 所有账号写入共用同一队列。先结算已有战报，未确认的购买沿用原编号。
 export async function purchaseItem(sku,expectedPrice,offerKey=null){
-  if(TOY&&!isGuestSession())return {ok:false,error:'平台账号暂未开放交易'};
+  if(!ONLINE&&!isGuestSession())return {ok:false,error:'平台账号暂未开放交易'};
   const active=session;
   const offer=offerFor(sku,getProfile(),activityClock());
   if(!offer||offer.remaining===0||expectedPrice!==offer.price||offerKey!==offer.key)return {ok:false,error:'物品或价格已变化，请刷新'};
@@ -480,7 +482,7 @@ export async function purchaseItem(sku,expectedPrice,offerKey=null){
 
 // 同一会话串行写入，延迟合并的调用者共享结果。切换账号时撤销尚未发送的旧请求。
 export async function syncAccountProfileToCloud({ immediate=false, record, claimId, rerollId, claimAll, claimActivity, equipTitle, equipGunSkin, effect }={}) {
-  if(TOY)return false;
+  if(!ONLINE)return false;
   const token=getAuthToken(),active=session;
   if(!token||isGuestMode)return false;
   if(active.outdated){notice('云存档服务版本过旧，已暂停上传，请先更新后端。');return false}

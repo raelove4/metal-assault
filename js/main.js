@@ -189,6 +189,7 @@ function openRange(){
 document.getElementById('btn-practice-range').addEventListener('click',openRange);
 initCourse({enter:openRange,lobby:()=>setScreen('lobby'),restart:()=>{releaseAll();initMatchState()}});
 if(ONLINE)startWorldClock();
+if(TOY)window.addEventListener('toy-online',startWorldClock,{once:true});
 initUI();
 syncHints();
 if(TOY)startToyIdentity();else bootstrapAuthSession();

@@ -3,4 +3,7 @@
 export const CHANNEL = typeof __FF_TARGET__ === 'undefined' ? 'dev' : __FF_TARGET__;
 export const RELEASE = CHANNEL !== 'dev';
 export const TOY = CHANNEL === 'toy';
-export const ONLINE = !TOY;
+export let ONLINE = !TOY;
+export function enableToyOnline(){
+  if(TOY)ONLINE=true;
+}

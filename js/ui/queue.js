@@ -1,3 +1,4 @@
+import {TOY} from '../config/channel.js';
 import {abandonWarning} from '../shared/recovery.js';
 import {readSettlement} from '../core/authClient.js';
 let recovery;
@@ -128,7 +129,9 @@ export function initQueue(screen,enter,visit,exitSquad,describe){
   }
   if(data.visit)void visit(data.visit);
  }
+ let retryAt=0,failures=0;
  async function connect(){
+  if(TOY&&(document.hidden||Date.now()<retryAt))return;
   const next=safeToken();
   if(next!==token){
    token=next;const prev=socket;socket=null;prev?.leave();
@@ -141,10 +144,16 @@ export function initQueue(screen,enter,visit,exitSquad,describe){
    const link=await connectDispatch(next);
    if(next!==safeToken()){link.leave();return}
    socket=link;
+   if(TOY&&failures){failures=0;retryAt=0;notify('大厅连接已恢复')}
    link.onMessage('dispatch',d=>{if(socket===link)receive(d)});
    link.onLeave(()=>{if(socket===link){socket=null;search=null;render();notify('大厅连接已断开，正在恢复')}});
    link.send('command',{action:'sync'});
-  }catch{ /* 下次心跳恢复 */ }finally{connecting=false}
+  }catch{
+   if(TOY){
+    retryAt=Date.now()+Math.min(30000,1200*2**Math.min(5,failures++));
+    if(failures===1)notify('大厅暂时无法连接，将自动重试。可先进入本机练习。');
+   }
+  }finally{connecting=false}
  }
  el('btn-give-up').onclick=()=>{
   const seat=recovery;
@@ -163,6 +172,11 @@ export function initQueue(screen,enter,visit,exitSquad,describe){
  window.addEventListener('storage',connect);
  window.addEventListener('ma:profile-synced',connect);
  window.addEventListener('pagehide',()=>socket?.leave());
+ if(TOY){
+  const resume=()=>{if(!document.hidden){retryAt=0;void connect()}};
+  window.addEventListener('online',resume);
+  document.addEventListener('visibilitychange',resume);
+ }
  window.addEventListener('pageshow',connect);
  setInterval(connect,1200);setInterval(tick,500);
  void connect();

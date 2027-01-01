@@ -548,6 +548,7 @@ function renderModeSelection() {
       if(!allowed(curMode.teamSize))return;
       const rid = document.getElementById('input-join-id').value;
       if (!rid.trim()) return alert('请输入房号');
+      if(TOY&&!/^[a-zA-Z0-9_-]{1,64}$/.test(rid.trim()))return alert('请输入正确的游戏房间号');
       if(combined)return deploy({code:rid.trim(),password:document.getElementById('input-create-pwd').value});
       try { enterWaitRoom(await joinRoomById(rid, '挑战者',document.getElementById('input-create-pwd').value)); }
       catch (e) { console.error(e); alert('加入失败：' + (e.message || e)); }
@@ -727,7 +728,7 @@ export function vehicleWaiting(root,room,leave){
     catch{prompt('请手动复制',value)}
   }
   bind('copy-id',()=>copy(room.roomId));
-  bind('copy',()=>copy(location.origin+location.pathname+'?vehicleRoom='+encodeURIComponent(room.roomId)));
+  if(!TOY)bind('copy',()=>copy(location.origin+location.pathname+'?vehicleRoom='+encodeURIComponent(room.roomId)));
   bind('invite',()=>inviteFriends());
   let last='',active=true;
   return {
@@ -758,7 +759,11 @@ export function initUI() {
       enterWaitRoom(await joinRoomById(invite.id,'挑战者','',invite.visit));
     }catch{alert('邀请已失效、房间已满或已开局')}
   }
-  if(ONLINE){
+  function onlineLobby(){
+  if(TOY){
+    document.documentElement.classList.add('toy-online');
+    document.getElementById('btn-open-modes').dataset.play='pvp_match';
+  }
   const exitSquad=initFriends(visit,avatarMark);
   initQueue(setScreen,async plan=>{
     playTab=plan.waiting?'custom_room':plan.bot?'bot_practice':'pvp_match';
@@ -787,6 +792,8 @@ export function initUI() {
     return (q.bot?'人机 · ':'')+mode+' · '+mapName(q.map||'random');
   });
   }
+  if(TOY)window.addEventListener('toy-online',()=>{if(ONLINE)onlineLobby()},{once:true});
+  else onlineLobby();
   document.getElementById('btn-course').onclick=()=>setScreen('training');
   initCloset();
   document.getElementById('btn-open-shop').onclick=()=>setScreen('shop');
@@ -887,7 +894,7 @@ export function initUI() {
       };
     }
 
-    document.getElementById('btn-wait-copy').onclick = () => {
+    if(!TOY)document.getElementById('btn-wait-copy').onclick = () => {
       const link = getRoomInviteLink(room.roomId);
       navigator.clipboard?.writeText(link).catch(() => {});
       alert(`已复制房间链接：\n${link}`);
@@ -913,7 +920,7 @@ export function initUI() {
   document.getElementById('btn-wait-switch').onclick = () => sendSwitchTeam();
   document.getElementById('btn-wait-leave').onclick = () => exitWaiting(async grouped=>{ await leaveRoom(); setScreen(grouped?'lobby':'mode'); });
 
-  if(ONLINE){
+  if(!TOY){
   const urlRoomId = new URLSearchParams(window.location.search).get('room');
   const vehicleId=new URLSearchParams(window.location.search).get('vehicleRoom');
   if(vehicleId){

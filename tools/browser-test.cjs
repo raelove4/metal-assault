@@ -37,7 +37,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await click('#btn-drawer-close');
   await click('#btn-open-modes');
   if(!toy){await page.locator('#btn-start-pvp-match').waitFor();await click('[data-tab="bot_practice"]')}
-  else assert.equal(await page.locator('[data-tab="custom_room"]').count(),0);
+  else assert.equal(await page.locator('[data-tab="custom_room"]').isVisible(),false);
   await click('[data-armor]');
   await click('#btn-start-bot-match');
   await page.locator('#vehicle-hub[open]').waitFor();

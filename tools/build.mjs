@@ -58,7 +58,16 @@ async function browser(dir,target){
       'export const EDITOR_CONFIG={enabled:false};export function editorVisible(){return false}export function loadSavedCustomMaps(){} export function openMapEditor(){} export function initDevGraphicsPanel(){} export function initDevGameplayPanel(){}'}));
     api.onResolve({filter:/^https?:/},a=>{
       assert.equal(a.path,'https://esm.sh/colyseus.js@0.15');
-      return {path:path.resolve(tools,toy?'toyRuntime.js':'node_modules/colyseus.js/build/esm/index.mjs')};
+      return {path:path.resolve(tools,toy?'toyClient.js':'node_modules/colyseus.js/build/esm/index.mjs')};
+    });
+    // Toy has its own identity provider and no development or Discord fallback.
+    if(toy)api.onLoad({filter:/colyseus\.js[\\/]build[\\/]esm[\\/]Client\.mjs$/},({path:file})=>{
+      const source=read(file).replace('import { Auth } from \'./Auth.mjs\';','class Auth {}')
+        .replace("import { discordURLBuilder } from './3rd_party/discord.mjs';",
+          "function discordURLBuilder(){throw Error('平台禁止切换地址')}")
+        .replace('ws://127.0.0.1:2567','');
+      assert(!/Auth\.mjs|discord\.mjs|127\.0\.0\.1/.test(source));
+      return {contents:source,loader:'js'};
     });
     if(toy)api.onResolve({filter:/\/authAdapter\.js$/},()=>({path:path.resolve(tools,'toyGuest.js')}));
   }};
@@ -84,12 +93,10 @@ async function browser(dir,target){
   if(toy){
     html=html.replace(/<!-- web-account:start -->[\s\S]*?<!-- web-account:end -->/,'')
 
-      .replace(/<button [^>]*data-tab="(?:custom_room|pvp_match)"[^>]*>.*?<\/button>/g,'')
-      .replace('data-play="pvp_match"','data-play="bot_practice"')
-      .replace('开始游戏<small>PLAY ONLINE','本机练习<small>联机服务未开放')
-      .replace('人机匹配</button>','本机练习</button>')
-      .replace('</head>','<style>#chat-open,#lobby-friends{display:none!important}</style></head>');
-    assert(!/auth-password|auth-username|data-play="pvp_match"/.test(html));
+      .replace('<button id="btn-open-modes" data-play="pvp_match"','<button id="btn-open-modes" data-play="bot_practice"')
+      .replace('开始游戏<small>PLAY ONLINE','本机练习<small>访客或联机未开放')
+      .replace('</head>','<style>#chat-open,#btn-wait-copy,html:not(.toy-online) :is(#lobby-friends,[data-tab="pvp_match"],[data-tab="custom_room"]){display:none!important}</style></head>');
+    assert(!/auth-password|auth-username/.test(html));
   }
   html=html.replace(/href="\.\/(css\/[^"?]+)(?:\?[^"]*)?"/g,(_,name)=>{
     const css=read(name);

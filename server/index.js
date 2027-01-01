@@ -1,3 +1,5 @@
+import {toyPath} from '../js/shared/toyAccess.js';
+import {toyOnline,approved,guardTransport} from './services/toyPolicy.js';
 import {mountToyIdentity} from './services/toyIdentity.js';
 import {renameEnabled} from '../js/config/outfits.js';
 import {issue,available} from './services/queue.js';
@@ -41,16 +43,19 @@ app.use(express.json({ limit: net.httpJsonLimit }));
 
 // CORS 白名单（上线后如需严格限制可使用）
 mountToyIdentity(app);
-const ALLOWED_ORIGINS = net.corsOrigins;
+const ALLOWED_ORIGINS = toyOnline?[process.env.TOY_ORIGIN]:net.corsOrigins;
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
+  if(toyOnline)res.vary('Origin').set('Cache-Control','no-store');
   if (origin && ALLOWED_ORIGINS.includes(origin)) {
     res.header('Access-Control-Allow-Origin', origin);
   }
   res.header('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
+  if(toyOnline&&req.path!=='/health'&&!toyPath(req.path))
+    return res.status(403).json({ok:false,error:'本平台未开放此功能'});
   next();
 });
 
@@ -77,8 +82,10 @@ app.get('/health', (_req, res) => {
 
 const httpServer = http.createServer(app);
 const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer,
+  ...(toyOnline?{verifyClient:(info,done)=>done(approved(info.req),403)}:{}),
   pingInterval: net.heartbeatIntervalMs, pingMaxRetries: net.heartbeatMaxRetries }) });
 
+guardTransport(httpServer,getSessionByToken);
 gameServer.define('dispatch', QueueRoom);
 gameServer.define('combined_bot', VehicleRoom);
 gameServer.define('match_bot', class BotMatchRoom extends MatchRoom {get botMatch(){return true}});
