@@ -48,6 +48,10 @@ export async function resume(room,client,seconds){
     next.leave(NETWORK_CLOSE_CODE.duplicateUid);
     throw Error('SESSION_EXPIRED');
   }
+  if(room.participants?.has(client.sessionId)&&!room.resultsClosed){
+    const id=client.sessionId;
+    room.reconnects.set(id,(room.reconnects.get(id)||0)+1);
+  }
   slot.client=next;
   slot.pending=null;
   return next;

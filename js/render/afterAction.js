@@ -98,7 +98,7 @@ export function drawReport(c,s,mode,map){
     text(r?'自定义房间':'暂无结算数据',591,249,23,gold);
     if(r){
       text('本局不发放经验和金币',591,295,15);
-      text('不计入战绩与任务进度',591,327,14,muted);
+      text('仅保留详情，不计正式统计与任务',591,327,14,muted);
     }
   }else{
     const profile=getProfile(),next=getXpForNextLevel(profile.level);

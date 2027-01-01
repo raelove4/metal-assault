@@ -211,6 +211,7 @@ function applyCloudProfileToState(profile) {
       avatarId: profile.avatarId ?? 'vanguard',
       avatarUrl: typeof profile.avatarUrl === 'string' ? profile.avatarUrl : '',
       missions: Array.isArray(profile.missions) && profile.missions.length ? profile.missions : localProf.missions,
+      participation: profile.participation||{},
       matchHistory: Array.isArray(profile.matchHistory) ? profile.matchHistory : [],
       statsByMode: profile.statsByMode && typeof profile.statsByMode === 'object' ? profile.statsByMode : localProf.statsByMode
     });
@@ -389,7 +390,7 @@ function applyConfirmed(saved,active){
   Object.assign(fresh,{gunSkins:saved.gunSkins??prof.gunSkins??{},weaponStats:structuredClone(saved.weaponStats||{}),
     weaponKills:structuredClone(saved.weaponKills||{})});
   if(saved.achievements)fresh.achievements=structuredClone(saved.achievements);
-  for(const key of ['totalMatches','totalWins','totalKills','totalDeaths','totalAssists','statsByMode','matchHistory','vehicleStats']){
+  for(const key of ['totalMatches','totalWins','totalKills','totalDeaths','totalAssists','statsByMode','participation','matchHistory','vehicleStats']){
     if(saved[key]!==undefined)fresh[key]=structuredClone(saved[key]);
   }
   for(const key of ['unlockedWeapons','unlockedVisors','unlockedTracers','purchases']){

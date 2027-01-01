@@ -129,7 +129,10 @@ try{
  assert.equal(host.results.length,1);assert.equal(host.results[0].objective.overtimeMs,4000);
  assert.equal(host.results[0].winner,'draw');
  assert(!view(host));assert.equal(host.state.hardpoint.phase,'ended');
- assert(!(await api('auth/me',a)).profile.matchHistory?.length);
+ await wait(async()=> (await api('auth/me',a)).profile.matchHistory?.some(r=>r.id===host.results[0].matchId),'私房回执');
+ const privateProfile=(await api('auth/me',a)).profile;
+ const entry=privateProfile.matchHistory.find(r=>r.id===host.results[0].matchId);
+ assert.equal(entry.queueType,'custom');assert.equal(entry.hot.xp,0);assert(!privateProfile.totalMatches);
  await Promise.all([host,resumed,late].map(r=>r.leave()));
  console.log('PASS 邀请、协议、预告、补位、加时及两次真实重连、唯一终局、私房无收益');
  const botHost=await create({teamSize:1});
@@ -179,7 +182,7 @@ try{
  await wait(()=>view(two)&&two.state.players.get(y.inbox.match.sid)?.alive,'延迟到达');
  assert.equal(two.state.players.get(y.inbox.match.sid).team,one.state.players.get(plan.sid).team);
  const restored=await restore(two);assert.equal(restored.sessionId,y.inbox.match.sid);
- await restored.leave();await sleep(150);await assert.rejects(enter(y,b));
+ restored.connection.close(4101);await sleep(150);await assert.rejects(enter(y,b));
  await sleep(Math.max(0,disconnected+8300-Date.now()));
  assert.equal(view(one)?.phase,'overtime');
  await assert.rejects(client().reconnect(expired));
@@ -187,9 +190,9 @@ try{
  await wait(()=>one.results.length,'正式终局');
  await Promise.all(peers.slice(1).map(r=>r.leave()));
  await one.leave();await wait(()=>!x.inbox.locked,'回厅');
- await wait(async()=> (await api('auth/me',b)).profile.matchHistory?.[0]?.offline,'离线记录');
+ await wait(async()=> (await api('auth/me',b)).profile.matchHistory?.[0]?.id===one.results[0].matchId,'离线记录');
  const record=(await api('auth/me',b)).profile.matchHistory[0];
- assert.equal(record.hot.xp,0);assert.equal(record.creditsGained,0);assert.equal(record.xpGained,0);
+ assert.equal(record.result,'disconnect');assert.equal(record.hot.xp,0);assert.equal(record.creditsGained,0);assert.equal(record.xpGained,0);
  console.log('PASS 真人 5v5、组队、权限、延迟入场、恢复、席位重放拒绝、离线零奖励');
  x.inbox.match=null;x.go('normal');
  await wait(()=>x.inbox.match?.bot,'正式人机');

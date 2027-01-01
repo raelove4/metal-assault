@@ -105,7 +105,11 @@ try{
  const next=await api('auth/login',null,creds);
  await api('friends',a,undefined,401);
  assert.equal((await item(next.token,B)).state,'friend');
- assert.equal(next.profile.revision,reg.profile.revision);
+ assert.equal(next.profile.revision,reg.profile.revision+2);
+ assert.equal(next.profile.matchHistory.length,2);
+ assert(next.profile.matchHistory.every(r=>r.queueType==='custom'&&r.reconnects===1&&!r.xpGained&&!r.creditsGained));
+ assert.equal(next.profile.totalMatches,reg.profile.totalMatches);
+ assert.equal(next.profile.credits,reg.profile.credits);
  if(port){
   db=await MongoClient.connect(env.MONGODB_URI);
   const collection=db.db(env.MONGODB_DB).collection('friendships');

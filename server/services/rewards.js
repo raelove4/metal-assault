@@ -1,3 +1,4 @@
+import {eligibility} from '../../js/shared/matchEligibility.js';
 import {owns,itemId} from '../../js/shared/items.js';
 import {migrateMissions} from '../../js/shared/missionMigration.js';
 import {syncActivity} from '../../js/shared/activity.js';
@@ -81,7 +82,7 @@ export function settleRewards(old,data,now=Date.now()){
   const id='match:'+r.id;
   if(wasPaid(p,id))invalid('重复战报');
   if(r.forfeit){grant(p,id,{xp:r.xpGained,credits:r.creditsGained},'direct',now);continue}
-  if(r.offline){grant(p,id,{xp:0,credits:0},'direct',now);continue}
+  if(!eligibility(r).rank){grant(p,id,{xp:0,credits:0},'direct',now);continue}
   const {xp}=rules.settlement;
   const heads=r.mode==='hardpoint'&&r.hot?r.headshots:xp.headshot?(r.xpGained-xp[r.result]-r.kills*xp.kill-r.assists*xp.assist)/xp.headshot:r.headshots??0;
   if(r.enemyVehicles!==undefined&&(!Number.isSafeInteger(r.enemyVehicles)||r.enemyVehicles<0||r.enemyVehicles>1000))invalid('摧毁数量无效');
@@ -99,7 +100,7 @@ export function settleRewards(old,data,now=Date.now()){
   invalid('成长或余额与奖励记录不一致');
  checkEntitlements(old,data);
  if(data.rerollId!==undefined&&!reroll(p,data.rerollId))invalid('该任务无法替换或今日次数已用完');
- if(data.records?.length)queueStages(p,clock);
+ if(data.records?.some(r=>eligibility(r).activity))queueStages(p,clock);
  deliver(p,data.claimId,now);
  const kinds=data.claimActivity==='all'?['daily','weekly']:[data.claimActivity];
  for(const kind of kinds){

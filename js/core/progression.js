@@ -1,3 +1,5 @@
+import {countMatches} from '../shared/matchCareer.js';
+import {eligibility} from '../shared/matchEligibility.js';
 import {isMelee} from '../config/melee.js';
 import {migrateParts} from '../shared/items.js';
 import {legalGuns} from '../shared/items.js';
@@ -13,7 +15,7 @@ import {achievementBook,advanceAchievements} from '../shared/achievements.js';
 import {migrateMissions} from '../shared/missionMigration.js';
 import {syncActivity,activityView} from '../shared/activity.js';
 import {currentWorldTime} from './worldClock.js';
-import {excludedMatch,initialMissions,refreshDay,advanceDaily,reroll} from '../shared/dailyMissions.js';
+import {initialMissions,refreshDay,advanceDaily,reroll} from '../shared/dailyMissions.js';
 import {grant,wasPaid} from '../shared/rewards.js';
 import {rewardsBetween,canUseAvatar} from '../config/ranks.js';
 import {GADGETS_DB} from '../config/perks.js';
@@ -112,7 +114,8 @@ export function getModeStats(bucket = 'match') {
   const assists = Math.max(0, Number(s.assists || 0));
   const headshots = Math.max(0, Number(s.headshots || 0));
   const kda = ((kills + assists) / Math.max(1, deaths)).toFixed(2);
-  const winRate = matches > 0 ? `${Math.min(100, Math.round((wins / matches) * 100))}%` : '0%';
+  const rated=s.rateMatches??matches;
+  const winRate = rated > 0 ? `${Math.min(100, Math.round(((s.rateWins??wins) / rated) * 100))}%` : '0%';
   return { matches, wins, losses, draws, kills, deaths, assists, headshots, kda, winRate };
 }
 
@@ -259,7 +262,7 @@ export function resetMatchStats() {
 }
 
 export function recordPlayerKill(usedWeaponId, isHeadshot, isBlast) {
-  if (state.isPrivateRoom || isPracticeMode()) return;
+  if (isPracticeMode()) return;
   matchStats.kills++;
   if (isHeadshot) matchStats.headshots++;
   if (isBlast) matchStats.blastKills++;
@@ -280,10 +283,26 @@ export function recordPlayerKill(usedWeaponId, isHeadshot, isBlast) {
 export function settleMatch(result, player, context=null) {
   const vehicle=!!context;
   const summary=vehicle?context.stats:matchStats;
-  // 自定义房间：不计入任何战绩，也不获得经验、金币、熟练度与任务进度
-  if (vehicle?excludedMatch(context):(state.isPrivateRoom || isPracticeMode() || state.tutorial)) {
+  const scene=vehicle?context:{isPrivateRoom:state.isPrivateRoom,isPractice:isPracticeMode(),tutorial:state.tutorial,mode:state.currentModeId};
+  const policy=eligibility({...scene,result:result?.exit});
+  if (!policy.history||policy.custom||policy.exit) {
+    // 账号走服务端回执。游客仅在本地保存自定义与离场详情。
+    const id=result?.matchId;
+    if(policy.history&&id&&!profile.matchHistory.some(r=>r.id===id)){
+      const score=vehicle?context.score:state.teamScore;
+      const hot=!vehicle&&result.contributions?.find(r=>r.id===player.id);
+      const detail={id,playedAt:Date.now(),queueType:policy.custom?'custom':'match',mode:vehicle?context.mode:state.currentModeId,
+        mapId:vehicle?context.mapId:state.currentMapId,result:policy.exit||(result.winner==='draw'?'draw':result.winner===player.team?'win':'loss'),
+        kills:player.kills||0,deaths:player.deaths||0,assists:player.assists||0,scoreBlue:score?.blue||0,scoreRed:score?.red||0,
+        gunStats:structuredClone(summary.weaponStats||{}),...(vehicle?{vehicles:vehicleReport(summary)}:{}),
+        ...(hot?{hot:{...hot,...result.objective,reason:result.reason,xp:0}}:{}),xpGained:0,creditsGained:0};
+      profile.matchHistory.unshift(detail);
+      if(policy.exit)countMatches(profile,[detail]);
+      profile.matchHistory.length=Math.min(profile.matchHistory.length,RULES.matchHistoryLimit);
+      saveProfile();
+    }
     return {
-      isCustomRoom: vehicle||!!state.isPrivateRoom,
+      isCustomRoom: policy.custom,
       xpGained: 0,
       creditsGained: 0,
       levelsGained: 0,
@@ -377,26 +396,6 @@ export function settleMatch(result, player, context=null) {
 
   // 分模式累计数据（match / bot）
   achievementBook(profile);
-  const buckets = ensureStatsByMode(profile);
-  const b = buckets[queueType];
-  b.matches += 1;
-  if (isWin) b.wins += 1;
-  else if (isDraw) b.draws += 1;
-  else b.losses += 1;
-  b.kills += kills;
-  b.deaths += deaths;
-  b.assists += assists;
-  b.headshots += summary.headshots;
-
-  // 旧档可能只有总览、没有分模式归属。保留既有总数，不把未知记录算进匹配或人机。
-  const total = (field, bucketKey, delta) => Math.max(
-    (Number(profile[field]) || 0) + delta, buckets.match[bucketKey] + buckets.bot[bucketKey]
-  );
-  profile.totalMatches = total('totalMatches', 'matches', 1);
-  profile.totalWins = Math.min(profile.totalMatches, total('totalWins', 'wins', isWin ? 1 : 0));
-  profile.totalKills = total('totalKills', 'kills', kills);
-  profile.totalDeaths = total('totalDeaths', 'deaths', deaths);
-  profile.totalAssists = total('totalAssists', 'assists', assists);
   const receipt=grant(profile,'match:'+matchId,{credits:creditsGained,xp:xpGained});
   const levelsGained=receipt.level-receipt.from;
   const entry = {
@@ -421,6 +420,7 @@ export function settleMatch(result, player, context=null) {
     playedAt: Date.now()
   };
 
+  countMatches(profile,[entry]);
   const missionsCompletedNow=forfeit?0:advanceDaily(profile,entry,profile.missionDay?entry.period?.dailyKey:null);
   syncActivity(profile,currentWorldTime());
   if (!Array.isArray(profile.matchHistory)) profile.matchHistory = [];

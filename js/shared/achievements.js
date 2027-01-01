@@ -1,6 +1,7 @@
+import {eligibility} from './matchEligibility.js';
 import {itemId,canEquip} from './items.js';
 import {ACHIEVEMENTS} from '../config/achievements.js';
-import {excludedMatch} from './dailyMissions.js';
+
 import {PROGRESSION_CONFIG} from '../config/progressionConfig.js';
 
 const safe=n=>Number.isSafeInteger(n)&&n>0?n:0;
@@ -35,7 +36,7 @@ export function achievementBook(p){
 // 调用方在战报去重之后调用。新增进度只消费本次结算，不读客户端自报的累计值。
 export function advanceAchievements(p,r){
  const book=achievementBook(p);
- if(excludedMatch(r)||!['match','bot'].includes(r.queueType)||r.quit||r.idle)return;
+ if(!eligibility(r).achievements||r.idle)return;
  const stats=book.stats;
  add(stats,'matches',1);
  if(r.result==='win'){

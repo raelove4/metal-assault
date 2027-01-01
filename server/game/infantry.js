@@ -96,7 +96,7 @@ function refill(c){
 export function snapshot(client,c,kit=false){
   const now=Date.now(),left=(t=0)=>Math.max(0,t-now)/1000;
   if(c.epoch)c.version=(c.version||0)+1;
-  client.send?.('combat_state',{epoch:c.epoch,version:c.version,fire:left(c.fire),swap:left(c.swap),melee:left(c.melee),ack:c.ack,kit:kit?c.kit:undefined,temporary:c.temporary,slot:c.slot,ammo:c.ammo,reserve:c.reserve,
+  client.send?.('combat_state',{...(kit&&client.receiptId?{matchId:client.receiptId}:{}),epoch:c.epoch,version:c.version,fire:left(c.fire),swap:left(c.swap),melee:left(c.melee),ack:c.ack,kit:kit?c.kit:undefined,temporary:c.temporary,slot:c.slot,ammo:c.ammo,reserve:c.reserve,
     grenades:c.grenades,charges:c.charges,grenadeCd:left(c.throwAt),gadgetCd:left(c.ready),
     stamina:c.stamina,boost:left(c.boost),reload:left(c.reload),cast:left(c.cast)});
 }

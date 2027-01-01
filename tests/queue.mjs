@@ -93,11 +93,11 @@ try{
  first.send('set_loadout',{});
  await wait(()=>snapshots.some(d=>d.players.length===2&&d.players.every(p=>p.assignedStage===1)),'locked arms snapshot');
  const next=await join(y,b);await wait(()=>next.state.players?.has(y.plan.sid),'recover');
- await next.leave();await sleep(200);
- const back=await join(y,b);await wait(()=>back.state.players?.has(y.plan.sid),'return');
+ const token=next.reconnectionToken;next.connection.close();await sleep(200);
+ const back=await new Client(url).reconnect(token);back.onMessage("*",()=>{});await wait(()=>back.state.players?.has(y.plan.sid),'return');
  assert.equal(back.state.players.size,2);
  await back.leave();let history;await wait(async()=>history=(await api('auth/me',b)).profile.matchHistory?.[0],'offline history');
- assert(history.offline);await wait(async()=>((await api('auth/me',a)).profile.matchHistory?.[0]?.xpGained||0)>0,'online rewards');
+ assert.equal(history.result,'quit');assert.equal(history.reconnects,1);assert(history.offline);await wait(async()=>((await api('auth/me',a)).profile.matchHistory?.[0]?.xpGained||0)>0,'online rewards');
  assert.equal(history.xpGained,0);assert.equal(history.creditsGained,0);assert.equal(history.queueType,'match');console.log('PASS 离线战绩、零经验金币');
  console.log('PASS 分队、队长权限、离队取消、锁定、离线实体和恢复');
  await first.leave();await wait(()=>!x.board.locked&&!y.board.locked,'settled');
@@ -106,17 +106,20 @@ try{
  const duel=await join(x,a),other=await join(y,b);
  let result;duel.onMessage('match_ended',r=>result=r);
  await wait(()=>duel.state.matchState==='playing','solo playing');
- const leftAt=Date.now();other.connection.close();
+ const duelKey=other.reconnectionToken;other.connection.close();await sleep(200);assert(!result);
+ const returned=await new Client(url).reconnect(duelKey);returned.onMessage('*',()=>{});clients.push(returned);
+ await wait(()=>returned.state.matchState==='playing','solo resume');
+ const leftAt=Date.now();await returned.leave();
  await wait(()=>result,'solo ended');
  assert(Date.now()-leftAt<2500);assert.equal(result.winner,duel.state.players.get(x.plan.sid).team);
  await wait(async()=>[a,b].length===(await Promise.all([a,b].map(async(t,i)=>{
   const h=(await api('auth/me',t)).profile.matchHistory.filter(r=>r.id===result.matchId);
-  return h.length===1&&h[0].result===(i?'loss':'win')&&(!i||h[0].creditsGained===0);
+  return h.length===1&&h[0].result===(i?'quit':'win')&&(!i||h[0].creditsGained===0);
  }))).filter(Boolean).length,'solo settlement');
  const receipt=await api('matches/'+result.matchId,a);
  assert(receipt.entry.forfeit);assert.equal(receipt.entry.creditsGained,0);assert.equal(receipt.entry.xpGained,0);
  assert.equal(receipt.entry.summary.missionsCompletedNow,0);
- await duel.leave();console.log('PASS SOLO 断线立即判胜、双方仅结算一次');
+ await duel.leave();console.log('PASS SOLO 主动退出判胜、双方仅结算一次');
  const pc=new Client(url),opts={protocol:PROTOCOL,isPrivate:true,modeId:'solo',mapId:'port_s'};
  const host=await pc.create('match',{...opts,accountToken:a});
  host.onMessage('*',()=>{});clients.push(host);
@@ -127,8 +130,11 @@ try{
  host.send('start_private');await wait(()=>host.state.matchState==='countdown','countdown');
  await visitor.leave();await wait(()=>privateEnd,'private end');
  assert.equal(privateEnd.winner,host.state.players.get(host.sessionId).team);
- assert.equal((await api('auth/me',a)).profile.matchHistory[0].id,result.matchId);
- await host.leave();console.log('PASS 私房 SOLO 主动退出判胜，不新增历史战绩');
+ await wait(async()=> (await api('auth/me',a)).profile.matchHistory[0].id===privateEnd.matchId,'私房回执');
+ const saved=(await api('auth/me',a)).profile;
+ assert.equal(saved.matchHistory[0].queueType,'custom');assert.equal(saved.matchHistory[0].xpGained,0);
+ assert.equal(saved.totalMatches,receipt.profile.totalMatches);
+ await host.leave();console.log('PASS 私房 SOLO 主动退出判胜，仅留历史');
  await Promise.all([a,b,c].map(t=>beat(t)));
  // 等待房只带走原小队，旁观的独立玩家仍可留在原房。
  await act(a,'create');await pair();
@@ -172,7 +178,10 @@ try{
   const left=await join(x,a),right=await join(y,b);
   await wait(()=>left.state.matchState==='playing','battle');
   let back;
-  if(lost==='rejoin'){await right.leave();back=await join(y,b)}
+  if(lost==='rejoin'){
+   const key=right.reconnectionToken;right.connection.close();await sleep(180);
+   back=await new Client(url).reconnect(key);clients.push(back);back.onMessage('*',()=>{});
+  }
   if(lost==='member')right.connection.close();
   if(lost==='leader')await left.leave();
   await sleep(150);
@@ -193,8 +202,8 @@ try{
  assert(x.plan.players.some(p=>p.isBot));
  const ai=await join(x,a);
  await wait(()=>ai.state.matchState==='playing','bot solo start');
- await ai.leave();await sleep(180);
- const restored=await join(x,a);
+ const aiKey=ai.reconnectionToken;ai.connection.close();await sleep(180);
+ const restored=await new Client(url).reconnect(aiKey);clients.push(restored);restored.onMessage('*',()=>{});
  await wait(()=>restored.state.players?.has(x.plan.sid)&&restored.state.matchState!=='ended','bot solo rejoin');
  console.log('PASS 人机 SOLO 保留重连接管');
  z.cmd('start','armor','normal');await wait(()=>z.plan,'armor');

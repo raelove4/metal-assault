@@ -30,6 +30,12 @@ const ctx={online:true,custom:true,stats:p.stats,mapId:'runway',mode:'联合战�
 const profile=getProfile(),before=profile.totalMatches;
 const settle=()=>settleMatch({winner:'blue',split:{me:{humanKills:1,botKills:0}}},{...p,kills:p.score},ctx);
 assert.equal(settle().xpGained,0);assert.equal(profile.totalMatches,before);
+for(const [matchId,exit] of [['private',null],['privateQuit','quit'],['timeout','disconnect']]){
+ for(let i=0;i<2;i++)settleMatch({matchId,exit,winner:'blue'},{...p,kills:p.score},{...ctx,custom:matchId!=='timeout'});
+}
+assert.equal(profile.totalMatches,before);
+assert.deepEqual(profile.matchHistory.map(x=>x.result),['disconnect','quit','win']);
+assert.equal(profile.participation.quit,1);assert.equal(profile.participation.disconnect,1);
 ctx.custom=false;const reward=settle();assert.ok(reward.xpGained>0);
 assert.equal(settle(),reward);assert.equal(profile.totalMatches,before+1);
 assert.equal(profile.matchHistory[0].mapId,'runway');assert.equal(profile.matchHistory[0].humanKills,1);

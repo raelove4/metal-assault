@@ -1,3 +1,4 @@
+import {eligibility} from '../../js/shared/matchEligibility.js';
 import {isMelee} from '../../js/config/melee.js';
 import {earned} from '../../js/shared/forfeit.js';
 import {randomUUID} from 'node:crypto';
@@ -19,11 +20,14 @@ function price(r){
 export function startGame(room){
   const id='srv_'+randomUUID();
   room.matchId=id;
+  for(const c of room.clients)c.receiptId=id;
   room.period=matchPeriod(id);
   room.participants=new Map();
-  if(room.custom||room.state?.isPrivate)return;
+  room.reconnects=new Map();
+  room.departures=new Map();
+  room.resultsClosed=false;
   if(room.batch){
-    for(const seat of room.batch.seats)if(!seat.guest)room.participants.set(seat.sid,seat.uid);
+    for(const seat of room.batch.seats)if(!seat.guest&&!seat.forfeit)room.participants.set(seat.sid,seat.uid);
     return;
   }
   for(const client of room.clients){
@@ -42,18 +46,38 @@ export function creditSource(meta,id,head,blast){
     row.kills++;if(head)row.headshots++;
   }
 }
-export function finalGame(room,winner){
-  if(!room.participants?.size||room.custom||room.state?.isPrivate)return;
+// 离场立即冻结单人快照。持久化任务独立，账号去重仍以原 matchId 为准。
+export function recordExit(room,sid,consented){
+  if(room.resultsClosed||!room.participants?.has(sid))return;
+  const result=consented?'quit':'disconnect';
+  const uid=room.participants.get(sid);
+  room.departures.set(uid,result);
+  const doc=finalGame(room,'draw',sid);
+  room.participants.delete(sid);
+  if(!doc)return;
+  doc._id+='_'+sid;
+  const job=settleGame(doc);
+  job.catch(warn);
+  return job;
+}
+export function finalGame(room,winner,only){
+  if(!room.participants?.size)return;
   const game=room.game,s=room.state,score=game?.score??{blue:s.blueScore,red:s.redScore};
   const endedAt=Date.now(),players=[];
+  const custom=room.custom||s?.isPrivate;
+  const queueType=custom?'custom':room.botMatch||room.batch?.ai?'bot':'match';
+  const hp=room.hardpoint;
+  const final=room.finalResult??(hp?.game&&only?{contributions:hp.board(true),objective:{
+    elapsedMs:hp.game.at,overtimeMs:Math.max(0,hp.game.at-hp.game.regulation),queueType},reason:'离场时表现'}:null);
   for(const [sid,uid] of room.participants){
+    if(only&&sid!==only)continue;
     const p=game?game.people[sid]:s.players.get(sid);
     if(!p||p.isBot||p.bot)continue; // 已离场按原规则不发收益，预留重连期间仍在场
     const meta=game?null:room.getMeta(sid);
     const stats=game?p.stats:meta.summary??{};
     const kills=game?p.score:p.kills,botKills=(game?stats.botKills:meta.botKills)||0;
-    const hot=!game&&s?.modeId==='hardpoint'&&room.finalResult?.contributions?.find(r=>r.id===sid);
-    const record=price({id:room.matchId,period:room.period,playedAt:endedAt,queueType:room.botMatch||room.batch?.ai?'bot':'match',
+    const hot=!game&&s?.modeId==='hardpoint'&&final?.contributions?.find(r=>r.id===sid);
+    const record=price({id:room.matchId,period:room.period,playedAt:endedAt,queueType,reconnects:room.reconnects?.get(sid)||0,
       mode:game?(game.map.only?'纯载具':'联合战场'):s.modeId,mapId:game?game.id:s.resolvedMapId,
       result:winner==='draw'?'draw':winner===p.team?'win':'loss',team:p.team,
       scoreBlue:score.blue,scoreRed:score.red,kills,botKills,humanKills:kills-botKills,
@@ -61,18 +85,21 @@ export function finalGame(room,winner){
       blastKills:stats.blastKills||0,meleeKills:stats.meleeKills||0,throwKills:stats.throwKills||0,
       gunStats:structuredClone(stats.weaponStats||{}),
       // 待结算文档只冻结实际产生击杀的授权枪，重启补发不重新推断。
-      ...(hot?{hot:{...hot,...room.finalResult.objective,reason:room.finalResult.reason}}:{}),
+      ...(hot?{hot:{...hot,...final.objective,reason:final.reason}}:{}),
       ...(!game&&['arms_race','hardpoint'].includes(s.modeId)?{careerGuns:Object.keys(stats.weaponStats||{})
         .filter(id=>meta.careerGuns?.has(id))}:{}),
-      seconds:hot?Math.floor(room.finalResult.objective.elapsedMs/1000):Math.max(0,Math.floor(game?game.time:(endedAt-room.period.startedAt)/1000)),
+      seconds:hot?Math.floor(final.objective.elapsedMs/1000):Math.max(0,Math.floor(game?game.time:(endedAt-room.period.startedAt)/1000)),
       ...(game?{vehicles:vehicleReport(stats),enemyVehicles:stats.enemyVehicles||0}:{})});
-    if((hot&&(meta.exited||meta.pendingSeat||room.hardpoint?.offline(sid)))||(room.batch||s?.modeId==='solo')&&!room.clients.some(c=>c.sessionId===sid&&c.auth?.identity.uid===uid)){
-      if(record.hot)record.hot.xp=0;
-      record.offline=true;record.xpGained=record.creditsGained=0;
-    }
-    if(room.forfeit&&record.result==='win'){
+    const absent=room.batch?.seats.some(seat=>seat.sid===sid&&seat.online===false);
+    const exit=room.departures?.get(uid)??(meta?.exited||meta?.pendingSeat||absent?'disconnect':null);
+    if(exit){record.result=exit;record.offline=true}
+    const a=eligibility(record);
+    if(!a.rank){record.xpGained=0;if(record.hot)record.hot.xp=0}
+    if(!a.coins)record.creditsGained=0;
+    if(a.stats&&room.forfeit&&record.result==='win'){
       record.forfeit=true;Object.assign(record,earned(record));
     }
+    if(!a.history)continue;
     players.push({uid,record});
   }
   if(players.length)return {_id:room.matchId,endedAt,winner,players,pending:players.map(p=>p.uid)};
@@ -112,6 +139,8 @@ export function settleGame(doc){
 }
 function warn(e){console.error('[结算待重试]',e.message)}
 export function finishGame(room,winner){
+  if(room.resultsClosed)return;
+  room.resultsClosed=true;
   const doc=finalGame(room,winner);
   if(doc)settleGame(doc).catch(warn);
 }

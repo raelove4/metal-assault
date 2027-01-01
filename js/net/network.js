@@ -6,8 +6,8 @@ import { NETWORK_CONFIG, resolveMatchEndpoint } from '../config/networkConfig.js
 import {packAvatar} from '../shared/roomLook.js';
 import { equippedLook, ownerKey } from '../core/localLook.js';
 import { API_BASE,getUserIdentity } from './authAdapter.js';
-import { getCurrentAccount,roomToken,matching } from '../core/authClient.js';
-import { getProfile } from '../core/progression.js';
+import { getCurrentAccount,roomToken,matching,readSettlement,isGuestSession } from '../core/authClient.js';
+import { getProfile,settleMatch } from '../core/progression.js';
 
 
 function roomCredentials(user){
@@ -70,6 +70,7 @@ async function restoreRoom(previous,code){
       if(!await Promise.race([ready,delay(2000)])||next.connection?.isOpen===false)throw Error('NO_SNAPSHOT');
       if(recovery!==attempt){next.leave();return}
       if(next.state.protocol!==PROTOCOL||next.state.modeId!==previous.state.modeId||!previous.resumeMatch(next))throw Error('STALE_ROOM');
+      next.receiptId=previous.receiptId;
       adoptRoom(next);
       recovery=null;status('');
       window.dispatchEvent(new CustomEvent('clear-game-input'));
@@ -80,7 +81,14 @@ async function restoreRoom(previous,code){
   }
   if(recovery!==attempt)return;
   recovery=null;status('');
+  leaveReceipt(previous,'disconnect');
   lost(previous,code);
+}
+function leaveReceipt(room,exit){
+  const id=room.receiptId;
+  if(!id||room.state?.matchState==='ended'||room.receivedResult)return;
+  if(room.accountBound)readSettlement(id,()=>{},false);
+  else if(state.isOnline&&state.player&&isGuestSession())settleMatch({matchId:id,exit},state.player);
 }
 function lost(room,code){
   window.dispatchEvent(new CustomEvent('ma:room-disconnected',{detail:{room,code}}));
@@ -95,9 +103,7 @@ function adoptRoom(room){
   room.onLeave?.(code=>{
     if(currentRoom!==room)return;
     currentRoom=null;
-    const duel=room.state?.modeId==='solo'&&room.state.players?.size===2&&
-      [...room.state.players.values()].every(p=>!p.isBot);
-    if(!duel&&room.resumeMatch&&room.reconnectionToken&&[1001,1005,1006,1011,1012,1013].includes(code)
+    if(room.resumeMatch&&room.reconnectionToken&&[1001,1005,1006,1011,1012,1013].includes(code)
       &&room.canResume())return void restoreRoom(room,code);
     lost(room,code);
   });
@@ -198,6 +204,7 @@ export async function leaveRoom() {
   currentRoom = null; // 在等待关闭前解除绑定，防止旧 onLeave 清空后续房间
   if (leavingRoom && leavingRoom.connection?.isOpen !== false) {
     const closing = Promise.resolve().then(() => leavingRoom.leave());
+    leaveReceipt(leavingRoom,'quit');
     pendingLeave = closing;
     try { await closing; }
     finally { if (pendingLeave === closing) pendingLeave = null; }

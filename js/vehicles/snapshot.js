@@ -14,7 +14,7 @@ export function capture(game,custom){
  for(const [id,{w,stock,hits,hitModels,...a}] of Object.entries(game.people)){
   people[id]=row({...a,depots:{...a.depots},atOwned:{...a.atOwned},ammo:{...a.ammo},stats:game.over?game.people[id].stats:undefined});
  }
- return {...(game.over&&game.period?{period:game.period,matchId:game.matchId,winner:game.winner}:{}),time:number(game.time),arena:game.id,custom,score:{...game.score},over:game.over||'',people,
+ return {...(game.over&&game.period?{period:game.period,winner:game.winner}:{}),matchId:game.matchId,time:number(game.time),arena:game.id,custom,score:{...game.score},over:game.over||'',people,
   fields:(game.fields||[]).map(z=>({...z})),smokes:game.smokes.slice(),cars:game.cars.map(({home,...v})=>row(v)),walls:game.walls.map(row),shots:game.shots.map(row),events:game.events.map(row)};
 }
 function indexed(data,k){

@@ -20,7 +20,9 @@ const state={modeId:'arms_race',isPrivate:true,resolvedMapId:'port_s',blueScore:
  players:new Map([['a',{team:'blue',kills:5,deaths:1,assists:0}]])};
 const room={clients:[{sessionId:'a',auth:{identity:{uid}}}],state,getMeta:()=>meta};
 const game=()=>{startGame(room);return finalGame(room,'blue')};
-assert.equal(game(),undefined);
+const privateGame=game();
+assert.equal(privateGame.players[0].record.queueType,'custom');
+assert.equal(privateGame.players[0].record.xpGained,0);
 state.isPrivate=false;
 const doc=game();
 assert.deepEqual(doc.players[0].record.careerGuns,['m4a1','knife']);

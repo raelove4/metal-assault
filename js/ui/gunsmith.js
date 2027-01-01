@@ -1,3 +1,4 @@
+import {resultLabel,eligibility} from '../shared/matchEligibility.js';
 import {renameEnabled} from '../config/outfits.js';
 import {HARDPOINT} from '../config/hardpoint.js';
 import {gunLines} from '../shared/gunCredit.js';
@@ -863,7 +864,7 @@ export function initUI() {
     };
 
     room.onStateChange(renderWait);
-    room.onMessage('match_start', start);
+    room.onMessage('match_start', data=>{room.receiptId=data?.matchId;start()});
     if (room.state?.players?.has(room.sessionId)) renderWait(room.state);
 
     const copyIdBtn = document.getElementById('btn-wait-copy-id');
@@ -1101,7 +1102,7 @@ export function initUI() {
         ].map(([k,v])=>`<div><small>${k}</small><b>${esc(v)}</b></div>`).join('')}</div>
         <h3>胜负分布</h3><div class="file-bar">${[stats.wins,stats.losses,stats.draws].map(n=>`<i style="width:${100*n/(stats.matches||1)}%"></i>`).join('')}</div>
         <div class="file-key"><span>胜利　${stats.wins}</span><span>失败　${stats.losses}</span><span>平局　${stats.draws}</span></div>
-        <p>自定义房间不计入战绩与奖励。</p>`;
+        <p>自定义、脱战和断线仅保留单局详情，不计入正式统计与奖励。</p>`;
       content.querySelectorAll('[data-stab]').forEach(btn => {
         btn.onclick = () => {
           statsSubTab = btn.dataset.stab;
@@ -1130,10 +1131,10 @@ export function initUI() {
       } else {
         content.innerHTML = `<table class="history-table"><thead><tr><th>时间</th><th>模式</th><th>结果</th><th>K/D/A</th><th>比分</th><th>奖励</th></tr></thead><tbody>${
           list.map(m => {
-            const cls = m.result === 'win' ? 'res-win' : (m.result === 'loss' ? 'res-loss' : 'res-draw');
-            const label = m.result === 'win' ? '胜利' : (m.result === 'loss' ? '失败' : '平局');
+            const cls = eligibility(m).exit?'res-draw':m.result === 'win' ? 'res-win' : (m.result === 'loss' ? 'res-loss' : 'res-draw');
+            const label=resultLabel(m);
             const t = new Date(m.playedAt).toLocaleString();
-            return `<tr><td>${t}</td><td>${m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(GAME_MODES[m.mode]?.short||m.mode)}${vehicleDetails(m)}${m.mode==='hardpoint'&&m.hot?'<br><small>'+esc(
+            return `<tr><td>${t}</td><td>${eligibility(m).custom?'自定义':m.queueType==='bot'?'人机':m.queueType==='match'?'匹配':'历史'} · ${esc(GAME_MODES[m.mode]?.short||m.mode)}${vehicleDetails(m)}${m.mode==='hardpoint'&&m.hot?'<br><small>'+esc(
               [m.hot.reason,'用时 '+Math.floor(m.hot.elapsedMs/1000)+'s','加时 '+Math.floor(m.hot.overtimeMs/1000)+'s',
                '控制 '+Math.floor(m.hot.controlMs/1000)+'s','争夺 '+Math.floor(m.hot.contestMs/1000)+'s',
                '夺取 '+m.hot.captures,'进攻/防守击杀 '+m.hot.attackKills+'/'+m.hot.defenseKills,

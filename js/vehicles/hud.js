@@ -204,7 +204,7 @@ export function hud(c,s,p,cam,u,shared=false){
   const status=p.cast?'使用中 '+p.cast.toFixed(1)+'s':p.gcd?p.gcd.toFixed(1)+'s':'×'+p.charges;
   left(q?keys('A D 移动　空格跳跃　E 登乘　驾束须按住右键　软锁等待锁定'):
    hint('ShiftLeft')+' 翻滚 · 耐力 '+Math.floor(p.stamina)+'　'+hint('KeyG')+' '+throwable(p.throwableId).name+' ×'+p.grenades+'　'+hint('KeyQ')+' '+g.short+' '+status+'　'+hint('KeyR')+' 换弹　'+(SONAR_ENABLED&&p.sonar?'声呐 '+p.sonar.toFixed(1)+'s':''),298,792,white,14);
-  left(p.slot==='melee'?WEAPONS_DB[p.meleeId].name:firearm(p.slot)?p.mag+' / '+p.reserve:A[p.slot]?.name+' ×'+p.ammo[p.slot],1230,767,gold,17);
+  if(p.slot!=='melee')left(firearm(p.slot)?p.mag+' / '+p.reserve:A[p.slot]?.name+' ×'+p.ammo[p.slot],1230,767,gold,17);
   left(wait>0?'就绪倒计时 '+wait.toFixed(1)+'s':'武器就绪',1230,791,teal,14);
   }
   if(p.throwing){

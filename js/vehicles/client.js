@@ -128,7 +128,16 @@ async function start(i,online=false,opts={}){
  const trails=makeTrails(),cam=view();
  let waiting,ui,ping=0,nextPing=0;
  const cancel=root.oncancel;
- closeGame=()=>{waiting?.dispose();root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();models?.dispose()};
+ closeGame=()=>{waiting?.dispose();root.oncancel=cancel;ui?.dispose();sound.pause();ctrl.abort();cancelAnimationFrame(raf);room?.leave();
+  if(!done&&room?.receiptId){
+   if(accountBound)readSettlement(room.receiptId,()=>{},false);
+   else if(online&&!training&&s?.people[id]&&isGuestSession()){
+    const p=s.people[id];
+    settleMatch({matchId:room.receiptId,exit:recovering?'disconnect':'quit'},{...p,kills:p.score},
+     {custom:s.custom,online,stats:p.stats||{},mode:s.map.only?'纯载具':'联合战场',mapId:level,score:s.score});
+   }
+  }
+  models?.dispose()};
  if(online){
   refreshGoals();
   try{
@@ -159,6 +168,7 @@ async function start(i,online=false,opts={}){
     link.onMessage('latency',t=>{ping=Math.round(performance.now()-t)});
     link.onMessage('frame',packet=>{
      if(token!==session||link!==room||done)return;
+     if(packet.full?.matchId)link.receiptId=packet.full.matchId;
      const data=wire.receive(packet,performance.now());
      if(!data){if(performance.now()-requested>700){requested=performance.now();link.send('sync')}return}
      if(data.people[id]&&!Array.isArray(data.people[id].loadout)){
@@ -310,12 +320,12 @@ async function start(i,online=false,opts={}){
    const p=s.people[id],stats=p.stats,custom=!!(s.custom||opts.code||opts.create);
    const winner=s.winner??(s.score.blue===s.score.red?'draw':s.score.blue>s.score.red?'blue':'red');
    if(!online&&!isGuestSession()){ui.finish(winner,{unranked:true,practice:true},custom);return}
-   if(online&&!custom&&!isGuestSession()){
-    if(!accountBound){ui.finish(winner,{unranked:true},false);return}
+   if(online&&!isGuestSession()){
+    if(!accountBound){ui.finish(winner,{unranked:true},custom);return}
     const pending=readSettlement(s.matchId,reward=>{
-     if(token===session&&room)ui.finish(winner,reward,false);
+     if(token===session&&room)ui.finish(winner,reward,custom);
     });
-    ui.finish(winner,pending,false);return;
+    ui.finish(winner,pending,custom);return;
    }
    const context={custom,online,stats,seconds:Math.max(0,Math.floor(s.time)),mode:s.map.only?'纯载具':'联合战场',mapId:level,score:s.score};
    const result={winner,period:s.period,matchId:s.matchId,split:{[id]:{humanKills:stats.humanKills,botKills:stats.botKills}}};

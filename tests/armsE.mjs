@@ -59,7 +59,7 @@ for(const key of ['1','2','3']){
  assert(frames.some(([a,b,w,h])=>a<x&&x<a+w&&b<y&&y<b+h&&h===55));
  assert.equal(positions.filter(([,u,v])=>u>=x-5&&u<x+75&&v>y+10).length,0);
 }
-assert.equal(icons,1);assert(lines.includes('6')&&lines.includes(knife.name));
+assert.equal(icons,0);assert(!lines.includes('6')&&!lines.includes(knife.name)&&!lines.includes('近战'));
 assert(!lines.includes('空'));
 const {drawFields}=await import('../js/render/tacticalFx.js');
 const alpha=[];

@@ -80,7 +80,7 @@ test('正式结算、16 并发、授权双检、任务活跃成就、旧档、�
  const room={clients:[{sessionId:'a',auth:{identity:{uid}}}],state,getMeta:()=>meta,
    finalResult:{contributions:g.credit.board(state.players,true),objective:{elapsedMs:5000,overtimeMs:0,code:'time'},reason:'时间结束'}};
  const doc=()=>{startGame(room);return finalGame(room,'blue')};
- state.isPrivate=true;assert.equal(doc(),undefined);state.isPrivate=false;
+ state.isPrivate=true;assert.equal(doc().players[0].record.hot.xp,0);state.isPrivate=false;
  const d=doc(),record=d.players[0].record;
  assert.equal(record.xpGained,225);assert.equal(record.creditsGained,188);
  const forged=structuredClone(record);forged.hot.xp=41;forged.xpGained+=36;

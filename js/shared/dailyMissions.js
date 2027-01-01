@@ -1,3 +1,4 @@
+import {eligibility} from './matchEligibility.js';
 import {DAILY,DAILY_POOL} from '../config/dailyMissions.js';
 import {PROGRESSION_CONFIG as rules} from '../config/progressionConfig.js';
 
@@ -50,12 +51,11 @@ export function boardFor(p,key){
  return p.missionDay?.previous?.key===key?p.missionDay.previous.missions:[];
 }
 export function excludedMatch(r){
- return !!(r.custom||r.isCustomRoom||r.isPrivateRoom||r.isPractice||r.training||r.tutorial||
-  ['practice','training','tutorial','custom','drill'].includes(r.mode)||
-  ['range_practice','drill'].includes(r.mapId));
+ const a=eligibility(r);
+ return !a.history||a.custom||!!a.exit;
 }
 export function eligible(r){
- return DAILY.modes.includes(r.mode)&&Object.hasOwn(DAILY.queues,r.queueType)&&DAILY.queues[r.queueType]>0
+ return eligibility(r).missions&&eligibility(r).activity&&DAILY.modes.includes(r.mode)&&Object.hasOwn(DAILY.queues,r.queueType)&&DAILY.queues[r.queueType]>0
   &&(DAILY.countQuit||!r.quit)&&(DAILY.countIdle||!r.idle)
   &&(!DAILY.minSeconds||Number.isFinite(r.seconds)&&r.seconds>=DAILY.minSeconds)
   &&!excludedMatch(r);

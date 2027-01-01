@@ -198,6 +198,7 @@ export function initOnlineMatchState(room) {
     state.player?.showToast(d.reason||('已拾取 '+WEAPONS_DB[d.id].short+' · '+hint('Digit'+(d.slot+1))+' 切换'));
   });
   listen('combat_state',d=>{
+    if(d.matchId)room.receiptId=d.matchId;
     const f=state.player;
     if(!f||!f.alive||state.matchState==='ended'||d.ack<(room.combatSeq||0))return;
     const stage=room.state.modeId==='arms_race';
@@ -530,6 +531,7 @@ export function initOnlineMatchState(room) {
   });
 
   listen('match_ended', (res) => {
+    room.receivedResult=true;
     state.hardpoint=null;
     if(state.arms){state.arms=null;state.weaponPoints=[]}
     if (state.matchState === 'ended') return;
@@ -537,9 +539,9 @@ export function initOnlineMatchState(room) {
     state.matchState = 'ended';
     if(res.contributions)applyCredit(res.contributions);
     state.matchResult = res;
-    if(!state.isPrivateRoom&&!isGuestSession()){
+    if(!isGuestSession()){
       state.matchSettlement=room.accountBound===false?{unranked:true}:readSettlement(res.matchId,reward=>{
-        if(state.matchResult===res)state.matchSettlement=reward;
+        if(state.matchResult===res)state.matchSettlement={...reward,isCustomRoom:state.isPrivateRoom};
       });
     }else state.matchSettlement = settleMatch(res, state.player);
   });

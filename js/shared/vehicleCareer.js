@@ -1,3 +1,4 @@
+import {eligibility} from './matchEligibility.js';
 import {vehicles,rules} from '../config/vehicles.js';
 
 // 对局中用原始值累计，仅结算时取整。该对象随 stats 只在终局快照发送。
@@ -28,7 +29,7 @@ export function getVehicleStats(profile,queue,type){
  return row;
 }
 export function applyVehicleRecord(profile,entry){
- if(!entry.vehicles)return;
+ if(!entry.vehicles||!eligibility(entry).vehicles)return;
  const q=entry.queueType;
  if(q!=='match'&&q!=='bot')return;
  const book=profile.vehicleStats??={};
@@ -48,7 +49,7 @@ export function applyVehicleRecord(profile,entry){
 export function validateReport(entry){
  const require=ok=>{if(!ok)throw Object.assign(new Error('载具战绩格式无效'),{status:400})};
  const rows=entry.vehicles;
- require(['联合战场','纯载具'].includes(entry.mode)&&['match','bot'].includes(entry.queueType));
+ require(['联合战场','纯载具'].includes(entry.mode)&&['match','bot','custom'].includes(entry.queueType));
  require(rows&&typeof rows==='object'&&!Array.isArray(rows));
  const totals=zero(),out={};
  for(const [type,row] of Object.entries(rows)){

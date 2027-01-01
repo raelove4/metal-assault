@@ -19,7 +19,7 @@ creditSource(meta,'grenade',false,true);
 const state={modeId:'elimination',resolvedMapId:'port_s',blueScore:4,redScore:1,
  players:new Map([['a',{team:'blue',kills:2,deaths:1,assists:1}],['b',{team:'red',kills:0,deaths:1,assists:0}]])};
 const room={clients:[{sessionId:'a',auth:{identity:{uid}}},{sessionId:'b',auth:{identity:{uid:second}}},{sessionId:'c',auth:{identity:{guest:true}}}],state,getMeta:sid=>sid==='a'?meta:{}};
-state.isPrivate=true;startGame(room);assert.equal(finalGame(room,'blue'),undefined);
+state.isPrivate=true;startGame(room);assert.equal(finalGame(room,'blue').players[0].record.xpGained,0);
 state.isPrivate=false;
 function game(){
  startGame(room);

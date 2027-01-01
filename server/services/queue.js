@@ -1,3 +1,4 @@
+import {recordExit} from './matchResults.js';
 import colyseus from 'colyseus';
 import {randomUUID} from 'node:crypto';
 import {queues,vehicles} from '../../js/config/queues.js';
@@ -202,6 +203,11 @@ export async function lostSeat(room,client,consented,restore){
  if(!s||!s.online)return;
  if(!consented&&!room.batch.done){
   try{const next=await resume(room,client,REJOIN_SECONDS);restore(next);return}catch{}
+ }
+ if(!room.batch.done&&room.matchId){
+  recordExit(room,s.sid,consented);
+  s.forfeit=true;
+  if(room.batch.mode==='solo'&&!room.batch.ai)room.forfeitSolo(s.sid);
  }
  release(room,client);s.online=false;
  if(room.batch.mode==='hardpoint'){

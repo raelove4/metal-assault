@@ -3,7 +3,7 @@ import {setup,claim,complete,lostSeat,privateTeam,reserved,assertFree} from '../
 import {roomChat} from '../services/chat.js';
 import {assembling,reserve,admit,arrived,departed,deployed,settleSquads,leaveWaitingSquad} from '../services/party.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
-import {startGame,finishGame} from '../services/matchResults.js';
+import {startGame,finishGame,recordExit} from '../services/matchResults.js';
 import {equippedEffects} from '../../js/shared/items.js';
 import {ownedSkins} from '../../js/config/vehicleSkins.js';
 import colyseus from 'colyseus';
@@ -223,6 +223,7 @@ export class VehicleRoom extends colyseus.Room{
     this.sendFull(next);return;
    }catch{}
   }
+  recordExit(this,client.sessionId,consented);
   release(this,client);
   this.portraits.delete(p.id);g.remove(p.id);this.last.delete(p.id);
   if(this.host===p.id)this.host=this.last.keys().next().value;

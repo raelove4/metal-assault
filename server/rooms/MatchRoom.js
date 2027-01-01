@@ -14,7 +14,7 @@ import * as infantry from '../game/infantry.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
 import {identity,guardMessages,bind,release,resume} from '../services/sessions.js';
 import {getSessionByToken} from '../services/auth.js';
-import {startGame,finishGame,creditSource} from '../services/matchResults.js';
+import {startGame,finishGame,creditSource,recordExit} from '../services/matchResults.js';
 import {groundFire,closeTrap,floorAt} from '../../js/shared/tactical.js';
 import {throws,contactTarget} from '../../js/shared/tactical.js';
 import {field,inside,advanceFields} from '../../js/shared/tactical.js';
@@ -642,6 +642,7 @@ export class MatchRoom extends Room {
 
   onJoin(client, options,auth) {
     let grouped,slot;
+    if(this.matchId)client.receiptId=this.matchId;
     if(this.batch){
       this.hardpoint?.refresh();
       if(this.hardpoint?.game.overtime)throw Error('加时仅限原连接恢复');
@@ -663,6 +664,7 @@ export class MatchRoom extends Room {
       grouped=this.state.isPrivate?privateTeam(this,options,auth,!this.state.players.size,this.state.teamSize):admit(this,auth,options.partyKey);
       bind(this,client,auth);
       if(slot){
+        if(!auth.identity.guest&&!this.departures?.has(auth.identity.uid))this.participants?.set(client.sessionId,auth.identity.uid);
         grouped=slot.team;
         if(slot.bot){
           const id=slot.bot.id;
@@ -866,7 +868,7 @@ export class MatchRoom extends Room {
 
     if(!this.batch&&!(this.hardpoint&&this.state.isPrivate))this.lock();
     this.broadcastPatch();
-    this.broadcast('match_start', { mapId: this.state.resolvedMapId, modeId: this.state.modeId });
+    this.broadcast('match_start', { matchId:this.matchId,mapId: this.state.resolvedMapId, modeId: this.state.modeId });
 
     if (this.gameTickTimer) this.gameTickTimer.clear();
     this.gameTickTimer = this.clock.setInterval(() => {
@@ -983,9 +985,10 @@ export class MatchRoom extends Room {
 
   onDispose(){this.hardpoint?.game.stop();this.arms?.finish();settleSquads(this)}
   async onLeave(client,consented) {
+    if(consented)recordExit(this,client.sessionId,true);
     this.hardpoint?.connection(client.sessionId,false);
     leaveWaitingSquad(this,client,consented);
-    if(this.forfeitSolo(client.sessionId)){
+    if(consented&&this.forfeitSolo(client.sessionId)){
       release(this,client);
       return;
     }
@@ -1015,7 +1018,9 @@ export class MatchRoom extends Room {
         return;
       }catch{ /* 预留超时，继续执行原离场规则 */ }
     }
+    if(!consented)recordExit(this,client.sessionId,false);
     release(this,client);
+    if(!consented&&this.forfeitSolo(client.sessionId))return;
     this.arms?.players.delete(client.sessionId);
     this.playerMeta.delete(client.sessionId);
 
@@ -1035,7 +1040,7 @@ export class MatchRoom extends Room {
     ) {
       const winner = leavingPlayer.team === 'blue' ? 'red' : 'blue';
       this.forfeit=true;
-      this.endMatch(winner, `对手 (${leavingPlayer.name}) 已退出比赛，判对方负`);
+      this.endMatch(winner, `对手 (${leavingPlayer.name}) 已离场，判定本方获胜`);
       return;
     }
 

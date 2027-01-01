@@ -1,3 +1,4 @@
+import {eligibility} from '../../js/shared/matchEligibility.js';
 import {presets,renameEnabled} from '../../js/config/outfits.js';
 import {legalGuns} from '../../js/shared/items.js';
 import {MAX_RANK,rankNeed} from '../../js/config/rankData.js';
@@ -10,7 +11,7 @@ import {settlePurchase} from '../../js/shared/purchases.js';
 import {canEquip,itemId,item} from '../../js/shared/items.js';
 import {addGunRecord,setGunSkin} from '../../js/shared/weaponCareer.js';
 import {achievementBook,advanceAchievements,wearTitle} from '../../js/shared/achievements.js';
-import {excludedMatch} from '../../js/shared/dailyMissions.js';
+
 import {syncActivity} from '../../js/shared/activity.js';
 import {deliver,initialMissions,settleRewards,prepare} from './rewards.js';
 import {advancePeriods,verifiedPeriod,worldTime} from './worldTime.js';
@@ -386,14 +387,14 @@ function count(value,max=2147483647){
   return value;
 }
 function historyEntry(r){
-  if(r&&excludedMatch(r))reject(400,'自定义房间、靶场、教学与训练不计入战绩');
+  if(r&&(!eligibility(r).history||eligibility(r).custom&&r.queueType!=='custom'))reject(400,'靶场、教学、训练或未标明自定义队列的战报无效');
   if(!r||typeof r!=='object'||Array.isArray(r))reject(400,'战绩格式无效');
   const id=r.id??('m_'+crypto.randomUUID());
   if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,96}$/.test(id))reject(400,'战绩编号无效');
   const period=verifiedPeriod(id,r.period);
-  return {id,...(r.forfeit?{forfeit:true}:{}),...(r.offline?{offline:true}:{}),...(period?{period}:{}),mode:String(r.mode||'tdm').slice(0,32),mapId:String(r.mapId||'unknown').slice(0,64),
-    queueType:['match','bot'].includes(r.queueType)?r.queueType:'unknown',
-    result:['win','loss','draw'].includes(r.result)?r.result:'draw',
+  return {id,...(r.reconnects?{reconnects:r.reconnects}:{}),...(r.forfeit?{forfeit:true}:{}),...(r.offline?{offline:true}:{}),...(period?{period}:{}),mode:String(r.mode||'tdm').slice(0,32),mapId:String(r.mapId||'unknown').slice(0,64),
+    queueType:['match','bot','custom'].includes(r.queueType)?r.queueType:'unknown',
+    result:['win','loss','draw','quit','disconnect'].includes(r.result)?r.result:'draw',
     kills:count(r.kills,10000),deaths:count(r.deaths,10000),assists:count(r.assists,10000),
     ...(r.humanKills===undefined&&r.botKills===undefined?{}:
       {humanKills:count(r.humanKills,10000),botKills:count(r.botKills,10000)}),
@@ -514,13 +515,13 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
     const career={statsByMode:existing.statsByMode,vehicleStats:existing.vehicleStats,
       achievements:structuredClone(existing.achievements)};
     achievementBook(career);
-    for(const record of payload.records||[])if(!record.offline&&!record.forfeit)advanceAchievements(career,record);
+    for(const record of payload.records||[])if(eligibility(record).achievements)advanceAchievements(career,record);
     if(payload.equipTitle!==undefined&&!wearTitle(career,payload.equipTitle))reject(400,'称号尚未解锁');
     merged.achievements=career.achievements;
     merged.weaponStats=structuredClone(existing.weaponStats||{});
     merged.weaponKills=structuredClone(existing.weaponKills||{});
     merged.gunSkins={...existing.gunSkins};
-    for(const r of payload.records||[])if(!r.offline&&!r.forfeit)addGunRecord(merged,r);
+    for(const r of payload.records||[])if(eligibility(r).weapons)addGunRecord(merged,r);
     if(payload.equipGunSkin!==undefined)setGunSkin(merged,payload.equipGunSkin?.id,payload.equipGunSkin?.key);
     if(payload.records?.length){
       for(const key of ['totalMatches','totalKills','totalDeaths','totalWins','totalAssists','statsByMode'])
@@ -558,7 +559,7 @@ export async function syncAccountProfile(uid, payload = {}, courses={}) {
   if(payload.revision!==undefined&&payload.records?.length){
     merged.vehicleStats=structuredClone(existing.vehicleStats||{});
     const ids=new Set((existing.matchHistory||[]).map(r=>r.id));
-    for(const record of payload.records)if(!record.offline&&record.vehicles&&!ids.has(record.id)){
+    for(const record of payload.records)if(eligibility(record).vehicles&&record.vehicles&&!ids.has(record.id)){
       applyVehicleRecord(merged,historyEntry(record));ids.add(record.id);
     }
   }

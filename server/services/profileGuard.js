@@ -1,3 +1,4 @@
+import {eligibility} from '../../js/shared/matchEligibility.js';
 import {rankNeed,rankIndex} from '../../js/config/rankData.js';
 import {hotXp,HOT_CREDIT as c} from '../../js/config/hardpoint.js';
 import {verifiedPeriod} from './worldTime.js';
@@ -28,7 +29,10 @@ export function checkProgress(old,data){
     requireValid(r&&typeof r.id==='string'&&!ids.has(r.id));
     requireValid(r.mode!=='practice'&&r.mapId!=='range_practice');
     ids.add(r.id);
-    requireValid(['match','bot'].includes(r.queueType)&&['win','loss','draw'].includes(r.result));
+    const a=eligibility(r);
+    requireValid(a.history&&['match','bot','custom'].includes(r.queueType)&&['win','loss','draw','quit','disconnect'].includes(r.result));
+    if(r.reconnects!==undefined)requireValid(integer(r.reconnects));
+    if(a.custom||a.exit)requireValid(r.id.startsWith('srv_')&&!r.forfeit&&(!a.custom||r.queueType==='custom'));
     requireValid([r.kills,r.deaths,r.assists,r.xpGained,r.creditsGained].every(integer));
     if(r.humanKills!==undefined||r.botKills!==undefined){
       requireValid(integer(r.humanKills)&&integer(r.botKills)&&r.humanKills+r.botKills===r.kills);
@@ -43,9 +47,9 @@ export function checkProgress(old,data){
         h.otMs<=h.controlMs+h.contestMs&&h.captures*c.stableMs<=h.elapsedMs&&h.captureXp<=h.captures*c.captureXp&&
         h.capturePoints<=h.captures*c.capture&&h.attackKills+h.defenseKills<=r.kills&&
         h.otKills<=h.attackKills+h.defenseKills&&r.headshots<=r.kills);
-      requireValid(h.xp===(r.offline?0:hotXp(h)));
+      requireValid(h.xp===(a.rank?hotXp(h):0));
     }
-    if(r.offline===true){
+    if(!a.rank||!a.coins){
       requireValid(r.id.startsWith('srv_')&&r.xpGained===0&&r.creditsGained===0);
       continue;
     }

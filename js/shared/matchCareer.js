@@ -1,3 +1,4 @@
+import {eligibility} from './matchEligibility.js';
 import {tracksGun,uncredited} from './gunCredit.js';
 import {gunProgress,skinCatalog,skinOwned} from '../config/weaponLevels.js';
 import {launchers} from '../config/antiArmor.js';
@@ -5,12 +6,26 @@ import {WEAPONS_DB,ATTACHMENT_SLOTS,getWeaponAttachments} from '../config/weapon
 
 // 旧总数可能含无法归类的历史战绩，只追加本局差值。
 export function countMatches(p,records){
+ const counts=p.participation={completed:0,quit:0,disconnect:0,reconnects:0,...p.participation};
+ let changed=false;
  const stats=structuredClone(p.statsByMode||{});
  for(const mode of ['match','bot','pve']){
   stats[mode]={matches:0,wins:0,losses:0,draws:0,kills:0,deaths:0,assists:0,headshots:0,...stats[mode]};
  }
  for(const r of records){
+  const a=eligibility(r);
+  if(!a.history)continue;
+  counts.reconnects+=r.reconnects||0;
+  if(a.exit)counts[a.exit]++;
+  if(!a.stats&&!a.winRate)continue;
+  changed=true;
   const b=stats[r.queueType];
+  if(a.winRate){
+   b.rateMatches=(b.rateMatches??b.matches)+1;
+   b.rateWins=(b.rateWins??b.wins)+Number(r.result==='win');
+  }
+  if(!a.stats)continue;
+  counts.completed++;
   b.matches++;
   b[{win:'wins',loss:'losses',draw:'draws'}[r.result]]++;
   for(const k of ['kills','deaths','assists','headshots'])b[k]+=r[k]||0;
@@ -20,11 +35,12 @@ export function countMatches(p,records){
    p[key]=Math.max((p[key]||0)+delta,stats.match[k]+stats.bot[k]);
   }
  }
- p.statsByMode=stats;
+ if(changed)p.statsByMode=stats;
 }
 
 export function unlockSummary(before,after,record){
  const newlyUnlockedAtts=[],gunRewards=[];
+ if(!eligibility(record).weapons)return {newlyUnlockedAtts,gunRewards,uncreditedGuns:Object.keys(record.gunStats||{})};
  for(const [id,row] of Object.entries(record.gunStats||{})){
   if(!row.kills||WEAPONS_DB[id]?.isMelee||!tracksGun(before,record,id))continue;
   const old=gunProgress(before,id).level,level=gunProgress(after,id).level;

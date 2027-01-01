@@ -127,12 +127,12 @@ export function drawLoadout(c,p){
     c.restore();
     return;
   }
-  const count=p.weapons[3]?.isMelee?4:3,step=(slotSize+slotGap)*6/(count+2);
+  const count=3,step=(slotSize+slotGap)*6/(count+2);
   let left=x+8;
   for(let i=0;i<count;i++,left+=step){
-    const weapon=p.weapons[i];
+    const weapon=p.weapons[i]?.isMelee?null:p.weapons[i];
     if(weapon&&p.tempGuns?.[i])rect(c,left,y+1,step-slotGap,2,gold);
-    slot(c,left,y+3,i===3?6:i+1,weapon?.name||weapon?.short||'',!!weapon&&i===p.weaponIdx,muted,weapon,'',step-slotGap);
+    slot(c,left,y+3,i+1,weapon?.name||weapon?.short||'',!!weapon&&i===p.weaponIdx,muted,weapon,'',step-slotGap);
   }
   for(const [key,name,qty,cd,color] of [
     ['G',throwable(p.throwableId).name,p.grenades,p.grenadeCd,throwable(p.throwableId).color],
@@ -159,17 +159,17 @@ export function drawLoadout(c,p){
   p.perkMods.activeNames.forEach((pk,i)=>label(c,'◆ '+pk.name,left+64+i*87,y+50,11,pk.color,'left',84));
   const rx=left+3*statWidth+2*statGap+17,rw=x+w-rx-12;
   rect(c,rx,y+9,1,h-18,edge);
+  if(p.weapon.isMelee){c.restore();return}
   const a=ammoInfo(p),weapon=p.weapon;
   const busy=p.reloadTimer>0||p.gadgetCastTimer>0;
   const color=busy?gold:a.low?red:white;
   label(c,(p.tempGuns?.[p.weaponIdx]?'临时 · ':'')+weapon.name,rx+14,y+20,15,white,'left',rw-128);
   label(c,p.ammoHint||a.hint,rx+14,y+42,12,busy||a.low?color:muted,'left',rw-122);
-  if(weapon.isMelee)label(c,'近战',rx+rw,y+29,21,blue,'right');
-  else{
+  {
     label(c,String(a.ammo).padStart(2,'0'),rx+rw-52,y+28,34,color,'right');
     label(c,'/ '+String(a.reserve).padStart(2,'0'),rx+rw,y+34,15,muted,'right',49);
   }
-  if(!weapon.isMelee||busy)meter(c,rx+14,y+52,rw-14,6,a.progress,busy?gold:a.low?red:gold,busy?0:Math.min(30,weapon.mag));
+  meter(c,rx+14,y+52,rw-14,6,a.progress,busy?gold:a.low?red:gold,busy?0:Math.min(30,weapon.mag));
   c.restore();
 }
 export function drawBoard(c,s,mode,map,avatar){
