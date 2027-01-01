@@ -205,7 +205,7 @@ console.log('PASS overridden mode and timer settings');
  r.handlers.grenade(c,{...g,launchId:2});
  assert.deepEqual(r.fields.map(z=>z.kind),['smoke']);
  assert.equal(r.floor.grenades.length,0);
- c.send=(name,zones)=>{if(name==='combat_state')return assert.equal(zones.kit.throwableId,'smoke');assert.equal(name,'active_fields');assert.equal(zones[0].kind,'smoke')};
+ c.send=(name,zones)=>{if(name==='restore_progress')return assert.equal(zones.launch,1);if(name==='combat_state')return assert.equal(zones.kit.throwableId,'smoke');assert.equal(name,'active_fields');assert.equal(zones[0].kind,'smoke')};
  r.handlers.resume_fields(c);
 }
 

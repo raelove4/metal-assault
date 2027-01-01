@@ -1,7 +1,7 @@
 import {legacyRooms} from '../services/legacy.js';
 import {setup,claim,complete,lostSeat,privateTeam,reserved,assertFree} from '../services/queue.js';
 import {roomChat} from '../services/chat.js';
-import {assembling,reserve,admit,arrived,departed,deployed,settleSquads,leaveWaitingSquad} from '../services/party.js';
+import {assembling,reserve,admit,arrived,departed,deployed,settleSquads,leaveWaitingSquad,leaveBattleSquad} from '../services/party.js';
 import {equippedPaints} from '../../js/config/weaponLevels.js';
 import {startGame,finishGame,recordExit} from '../services/matchResults.js';
 import {equippedEffects} from '../../js/shared/items.js';
@@ -96,7 +96,7 @@ export class VehicleRoom extends colyseus.Room{
      if((heartbeat-=ms)<=0){
       heartbeat=250;
       this.broadcast('lobby',{arena,host:this.host,custom:this.custom,fill:this.fillBots,seconds:this.squad&&(assembling(this)||!Object.values(game.people).some(p=>p.team==='red'))?0:Math.ceil(this.countdown),
-       locked:!!this.password,
+       locked:!!this.password,waitingCount:this.holds.size+(this.followers?.size||0),
        players:Object.values(game.people).map(p=>({team:p.team,name:p.name,id:p.id,isBot:p.bot,
         look:p.appearance,level:this.portraits.get(p.id)?.level??0,avatarId:this.portraits.get(p.id)?.avatarId,difficulty:p.difficulty}))});
      }
@@ -201,10 +201,11 @@ export class VehicleRoom extends colyseus.Room{
   this.host||=p.id;this.countdown=8;this.last.set(p.id,g.time);
   if(this.botMatch)this.begin();
  }
- onDispose(){settleSquads(this)}
+ onDispose(){this.clearGathering?.();settleSquads(this)}
   onLeave(client,consented){return drop(this,client,consented)}
   depart(client,consented) {
     if(this.resultsClosed){release(this,client);return}
+    if(this.matchId)leaveBattleSquad(this,client,consented);
     if(this.matchId)recordExit(this,client.sessionId,consented);
     leaveWaitingSquad(this,client,consented);
     if(this.batch)return lostSeat(this,client);
@@ -213,7 +214,7 @@ export class VehicleRoom extends colyseus.Room{
   g.inputs.delete(p.id);
   release(this,client);
   this.portraits.delete(p.id);g.remove(p.id);this.last.delete(p.id);
-  if(this.host===p.id)this.host=this.last.keys().next().value;
+  if(this.host===p.id)this.host=this.clients.find(c=>c!==client&&!c.following)?.sessionId||this.holds.keys().next().value;
   if(!this.started){
    this.countdown=8;
    const all=Object.values(g.people);

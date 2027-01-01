@@ -632,11 +632,13 @@ function paintWaiting(room,st,vehicle=false){
       document.getElementById('btn-wait-switch').style.display = st.isPrivate ? 'block' : 'none';
       const startBtn = document.getElementById('btn-wait-start');
       startBtn.style.display = (st.isPrivate && isHost) ? 'block' : 'none';
-      const canStart = vehicle&&st.fillBots||bothTeamsPresent(st.players);
+      const pending=st.isPrivate&&st.waitingCount>0;
+      if(pending)subEl.textContent='等待 '+st.waitingCount+' 人入房或恢复连接，席位释放后可继续。';
+      const canStart = !pending&&(vehicle&&st.fillBots||bothTeamsPresent(st.players));
       startBtn.disabled = !canStart;
       startBtn.style.opacity = canStart ? '1' : '0.45';
       startBtn.style.cursor = canStart ? 'pointer' : 'not-allowed';
-      startBtn.textContent = canStart ? '▶ 开始游戏' : '双方各需至少一名玩家或人机';
+      startBtn.textContent = pending?'等待成员连接':canStart ? '▶ 开始游戏' : '双方各需至少一名玩家或人机';
 
      const renderTeamSlots = (team, containerId) => {
         const list = [];
@@ -731,7 +733,7 @@ export function vehicleWaiting(root,room,leave){
       last=key;waitEl.classList.add("active");
       const players=new Map(l.players.map((p,i)=>[p.id??i,{...p,avatarUrl:portraits.get(p.id),appearance:JSON.stringify(p.look)}]));
       paintWaiting(room,{players,teamSize:5,modeId:'combined',mapId:l.arena,isPrivate:l.custom,
-        hostId:l.host,hasPassword:l.locked,fillBots:l.fill,waitCountdown:players.size>=2?l.seconds:0,damageFeed:2},true);
+        hostId:l.host,waitingCount:l.waitingCount,hasPassword:l.locked,fillBots:l.fill,waitCountdown:players.size>=2?l.seconds:0,damageFeed:2},true);
     },
     dispose(){
       if(!active)return;
@@ -754,7 +756,7 @@ export function initUI() {
   }
   const exitSquad=initFriends(visit,avatarMark);
   initQueue(setScreen,async plan=>{
-    playTab=plan.bot?'bot_practice':'pvp_match';
+    playTab=plan.waiting?'custom_room':plan.bot?'bot_practice':'pvp_match';
     combined=vehicles(plan.mode);armorOnly=plan.mode==='armor';
     if(!combined)state.currentModeId=plan.mode;
     setScreen('wait');
@@ -863,7 +865,7 @@ export function initUI() {
       if(st.protocol!==PROTOCOL)return incompatible();
       if (st.matchState === 'countdown' || st.matchState === 'playing'||st.matchState==='round_end') return start();
       if (state.currentScreen !== 'wait') return;
-      if(!room.plan)paintWaiting(room,st);
+      if(!room.plan||room.plan.waiting)paintWaiting(room,st);
     };
 
     room.onStateChange(renderWait);
@@ -896,6 +898,7 @@ export function initUI() {
     if (state.currentScreen === 'game' && state.matchState === 'ended') return;
     setScreen('lobby');
     if(e.detail.code===4021)return followedOut();
+    if(e.detail.room?.accountBound&&e.detail.room.state?.isPrivate&&e.detail.room.state.matchState==='waiting')return;
     alert(e.detail.code===4015?'队伍集合超时或队员已退出，请重新准备。':e.detail.code === NETWORK_CLOSE_CODE.duplicateUid ? '此账号已在另一连接加入房间，请重新匹配。' : e.detail.room?.accountBound?'连接已断开。如仍有保留席位，可在大厅返回对局。':'连接已断开，游客仅支持原页面自动恢复。');
   });
 

@@ -22,7 +22,10 @@ function scene(map='port_s',kit={}){
   const p=r.state.players.get('sender'),m=r.getMeta(p.id);
   Object.assign(p,{x:65,y:544});
   const send=(k,d)=>events[k](cl,d);
+  // 穿透与爆炸用例显式赋予对应测试枪，新游客的缺省授权不含这些枪。
+  if(kit.primaryId)m.allowedGuns.add(kit.primaryId);
   send('set_loadout',kit);
+  if(kit.primaryId)assert.equal(p.activeWeaponId,kit.primaryId);
   function enemy(x,y=544){
     r.spawnBot('red');const v=[...r.state.players.values()].at(-1);
     return Object.assign(v,{x,y,team:'red',alive:true,ap:0,hp:100});

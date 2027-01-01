@@ -1,8 +1,9 @@
+import {recoveryPolicy as timing} from '../../js/shared/recovery.js';
 import {publicRanks} from "./db.js";
 import {randomUUID} from 'node:crypto';
 import {legacyRooms} from './legacy.js';
 import colyseus from 'colyseus';
-import {presence,current,connected} from './sessions.js';
+import {presence,current,connected,updateWaiting} from './sessions.js';
 import {listFriends} from './friends.js';
 
 const groups=new Map(), invitations=new Map(), launches=new Map(), limits=new Map();
@@ -38,22 +39,45 @@ export function settleSquads(room){
  for(const g of parties){
   if(g.battle!==room)continue;
   delete g.battle;
-  if(!online.has(g.members[0]?.uid))disband(g);
+  const dissolve=g.disbandAfter===room||!online.has(g.members[0]?.uid);
+  delete g.disbandAfter;
+  if(dissolve)disband(g);
   else for(const m of g.members.slice(1))if(!online.has(m.uid))drop(g,m.uid);
  }
+}
+export function leaveBattleSquad(room,client,abandoned){
+ const uid=client.auth?.identity?.uid,g=groups.get(uid);
+ if(!g||g.battle!==room||!abandoned)return;
+ if(g.members[0]?.uid!==uid)drop(g,uid);
+ else g.disbandAfter=room;
+}
+export function expireFollowers(room){
+ const g=room.waitingParty;
+ if(!g||room.matchId)return;
+ for(const uid of room.followers){
+  if(groups.get(uid)===g)drop(g,uid);
+  queueEvents.notify?.(uid,'等待房间集合超时，已离队');
+ }
+ room.followers.clear();updateWaiting(room);
 }
 export function leaveWaitingSquad(room,client,consented){
  const g=room.waitingParty,uid=client.auth?.identity?.uid;
  if(!g||groups.get(uid)!==g||client.waitingParty!==g)return;
  if(uid!==g.members[0].uid){
-  if(consented)drop(g,uid);
+  if(consented||client.departing)drop(g,uid);
   return;
  }
+ room.clearGathering?.();
  room.waitingParty=null;
- room.followers.clear();
- for(const c of [...room.clients])if(groups.get(c.auth?.identity?.uid)===g)c.leave(4021);
+ room.followers.clear();updateWaiting(room);
+ for(const c of [...room.clients])if(c!==client&&c.waitingParty===g){c.following=true;c.leave(4021)}
+ for(const seat of room.holds.values())if(seat.client.waitingParty===g){
+  seat.client.following=true;seat.pending.reject(false);
+  queueEvents.notify?.(seat.player.uid,'跟随队伍离开房间');
+ }
 }
 function drop(g,uid){
+ if(groups.get(uid)!==g)return;
  const removed=g.members.find(m=>m.uid===uid);
  groups.delete(uid);delete g.chat;
  g.members=g.members.filter(m=>m.uid!==uid);
@@ -130,6 +154,7 @@ export function deployed(room){
   const g=groups.get(s.uid);
   if(g)parties.add(g);
  }
+ room.clearGathering?.();
  if(room.waitingParty){parties.add(room.waitingParty);room.waitingParty=null}
  room.battleParties=parties;
  for(const g of parties)g.battle=room;
@@ -139,13 +164,13 @@ setInterval(()=>{
  for(const [id,t] of limits)if(Date.now()-t.start>60000)limits.delete(id);
  for(const [id,g] of groups){
   const m=g.members.find(x=>x.uid===id);
-  if(g.battle||presence(id)!=='OFFLINE')delete m.since;
-  else if(Date.now()-(m.since??=Date.now())>60000){
+  if(g.battle||queueEvents.locked?.(id)||presence(id)!=='OFFLINE')delete m.since;
+  else if(Date.now()-(m.since??=Date.now())>timing.lobbyOffline*1000){
    if(g.run)cancel(g.run);
    drop(g,id);
   }
  }
-},5000).unref();
+},timing.sweep*1000).unref();
 
 export async function party(session,b){
  const {uid,nickname:name}=session.account;
@@ -177,7 +202,7 @@ export async function party(session,b){
   }
   invitations.delete(uid);
  }else{
-  check(g&&version===g.version&&!g.run&&!g.battle);
+  check(g&&version===g.version&&!g.run&&!g.battle&&!queueEvents.locked?.(uid));
   const leader=g.members[0].uid===uid;
   if(queueEvents.busy?.(uid))check(['leave','kick','disband'].includes(action),'匹配中无法修改队伍');
   const other=g.members.find(m=>m.uid===target&&target!==uid);
@@ -204,7 +229,7 @@ export async function party(session,b){
     check(g.members.length>=2&&g.members.every(m=>(m.uid===uid||m.ready)&&presence(m.uid)==='LOBBY'),'至少两人且所有队员在大厅准备后才能匹配');
     const run=g.run={id:randomUUID(),g,joined:new Set()};
     reset(g);launches.set(run.id,run);
-    run.timer=setTimeout(()=>cancel(run),15000);
+    run.timer=setTimeout(()=>cancel(run),timing.assembly*1000);
     const car=['bridge','runway','armor'].includes(g.mode);
     try{
      const opponent=[...waiting].find(r=>r.g.mode===g.mode&&r.room.clients.length===r.joined.size);

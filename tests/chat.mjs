@@ -1,3 +1,4 @@
+import {abandon} from './seatClient.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -128,7 +129,8 @@ try{
   await wait(()=>back.inbox.some(m=>m.channel==='all'&&m.side==='enemy'&&m.quick),'enemy visible');
   assert(!guest.inbox.some(m=>m.channel==='all'&&m.quick));
   assert(!right.inbox.some(m=>m.text==='禁止发言'));
-  await Promise.all([back,right,ally,guest].map(r=>r.leave()));
+  await abandon(back);await abandon(right);await abandon(ally);
+  if(car)await abandon(guest);else await guest.leave();
   await wait(async()=> (await item(a,B)).presence==='LOBBY','exit');
   console.log('PASS',car?'载具':'步战','游客限制、房间全体、战斗同阵营、重连');
  }

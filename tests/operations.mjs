@@ -13,5 +13,7 @@ for(const id of ['map-view','wait-brief','file-id','play-tab-content','drawer-ta
   assert.equal(html.split('id="'+id+'"').length,2,id);
 }
 assert.deepEqual([...html.matchAll(/data-dtab="([^"]+)"/g)].map(m=>m[1]),['overview','ranks','achievements','stats','vehicles','loadouts','history']);
-assert.doesNotMatch(read('js/ui/armory.js').toString(),/data-shop|buyOrEquipCosmetic|外观商店/);
+const armory=read('js/ui/armory.js').toString();
+assert.doesNotMatch(armory,/data-shop|purchaseGuest|外观商店/);
+assert.match(armory,/!isCosmeticUnlocked\(d.effect,d.value\)\)return;[^]*isGuestSession\(\)\?buyOrEquipCosmetic/);
 console.log('PASS',maps.size,'张战场快照、个人档案与军械库入口');

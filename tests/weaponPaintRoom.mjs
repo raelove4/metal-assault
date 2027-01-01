@@ -1,3 +1,4 @@
+import {abandon} from './seatClient.mjs';
 import {offerFor} from '../js/shared/offers.js';
 import {packAvatar} from '../js/shared/roomLook.js';
 import {normalizeLook,allowedLook} from '../js/render/assets/wardrobe.js';
@@ -69,7 +70,7 @@ try{
    host.send('switch_weapon',{slot:2});
    await wait(()=>remote()?.gunSkin==='stock');
   }
-  await Promise.all([host.leave(),guest.leave()]);
+  await abandon(host);if(vehicle)await abandon(guest);else await guest.leave();
   console.log('PASS',vehicle?'载具房间枪械涂装':'步战房间枪械涂装与切枪');
  }
  // 使用隔离内存服务的正式购买接口，测试两个房间的付费装扮与未授权回退。
@@ -77,7 +78,7 @@ try{
  await request('/api/account/appearance',{uid,appearance:outfit},token,400);
  const earned=Array.from({length:23},(_,i)=>({...records[0],id:'collection_'+i,kills:12,
    gunStats:{m4a1:{kills:12,headshots:0}},xpGained:420,creditsGained:360}));
- let {profile}=await seed(uid,{revision:initial.profile.revision,legacyTracer:true,records:bots(earned)});
+ let {profile}=await seed(uid,{revision:(await request('/api/auth/me',undefined,token)).profile.revision,legacyTracer:true,records:bots(earned)});
  for(const sku of ['outfit:shade','part:hat:scoutcap','weaponSkin:m4a1:depot','visors:phantom','vehicleSkin:scarlet']){
   const clock=await request('/api/world-time');
   const {price,key}=offerFor(sku,profile,clock);
@@ -101,16 +102,16 @@ try{
    assert.deepEqual(remote.appearance,outfit);
    assert.equal(remote.gunSkins.m4a1,'depot');
    assert.equal(remote.visor,'phantom');assert.equal(remote.tracer,'aurora');
-   assert.equal(frame.people[guest.sessionId].appearance.preset,'field');
+   assert.deepEqual(frame.people[guest.sessionId].appearance,allowedLook(outfit,{}));
   }else{
    const remote=()=>guest.state?.players?.get(host.sessionId);
    await wait(()=>remote()&&guest.state.players.get(guest.sessionId));
    assert.deepEqual(JSON.parse(remote().appearance),{...outfit,visor:'phantom',tracer:'aurora'});
-   assert.equal(JSON.parse(guest.state.players.get(guest.sessionId).appearance).preset,'field');
+   assert.deepEqual(JSON.parse(guest.state.players.get(guest.sessionId).appearance),allowedLook(outfit,{}));
    host.send('start_private');await wait(()=>host.state.matchState==='playing');
    host.send('set_loadout',{primaryId:'m4a1'});await wait(()=>remote()?.gunSkin==='depot');
   }
-  await Promise.all([host.leave(),guest.leave()]);
+  await abandon(host);if(vehicle)await abandon(guest);else await guest.leave();
   console.log('PASS 商店混搭、枪皮、曳光、镜片及游客未授权过滤',vehicle?'载具':'步战');
  }
 }finally{

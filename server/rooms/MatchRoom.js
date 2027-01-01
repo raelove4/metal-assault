@@ -2,7 +2,7 @@ import {SMOKE_BOT} from "../../js/config/botConfig.js";
 import {legacyRooms} from '../services/legacy.js';
 import {setup,claim,complete,lostSeat,privateTeam,reserved,assertFree} from '../services/queue.js';
 import {roomChat} from '../services/chat.js';
-import {assembling,reserve,admit,arrived,departed,deployed,settleSquads,leaveWaitingSquad} from '../services/party.js';
+import {assembling,reserve,admit,arrived,departed,deployed,settleSquads,leaveWaitingSquad,leaveBattleSquad} from '../services/party.js';
 import * as foot from '../game/footSimulation.js';
 import {allowedLook} from '../../js/render/assets/wardrobe.js';
 import {catalog,itemId,canEquip} from '../../js/shared/items.js';
@@ -89,6 +89,7 @@ class MatchState extends Schema {
     this.teamSize = GAME_MODES.tdm.teamSize;
     this.matchState = 'waiting';
     this.waitCountdown = -1;
+    this.waitingCount=0;
     this.countdownTimer = GAMEPLAY_CONFIG.match.countdownSec;
     this.matchTimeLeft = GAME_MODES.tdm.timeLimitSec;
     this.blueScore = 0;
@@ -102,7 +103,7 @@ defineTypes(MatchState, {
   modeId: 'string', mapId: 'string', resolvedMapId: 'string',
   isPrivate: 'boolean', fillBots: 'boolean', hasPassword: 'boolean',
   hostId: 'string', teamSize: 'number',
-  matchState: 'string', waitCountdown: 'number',
+  matchState: 'string', waitCountdown: 'number', waitingCount:'number',
   countdownTimer: 'number', matchTimeLeft: 'number',
   blueScore: 'number', redScore: 'number',
   players: { map: PlayerState }, damageFeed:'number',protocol:'uint8',hardpoint:PointState
@@ -997,10 +998,11 @@ export class MatchRoom extends Room {
     return true;
   }
 
-  onDispose(){this.hardpoint?.game.stop();this.arms?.finish();settleSquads(this)}
+  onDispose(){this.clearGathering?.();this.hardpoint?.game.stop();this.arms?.finish();settleSquads(this)}
   onLeave(client,consented){return drop(this,client,consented)}
   depart(client,consented) {
     if(this.resultsClosed){release(this,client);return}
+    if(this.matchId)leaveBattleSquad(this,client,consented);
     if(this.matchId)recordExit(this,client.sessionId,consented);
     this.hardpoint?.connection(client.sessionId,false);
     leaveWaitingSquad(this,client,consented);
@@ -1017,7 +1019,7 @@ export class MatchRoom extends Room {
     if(leavingPlayer)this.state.players.delete(client.sessionId);
 
     if (this.state.hostId === client.sessionId) {
-      this.state.hostId = this.clients.find(c=>c!==client)?.sessionId || '';
+      this.state.hostId = this.clients.find(c=>c!==client&&!c.following)?.sessionId || this.holds.keys().next().value || '';
     }
     if (leavingPlayer) {
       this.broadcast('player_left', { name: leavingPlayer.name, team: leavingPlayer.team });

@@ -1,12 +1,12 @@
-import {holdSeconds} from '../../js/shared/recovery.js';
+import {holdSeconds,recoveryPolicy as timing} from '../../js/shared/recovery.js';
 import colyseus from 'colyseus';
 import {randomUUID} from 'node:crypto';
 import {queues,vehicles} from '../../js/config/queues.js';
 import {PROTOCOL} from '../../js/shared/version.js';
 import {lineup} from './pool.js';
-import {identity,current,occupied,bind,release,seatEvents,returnInfo,issueReturn,giveUp} from './sessions.js';
+import {identity,current,occupied,bind,release,seatEvents,returnInfo,issueReturn,giveUp,updateWaiting} from './sessions.js';
 import {rankEvents,getSessionByToken} from './auth.js';
-import {groupFor,queueEvents} from './party.js';
+import {groupFor,queueEvents,expireFollowers} from './party.js';
 
 const links=new Map(),tickets=new Set(),jobs=new Map(),launches=new Map(),visits=new Map();
 const send=(uid,data)=>{const l=links.get(uid);if(l&&current(uid,l.who.version))l.client.send('dispatch',data)};
@@ -28,11 +28,11 @@ function update(uid){
  const job=jobs.get(uid);
  send(uid,{members:board(uid),partyVersion:groupFor(uid)?.version,search:job&&!job.seats?{at:job.at,mode:job.mode,map:job.map,bot:job.bot,now:Date.now()}:null,locked:!!job?.seats||!!returnInfo(uid),recovery:returnInfo(uid)});
 }
-function cancel(ticket,name){
+function cancel(ticket,name,offline=false){
  if(!tickets.delete(ticket))return;
  for(const m of ticket.members){
   jobs.delete(m.uid);update(m.uid);
-  if(name)send(m.uid,{notice:'玩家'+name+'离队，取消匹配。'});
+  if(name)send(m.uid,{notice:'玩家'+name+(offline?'断开连接，已取消匹配并保留小队。':'离队，取消匹配。')});
  }
 }
 queueEvents.notify=(uid,notice)=>send(uid,{notice});
@@ -54,6 +54,8 @@ queueEvents.changed=(g,removed)=>{
  for(const m of g.members)update(m.uid);
 };
 queueEvents.busy=uid=>jobs.has(uid);
+queueEvents.locked=uid=>!!jobs.get(uid)?.seats||gathering.has(uid);
+const gathering=new Map();
 function enqueue(link,o){
  const {uid}=link.who,group=groupFor(uid),cfg=Object.hasOwn(queues,o.mode)&&queues[o.mode];
  if(!cfg||o.map!=='random'&&!cfg.modeMapPool.some(m=>m.id===o.map&&m.optional===true))fail('模式或地图不可选');
@@ -63,7 +65,7 @@ function enqueue(link,o){
  if(ids.length>cfg.teamSize)fail('当前小队人数超过该模式允许人数');
  const members=ids.map(id=>{
   const l=links.get(id);
-  if(!l||!current(id,l.who.version)||occupied(id)||jobs.has(id))fail('队员离线或正在其他对局中');
+  if(!l||!current(id,l.who.version)||occupied(id)||jobs.has(id)||gathering.has(id))fail('队员离线或正在其他对局中');
   return l.who;
  });
  if(o.bot&&link.who.guest)fail('请登录后参加人机匹配');
@@ -122,13 +124,13 @@ async function lock(first,plan){
    try{
     job.room.deployBatch();
     for(const seat of seats)if(!seat.online&&!job.done){
-     seat.until=Date.now()+holdSeconds(job.room)*1000;
+     seat.until??=Date.now()+holdSeconds(job.room)*1000;
      seat.timer=setTimeout(()=>{
       if(job.done||seat.online||seat.forfeit)return;
       job.room.participants?.delete(seat.sid);
       retire(job.room,seat);
       seatEvents.changed(seat.uid,job.room,true);
-     },holdSeconds(job.room)*1000);
+     },Math.max(0,seat.until-Date.now()));
     }
    }catch(e){abort(e)}
   },cfg.successCountdownSec*1000);
@@ -143,7 +145,7 @@ setInterval(()=>{
  const now=Date.now();
  for(const t of tickets){
   const gone=t.members.find(m=>!current(m.uid,m.version)||!links.has(m.uid));
-  if(gone){cancel(t,gone.name);continue}
+  if(gone){cancel(t,gone.name,true);continue}
   const plan=lineup(t,tickets,now);
   if(plan)void lock(t,plan);
  }
@@ -166,6 +168,8 @@ export class Dispatch extends colyseus.Room{
      cancel(job);
     }else if(o?.action==='sync'){
      update(id);
+     const invite=gathering.get(id);
+     if(invite&&validVisit(invite.room,invite.data,id))send(id,{visit:invite.data});
      if(job?.seats)announce(job,job.seats.find(s=>s.uid===id));
     }
    }catch(e){client.send('dispatch',{notice:e.message})}
@@ -181,6 +185,7 @@ export class Dispatch extends colyseus.Room{
  }
  onJoin(client,o,auth){
   const {uid}=auth.who,old=links.get(uid);
+  if(!current(uid,auth.who.version))fail('登录已失效');
   if(old&&current(uid,old.who.version))fail('已有大厅连接');
   this.link={...auth,client};links.set(uid,this.link);
   refreshRank(uid,auth.level);
@@ -191,7 +196,7 @@ export class Dispatch extends colyseus.Room{
   if(links.get(uid)!==this.link)return;
   links.delete(uid);
   const job=jobs.get(uid);
-  if(!job?.seats)cancel(job,name);
+  if(!job?.seats)cancel(job,name,true);
   for(const m of groupFor(uid)?.members||[])update(m.uid);
  }
 }
@@ -214,7 +219,11 @@ export function lostSeat(room,client){
  const s=room.batch.seats.find(x=>x.sid===client.sessionId&&x.uid===client.auth?.identity?.uid);
  if(!s||!s.online)return;
  release(room,client);s.online=false;
- if(!room.matchId){announce(room.batch,s);return}
+ if(!room.matchId){
+  s.until??=Date.now()+holdSeconds(room)*1000;
+  s.key=randomUUID();
+  announce(room.batch,s);return;
+ }
  retire(room,s);
 }
 function retire(room,s){
@@ -250,25 +259,44 @@ export function privateTeam(room,o,auth,first,size){
  if(jobs.has(uid))fail('当前正在匹配');
  if(o.visit&&!validVisit(room,o,uid))fail('邀请已失效');
  const v=visits.get(o.visit);
- if(g&&!v?.team&&(!first||g.members[0].uid!==uid))fail('请先离队或由队长创建房间');
  if(g?.battle)fail('队伍仍在对局中');
- if(first&&g&&!v){
-  if(g.members.length>size)fail('当前小队人数超过该模式允许人数');
+ if(g&&!v?.team){
+  if(g.members[0].uid!==uid||room.waitingParty||room.matchId||reserved(room))fail('仅队长可带队进入空闲等待房');
+  const list=room.game?Object.values(room.game.people):[...room.state.players.values()];
+  const n=team=>list.filter(p=>p.team===team).length;
+  const side=n('blue')<=n('red')?'blue':'red';
+  if(g.members.length+n(side)>size)fail('同阵营剩余位置不足');
   const rest=g.members.slice(1);
-  if(rest.some(m=>!links.has(m.uid)||occupied(m.uid)||jobs.has(m.uid)))fail('队员离线或正在其他房间');
+  if(rest.some(m=>!links.has(m.uid)||!current(m.uid,links.get(m.uid).who.version)||occupied(m.uid)||jobs.has(m.uid)||gathering.has(m.uid)))fail('队员离线或正在其他房间');
+  if(o.visit)visits.delete(o.visit);
   room.waitingParty=g;
   room.followers=new Set(rest.map(m=>m.uid));
-  room.followUntil=Date.now()+15000;
-  for(const m of rest)send(m.uid,{visit:{id:room.roomId,vehicle:!!room.game,map:room.game?.id,visit:issue(m.uid,room.roomId,'blue')}});
-  return 'blue';
+  updateWaiting(room);
+  room.followUntil=Date.now()+timing.assembly*1000;
+  room.clearGathering=()=>{
+   clearTimeout(room.followTimer);
+   for(const uid of room.followers){
+    const invite=gathering.get(uid);
+    if(invite?.room===room){visits.delete(invite.data.visit);gathering.delete(uid)}
+   }
+  };
+  room.followTimer=setTimeout(()=>{room.clearGathering();expireFollowers(room)},timing.assembly*1000);
+  for(const m of rest){
+   const data={id:room.roomId,vehicle:!!room.game,map:room.game?.id,visit:issue(m.uid,room.roomId,side)};
+   gathering.set(m.uid,{room,data});send(m.uid,{visit:data});
+  }
+  return side;
  }
  if(o.visit)visits.delete(o.visit);
  if(v?.team){
-  if(!g||room.waitingParty!==g||!room.followers?.delete(uid)||Date.now()>room.followUntil)fail('集合已结束');
-  return v.team;
+  if(!g||room.waitingParty!==g||Date.now()>room.followUntil||!room.followers?.delete(uid))fail('集合已结束');
+  gathering.delete(uid);updateWaiting(room);return v.team;
  }
  if(reserved(room))fail('小队集合中，请稍后再试');
 }
-export function reserved(room){return room.followers?.size>0&&Date.now()<room.followUntil}
+export function reserved(room){
+ if(room.followers?.size&&Date.now()>=room.followUntil){room.clearGathering?.();expireFollowers(room)}
+ return !room.matchId&&(room.holds?.size>0||room.followers?.size>0);
+}
 export function available(uid){return !jobs.has(uid)&&!groupFor(uid)}
 export function assertFree(uid){if(jobs.has(uid))fail('已在匹配中或已锁定')}

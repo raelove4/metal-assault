@@ -1,6 +1,7 @@
 // 均为秒。原页面重试包含在总时限内。短暂握手不延长同一次中断。
 export const recoveryPolicy={
  auto:10,stable:5,ticket:8,
+ waiting:15,assembly:15,lobbyOffline:60,sweep:5,
  hold:{tdm:60,elimination:60,solo:20,arms_race:60,hardpoint:60,armor:60,combined:60,bot:60,custom:60}
 };
 export function scenario(r){
@@ -34,6 +35,6 @@ export async function requestExit(room){
 export async function reclaim(client,plan){
  const room=await client.reconnect(plan.rejoin);
  if(room.roomId!==plan.room||room.sessionId!==plan.sid){room.leave();throw Error('原席位已失效')}
- room.returning=true;room.receiptId=plan.matchId;
+ room.returning=!plan.waiting;room.receiptId=plan.waiting?null:plan.matchId;
  return room;
 }

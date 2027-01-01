@@ -9,7 +9,7 @@ const port=process.env.MA_TEST_MONGO_PORT;
 if(port)assert(/^\d{4,5}$/.test(port));
 const env={...process.env,PORT:'0',BIND_HOST:'127.0.0.1',DB_PROVIDER:port?'mongodb':'memory',
  MONGODB_URI:port?'mongodb://127.0.0.1:'+port:'',MONGODB_DB:'ma_pool_test_'+process.pid+'_'+Date.now()};
-const child=spawn(process.execPath,['--input-type=module','-e',`import {GAME_MODES} from './js/config/modes.js';import {recoveryPolicy} from './js/shared/recovery.js';recoveryPolicy.hold.solo=2;GAME_MODES.arms_race.timeLimitSec=GAME_MODES.tdm.timeLimitSec=3;import {rules} from './js/config/vehicles.js';rules.seconds=3;import {queues} from './js/config/queues.js';for(const q of Object.values(queues)){q.maxWaitSec=2;q.successCountdownSec=1;q.botWaitSec=2;q.botGatherSec=.2;q.requiredPlayers=2}await import('./server/index.js')`],{env,stdio:['ignore','pipe','inherit']});
+const child=spawn(process.execPath,['--input-type=module','-e',`import {GAME_MODES} from './js/config/modes.js';import {recoveryPolicy} from './js/shared/recovery.js';recoveryPolicy.hold.solo=2;recoveryPolicy.waiting=1.8;recoveryPolicy.hold.custom=1.8;GAME_MODES.arms_race.timeLimitSec=GAME_MODES.tdm.timeLimitSec=3;import {rules} from './js/config/vehicles.js';rules.seconds=3;import {queues} from './js/config/queues.js';for(const q of Object.values(queues)){q.maxWaitSec=2;q.successCountdownSec=1;q.botWaitSec=2;q.botGatherSec=.2;q.requiredPlayers=2}await import('./server/index.js')`],{env,stdio:['ignore','pipe','inherit']});
 let url,db;
 child.stdout.on('data',b=>url=String(b).match(/ws:\/\/127.0.0.1:\d+/)?.[0]||url);
 async function wait(fn,label){
@@ -48,7 +48,7 @@ try{
   r.cmd=(action,mode='tdm',bot=null)=>r.send('command',{action,mode,map:'random',bot});
   r.cmd('sync');return r;
  };
- const x=await dispatch(a),y=await dispatch(b),z=await dispatch(c);
+ const x=await dispatch(a),z=await dispatch(c);let y=await dispatch(b);
  const join=async (r,token)=>{
   const m=r.plan;
   const game=await new Client(url).joinById(m.room,{accountToken:token,seatKey:m.key,protocol:PROTOCOL,vehicleSync:1});
@@ -68,6 +68,15 @@ try{
   return joined.version;
  };
  version=await pair();
+ x.cmd('start');await wait(()=>x.board.search,'搜索开始');
+ y.connection.close();x.cmd('cancel');
+ await wait(()=>!x.board.search&&!x.board.members[1].online,'取消与掉线并发');
+ assert.equal((await act(a)).members.length,2);
+ y=await dispatch(b);await wait(()=>y.board?.members.length===2,'大厅恢复');
+ x.cmd('start');await wait(()=>x.board.search,'二次搜索');
+ y.connection.close();await wait(()=>!x.board.search&&!x.board.members[1].online,'成员掉线取消');
+ y=await dispatch(b);await wait(()=>y.board?.members.length===2,'小队保留');
+ console.log('PASS 搜索取消与掉线并发、再次组队搜索和大厅重连');
  await act(a,'transfer',{version,target:B});
  await wait(()=>y.notice==='你已变为队伍队长。','transfer');
  await act(b,'transfer',{version:(await act(b)).version,target:A});
@@ -164,6 +173,51 @@ try{
    clients.push(mate);mate.onMessage('*',()=>{});
    return [host,mate];
   }
+  const [captain,peer]=await open();
+  const prev=captain.reconnectionToken;
+  captain.connection.close(4101);
+  await wait(()=>x.board.recovery?.waiting,'队长等待留位');
+  assert(peer.connection.isOpen);
+  const recovered=await new Client(url).reconnect(prev);clients.push(recovered);recovered.onMessage('*',()=>{});
+  assert.equal(recovered.sessionId,captain.sessionId);
+  await wait(()=>!x.board.recovery,'等待队长恢复');
+  peer.connection.close(4101);
+  await wait(()=>y.board.recovery?.waiting,'队员等待留位');
+  y.plan=null;y.send('command',{action:'return',matchId:y.board.recovery.matchId});
+  await wait(()=>y.plan?.waiting,'队员大厅领票');
+  const joined=await new Client(url).reconnect(y.plan.rejoin);clients.push(joined);joined.onMessage('*',()=>{});
+  assert.equal(joined.sessionId,peer.sessionId);
+  await recovered.leave();await wait(()=>!joined.connection.isOpen,'恢复后跟随');
+  assert.equal((await act(a)).members.length,2);
+  const [missing,remain]=await open();
+  missing.connection.close(4101);
+  await wait(()=>x.board.recovery?.waiting,'队长掉线');
+  await sleep(200);assert(remain.connection.isOpen);
+  await wait(()=>!remain.connection.isOpen&&!x.board.recovery,'队长超时带队回厅');
+  assert.equal((await act(a)).members.length,2);
+  const soloHost=await new Client(url).create(car?'combined_private':'match',{...opts,accountToken:c});
+  clients.push(soloHost);soloHost.onMessage('*',()=>{});y.visit=null;
+  const leaderIn=await new Client(url).joinById(soloHost.roomId,{...opts,accountToken:a});
+  clients.push(leaderIn);leaderIn.onMessage('*',()=>{});
+  await wait(()=>y.visit?.id===soloHost.roomId,'非房主队长集合');
+  const follower=await new Client(url).joinById(soloHost.roomId,{...opts,accountToken:b,visit:y.visit.visit});
+  clients.push(follower);follower.onMessage('*',()=>{});
+  let lobby;
+  if(car)leaderIn.onMessage('lobby',d=>lobby=d);
+  await soloHost.leave();
+  await wait(()=>(car?lobby?.host:leaderIn.state.hostId)===leaderIn.sessionId,'独立房主转交');
+  assert(follower.connection.isOpen);
+  await leaderIn.leave();await wait(()=>!follower.connection.isOpen,'队长退出');
+  console.log('PASS 房主与队长分离、房主转交',car);
+  const [online,late]=await open();
+  late.connection.close(4101);
+  await wait(()=>y.board.recovery?.waiting,'队员等待超时开始');
+  if(!car)await wait(()=>online.state.waitingCount===1,'等待人数同步');
+  online.send(car?'start':'start_private');await sleep(120);
+  assert.equal((await item(b,A)).presence,'IN_ROOM');
+  await wait(()=>!y.board.recovery&&x.board.members.length===1,'等待队员超时离队');
+  assert(online.connection.isOpen);
+  await online.leave();await pair();
   const [host,mate]=await open();
   const third=await new Client(url).joinById(host.roomId,{...opts,accountToken:c});
   clients.push(third);third.onMessage('*',()=>{});
@@ -178,31 +232,45 @@ try{
   await pair();
   if(car){
    const [leader,mate]=await open();
-   let frame;leader.onMessage('frame',()=>frame=true);leader.send('start');
+   let frame,finished;leader.onMessage('frame',d=>{frame=true;if(d.full?.over)finished=true});leader.send('start');
    await wait(()=>frame,'vehicle game');
-   await abandon(mate);assert.equal((await act(a)).members.length,2);
-   await wait(()=>x.board.members.length===1,'vehicle finish');
+   await abandon(mate);assert.equal((await act(a)).members.length,1);assert.deepEqual(await act(b),{});
+   await wait(()=>finished&&x.board.members.length===1,'vehicle finish');
    await leader.leave();await pair();
-   console.log('PASS 载具私房终局移除离线队员');
+   console.log('PASS 载具私房主动脱战立即离队');
   }
   console.log('PASS',car?'载具':'步战','跟随离房、保留第三人、主动离队通知');
  }
- for(const lost of ['rejoin','member','leader']){
+ for(const lost of ['rejoin','captainBack','member','leaderOffline','leader']){
   x.plan=y.plan=null;x.cmd('start');
   await wait(()=>x.plan&&y.plan,'party game');
-  const left=await join(x,a),right=await join(y,b);
+  const left=await join(x,a);
+  if(lost==='rejoin'){
+   const old={...y.plan},before=await join(y,b);before.connection.close();
+   await wait(()=>y.plan.key!==old.key,'开战前换票');
+   await assert.rejects(join({plan:old},b));
+   await act(a,'disband',{version:(await act(a)).version},409);
+  }
+  const right=await join(y,b);
   await wait(()=>left.state.matchState==='playing','battle');
   let back;
   if(lost==='rejoin'){
    const key=right.reconnectionToken;right.connection.close();await sleep(180);
    back=await new Client(url).reconnect(key);clients.push(back);back.onMessage('*',()=>{});
   }
+  if(lost==='captainBack'){
+   const key=left.reconnectionToken;left.connection.close();
+   await wait(()=>x.board.recovery,'队长战斗留位');
+   back=await new Client(url).reconnect(key);clients.push(back);back.onMessage('*',()=>{});
+   assert.equal((await act(a)).members[0].uid,A);
+  }
   if(lost==='member')right.connection.close();
+  if(lost==='leaderOffline'){left.connection.close();await beat(a)}
   if(lost==='leader')await abandon(left);
   await sleep(150);
   assert.equal((await act(a)).members.length,2);
   await wait(()=>!x.board.locked&&!y.board.locked,'final');
-  const size=lost==='leader'?0:lost==='member'?1:2;
+  const size=lost.startsWith('leader')?0:lost==='member'?1:2;
   assert.equal((await act(a)).members?.length||0,size);
   assert.equal((await act(b)).members?.length||0,size===2?2:0);
   for(const r of [left,right,back])if(r?.connection.isOpen)await r.leave();
@@ -210,6 +278,9 @@ try{
    // 终局清队、席位同步释放。
    await wait(async()=>(await item(a,B)).presence==='LOBBY','resume window');
    await pair();
+  }
+  if(lost==='leaderOffline'){
+   await act(a,'create');await pair();
   }
   console.log('PASS 终局队伍',lost);
  }

@@ -43,14 +43,14 @@ for(const id of [...Object.keys(WEAPON_ATTACHMENTS_DB),'beam','seeker']){
   const key=id+'_'+tag;
   const v=list[key];names.add(v.name);
   assert(ui.includes(v.name));
-  const p={weaponKills:{[id]:kills-1}};
+  const p={level:25,weaponKills:{[id]:kills-1}};
   assert.throws(()=>setGunSkin(p,id,key));
   p.weaponKills[id]++;
   setGunSkin(p,id,key);
   assert.equal(gunSkin(p,id),key);
   const other=id==='m4a1'?'akm':'m4a1';
-  assert(!skinOwned({rewardBook:{inventory:{weaponSkin:[other+':'+key]}}},other,key));
-  assert(skinOwned({rewardBook:{inventory:{weaponSkin:[id+':'+key]}}},id,key));
+  assert(!skinOwned({level:25,rewardBook:{inventory:{weaponSkin:[other+':'+key]}}},other,key));
+  assert(skinOwned({level:25,rewardBook:{inventory:{weaponSkin:[id+':'+key]}}},id,key));
   const [vertices,colors]=shape({...weapon,gunSkin:key});
   assert(vertices.every(Number.isFinite)&&colors.every(Number.isFinite));
   assert(vertices.length>stock[0].length);

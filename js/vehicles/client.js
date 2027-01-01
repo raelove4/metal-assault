@@ -186,6 +186,7 @@ async function start(i,online=false,opts={}){
     });
     link.onLeave(async code=>{
      if(token!==session||done||link!==room)return;
+     if(waiting&&accountBound&&link.name==='combined_private'&&code!==4021){menu(false,'','lobby');return}
      if(code===4021&&waiting){menu(false,'','lobby');followedOut();return}
      if(!s||!link.reconnectionToken||![1001,1005,1006,1011,1012,1013].includes(code)){
       menu(false,code===4015?'队伍匹配取消，请重新准备':'载具房间连接已断开');return;

@@ -6,6 +6,9 @@ const versions=new Map(), rooms=new Map(), lobby=new Map();
 export const seatEvents={changed:()=>{}};
 const active=r=>!!r.matchId&&!r.resultsClosed&&(r.game?r.started&&!r.game.over:['countdown','playing','round_end'].includes(r.state.matchState));
 // MongoDB 更新令牌期间，旧连接不能插入绑定或完成票据握手。
+const waiting=r=>!r.matchId&&!r.batch&&(r.game?r.custom&&!r.started:r.state.isPrivate&&r.state.matchState==='waiting');
+const recoverable=r=>active(r)||waiting(r);
+const reservation=r=>r.matchId||(r.waitId??='wait_'+randomUUID());
 const rotating=new Map();
 export async function rotateLogin(uid,fn){
  const last=rotating.get(uid);
@@ -15,14 +18,14 @@ export async function rotateLogin(uid,fn){
 }
 export function playing(uid){
  const s=rooms.get(uid);
- return !!s&&!s.pending&&active(s.room);
+ return !!s&&!s.pending&&recoverable(s.room);
 }
 export function advanceSession(uid,version){
  if((versions.get(uid)??-1)>=version)return;
  versions.set(uid,version);lobby.delete(uid);
  const s=rooms.get(uid);
  if(!s)return;
- if(s.pending&&active(s.room)){
+ if(s.pending&&recoverable(s.room)){
   // 已断开的席位只认新会话。旧 SDK 凭证不再有效。
   s.ticket=null;s.player.version=version;
   return;
@@ -61,12 +64,12 @@ export function release(room,client){
 // SDK 重连保留同一个实体。大厅只收到限时别名，不能凭 UID、旧房号或座位号接管。
 function held(uid){
  const s=rooms.get(uid);
- return s?.pending&&!s.client.abandoned&&active(s.room)&&Date.now()<s.until?s:null;
+ return s?.pending&&!s.client.abandoned&&recoverable(s.room)&&Date.now()<s.until?s:null;
 }
 export function returnInfo(uid){
  const s=held(uid);if(!s||s.player.guest)return null;
  const r=s.room;
- return {matchId:r.matchId,room:r.roomId,sid:s.client.sessionId,mode:r.game?(r.game.map.only?'armor':'combined'):r.state.modeId,
+ return {matchId:reservation(r),waiting:waiting(r),room:r.roomId,sid:s.client.sessionId,mode:r.game?(r.game.map.only?'armor':'combined'):r.state.modeId,
   map:r.game?.id||r.state.resolvedMapId,bot:!!(r.botMatch||r.batch?.ai),left:s.until-Date.now()};
 }
 export function issueReturn(who,matchId){
@@ -77,7 +80,7 @@ export function issueReturn(who,matchId){
 }
 export function giveUp(who,id){
  const s=held(who.uid);
- if(!s||s.room.matchId!==id||who.guest||!current(who.uid,who.version))throw Error('对局已结束或席位已失效');
+ if(!s||reservation(s.room)!==id||who.guest||!current(who.uid,who.version))throw Error('对局已结束或席位已失效');
  s.client.abandoned=true;s.pending.reject(false);
 }
 function resolveKey(room,key,sid){
@@ -102,6 +105,9 @@ function installRecovery(room){
   return !!raw&&has(id,raw);
  };
 }
+export function updateWaiting(r){
+ if(waiting(r)&&!r.game)r.state.waitingCount=r.holds.size+(r.followers?.size||0);
+}
 export function closeHolds(r){
  for(const s of r.holds?.values()||[]){
   if(rooms.get(s.player.uid)===s)rooms.delete(s.player.uid);
@@ -112,8 +118,9 @@ export function closeHolds(r){
 }
 async function restore(s){
  const {room:r,client:c,player:p}=s,now=Date.now(),sid=c.sessionId;
- if(!s.until||now-s.restored>=recoveryPolicy.stable*1000){
-  s.until=now+holdSeconds(r)*1000;
+ if(s.waiting!==waiting(r)||!s.until||now-s.restored>=recoveryPolicy.stable*1000){
+  s.waiting=waiting(r);
+  s.until=now+(s.waiting?recoveryPolicy.waiting:holdSeconds(r))*1000;
   s.autoUntil=Math.min(s.until,now+recoveryPolicy.auto*1000);
  }
  if(now>=s.until)return false;
@@ -121,21 +128,29 @@ async function restore(s){
  s.played=!!s.played||(r.game?r.game.time>=0:['playing','round_end'].includes(r.state.matchState));
  s.lostAt=now;s.raw=c._reconnectionToken;s.rawVersion=p.version;s.ticket=null;
  s.pending=r.allowReconnection(c,(s.until-now)/1000);
- r.holds.set(sid,s);
+ r.holds.set(sid,s);if(s.waiting)updateWaiting(r);
  seatEvents.changed(p.uid,r,false);
  let next;
  try{next=await s.pending}catch{return false}
  finally{
-  const idle=r.idleMs??=new Map();
-  idle.set(sid,(idle.get(sid)||0)+Date.now()-s.lostAt);
-  r.holds.delete(sid);s.pending=null;s.ticket=null;
+  if(!s.waiting){
+   const idle=r.idleMs??=new Map();
+   idle.set(sid,(idle.get(sid)||0)+Date.now()-s.lostAt);
+  }
+  r.holds.delete(sid);if(s.waiting)updateWaiting(r);s.pending=null;s.ticket=null;
  }
- if(!active(r)||c.abandoned||!binding(r,c)||Date.now()>=s.until){
+ if(!recoverable(r)||c.abandoned||c.following||!binding(r,c)||Date.now()>=s.until){
   next.leave?.(4023);return false;
  }
  if(oldSocket)c.ref=oldSocket; // SDK 的延迟关闭只能作用于旧连接
  next.departing=false;next.abandoned=false;next.auth=c.auth;next.receiptId=r.matchId;
+ next.waitingParty=c.waitingParty;
  s.client=next;s.restored=Date.now();
+ if(s.waiting){
+  if(r.game)for(const entry of r.portraits.values())if(entry.url)next.send('portrait',entry);
+  seatEvents.changed(p.uid,r,false);
+  return true;
+ }
  if(r.participants?.has(sid))r.reconnects.set(sid,(r.reconnects.get(sid)||0)+1);
  if(r.game){
   const v=r.game.people[sid];
@@ -148,6 +163,13 @@ export async function drop(r,c,consented){
  if(c.departing)return;
  const s=binding(r,c),sid=c.sessionId;
  if(!s&&!c.forced)return;
+ if(waiting(r)&&s&&!s.player.guest&&!consented&&!c.forced&&!c.following){
+  c.departing=true;
+  if(await restore(s))return;
+  r.depart(c,!!c.abandoned);
+  seatEvents.changed(s.player.uid,r,true);
+  return;
+ }
  if(!active(r))return r.depart(c,consented);
  c.departing=true;
  if(consented&&!c.abandoned)c.leave?.(4000);

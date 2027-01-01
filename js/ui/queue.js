@@ -46,7 +46,8 @@ export function startQueue(mode,map,bot){
 function render(){
  const btn=el('btn-open-modes'),node=btn.querySelector('span');
  el('btn-give-up').hidden=!recovery;
- const label=locked?'返回对局':follower()?'跟随队伍':search?'取消匹配':'开始游戏';
+ el('btn-give-up').textContent=recovery?.waiting?'离开等待房间':'放弃本局';
+ const label=recovery?.waiting?'返回房间':locked?'返回对局':follower()?'跟随队伍':search?'取消匹配':'开始游戏';
  node.firstChild.textContent=label;
  node.querySelector('small').textContent=locked?'REJOIN':follower()?'SQUAD':search?'CANCEL':'PLAY ONLINE';
  btn.classList.toggle('follow',!!follower()&&!locked);
@@ -121,7 +122,7 @@ export function initQueue(screen,enter,visit,exitSquad,describe){
    if(started&&!follower())screen('lobby');
   }
   if(data.match){
-   const retry=plan?.room===data.match.room;
+   const retry=plan&&plan.room===data.match.room&&plan.key===data.match.key;
    plan=data.match;
    if(!retry||plan.rejoin)void launch(plan);
   }
@@ -147,7 +148,8 @@ export function initQueue(screen,enter,visit,exitSquad,describe){
  }
  el('btn-give-up').onclick=()=>{
   const seat=recovery;
-  if(seat&&socket&&confirm(abandonWarning))socket.send('command',{action:'abandon',matchId:seat.matchId});
+  const warning=seat?.waiting?(follower()?'确认离开等待房间并退出小队？':members.length?'确认带领小队离开等待房间？':'确认离开等待房间？'):abandonWarning;
+  if(seat&&socket&&confirm(warning))socket.send('command',{action:'abandon',matchId:seat.matchId});
  };
  el('btn-open-modes').addEventListener('click',e=>{
   if(!locked&&!search&&!follower())return;
