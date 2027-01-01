@@ -83,7 +83,7 @@ async function browser(dir,target){
     '<div id="ff-start" role="status" style="position:fixed;inset:0;z-index:999999;display:grid;place-content:center;text-align:center;background:#11171d;color:#eff4f6;font:16px sans-serif"><strong>findFlame · 寻焰战区</strong><p>正在载入游戏…</p><button hidden type="button">重新载入</button></div><div id="cloud-status"');
   if(toy){
     html=html.replace(/<!-- web-account:start -->[\s\S]*?<!-- web-account:end -->/,'')
-      .replace(/<button id="btn-drawer-auth-action">.*?<\/button>/,'')
+
       .replace(/<button [^>]*data-tab="(?:custom_room|pvp_match)"[^>]*>.*?<\/button>/g,'')
       .replace('data-play="pvp_match"','data-play="bot_practice"')
       .replace('开始游戏<small>PLAY ONLINE','本机练习<small>联机服务未开放')
@@ -107,7 +107,7 @@ async function browser(dir,target){
   const scripts=result.outputFiles.map(f=>f.text).join('\n');
   assert(!/drawer-avatar-file|drawer-nick-input|输入消息 · Enter 发送/.test(toy?scripts:''),'Toy UGC');
   assert(!/map-editor-overlay|dev-graphics-panel|https:\/\/(?:esm.sh|cdn.jsdelivr.net)\//.test(scripts),'dev/CDN residue');
-  if(toy)assert(!/api\.metalassault\.online|\/api\/auth\/(?:login|register)/.test(scripts),'Toy endpoint');
+  if(toy)assert(!/\/api\/auth\/(?:login|register)/.test(scripts),'Toy endpoint');
 }
 async function backend(dir){
   // Resolve only. Ship original ESM files, lockfile and shared modules with exact paths.

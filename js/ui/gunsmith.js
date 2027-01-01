@@ -478,7 +478,7 @@ function renderModeSelection() {
   };
   function deploy(options={}){
     const level=selection==='random'?pool[Math.floor(Math.random()*pool.length)]:selection;
-    const formalBot=playTab==='bot_practice'&&!isGuestSession()&&!options.practice;
+    const formalBot=ONLINE&&playTab==='bot_practice'&&!isGuestSession()&&!options.practice;
     const online=formalBot||playTab!=='bot_practice';
     if(online&&!allowed())return;
     const opts={formalBot,wait:vehicleWaiting,difficulty:state.botDifficulty,fillBots:false,...options};
@@ -496,8 +496,8 @@ function renderModeSelection() {
     actionSec.innerHTML = `
       <h3>人机难度</h3>
       <div id="bot-diff-row"></div>
-      <button class="btn-primary" id="btn-start-bot-match">${isGuestSession()?'本机练习 · 无收益':'开始人机匹配'}　›</button>
-      ${isGuestSession()?'':'<button id="btn-local-bot">本机练习 · 无收益</button>'}
+      <button class="btn-primary" id="btn-start-bot-match">${!ONLINE||isGuestSession()?'本机练习 · 无收益':'开始人机匹配'}　›</button>
+      ${!ONLINE||isGuestSession()?'':'<button id="btn-local-bot">本机练习 · 无收益</button>'}
     `;
     if((arms||hot)&&isGuestSession()){
       actionSec.innerHTML='<p>正式人机需登录。游客可在自定义房间添加 Bot，无收益。</p><button class="btn-primary" id="arms-private">前往自定义房间</button>';
@@ -517,7 +517,7 @@ function renderModeSelection() {
       diffRow.appendChild(b);
     });
     document.getElementById('btn-start-bot-match').onclick = async () => {
-      if(isGuestSession())return practice();
+      if(!ONLINE||isGuestSession())return practice();
       startQueue(modeKey,selection,state.botDifficulty);
     };
     const local=document.getElementById('btn-local-bot');
@@ -1194,7 +1194,7 @@ export function initUI() {
   if(!TOY){
   document.getElementById('btn-drawer-auth-action')?.addEventListener('click', () => {
     drawerEl?.classList.remove('active');
-    if(visitor)return;
+    if(visitor||TOY)return;
     if (getCurrentAccount()) logoutAccountClient();
     else openAuthModal('login');
   });

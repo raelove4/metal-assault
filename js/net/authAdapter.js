@@ -106,3 +106,5 @@ export async function getUserIdentity(fallbackName = '战术兵') {
     token: ''
   };
 }
+// Replaced by the Toy adapter only in the Toy build.
+export function chooseToyIdentity(){}

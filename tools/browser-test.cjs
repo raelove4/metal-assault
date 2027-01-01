@@ -13,6 +13,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   const base='https://example.test/toy/test/';
   await page.route('**/*',r=>{
    const url=r.request().url();
+   if(target==='toy'&&url==='https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js')return r.abort();
    if(!url.startsWith(base)){
     remote.push(url);
     return r.fulfill({status:503,body:'{}',headers:{'access-control-allow-origin':'*'}});
@@ -24,7 +25,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   if(target==='toy')await page.addInitScript(()=>localStorage.setItem('ma_auth_token_v1','web-sentinel'));
   await page.goto(base+'index.html?gp&gfx&server=ws://forbidden.invalid'+(target==='toy'?'&room=unused&vehicleRoom=unused':''));
   const click=s=>page.locator(s).click();
-  if(target==='web')await click('#btn-auth-guest');
+  if(target==='web')await click('#btn-auth-guest');else await click('#toy-guest');
   await click('#kit-apply');
   await page.keyboard.press('m');
   assert.equal(await page.locator('#map-editor-overlay').count(),0);

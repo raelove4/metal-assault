@@ -1,3 +1,4 @@
+import {TOY} from '../config/channel.js';
 import {renameEnabled} from '../config/outfits.js';
 import {offerFor} from '../shared/offers.js';
 import {owns} from '../shared/items.js';
@@ -12,7 +13,7 @@ import {courseRecords,courseKey} from '../config/antiArmor.js';
 import { NETWORK_CONFIG } from '../config/networkConfig.js';
 import { state, savePresets, loadPresets } from '../state.js';
 import {
-  API_BASE,
+  API_BASE, chooseToyIdentity,
   getAuthToken,
   getAuthHeaders,
   getSavedAccount,
@@ -76,7 +77,7 @@ function startPresence(){
   pulseTimer=setInterval(()=>void pulse(),15000);
 }
 function characterReady() {
-  startPresence();
+  if(!TOY)startPresence();
   if (!isGuestSession() && currentAccount?.appearance && !pendingLook(ownerKey(currentAccount))) {
     saveLook(ownerKey(currentAccount), currentAccount.appearance);
   }
@@ -95,7 +96,7 @@ export async function saveAccountLook(appearance) {
       body:JSON.stringify({uid,appearance}),signal:controller.signal
     });
     if(response.status===401 || response.status===409) throw new Error('登录已变更，请刷新重登');
-    if(response.status===404) {
+    if(!TOY&&response.status===404) {
       if(currentAccount?.uid!==uid || getAuthToken()!==token) throw new Error('账号已切换，请刷新');
       return null; // 仅接口缺失时允许本地保存
     }
@@ -315,6 +316,15 @@ export function logoutAccountClient(revoke=true) {
   openAuthModal('login');
 }
 
+export function startToyIdentity(){
+  chooseToyIdentity(continueAsGuest,data=>{
+    currentAccount=data.account;
+    isGuestMode=false;
+    applyCloudProfileToState(data.profile);
+    characterReady();
+  });
+}
+
 export function continueAsGuest() {
   if(getAuthToken())logoutAccountClient();
   stopPresence();
@@ -366,7 +376,7 @@ export async function updateAvatarClient({ avatarId, avatarUrl } = {}) {
   const res = await fetch(`${API_BASE}/api/account/avatar`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    body: JSON.stringify({ avatarId, avatarUrl })
+    body: JSON.stringify({ avatarId, avatarUrl, ...(TOY?{uid:currentAccount?.uid}:{}) })
   });
   if (!res.ok) {
     const errText = await res.text();
@@ -442,6 +452,7 @@ async function sendPurchase(active){
 
 // 所有账号写入共用同一队列。先结算已有战报，未确认的购买沿用原编号。
 export async function purchaseItem(sku,expectedPrice,offerKey=null){
+  if(TOY&&!isGuestSession())return {ok:false,error:'平台账号暂未开放交易'};
   const active=session;
   const offer=offerFor(sku,getProfile(),activityClock());
   if(!offer||offer.remaining===0||expectedPrice!==offer.price||offerKey!==offer.key)return {ok:false,error:'物品或价格已变化，请刷新'};
@@ -469,6 +480,7 @@ export async function purchaseItem(sku,expectedPrice,offerKey=null){
 
 // 同一会话串行写入，延迟合并的调用者共享结果。切换账号时撤销尚未发送的旧请求。
 export async function syncAccountProfileToCloud({ immediate=false, record, claimId, rerollId, claimAll, claimActivity, equipTitle, equipGunSkin, effect }={}) {
+  if(TOY)return false;
   const token=getAuthToken(),active=session;
   if(!token||isGuestMode)return false;
   if(active.outdated){notice('云存档服务版本过旧，已暂停上传，请先更新后端。');return false}

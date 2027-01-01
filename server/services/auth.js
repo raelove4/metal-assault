@@ -56,6 +56,12 @@ async function getAccountsCollection() {
 }
 
 let relations;
+export async function accountDatabase(){
+  if(DB_PROVIDER!=='mongodb'||!MONGODB_URI)throw Error('Persistent accounts required');
+  await getAccountsCollection();
+  return (await clientPromise).db(MONGODB_DB);
+}
+
 export async function friendCollection(){
   if(DB_PROVIDER!=='mongodb')return null;
   if(!relations){
@@ -151,17 +157,7 @@ async function accountProfile(uid){
   return {revision:0,...doc,periods:advancePeriods(doc.periods)};
 }
 
-export async function registerAccount({ username, password, nickname }) {
-  const cleanUser = String(username || '').trim().toLowerCase();
-  const cleanNick = String(nickname || '').trim().slice(0, 12) || cleanUser;
-  if (cleanUser.length < 3 || String(password || '').length < 6) {
-    return { ok: false, error: '账号至少 3 位，密码至少 6 位' };
-  }
-
-  const uid = `acc_${crypto.randomBytes(8).toString('hex')}`;
-  const token = createToken();
-  const now = Date.now();
-
+export function initialProfile(uid,now){
   const day=worldTime(now);
   const defaultProfile = {
     uid,
@@ -187,6 +183,22 @@ export async function registerAccount({ username, password, nickname }) {
   };
   syncActivity(defaultProfile,day);
   achievementBook(defaultProfile);
+
+  return defaultProfile;
+}
+
+export async function registerAccount({ username, password, nickname }) {
+  const cleanUser = String(username || '').trim().toLowerCase();
+  const cleanNick = String(nickname || '').trim().slice(0, 12) || cleanUser;
+  if (cleanUser.length < 3 || String(password || '').length < 6) {
+    return { ok: false, error: '账号至少 3 位，密码至少 6 位' };
+  }
+
+  const uid = `acc_${crypto.randomBytes(8).toString('hex')}`;
+  const token = createToken();
+  const now = Date.now();
+
+  const defaultProfile=initialProfile(uid,now);
 
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     const col = await getAccountsCollection();
@@ -236,7 +248,7 @@ export async function loginAccount({ username, password }) {
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     const col = await getAccountsCollection();
     const acc = await col.findOne({ username: cleanUser });
-    if (!acc || !verifyPassword(password, acc.passwordHash)) {
+    if (!acc || acc.toyKey || !verifyPassword(password, acc.passwordHash)) {
       return { ok: false, error: '账号或密码错误' };
     }
     if(playing(acc.uid))return {ok:false,error:'账号正在对局，请先在原设备离开或等待连接断开'};
@@ -254,7 +266,7 @@ export async function loginAccount({ username, password }) {
   }
 
   const acc = memoryAccounts.get(cleanUser);
-  if (!acc || !verifyPassword(password, acc.passwordHash)) {
+  if (!acc || acc.toyKey || !verifyPassword(password, acc.passwordHash)) {
     return { ok: false, error: '账号或密码错误' };
   }
   if(playing(acc.uid))return {ok:false,error:'账号正在对局，请先在原设备离开或等待连接断开'};
@@ -313,13 +325,20 @@ export async function markVehicleCourse(uid,i){
   (acc.vehicleCourses??={})[i]=true;return true;
 }
 
-export async function updateAccountAppearance(uid, input) {
-  const owner=await loadProfile(uid);
+export function checkAppearance(owner,input){
   if (!input || !owner || (input.preset!==undefined&&(typeof input.preset!=='string'||!Object.hasOwn(presets,input.preset))) ||
       Object.keys(options).some(slot => !(slot==='mask'&&input.mask===undefined)&&!canEquip(owner,itemId('part',slot,input[slot])))) {
     return { ok: false, error: '外观数据不完整或部件无效' };
   }
   const appearance = normalizeLook({...input,mask:input.mask??'none'});
+  return {ok:true,appearance};
+}
+
+export async function updateAccountAppearance(uid, input) {
+  const owner=await loadProfile(uid);
+  const checked=checkAppearance(owner,input);
+  if(!checked.ok)return checked;
+  const {appearance}=checked;
   if (DB_PROVIDER === 'mongodb' && MONGODB_URI) {
     const col = await getAccountsCollection();
     const result = await col.updateOne({ uid }, { $set: { appearance } });

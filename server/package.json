@@ -12,6 +12,7 @@
     "@colyseus/ws-transport": "^0.15.0",
     "colyseus": "^0.15.0",
     "express": "^4.19.2",
+    "jose": "6.3.1",
     "mongodb": "^7.10.1"
   },
   "devDependencies": {

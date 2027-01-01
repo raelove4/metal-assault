@@ -14,7 +14,7 @@ import { initMatchState, updateWorld, cycleSpectateTarget } from './core/world.j
 import { render } from './render/renderer.js';
 import { drawTacticalMap } from './render/tacticalMap.js';
 import { initUI, redeployArms, setScreen, selectInGamePreset, syncInGameUI, togglePause } from './ui/gunsmith.js';
-import { bootstrapAuthSession, continueAsGuest } from './core/authClient.js';
+import { bootstrapAuthSession, startToyIdentity } from './core/authClient.js';
 import { initDevGraphicsPanel } from './render/devGraphicsPanel.js';
 import { initDevGameplayPanel } from './ui/devGameplayPanel.js';
 import { initPracticePanel } from './ui/practicePanel.js';
@@ -191,5 +191,5 @@ initCourse({enter:openRange,lobby:()=>setScreen('lobby'),restart:()=>{releaseAll
 if(ONLINE)startWorldClock();
 initUI();
 syncHints();
-if(TOY)continueAsGuest();else bootstrapAuthSession();
+if(TOY)startToyIdentity();else bootstrapAuthSession();
 requestAnimationFrame(loop);

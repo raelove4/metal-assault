@@ -1,3 +1,4 @@
+import {mountToyIdentity} from './services/toyIdentity.js';
 import {renameEnabled} from '../js/config/outfits.js';
 import {issue,available} from './services/queue.js';
 import {Dispatch as QueueRoom} from './services/queue.js';
@@ -39,6 +40,7 @@ const app = express();
 app.use(express.json({ limit: net.httpJsonLimit }));
 
 // CORS 白名单（上线后如需严格限制可使用）
+mountToyIdentity(app);
 const ALLOWED_ORIGINS = net.corsOrigins;
 
 app.use((req, res, next) => {

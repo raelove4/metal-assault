@@ -27,7 +27,8 @@ for name in sys.argv[1:]:
             toy=m['target']=='toy'
             assert ('auth-password' in html)==(not toy)
             assert ('drawer-avatar-file' in js)==(not toy)
-            assert ('https://api.metalassault.online' in js)==(not toy)
+            assert 'https://api.metalassault.online' in js
+            assert ('getIdentityToken' in js)==toy and ('/api/toy/' in js)==toy
             assert any(f.startswith('app/client-') for f in files)
             assert any(f.startswith('app/garage-') for f in files)
             assert 'three 0.160.0' in z.read('licenses.txt').decode()
